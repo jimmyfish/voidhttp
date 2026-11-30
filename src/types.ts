@@ -138,6 +138,14 @@ export interface RequestDef {
   scripts?: RequestScripts;
   /** Free text about the request, shown under its title; `code` in backticks shows as code. */
   description?: string;
+  /** HTTP and GraphQL: Settings › Requests overridden for this request; a missing field follows the app. */
+  options?: RequestOptions;
+}
+
+export interface RequestOptions {
+  timeoutMs?: number;
+  followRedirects?: boolean;
+  insecure?: boolean;
 }
 
 export interface RequestScripts {

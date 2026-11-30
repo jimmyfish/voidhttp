@@ -114,12 +114,16 @@ function clearKeyFile(a: Auth | undefined, dropped: Set<string>): Auth | undefin
  * A multipart file row, or a binary body, holds a path on this Mac, and Send uploads the file it names. A path that came
  * in with an imported file would let that file choose what leaves the machine (an SSH key, a token file),
  * so it is dropped and the person picks the file again. A JWT key file is dropped the same way: it would let the
- * file have tokens signed with a key of this Mac. Returns the collections and a note naming the paths.
+ * file have tokens signed with a key of this Mac. Requests that skip TLS verification are kept and named.
+ * Returns the collections and notes.
  */
 export function dropFilePaths(collections: Collection[]): { collections: Collection[]; notes: Note[] } {
   const dropped = new Set<string>();
   const keys = new Set<string>();
+  const insecure = new Set<string>();
   const clear = <T extends RequestDef>(r: T): T => {
+    // kept, but named in the review: a shared collection should not turn off certificate checks unnoticed
+    if (r.options?.insecure === true) insecure.add(r.name);
     const auth = clearKeyFile(r.auth, keys) ?? r.auth;
     // a binary body's file: the same risk as a multipart file row
     let body = r.body;
@@ -152,6 +156,11 @@ export function dropFilePaths(collections: Collection[]): { collections: Collect
   const notes: Note[] = paths.length
     ? [{ level: "warn", text: `File${paths.length === 1 ? "" : "s"} left out: ${paths.map((p) => `\`${p}\``).join(", ")}. Choose the file${paths.length === 1 ? "" : "s"} again before sending.` }]
     : [];
+  if (insecure.size) {
+    const names = [...insecure];
+    const list = names.slice(0, 5).map((n) => `“${n}”`).join(", ") + (names.length > 5 ? ` and ${names.length - 5} more` : "");
+    notes.push({ level: "warn", text: `${names.length === 1 ? "1 request skips" : `${names.length} requests skip`} TLS verification by its own setting: ${list}. Turn it off in the request's Settings tab if you don't need it.` });
+  }
   const keyPaths = [...keys];
   if (keyPaths.length)
     notes.push({ level: "warn", text: `JWT key file${keyPaths.length === 1 ? "" : "s"} left empty: ${keyPaths.map((p) => `\`${p}\``).join(", ")}. Choose the key again before sending.` });

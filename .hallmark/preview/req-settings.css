@@ -1,0 +1,11 @@
+/* Per-request settings (preview): timeout, redirects, TLS per request. Ported into RequestPane.css. */
+
+/* ===== per-request settings: the WebSocket Settings list, with Reset on a changed row ===== */
+.req-settings { max-width: 760px; }
+.req-settings .set-label { display: inline-flex; align-items: center; gap: var(--space-2xs); }
+.req-settings .is-own .set-label::after {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent);
+}
+/* Reset: small, in the link colour, so it reads as an action on the row rather than more text */
+.req-settings .set-ctl .btn--quiet { min-height: 24px; padding: 0 var(--space-xs); border-radius: 6px; color: var(--color-link); font-size: var(--text-sm); font-weight: 500; }
+.req-settings .set-ctl .btn--quiet:hover { background: var(--color-accent-soft); color: var(--color-link); }

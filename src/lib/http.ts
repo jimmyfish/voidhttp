@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { HttpResponse, RequestDef, Settings } from "../types";
+import type { HttpResponse, RequestDef, RequestOptions, Settings } from "../types";
 import { resolve, type VarScope, resolveWithin } from "./vars";
 import { uid, withPathVars } from "./model";
 import { stripJsonComments } from "./jsonc";
@@ -21,6 +21,8 @@ export interface Prepared {
   body: WireBody | null;
   /** Digest, NTLM or AWS Signature: the engine applies it as the request goes out */
   auth?: EngineAuth;
+  /** the request's own timeout, redirects and TLS, over Settings › Requests */
+  options?: RequestOptions;
 }
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -89,7 +91,7 @@ export function prepare(request: RequestDef, scope: VarScope, budget?: number): 
   }
 
   const engine = engineAuth(auth, r);
-  return { method: req.method, url, headers, body, ...(engine && { auth: engine }) };
+  return { method: req.method, url, headers, body, ...(engine && { auth: engine }), ...(req.options && { options: req.options }) };
 }
 
 export async function send(
@@ -105,15 +107,20 @@ export async function send(
       headers: p.headers,
       body: p.body,
       auth: p.auth ?? null,
-      options: {
-        timeoutMs: settings.timeoutMs,
-        followRedirects: settings.followRedirects,
-        insecure: settings.insecure,
-      },
+      options: effectiveOptions(p.options, settings),
     },
   });
 }
 
 export function cancel(inflightId: string): Promise<void> {
   return invoke("cancel_request", { id: inflightId });
+}
+
+/** What a send uses: the request's own settings where it has them, Settings › Requests for the rest. */
+export function effectiveOptions(own: RequestOptions | undefined, settings: Settings): Required<RequestOptions> {
+  return {
+    timeoutMs: own?.timeoutMs ?? settings.timeoutMs,
+    followRedirects: own?.followRedirects ?? settings.followRedirects,
+    insecure: own?.insecure ?? settings.insecure,
+  };
 }

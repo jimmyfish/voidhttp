@@ -2,7 +2,7 @@
  * voidHTTP's own export: collections and environments exactly as stored, so nothing is lost
  * (gRPC calls, saved examples, environment colours). Ids are made fresh on import.
  */
-import type { Auth, Collection, Environment, GqlDef, GrpcDef, GrpcResult, Inherited, KafkaDef, KV, MqttDef, MqttSub, MultipartField, OAuth2Grant, PubsubDef, RequestNode, RequestScripts, SioDef, TreeNode, WsDef } from "../../types";
+import type { Auth, Collection, Environment, GqlDef, GrpcDef, GrpcResult, Inherited, KafkaDef, KV, MqttDef, MqttSub, MultipartField, OAuth2Grant, PubsubDef, RequestNode, RequestOptions, RequestScripts, SioDef, TreeNode, WsDef } from "../../types";
 import { defaultSio } from "../sio";
 import { defaultKafka } from "../kafka";
 import { defaultMqtt } from "../mqtt";
@@ -78,6 +78,17 @@ function saneInherited(n: Any): Inherited {
     ...(headers.length && { headers }),
     ...(scripts && { scripts }),
   };
+}
+
+/** A request's own timeout, redirects and TLS check: only fields of the right type; none at all is undefined. */
+function saneOptions(o: Any): RequestOptions | undefined {
+  if (!o || typeof o !== "object") return undefined;
+  const out: RequestOptions = {
+    ...(Number.isFinite(o.timeoutMs) && o.timeoutMs >= 1 && { timeoutMs: Math.floor(o.timeoutMs) }),
+    ...(typeof o.followRedirects === "boolean" && { followRedirects: o.followRedirects }),
+    ...(typeof o.insecure === "boolean" && { insecure: o.insecure }),
+  };
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** A gRPC call's settings with every field of the type the app expects; anything that is not an object is dropped. */
@@ -310,6 +321,7 @@ function sane(n: Any): TreeNode | null {
     gql: saneGql(n.gql),
     scripts: saneScripts(n.scripts),
     description: typeof n.description === "string" && n.description.trim() ? n.description : undefined,
+    options: saneOptions(n.options),
     examples: Array.isArray(n.examples)
       ? n.examples
           // an HTTP example has a response; a gRPC example has an ended call instead

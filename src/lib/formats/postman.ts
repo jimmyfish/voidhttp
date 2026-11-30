@@ -240,6 +240,15 @@ function convertItems(items: Any[], seen: Seen): TreeNode[] {
       req.scripts = { ...(pre && { pre }), ...(post && { post }) };
       seen.kept += Number(!!pre) + Number(!!post);
     }
+    // Postman's per-request settings: redirects and the certificate check
+    const ppb = it.protocolProfileBehavior;
+    if (ppb && typeof ppb === "object") {
+      const options = {
+        ...(typeof ppb.followRedirects === "boolean" && { followRedirects: ppb.followRedirects }),
+        ...(typeof ppb.strictSSL === "boolean" && { insecure: !ppb.strictSSL }),
+      };
+      if (Object.keys(options).length) req.options = options;
+    }
     const description = typeof r === "object" ? descriptionOf(r.description) : undefined;
     if (description) req.description = description;
     req.params = paramsFromUrl(url, []);
@@ -433,6 +442,12 @@ function pmItems(nodes: TreeNode[]): Any[] {
       {
         name: n.name,
         ...(event.length && { event }),
+        ...((n.options?.followRedirects !== undefined || n.options?.insecure !== undefined) && {
+          protocolProfileBehavior: {
+            ...(n.options.followRedirects !== undefined && { followRedirects: n.options.followRedirects }),
+            ...(n.options.insecure !== undefined && { strictSSL: !n.options.insecure }),
+          },
+        }),
         request: pmRequest(n),
         // only HTTP examples have a Postman form
         response: (n.examples ?? []).flatMap(({ name, request, response: r }) =>

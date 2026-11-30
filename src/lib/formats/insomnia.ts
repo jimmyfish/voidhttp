@@ -283,6 +283,9 @@ function convertNodes(nodes: Node[], seen: Seen, tags: Record<string, string>, v
       // v4 keeps it on the request, v5 in its meta
       const description = descriptionOf(n.raw.description || n.raw.meta?.description);
       if (r && description) r.description = description;
+      // follow redirects: v5 settings.followRedirects, v4 settingFollowRedirects; "global" follows the app
+      const follow = str(n.raw.settings?.followRedirects ?? n.raw.settingFollowRedirects);
+      if (r && (follow === "on" || follow === "off")) r.options = { ...r.options, followRedirects: follow === "on" };
       return r ? [r] : [];
     }
     const f = n.raw;
@@ -584,7 +587,7 @@ function insNodes(nodes: TreeNode[], now: number): Any[] {
       headers: [...(isGql(n) && !n.headers.some((h) => h.key.toLowerCase() === "content-type") ? [{ name: "Content-Type", value: "application/json" }] : []), ...insKv(n.headers)],
       ...(auth && { authentication: auth }),
       ...(n.method !== "WS" && (pre || post) && { scripts: { preRequest: pre, afterResponse: post } }),
-      settings: { renderRequestBody: true, encodeUrl: true, followRedirects: "global", cookies: { send: true, store: true }, rebuildPath: true },
+      settings: { renderRequestBody: true, encodeUrl: true, followRedirects: n.options?.followRedirects === undefined ? "global" : n.options.followRedirects ? "on" : "off", cookies: { send: true, store: true }, rebuildPath: true },
     };
     return [common];
   });

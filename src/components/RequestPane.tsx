@@ -1,5 +1,6 @@
 import "./RequestPane.css";
 import { RequestTitle } from "./RequestTitle";
+import { RequestSettings, ownSettings } from "./RequestSettings";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../store";
 import type { BodyMode, RequestDef, RequestScripts, Tab } from "../types";
@@ -35,7 +36,7 @@ import { GqlQueryEditor, OPEN_GQL_LINE, type OpenGqlLine } from "./GqlPane";
 import { InheritedHeaders, ScriptOrder, authCount, useLevels } from "./Inherit";
 import { AuthEditor } from "./AuthEditor";
 
-type Section = "params" | "headers" | "body" | "query" | "auth" | "scripts";
+type Section = "params" | "headers" | "body" | "query" | "auth" | "scripts" | "settings";
 
 export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
   const [picked, setSection] = useState<Section>(isGql(tab.request) ? "query" : tab.request.body.mode !== "none" ? "body" : "params");
@@ -371,7 +372,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
                     role="menuitem"
                     onClick={() => {
                       setMenuOpen(false);
-                      st.openModal({ kind: "settings", section: "requests" });
+                      setSection("settings");
                     }}
                   >
                     <SlidersHorizontal {...ico} />
@@ -389,7 +390,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
       <RequestTitle tab={tab} path={titlePath} missing={missing} />
 
       <nav className="subtabs" aria-label="Request">
-        {((gql ? ["query", "params", "headers", "auth", "scripts"] : ["params", "body", "headers", "auth", "scripts"]) as Section[]).map((s) => (
+        {((gql ? ["query", "params", "headers", "auth", "scripts", "settings"] : ["params", "body", "headers", "auth", "scripts", "settings"]) as Section[]).map((s) => (
           <button key={s} type="button" className="subtab" aria-pressed={section === s} onClick={() => setSection(s)}>
             {s[0].toUpperCase() + s.slice(1)}
             {s === "params" && n(enabledParams)}
@@ -397,6 +398,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
             {s === "headers" && n(enabledHeaders)}
             {s === "auth" && n(authCount(levels, req.auth, req.method))}
             {s === "scripts" && n(Number(hasScript(req.scripts?.pre)) + Number(hasScript(req.scripts?.post)))}
+            {s === "settings" && n(ownSettings(req.options))}
           </button>
         ))}
         <button type="button" className="icon-btn push" title="Copy as cURL" aria-label="Copy as cURL" onClick={copyCurl}>
@@ -437,6 +439,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
           {section === "body" && <BodyEditor tab={tab} />}
           {section === "query" && <GqlQueryEditor tab={tab} />}
           {section === "auth" && authEditor}
+          {section === "settings" && <RequestSettings options={req.options} onChange={(options) => set({ options })} />}
           {section === "scripts" && (
             <ScriptsEditor
               scripts={req.scripts ?? {}}
