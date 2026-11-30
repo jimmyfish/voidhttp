@@ -3,14 +3,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../store";
 import type { Collection, Environment, TreeNode } from "../types";
 import { Select } from "./Select";
-import { Braces, Check, ChevronDown, ChevronRight, FileJson, FileUp, Folder, Info, Search, TriangleAlert, X, ico } from "./Icon";
+import { Braces, Check, ChevronDown, ChevronRight, FileJson, FileUp, Folder, FolderOpen, Info, Search, TriangleAlert, X, ico } from "./Icon";
 import { analyze, type Analysis } from "../lib/formats";
 import type { ImportPlan, Note, Source } from "../lib/formats/common";
 import { requestsOf } from "../lib/formats/common";
 import { buildOpenApi } from "../lib/formats/openapi";
 import { defaultPick, harPlan, type HarFile, type HarOptions } from "../lib/formats/har";
 import { commandsSummary } from "../lib/formats/commands";
-import { pickImportFile, readRefFile } from "../lib/files";
+import { pickImportFile, pickImportFolder, readRefFile } from "../lib/files";
 import { cancel, prepare, send } from "../lib/http";
 import { buildScope, resolve } from "../lib/vars";
 import { envStyle } from "../lib/tags";
@@ -41,9 +41,19 @@ const loadRef =
   (key: string): Promise<string> =>
     isUrl(key) ? fetchText(key) : spec ? readRefFile(spec, key) : Promise.reject(new Error(`${key} is not beside a local file`));
 
-/** Note text with `code` spans. */
+/** Note text with `code` spans and **bold** names. */
 function NoteText({ text }: { text: string }) {
-  return <>{text.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))}</>;
+  return (
+    <>
+      {text.split("`").map((part, i) =>
+        i % 2 ? (
+          <code key={i}>{part}</code>
+        ) : (
+          part.split("**").map((bit, j) => (j % 2 ? <b key={`${i}-${j}`}>{bit}</b> : bit))
+        ),
+      )}
+    </>
+  );
 }
 
 function Report({ notes }: { notes: Note[] }) {
@@ -171,9 +181,9 @@ export function ImportModal({ source, onClose }: { source?: Source; onClose: () 
             </button>
           ))}
         </div>
-        {tab === "file" && <FileTab busy={busy} onPick={async () => {
+        {tab === "file" && <FileTab busy={busy} onPick={async (folder) => {
           try {
-            const s = await pickImportFile();
+            const s = await (folder ? pickImportFolder() : pickImportFile());
             if (s) start(s);
           } catch (e) {
             setError(String(e));
@@ -231,16 +241,25 @@ function Head({ step, onClose }: { step: "source" | "review"; onClose: () => voi
   );
 }
 
-function FileTab({ busy, onPick }: { busy: boolean; onPick: () => void }) {
+function FileTab({ busy, onPick }: { busy: boolean; onPick: (folder: boolean) => void }) {
+  // the whole area picks a file; "choose a folder" is a button of its own, so the two never nest
   return (
     <>
-      <button type="button" className="xf-drop" onClick={onPick} disabled={busy} aria-busy={busy}>
+      <div className="xf-drop" onClick={() => !busy && onPick(false)} aria-busy={busy} aria-disabled={busy || undefined}>
         {busy ? <span className="spinner" aria-hidden="true" /> : <FileUp size={28} strokeWidth={1.5} className="ico" aria-hidden />}
-        <strong>{busy ? "Reading…" : "Drop a file here"}</strong>
+        <strong>{busy ? "Reading…" : "Drop a file or a Bruno folder here"}</strong>
         <span>
-          or <span className="link">choose a file</span> · you can also drop it anywhere in the window
+          or{" "}
+          <button type="button" className="link" disabled={busy} onClick={(e) => (e.stopPropagation(), onPick(false))}>
+            choose a file
+          </button>{" "}
+          ·{" "}
+          <button type="button" className="link" disabled={busy} onClick={(e) => (e.stopPropagation(), onPick(true))}>
+            choose a folder
+          </button>{" "}
+          · you can also drop it anywhere in the window
         </span>
-      </button>
+      </div>
       <span className="xf-label">Reads</span>
       <ul className="xf-formats">
         <li>
@@ -257,6 +276,23 @@ function FileTab({ busy, onPick }: { busy: boolean; onPick: () => void }) {
           <b>HAR</b>
           <span>Network capture from Chrome, Safari or Firefox devtools</span>
           <code>.har</code>
+        </li>
+        <li>
+          <b>Insomnia</b>
+          <span>Collection export v4 and v5, environments included</span>
+          <code>.json .yaml</code>
+        </li>
+        <li>
+          <b>Bruno</b>
+          <span>
+            A collection folder of <code>.bru</code> files, or a Bruno JSON export
+          </span>
+          <code>folder .json</code>
+        </li>
+        <li>
+          <b>Hoppscotch</b>
+          <span>Collection and environment exports</span>
+          <code>.json</code>
         </li>
         <li>
           <b>voidHTTP</b>
@@ -346,12 +382,17 @@ function PasteTab({ busy, onContinue, footer, error }: { busy: boolean; onContin
 function FileCard({ src, label, detail, onBack }: { src: Source; label: string; detail: string; onBack: () => void }) {
   return (
     <div className="xf-file">
-      <FileJson size={20} strokeWidth={1.75} className="ico" aria-hidden />
+      {src.files ? <FolderOpen size={20} strokeWidth={1.75} className="ico" aria-hidden /> : <FileJson size={20} strokeWidth={1.75} className="ico" aria-hidden />}
       <div>
         <strong>{src.name}</strong>
         <span>
           <b>{label}</b>
-          {detail && ` · ${detail}`}
+          {detail && (
+            <>
+              {" · "}
+              <NoteText text={detail} />
+            </>
+          )}
         </span>
       </div>
       <button type="button" className="link" onClick={onBack}>
@@ -361,7 +402,7 @@ function FileCard({ src, label, detail, onBack }: { src: Source; label: string; 
   );
 }
 
-// ---------- review: a tree to tick (Postman, OpenAPI, voidHTTP, pasted commands) ----------
+// ---------- review: a tree to tick (Postman, OpenAPI, Insomnia, Bruno, Hoppscotch, voidHTTP, pasted commands) ----------
 
 function TreeReview({ head, src, analysis, onBack, onClose }: { head: ReactNode; src: Source; analysis: Exclude<Analysis, { kind: "har" }>; onBack: () => void; onClose: () => void }) {
   const s = useStore.getState();
@@ -427,7 +468,7 @@ function TreeReview({ head, src, analysis, onBack, onClose }: { head: ReactNode;
         ];
       }
       const on = !off.has(n.id);
-      const from = n.examples?.length ? `${plural(n.examples.length, "example")}` : "";
+      const from = n.examples?.length ? `${plural(n.examples.length, "example")}` : (plan.tags?.[n.id] ?? "");
       return [
         <label key={n.id} className={`row${on ? "" : " off"}`} style={{ "--indent": `${depth * 24 + 24}px` } as React.CSSProperties}>
           <input type="checkbox" className="xf-check" checked={on} onChange={() => toggle([n.id], !on)} />
@@ -559,7 +600,7 @@ function TreeReview({ head, src, analysis, onBack, onClose }: { head: ReactNode;
         </div>
       </div>
       <div className="xf-foot">
-        <span className="note">Nothing is saved until you import.</span>
+        <span className="note">{src.files ? "Read only. Nothing in the folder is changed." : "Nothing is saved until you import."}</span>
         <button type="button" className="btn" onClick={onBack}>
           Back
         </button>

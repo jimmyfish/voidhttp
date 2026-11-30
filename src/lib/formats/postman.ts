@@ -1,9 +1,11 @@
 /**
  * Postman Collection v2.0/v2.1 and Environment: import and export.
  * Request scripts (pre-request and tests) come along as the request's Pre-request and Post-response scripts.
- * Folder and collection scripts have no place in voidHTTP yet: they are dropped on import and said so.
+ * Folder and collection auth and scripts stay on the folder or collection, and requests without auth of their own
+ * inherit them, as in Postman (src/lib/inherit.ts). Export writes each request's inherited auth, headers and scripts
+ * into the request instead (see ExportModal), since Postman folders have no headers.
  */
-import type { Auth, Collection, Environment, Example, KV, RequestBody, RequestNode, TreeNode } from "../../types";
+import type { Auth, Collection, Environment, Example, Inherited, KV, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, paramsFromUrl, parseQuery, pathVarNames, pathVarsFromUrl, uid } from "../model";
 import { dropFilePaths, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
 import { isGql } from "../graphql";
@@ -16,7 +18,7 @@ function pick(list: Any[] | undefined, key: string): string {
 }
 
 /** Postman auth types voidHTTP has no form for, counted for the report. */
-/** `scripts`: folder and collection scripts left out; `kept`: request scripts brought in */
+/** `scripts`: folder and collection scripts brought in; `kept`: request scripts brought in */
 type Seen = { scripts: number; kept: number; auth: Map<string, number> };
 
 function convertAuth(a: Any, seen: Seen): Auth | undefined {
@@ -83,7 +85,15 @@ const scriptOf = (events: Any, listen: string): string =>
     .map((e: Any) => [e?.script?.exec].flat().filter((l: Any) => typeof l === "string").join("\n"))
     .filter((code: string) => code.trim())
     .join("\n\n");
-const hasScript = (events: Any) => !!(scriptOf(events, "prerequest") || scriptOf(events, "test"));
+
+/** A folder's or the collection's auth and scripts, which the requests inside inherit. Missing auth inherits. */
+function convertLevel(it: Any, seen: Seen): Inherited {
+  const auth = convertAuth(it.auth, seen);
+  const pre = scriptOf(it.event, "prerequest");
+  const post = scriptOf(it.event, "test");
+  if (pre || post) seen.scripts++;
+  return { ...(auth && { auth }), ...((pre || post) && { scripts: { ...(pre && { pre }), ...(post && { post }) } }) };
+}
 
 function convertExamples(responses: Any, req: RequestNode): Example[] {
   if (!Array.isArray(responses)) return [];
@@ -116,13 +126,9 @@ const stripNode = (n: RequestNode) => {
   return structuredClone(req);
 };
 
-function convertItems(items: Any[], parentAuth: Auth, seen: Seen): TreeNode[] {
+function convertItems(items: Any[], seen: Seen): TreeNode[] {
   return (items ?? []).map((it: Any): TreeNode => {
-    if (Array.isArray(it.item)) {
-      if (hasScript(it.event)) seen.scripts++;
-      const auth = convertAuth(it.auth, seen) ?? parentAuth;
-      return { type: "folder", id: uid(), name: String(it.name ?? "Folder"), children: convertItems(it.item, auth, seen) };
-    }
+    if (Array.isArray(it.item)) return { type: "folder", id: uid(), name: String(it.name ?? "Folder"), ...convertLevel(it, seen), children: convertItems(it.item, seen) };
     const r = it.request ?? {};
     const url = typeof r === "string" ? r : typeof r.url === "string" ? r.url : String(r.url?.raw ?? "");
     const req = newRequest({
@@ -131,7 +137,8 @@ function convertItems(items: Any[], parentAuth: Auth, seen: Seen): TreeNode[] {
       url,
       headers: typeof r === "string" ? [] : toKV(r.header),
       body: convertBody(r.body),
-      auth: convertAuth(r.auth, seen) ?? parentAuth,
+      // no auth of its own: it takes its folder's or the collection's, like Postman's "Inherit auth from parent"
+      auth: convertAuth(r.auth, seen) ?? { type: "inherit" },
     });
     // a GraphQL body makes a GraphQL request; its POST is implied
     if (r.body?.mode === "graphql" && !r.body.disabled) {
@@ -161,13 +168,16 @@ function convertItems(items: Any[], parentAuth: Auth, seen: Seen): TreeNode[] {
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function importPostman(doc: Any): ImportPlan {
-  const seen: Seen = { scripts: hasScript(doc.event) ? 1 : 0, kept: 0, auth: new Map() };
-  const rootAuth = convertAuth(doc.auth, seen) ?? { type: "none" };
+  const seen: Seen = { scripts: 0, kept: 0, auth: new Map() };
+  const root = convertLevel(doc, seen);
   const files = dropFilePaths([
     {
       id: uid(),
       name: String(doc.info?.name ?? "Imported collection"),
-      children: convertItems(doc.item, rootAuth, seen),
+      // "No auth" on the collection is the same as none set
+      ...root,
+      ...(root.auth?.type === "none" && { auth: undefined }),
+      children: convertItems(doc.item, seen),
       variables: toKV(doc.variable),
     },
   ]);
@@ -175,7 +185,10 @@ export function importPostman(doc: Any): ImportPlan {
   const notes: Note[] = [...files.notes];
   if (seen.kept) notes.push({ level: "warn", text: `${count(seen.kept, "request script")} kept. They run on every send: read them first, or turn scripts off in Settings › Requests.` });
   if (seen.scripts)
-    notes.push({ level: "warn", text: `Scripts on ${count(seen.scripts, "folder or the collection", "folders or the collection")} left out. voidHTTP runs request scripts only.` });
+    notes.push({
+      level: "warn",
+      text: `Scripts on ${count(seen.scripts, "folder or the collection", "folders or the collection")} kept. They run around every request inside: read them first.`,
+    });
   const oauth = seen.auth.get("oauth2");
   if (oauth) notes.push({ level: "warn", text: `OAuth2 auth on ${count(oauth, "item")} becomes Bearer \`{{token}}\`. voidHTTP has no OAuth2 flow yet.` });
   for (const [type, n] of seen.auth) if (type !== "oauth2") notes.push({ level: "warn", text: `\`${type}\` auth on ${count(n, "item")} is left out.` });

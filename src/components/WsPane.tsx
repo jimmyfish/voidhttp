@@ -9,6 +9,7 @@ import { paramsFromUrl, urlWithParams } from "../lib/model";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput, type VarInfo } from "./UrlInput";
 import { KVEditor } from "./KVEditor";
+import { InheritedHeaders, authCount, useLevels } from "./Inherit";
 import { CodeArea } from "./CodeArea";
 import { TitleName } from "./InlineRename";
 import { Plug, Send, Unplug, WandSparkles, WrapText, ico } from "./Icon";
@@ -37,6 +38,8 @@ export function WsRequestPane({ tab, grow, lookup, missing, path, saveControls, 
   const st = useStore.getState(); // actions only
 
   const req = tab.request;
+  // the collection and folders it takes auth and headers from
+  const levels = useLevels(tab);
   const def: WsDef = req.ws ?? defaultWs();
   const setDef = (patch: Partial<WsDef>) => update(tab.id, { ws: { ...def, ...patch } });
   const ex = tab.example;
@@ -50,7 +53,7 @@ export function WsRequestPane({ tab, grow, lookup, missing, path, saveControls, 
     ["message", "Message", 0],
     ["params", "Params", enabledParams],
     ["headers", "Headers", enabledHeaders],
-    ["auth", "Auth", req.auth.type !== "none" ? 1 : 0],
+    ["auth", "Auth", authCount(levels, req.auth)],
     ["settings", "Settings", def.subprotocols.length + (def.pingSec > 0 ? 1 : 0)],
   ];
 
@@ -138,6 +141,7 @@ export function WsRequestPane({ tab, grow, lookup, missing, path, saveControls, 
           {section === "headers" && (
             <>
               <KVEditor rows={req.headers} nameLabel="Header" addLabel="Add a header" onChange={(headers) => update(tab.id, { headers })} />
+              <InheritedHeaders levels={levels} own={req.headers} />
               <p className="kv-note">
                 Sent with the upgrade request. <code>Host</code>, <code>Connection</code>, <code>Upgrade</code> and the{" "}
                 <code>Sec-WebSocket-Key</code> / <code>-Version</code> pair are set by the handshake.

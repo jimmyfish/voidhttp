@@ -43,7 +43,7 @@ voidHTTP goes the other way:
 - <img src="docs/assets/icons/feather.svg" width="18" height="18" align="top" alt="" /> **Tiny.** It uses the webview your OS already ships (WebKit on macOS) instead of dragging along its own Chromium and Node.
 - <img src="docs/assets/icons/hard-drive.svg" width="18" height="18" align="top" alt="" /> **Local. Like, actually local.** No account, no cloud sync, no telemetry. Your stuff is plain JSON on your disk. Back it up, grep it, commit it, it's yours.
 - <img src="docs/assets/icons/zap.svg" width="18" height="18" align="top" alt="" /> **Fast.** Requests run in Rust (`reqwest` + `rustls`). That means no CORS drama, pooled connections, and a UI that never freezes while it waits on your slow staging server.
-- <img src="docs/assets/icons/arrow-right-left.svg" width="18" height="18" align="top" alt="" /> **Speaks Postman.** Imports your collections, environments *and* `pm.*` scripts, so switching over takes about one coffee.
+- <img src="docs/assets/icons/arrow-right-left.svg" width="18" height="18" align="top" alt="" /> **Speaks Postman.** Imports your collections, environments *and* `pm.*` scripts, so switching over takes about one coffee. Coming from Insomnia, Bruno or Hoppscotch? Same deal, their scripts get rewritten to `pm.*` on the way in.
 - <img src="docs/assets/icons/users.svg" width="18" height="18" align="top" alt="" /> **Introvert friendly.** No team invites, no workspace members, no "Kevin from QA is viewing this request". It's a party of one, and the party is great.
 
 ## <img src="docs/assets/icons/download.svg" width="24" height="24" align="top" alt="" /> Get it
@@ -79,6 +79,7 @@ You get 15 requests in 5 folders, with JSON, form and multipart bodies, bearer a
 ### <img src="docs/assets/icons/globe.svg" width="20" height="20" align="top" alt="" /> HTTP, done properly
 
 - All the methods, URL ↔ query params kept in sync, headers, and auth (Bearer, Basic, API key).
+- **Set it once, up top.** Collections and folders have their own auth, headers and scripts (… › Collection settings / Folder settings). New requests start on **Inherit from parent**, so the token you set on the collection just works everywhere. A folder can override it, a request can override that. The Auth tab tells you exactly what will be sent and from where, and the Headers tab lists what's inherited.
 - **Bodies:** JSON (with `//` comments, stripped before sending, you're welcome), text, XML, `x-www-form-urlencoded`, and `multipart/form-data` with text and file fields.
 - **Responses:** status, time, size, HTTP version, headers, pretty JSON, raw view, and image preview.
 - **Filter the response** with plain text (jump between matches) or a JSONPath query starting with `$` (Goessner / jsonpath-plus dialect, filters included). Copy grabs only what you filtered.
@@ -97,7 +98,8 @@ Each HTTP request can have a **pre-request** script (runs before Send) and a **p
 - Results show in the **Tests** tab (pass/fail, with the failing assertion and its line) and the **Console** tab (`console.log`, variable changes, errors).
 - A broken pre-request script stops the send and points at the line. In a hurry? Hit **Send without scripts**. Don't trust scripts at all? Settings › Requests turns them off.
 - **Sandboxed hard:** scripts run in an isolated QuickJS box with no network, no file and no app access, capped at 10 seconds and 64 MB. Post-response scripts see the first 8 MB of the body, and the Console keeps the first 1,000 lines.
-- **Not yet:** `pm.sendRequest`, `require()` libraries (lodash, CryptoJS…), cookies, globals (`pm.globals.set` warns and keeps nothing), and folder/collection scripts.
+- **Folder and collection scripts** run around every request inside: collection first, then each folder, then the request's own. Tests and Console say which folder a line came from.
+- **Not yet:** `pm.sendRequest`, `require()` libraries (lodash, CryptoJS…), cookies, and globals (`pm.globals.set` warns and keeps nothing).
 
 ### <img src="docs/assets/icons/waypoints.svg" width="20" height="20" align="top" alt="" /> GraphQL
 
@@ -191,6 +193,9 @@ Bring stuff in from a file (picker or just drag it onto the window), a URL, or p
 | Postman Collection v2.0 / v2.1 and Postman environments | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> auth inheritance flattened; request scripts kept, folder and collection scripts dropped; GraphQL bodies become GraphQL requests | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> v2.1, environments written beside it |
 | OpenAPI 3.x and Swagger 2 (JSON or YAML) | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> folders from tags or paths, `{{baseUrl}}` from the first server, response examples, `$ref` into nearby files or URLs | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> OpenAPI 3.0.3 as YAML or JSON; folders become tags, saved examples become responses, environment addresses become servers |
 | HAR | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> you pick which captured calls become requests | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> each request with its latest saved example as the response |
+| Insomnia v4 (JSON or YAML) and v5 (YAML), environments included | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> base environment becomes collection variables, sub environments become environments; folder auth flattened; `insomnia.*` scripts read as `pm.*`; `{% response %}` tags become empty variables, OAuth 2 becomes Bearer `{{token}}`; gRPC and WebSocket requests come along | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> one v5 YAML file, environments as sub environments; gRPC and WebSocket go along, Socket.IO, Kafka, MQTT and Pub/Sub are left out |
+| Bruno: a collection folder of `.bru` files, or a Bruno JSON export | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> folder and collection auth flattened; scripts rewritten from `bru` to `pm`; `assert` lines become `pm.test` checks; `docs` blocks dropped; secret environment values come in empty | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> a new folder: `bruno.json`, folders with `folder.bru`, one `.bru` per request, `environments/`; scripts rewritten from `pm` to `bru`; HTTP and GraphQL only |
+| Hoppscotch collections and environments | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> `<<variable>>` becomes `{{variable}}`, `pw.*` scripts rewritten to `pm.*`, inherited auth flattened, saved responses become examples | |
 | cURL and grpcurl commands, one or many | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> | |
 
 On export, choose which environments tag along (none, the active one, or all). Secrets get blanked unless you say keep them, and examples can be left out.
@@ -204,6 +209,8 @@ Someone sent you a collection? Cool. voidHTTP still doesn't trust it:
 
 - A file path inside an imported multipart field is dropped, and the review step tells you which. Pick the file again yourself before sending. An imported collection can't choose which of your local files gets uploaded.
 - OpenAPI `$ref` files are read only from the spec's folder or below (symlinks resolved), and only `.json`, `.yaml` and `.yml`, never from hidden folders or voidHTTP's own data.
+- A Bruno folder is read only inside the folder you picked: links are never followed, hidden folders and `node_modules` are skipped, only `.bru` and `.json` files are read, and the file count and total size are capped. Nothing in the folder is changed.
+- Bruno export writes a new folder inside the one you pick, and refuses if a folder of that name is already there and not empty.
 - Blanking secrets also catches passwords in URLs (`https://user:pass@host`), secret-looking query params, and secret fields inside JSON variable values.
 - Huge imports are capped (rows per table, requests and folders per import) so the editor and sidebar stay snappy.
 - Imported scripts would run on every send, so the review step counts them, and Settings › Requests › Run scripts can switch them all off.
@@ -309,11 +316,11 @@ src-tauri/src/pubsub.rs   Google Cloud Pub/Sub client: REST over reqwest, tempor
 src-tauri/src/certs.rs    the one rustls setup: public + custom CAs, client certificates, Keychain passphrases
 src-tauri/src/net.rs      secure DNS (hickory, DoH), SOCKS5 / HTTP proxy, connection check
 src-tauri/src/store.rs    atomic JSON persistence in ~/.config/voidhttp and the app data dir
-src-tauri/src/files.rs    read and write import/export files (64 MB read limit, atomic writes)
+src-tauri/src/files.rs    read and write import/export files and Bruno folders (64 MB read limit, atomic writes, no links followed)
 src-tauri/src/fonts.rs    installed system fonts for Settings
 src/store.ts              app state (zustand) and debounced persistence
 src/lib/                  vars, request preparation, GraphQL (wire body, introspection), gRPC calls and schemas, WebSocket, Socket.IO, Kafka, MQTT, Pub/Sub, network settings, cURL, JSONPath, masking, themes
-src/lib/formats/          import and export: Postman, OpenAPI / Swagger, HAR, voidHTTP, pasted commands
+src/lib/formats/          import and export: Postman, OpenAPI / Swagger, HAR, Insomnia, Bruno, Hoppscotch, voidHTTP, pasted commands
 src/components/           UI
 ```
 
@@ -345,7 +352,7 @@ This isn't because we can't build it, and it isn't about server bills. **We just
 **Still need to work with other humans?** You already have the tools:
 
 - **Your API contract belongs in your repo**, as an OpenAPI file, reviewed in pull requests like the rest of your code. voidHTTP imports it whenever you like.
-- **Your collections are plain JSON.** Export a `.voidhttp.json`, a Postman v2.1 file or an OpenAPI 3.0 spec (YAML or JSON), commit it, and send it however you want. Git is the collaboration feature.
+- **Your collections are plain JSON.** Export a `.voidhttp.json`, a Postman v2.1 file, an Insomnia v5 file, a Bruno folder or an OpenAPI 3.0 spec (YAML or JSON), commit it, and send it however you want. Git is the collaboration feature.
 
 Issues asking for team or cloud features get closed with a friendly link to this section. Nothing personal. We just need some alone time.
 

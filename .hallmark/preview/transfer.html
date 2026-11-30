@@ -92,6 +92,7 @@
   <symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
   <symbol id="i-undo-2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
   <symbol id="i-file-output" viewBox="0 0 24 24"><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M4 7V4a2 2 0 0 1 2-2 2 2 0 0 0-2 2"/><path d="M4.063 20.999a2 2 0 0 0 2 1L18 22a2 2 0 0 0 2-2V7l-5-5H6"/><path d="m5 11-3 3"/><path d="m5 17-3-3h10"/></symbol>
 </svg>
 
@@ -105,10 +106,14 @@
     <button type="button" data-show="drop">Drop anywhere</button>
     <button type="button" data-show="review-openapi">Review OpenAPI</button>
     <button type="button" data-show="review-har">Review HAR</button>
+    <button type="button" data-show="review-insomnia">Review Insomnia</button>
+    <button type="button" data-show="review-bruno">Review Bruno</button>
     <button type="button" data-show="imported">Imported</button>
     <button type="button" data-show="menu">Row menu</button>
     <button type="button" data-show="export">Export</button>
     <button type="button" data-show="export" data-fmt="openapi">Export · OpenAPI</button>
+    <button type="button" data-show="export" data-fmt="insomnia">Export · Insomnia</button>
+    <button type="button" data-show="export" data-fmt="bruno">Export · Bruno</button>
   </nav>
   <div class="pv-theme" role="group" aria-label="Theme">
     <button type="button" data-theme-set="light" aria-pressed="true">Light</button>
@@ -306,14 +311,17 @@
       <div class="seg seg--lg xf-src" role="group" aria-label="Source"><button type="button" aria-pressed="true" data-go="import-file">File</button><button type="button" aria-pressed="false" data-go="import-url">URL</button><button type="button" aria-pressed="false" data-go="import-paste">Paste</button></div>
       <button type="button" class="xf-drop" style="width:100%" data-go="review-openapi">
         <svg aria-hidden="true" class="ico"><use href="#i-file-up"/></svg>
-        <strong>Drop a file here</strong>
-        <span>or <span class="link">choose a file</span> · you can also drop it anywhere in the window</span>
+        <strong>Drop a file or a Bruno folder here</strong>
+        <span>or <span class="link">choose a file</span> · <span class="link" data-go="review-bruno">choose a folder</span> · you can also drop it anywhere in the window</span>
       </button>
       <span class="xf-label">Reads</span>
       <ul class="xf-formats">
         <li><b>Postman</b><span>Collection v2.0 / v2.1 and environment exports</span><code>.json</code></li>
         <li><b>OpenAPI 3 · Swagger 2</b><span>Stoplight, SwaggerHub, Redocly, springdoc, FastAPI</span><code>.json .yaml</code></li>
         <li><b>HAR</b><span>Network capture from Chrome, Safari or Firefox devtools</span><code>.har</code></li>
+        <li><b>Insomnia</b><span>Collection export v4 and v5, environments included</span><code>.json .yaml</code></li>
+        <li><b>Bruno</b><span>A collection folder of <code>.bru</code> files, or a Bruno JSON export</span><code>folder .json</code></li>
+        <li><b>Hoppscotch</b><span>Collection and environment exports</span><code>.json</code></li>
         <li><b>voidHTTP</b><span>Export from another voidHTTP: gRPC calls, examples, environments</span><code>.json</code></li>
       </ul>
     </div>
@@ -460,19 +468,125 @@
   </div>
 </div>
 
+<!-- Review · Insomnia (new) -->
+<div class="backdrop" data-screen="review-insomnia" hidden>
+  <div class="dialog xf wide" role="dialog" aria-modal="true" aria-labelledby="xf-rev-3">
+    <div class="xf-head"><h3 id="xf-rev-3">Import</h3><ol class="xf-steps"><li>Source</li><li aria-current="step">Review</li></ol><button type="button" class="icon-btn" aria-label="Close"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></div>
+    <div class="xf-body">
+      <div class="xf-file">
+        <svg aria-hidden="true" class="ico"><use href="#i-file-json"/></svg>
+        <div><strong>Insomnia_2026-11-29.yaml</strong><span><b>Insomnia v5</b> · Insomnia 11.2 · 1 collection, 3 environments</span></div>
+        <button type="button" class="link" data-go="import-file">Choose another</button>
+      </div>
+      <div class="xf-cols">
+        <div class="xf-pick">
+          <div class="xf-pick-head">Requests <span class="dim">9 of 9</span><button type="button" class="link">Select none</button></div>
+          <div class="xf-tree">
+            <label class="row"><input type="checkbox" class="xf-check" checked><svg aria-hidden="true" class="ico caret"><use href="#i-chevron-down"/></svg><svg aria-hidden="true" class="ico folder"><use href="#i-folder"/></svg><span class="name">Auth</span><span class="count">(2)</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-POST">POST</span><span class="name">Get token</span><span class="from">post-response script</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-GET">GET</span><span class="name">Who am I</span></label>
+            <label class="row"><input type="checkbox" class="xf-check" checked><svg aria-hidden="true" class="ico caret"><use href="#i-chevron-down"/></svg><svg aria-hidden="true" class="ico folder"><use href="#i-folder"/></svg><span class="name">Customers</span><span class="count">(4)</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-GET">GET</span><span class="name">List customers</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-POST">POST</span><span class="name">Create customer</span><span class="from">1 example</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-PATCH">PATCH</span><span class="name">Update customer</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-DELETE">DEL</span><span class="name">Delete customer</span></label>
+            <label class="row"><input type="checkbox" class="xf-check" checked><span class="m m-GRPC">gRPC</span><span class="name">Get balance</span><span class="from">reflection</span></label>
+            <label class="row"><input type="checkbox" class="xf-check" checked><span class="m m-WS">WS</span><span class="name">Transfer events</span></label>
+            <label class="row"><input type="checkbox" class="xf-check" checked><svg aria-hidden="true" class="ico folder"><use href="#i-braces"/></svg><span class="name">Development</span><span class="from">6 variables</span></label>
+            <label class="row"><input type="checkbox" class="xf-check" checked><svg aria-hidden="true" class="ico folder"><use href="#i-braces"/></svg><span class="name">Staging</span><span class="from">6 variables</span></label>
+            <label class="row off"><input type="checkbox" class="xf-check"><svg aria-hidden="true" class="ico folder"><use href="#i-braces"/></svg><span class="name">Production</span><span class="from">6 variables</span></label>
+          </div>
+        </div>
+        <div>
+          <div class="set-list xf-opts">
+            <div class="set-item stack"><label class="set-label" for="xf-into-3">Import into</label><select id="xf-into-3" class="field"><option>Amarbank (this project)</option><option>New project…</option></select></div>
+            <div class="set-item stack"><label class="set-label" for="xf-name-3">Collection name</label><input id="xf-name-3" class="field" value="trx-service"></div>
+            <div class="set-item"><div class="set-text"><span class="set-label">Response examples</span><span class="desc">1 found, saved under its request</span></div><input type="checkbox" class="switch" checked aria-label="Import response examples"></div>
+          </div>
+          <div class="xf-report">
+            <h4>Changed on the way in</h4>
+            <ul>
+              <li><svg aria-hidden="true" class="ico"><use href="#i-triangle-alert"/></svg><span>2 template tags like <code>{% response 'body', 'req_…', '$.token' %}</code> become <code>{{token}}</code>, an empty collection variable. voidHTTP has no request chaining: the <b>Get token</b> script sets it instead.</span></li>
+              <li><svg aria-hidden="true" class="ico"><use href="#i-triangle-alert"/></svg><span>OAuth 2.0 on the <b>Customers</b> folder becomes Bearer <code>{{token}}</code> on its 4 requests. voidHTTP has no OAuth 2 flow yet.</span></li>
+              <li class="info"><svg aria-hidden="true" class="ico"><use href="#i-info"/></svg><span>The base environment becomes collection variables. Its 3 sub environments become environments.</span></li>
+              <li class="info"><svg aria-hidden="true" class="ico"><use href="#i-info"/></svg><span>Scripts use <code>insomnia.*</code>, which is read as <code>pm.*</code>.</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="xf-foot"><span class="note">Nothing is saved until you import.</span><button type="button" class="btn" data-go="import-file">Back</button><button type="button" class="btn btn--primary" data-go="imported">Import 9 requests</button></div>
+  </div>
+</div>
+
+<!-- Review · Bruno folder (new) -->
+<div class="backdrop" data-screen="review-bruno" hidden>
+  <div class="dialog xf wide" role="dialog" aria-modal="true" aria-labelledby="xf-rev-4">
+    <div class="xf-head"><h3 id="xf-rev-4">Import</h3><ol class="xf-steps"><li>Source</li><li aria-current="step">Review</li></ol><button type="button" class="icon-btn" aria-label="Close"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></div>
+    <div class="xf-body">
+      <div class="xf-file">
+        <svg aria-hidden="true" class="ico"><use href="#i-folder-open"/></svg>
+        <div><strong>~/work/trx-service-bruno</strong><span><b>Bruno collection</b> · 11 <code>.bru</code> files · 2 environments</span></div>
+        <button type="button" class="link" data-go="import-file">Choose another</button>
+      </div>
+      <div class="xf-cols">
+        <div class="xf-pick">
+          <div class="xf-pick-head">Requests <span class="dim">9 of 9</span><button type="button" class="link">Select none</button></div>
+          <div class="xf-tree">
+            <label class="row"><input type="checkbox" class="xf-check" checked><svg aria-hidden="true" class="ico caret"><use href="#i-chevron-down"/></svg><svg aria-hidden="true" class="ico folder"><use href="#i-folder"/></svg><span class="name">customers</span><span class="count">(5)</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-GET">GET</span><span class="name">List customers</span><span class="from">2 asserts</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-POST">POST</span><span class="name">Create customer</span><span class="from">script</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-GET">GET</span><span class="name">Get a customer</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-PATCH">PATCH</span><span class="name">Update customer</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-POST">POST</span><span class="name">Upload KYC</span><span class="from">multipart</span></label>
+            <label class="row"><input type="checkbox" class="xf-check" checked><svg aria-hidden="true" class="ico caret"><use href="#i-chevron-down"/></svg><svg aria-hidden="true" class="ico folder"><use href="#i-folder"/></svg><span class="name">transfers</span><span class="count">(3)</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-POST">POST</span><span class="name">Create transfer</span><span class="from">3 asserts</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-GET">GET</span><span class="name">Get transfer</span></label>
+            <label class="row" style="--indent:48px"><input type="checkbox" class="xf-check" checked><span class="m m-GQL">GQL</span><span class="name">Transfer history</span></label>
+            <label class="row"><input type="checkbox" class="xf-check" checked><span class="m m-GET">GET</span><span class="name">Health</span></label>
+            <label class="row"><input type="checkbox" class="xf-check" checked><svg aria-hidden="true" class="ico folder"><use href="#i-braces"/></svg><span class="name">local</span><span class="from">4 variables</span></label>
+            <label class="row"><input type="checkbox" class="xf-check" checked><svg aria-hidden="true" class="ico folder"><use href="#i-braces"/></svg><span class="name">staging</span><span class="from">4 variables</span></label>
+          </div>
+        </div>
+        <div>
+          <div class="set-list xf-opts">
+            <div class="set-item stack"><label class="set-label" for="xf-into-4">Import into</label><select id="xf-into-4" class="field"><option>Amarbank (this project)</option><option>New project…</option></select></div>
+            <div class="set-item stack"><label class="set-label" for="xf-name-4">Collection name</label><input id="xf-name-4" class="field" value="trx-service"></div>
+          </div>
+          <div class="xf-report">
+            <h4>Changed on the way in</h4>
+            <ul>
+              <li><svg aria-hidden="true" class="ico"><use href="#i-triangle-alert"/></svg><span>2 scripts are rewritten from <code>bru</code> to <code>pm</code> (<code>bru.setEnvVar</code> → <code>pm.environment.set</code>, <code>res.getBody()</code> → <code>pm.response.json()</code>). 1 line has no match (<code>bru.runRequest</code>) and is commented out.</span></li>
+              <li><svg aria-hidden="true" class="ico"><use href="#i-triangle-alert"/></svg><span>The file path in <b>Upload KYC</b>'s multipart field is dropped. Pick the file again before sending.</span></li>
+              <li><svg aria-hidden="true" class="ico"><use href="#i-triangle-alert"/></svg><span>3 <code>docs</code> blocks are left out. voidHTTP has no request description yet.</span></li>
+              <li class="info"><svg aria-hidden="true" class="ico"><use href="#i-info"/></svg><span>5 <code>assert</code> lines become <code>pm.test</code> checks in the post-response script.</span></li>
+              <li class="info"><svg aria-hidden="true" class="ico"><use href="#i-info"/></svg><span>2 secret variables come in empty. Bruno keeps their values outside the folder.</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="xf-foot"><span class="note">Read only. Nothing in the folder is changed.</span><button type="button" class="btn" data-go="import-file">Back</button><button type="button" class="btn btn--primary" data-go="imported">Import 9 requests</button></div>
+  </div>
+</div>
+
 <!-- Export -->
 <div class="backdrop" data-screen="export" hidden>
   <div class="dialog xf" role="dialog" aria-modal="true" aria-labelledby="xf-exp">
     <div class="xf-head"><h3 id="xf-exp">Export trx-service</h3><button type="button" class="icon-btn" aria-label="Close"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></div>
     <div class="xf-body">
-      <div class="xf-fmts" role="radiogroup" aria-label="Format">
-        <label class="xf-fmt"><input type="radio" name="xf-fmt" value="void" checked><b>voidHTTP</b><span class="desc">Everything, nothing lost: gRPC calls, examples, environment colours. For backups and other voidHTTP users.</span><code>.json</code></label>
-        <label class="xf-fmt"><input type="radio" name="xf-fmt" value="postman"><b>Postman Collection v2.1</b><span class="desc">Opens in Postman, Insomnia, Bruno, Apidog and Hoppscotch.</span><code>.json</code></label>
-        <label class="xf-fmt"><input type="radio" name="xf-fmt" value="har"><b>HAR</b><span class="desc">Each request with its latest saved example as the response. For devtools and proxies.</span><code>.har</code></label>
-        <label class="xf-fmt"><input type="radio" name="xf-fmt" value="openapi"><b>OpenAPI 3.0</b><span class="desc">An API spec for Swagger UI, Redoc, Apidog and code generators. Built in the app, nothing to install.</span><code data-oa-ext>.yaml</code></label>
+      <div class="xf-fmts xf-fmts--2" role="radiogroup" aria-label="Format">
+        <label class="xf-fmt"><input type="radio" name="xf-fmt" value="void" checked><b>voidHTTP</b><span class="desc">Everything, nothing lost. For backups and other voidHTTP users.</span><code>.json</code></label>
+        <label class="xf-fmt"><input type="radio" name="xf-fmt" value="postman"><b>Postman v2.1</b><span class="desc">Opens in Postman, Apidog, Hoppscotch and most other clients.</span><code>.json</code></label>
+        <label class="xf-fmt"><input type="radio" name="xf-fmt" value="insomnia"><b>Insomnia</b><span class="desc">A v5 collection with its environments, for Insomnia 10 and later.</span><code>.yaml</code></label>
+        <label class="xf-fmt"><input type="radio" name="xf-fmt" value="bruno"><b>Bruno</b><span class="desc">A collection folder of <code>.bru</code> files. Open it in Bruno.</span><code>folder</code></label>
+        <label class="xf-fmt"><input type="radio" name="xf-fmt" value="openapi"><b>OpenAPI 3.0</b><span class="desc">A spec for Swagger UI, Redoc and code generators.</span><code data-oa-ext>.yaml</code></label>
+        <label class="xf-fmt"><input type="radio" name="xf-fmt" value="har"><b>HAR</b><span class="desc">Each request with its latest example as the response.</span><code>.har</code></label>
       </div>
       <div class="xf-warn" data-warn="postman" hidden><svg aria-hidden="true" class="ico"><use href="#i-triangle-alert"/></svg><span>1 gRPC call (<b>Get balance</b>) can't be written to Postman v2.1 and is left out.</span></div>
       <div class="xf-warn" data-warn="har" hidden><svg aria-hidden="true" class="ico"><use href="#i-triangle-alert"/></svg><span>1 gRPC call is left out, and environments are not part of HAR: variables are filled in from Production.</span></div>
+      <div class="xf-warn" data-warn="insomnia" hidden><svg aria-hidden="true" class="ico"><use href="#i-triangle-alert"/></svg><span>Scripts go along as <code>insomnia.*</code>. The gRPC call (<b>Get balance</b>) goes along too: Insomnia reads its methods by reflection, or from a <code>.proto</code> you add there.</span></div>
+      <div class="xf-warn" data-warn="bruno" hidden><svg aria-hidden="true" class="ico"><use href="#i-triangle-alert"/></svg><span>1 gRPC call (<b>Get balance</b>) can't be written to <code>.bru</code> files and is left out. Scripts are rewritten from <code>pm</code> to <code>bru</code>; lines with no match are commented out.</span></div>
       <div class="xf-warn" data-warn="openapi" hidden><svg aria-hidden="true" class="ico"><use href="#i-triangle-alert"/></svg><span>1 gRPC call (<b>Get balance</b>) can't be described in OpenAPI and is left out. Scripts are not part of a spec.</span></div>
       <div class="set-list xf-opts xf-opts-full">
         <div class="set-item" data-only="openapi" hidden><div class="set-text"><span class="set-label">Written as</span><span class="desc">Both open in every OpenAPI tool</span></div><div class="seg" role="group" aria-label="Written as" data-oa-as><button type="button" aria-pressed="true" data-as="yaml">YAML</button><button type="button" aria-pressed="false" data-as="json">JSON</button></div></div>
@@ -483,7 +597,7 @@
       <p class="xf-hint" data-only="openapi" hidden>Folders become tags. <code>{{customerId}}</code> and <code>:id</code> in a path become <code>{customerId}</code> parameters. Bodies get a schema read from their JSON. Auth becomes a security scheme.</p>
       <div class="xf-warn" data-keep-warn hidden><svg aria-hidden="true" class="ico"><use href="#i-triangle-alert"/></svg><span>Values can hold tokens and passwords. Share this file only with people who may see them.</span></div>
     </div>
-    <div class="xf-foot"><span class="note"><code data-fname>trx-service.voidhttp.json</code></span><button type="button" class="btn">Cancel</button><button type="button" class="btn btn--primary">Export…</button></div>
+    <div class="xf-foot"><span class="note"><code data-fname>trx-service.voidhttp.json</code></span><button type="button" class="btn">Cancel</button><button type="button" class="btn btn--primary" data-export-btn>Export…</button></div>
   </div>
 </div>
 
@@ -491,7 +605,7 @@
 <div class="xf-dropover" data-screen="drop" hidden>
   <svg aria-hidden="true" class="ico"><use href="#i-file-up"/></svg>
   <strong>Drop to import into Amarbank</strong>
-  <span>Postman · OpenAPI / Swagger · HAR · voidHTTP</span>
+  <span>Postman · OpenAPI / Swagger · HAR · Insomnia · Bruno · Hoppscotch · voidHTTP</span>
 </div>
 
 <!-- imported -->
@@ -706,7 +820,8 @@
       syncExport();
     });
     const exp = document.querySelector('[data-screen="export"]');
-    const FILE = { void: "trx-service.voidhttp.json", postman: "trx-service.postman_collection.json", har: "trx-service.har" };
+    const FILE = { void: "trx-service.voidhttp.json", postman: "trx-service.postman_collection.json", har: "trx-service.har", insomnia: "trx-service.insomnia.yaml", bruno: "trx-service/ (a new folder)" };
+    const ENV_DESC = { insomnia: "Written into the same file as sub environments", bruno: "Written to <code>environments/</code> in the folder" };
     function syncExport() {
       const f = exp.querySelector('input[name="xf-fmt"]:checked').value;
       const as = exp.querySelector('[data-oa-as] [aria-pressed="true"]').dataset.as;
@@ -717,7 +832,8 @@
       exp.querySelector("[data-fname]").textContent = f === "openapi" ? "trx-service.openapi." + as : FILE[f];
       const oa = f === "openapi";
       exp.querySelector("[data-env-label]").textContent = oa ? "Servers" : "Environments";
-      exp.querySelector("[data-env-desc]").innerHTML = oa ? "Each one's <code>baseUrl</code> becomes a server" : "Collection variables always go along";
+      exp.querySelector("[data-env-desc]").innerHTML = oa ? "Each one's <code>baseUrl</code> becomes a server" : ENV_DESC[f] || "Collection variables always go along";
+      exp.querySelector("[data-export-btn]").textContent = f === "bruno" ? "Choose folder…" : "Export…";
       exp.querySelector("[data-ex-desc]").textContent = oa ? "3 examples, written as responses by status code" : "3 examples, already masked when saved";
       const keep = exp.querySelector('[data-values] [aria-pressed="true"]').dataset.v === "keep";
       exp.querySelector("[data-keep-warn]").hidden = !keep;
@@ -726,7 +842,8 @@
     syncExport();
     document.querySelectorAll("[data-partial]").forEach((c) => { c.indeterminate = true; });
     const h = location.hash.slice(1);
-    if (h === "export-openapi") { exp.querySelector('input[value="openapi"]').checked = true; syncExport(); go("export"); }
+    const fm = h.match(/^export-(openapi|insomnia|bruno)$/);
+    if (fm) { exp.querySelector(`input[value="${fm[1]}"]`).checked = true; syncExport(); go("export"); }
     else go(names.has(h) ? h : "import-file");
   }
 </script>

@@ -16,7 +16,8 @@ export function newRequest(partial: Partial<RequestDef> = {}): RequestDef {
     params: [],
     headers: [],
     body: { mode: "none", raw: "", form: [], multipart: [] },
-    auth: { type: "none" },
+    // a new request takes the auth of its folder or collection (src/lib/inherit.ts) until it is given its own
+    auth: { type: "inherit" },
     ...partial,
   };
 }

@@ -7,6 +7,8 @@ export type MultipartField = KV & { kind: "text" | "file" };
 export type BodyMode = "none" | "json" | "text" | "xml" | "form" | "multipart";
 
 export type Auth =
+  /** use the auth of the nearest folder or collection above that sets one (src/lib/inherit.ts); none when nothing does */
+  | { type: "inherit" }
   | { type: "none" }
   | { type: "bearer"; token: string }
   | { type: "basic"; username: string; password: string }
@@ -57,6 +59,8 @@ export interface ScriptLog {
   /** ms since that script started */
   at: number;
   src: "pre" | "post";
+  /** set when a collection's or folder's script wrote the line */
+  from?: string;
 }
 
 export interface ScriptTest {
@@ -67,13 +71,22 @@ export interface ScriptTest {
   error?: string;
   /** the line of the post-response script it failed on */
   line?: number;
+  /** set when a collection's or folder's script ran the test: its name */
+  from?: string;
 }
 
 /** What the scripts of the last send left: tests, console lines, and the error that stopped one of them. */
 export interface ScriptRun {
   tests: ScriptTest[];
   logs: ScriptLog[];
-  failed?: { src: "pre" | "post"; name: string; message: string; line?: number };
+  failed?: { src: "pre" | "post"; name: string; message: string; line?: number; from?: ScriptLevel };
+}
+
+/** A collection's or folder's script that ran around the request's own; missing means the request's own. */
+export interface ScriptLevel {
+  collectionId: string;
+  folderId?: string;
+  name: string;
 }
 
 /** A GraphQL request: sent as an HTTP POST of `{ query, variables, operationName }` as JSON. */
@@ -593,7 +606,20 @@ export interface ExampleRef {
   exampleId: string;
 }
 
-export interface FolderNode {
+/**
+ * What a collection or folder hands down to the requests inside it (src/lib/inherit.ts).
+ * Only HTTP, GraphQL, gRPC, WebSocket and Socket.IO requests take it; scripts run around HTTP and GraphQL sends.
+ */
+export interface Inherited {
+  /** a folder: missing or "inherit" passes on the one above; a collection: missing means no auth */
+  auth?: Auth;
+  /** sent before the request's own; a row of the same name lower down replaces it */
+  headers?: KV[];
+  /** run before the request's own (pre) and before its own after the response (post), collection first */
+  scripts?: RequestScripts;
+}
+
+export interface FolderNode extends Inherited {
   type: "folder";
   id: string;
   name: string;
@@ -602,7 +628,7 @@ export interface FolderNode {
 
 export type TreeNode = RequestNode | FolderNode;
 
-export interface Collection {
+export interface Collection extends Inherited {
   id: string;
   name: string;
   children: TreeNode[];
@@ -634,6 +660,12 @@ export interface SavedRef {
   nodeId: string;
 }
 
+/** A collection (no folderId) or one of its folders, opened in a tab to edit what its requests inherit. */
+export interface SettingsRef {
+  collectionId: string;
+  folderId?: string;
+}
+
 export interface Tab {
   id: string;
   request: RequestDef;
@@ -641,6 +673,10 @@ export interface Tab {
   dirty: boolean;
   /** The tab shows a saved example: read-only, no Send. */
   example?: ExampleRef;
+  /** The tab edits a collection's or folder's inherited settings, not a request: no Send. `request` is a stand-in. */
+  settings?: SettingsRef;
+  /** the settings as edited in the tab, saved to the collection or folder on Save */
+  draft?: Inherited;
   /** Pinned: sits in the group at the left of the strip, which never scrolls away.
    * ⌘W, middle-click and the bulk closes (other / to the right / to the left) leave it open. */
   pinned?: boolean;

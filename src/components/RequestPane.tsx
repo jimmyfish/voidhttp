@@ -1,9 +1,9 @@
 import "./RequestPane.css";
 import { TitleName } from "./InlineRename";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Select } from "./Select";
 import { useStore } from "../store";
-import type { Auth, BodyMode, RequestDef, Tab } from "../types";
+import type { Auth, BodyMode, RequestDef, RequestScripts, Tab } from "../types";
 import { capRequest } from "../lib/formats/common";
 import { findNode, paramsFromUrl, pathTo, pathVarsFromUrl, urlWithParams } from "../lib/model";
 import { DYNAMIC, fakeReady, resolve, unresolved } from "../lib/vars";
@@ -32,6 +32,8 @@ import { PubsubRequestPane } from "./PubsubPane";
 import { defaultPubsub, isPubsub } from "../lib/pubsub";
 import { defaultGql, gqlFromJson, gqlPayload, isGql } from "../lib/graphql";
 import { GqlQueryEditor, OPEN_GQL_LINE, type OpenGqlLine } from "./GqlPane";
+import { InheritedAuth, InheritedHeaders, ScriptOrder, authCount, useLevels } from "./Inherit";
+import type { Level } from "../lib/inherit";
 
 type Section = "params" | "headers" | "body" | "query" | "auth" | "scripts";
 
@@ -66,6 +68,10 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
   const exCol = ex && collections.find((c) => c.id === ex.collectionId);
   const exNode = exCol ? findNode(exCol.children, ex.nodeId) : undefined;
   const exPath = exCol && exNode ? [exCol.name, ...(pathTo(exCol.children, ex.nodeId) ?? []), exNode.name].join(" / ") : "Request deleted";
+  // the collection and folders it inherits auth, headers and scripts from
+  const levels = useLevels(tab);
+  const inherit = { levels, self: "this request", saved };
+  const authEditor = <AuthEditor auth={req.auth} onChange={(auth) => set({ auth })} inherit={inherit} />;
 
   // where a {{name}} in the address bar gets its value; the environment overrides the collection
   const env = environments.find((e) => e.id === activeEnvId);
@@ -145,8 +151,9 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
     setMenuOpen(false);
     try {
       const scope = scopeFor(tab.id);
-      await fakeReady(req, scope);
-      await navigator.clipboard.writeText(toCurl(prepare(req, scope)));
+      const sent = st.effectiveRequest(tab.id, req);
+      await fakeReady(sent, scope);
+      await navigator.clipboard.writeText(toCurl(prepare(sent, scope)));
       st.notify("cURL copied to clipboard");
     } catch (e) {
       st.notify(`Copy failed: ${e}`);
@@ -210,7 +217,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
         missing={missing}
         path={titlePath}
         saveControls={saveControls}
-        authEditor={<AuthEditor auth={req.auth} onChange={(auth) => set({ auth })} />}
+        authEditor={authEditor}
       />
     );
 
@@ -223,7 +230,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
         missing={missing}
         path={titlePath}
         saveControls={saveControls}
-        authEditor={<AuthEditor auth={req.auth} onChange={(auth) => set({ auth })} />}
+        authEditor={authEditor}
         onKind={pickMethod}
       />
     );
@@ -246,7 +253,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
         missing={missing}
         path={titlePath}
         saveControls={saveControls}
-        authEditor={<AuthEditor auth={req.auth} onChange={(auth) => set({ auth })} />}
+        authEditor={authEditor}
         onKind={pickMethod}
       />
     );
@@ -391,7 +398,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
             {s === "params" && n(enabledParams)}
             {s === "body" && n(req.body.mode !== "none" ? 1 : 0)}
             {s === "headers" && n(enabledHeaders)}
-            {s === "auth" && n(req.auth.type !== "none" ? 1 : 0)}
+            {s === "auth" && n(authCount(levels, req.auth))}
             {s === "scripts" && n(Number(hasScript(req.scripts?.pre)) + Number(hasScript(req.scripts?.post)))}
           </button>
         ))}
@@ -424,11 +431,26 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
               </p>
             </>
           )}
-          {section === "headers" && <KVEditor rows={req.headers} nameLabel="Header" addLabel="Add a header" onChange={(headers) => set({ headers })} />}
+          {section === "headers" && (
+            <>
+              <KVEditor rows={req.headers} nameLabel="Header" addLabel="Add a header" onChange={(headers) => set({ headers })} />
+              <InheritedHeaders levels={levels} own={req.headers} />
+            </>
+          )}
           {section === "body" && <BodyEditor tab={tab} />}
           {section === "query" && <GqlQueryEditor tab={tab} />}
-          {section === "auth" && <AuthEditor auth={req.auth} onChange={(auth) => set({ auth })} />}
-          {section === "scripts" && <ScriptsEditor tab={tab} phase={phase} setPhase={setPhase} />}
+          {section === "auth" && authEditor}
+          {section === "scripts" && (
+            <ScriptsEditor
+              scripts={req.scripts ?? {}}
+              onChange={(scripts) => set({ scripts })}
+              phase={phase}
+              setPhase={setPhase}
+              // the line the last run failed on, while the failing script is this one (not one above)
+              mark={tab.scripts?.failed?.src === phase && !tab.scripts.failed.from ? tab.scripts.failed.line : undefined}
+              order={<ScriptOrder levels={levels} phase={phase} self="this request" />}
+            />
+          )}
         </fieldset>
       </div>
     </div>
@@ -528,19 +550,34 @@ const SCRIPT_TEXT = {
   },
 };
 
-function ScriptsEditor({ tab, phase, setPhase }: { tab: Tab; phase: "pre" | "post"; setPhase: (p: "pre" | "post") => void }) {
-  const update = useStore((s) => s.updateRequest);
+/** Pre-request and post-response scripts of a request, or of a collection or folder (run around each request in it). */
+export function ScriptsEditor({
+  scripts,
+  onChange,
+  phase,
+  setPhase,
+  mark,
+  order,
+  hint,
+}: {
+  scripts: RequestScripts;
+  onChange: (s: RequestScripts) => void;
+  phase: "pre" | "post";
+  setPhase: (p: "pre" | "post") => void;
+  /** a line to mark as the one the last run failed on */
+  mark?: number;
+  /** above the editor: the order the levels' scripts run in */
+  order?: ReactNode;
+  /** in place of the line under the editor */
+  hint?: ReactNode;
+}) {
   const runScripts = useStore((s) => s.settings.runScripts !== false);
   const envName = useStore((s) => s.environments.find((e) => e.id === s.activeEnvironmentId)?.name);
   const openModal = useStore((s) => s.openModal);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const scripts = tab.request.scripts ?? {};
   const code = scripts[phase] ?? "";
-  const set = (v: string) => update(tab.id, { scripts: { ...scripts, [phase]: v } });
-  // the line the last run failed on, while the script is the one that failed
-  const failed = tab.scripts?.failed;
-  const mark = failed?.src === phase ? failed.line : undefined;
+  const set = (v: string) => onChange({ ...scripts, [phase]: v });
 
   useEffect(() => {
     if (!open) return;
@@ -595,6 +632,7 @@ function ScriptsEditor({ tab, phase, setPhase }: { tab: Tab; phase: "pre" | "pos
           )}
         </div>
       </div>
+      {order}
       <CodeArea
         value={code}
         js
@@ -611,7 +649,7 @@ function ScriptsEditor({ tab, phase, setPhase }: { tab: Tab; phase: "pre" | "pos
         }
       />
       {runScripts ? (
-        <span className="script-hint">
+        hint ?? <span className="script-hint">
           {phase === "pre" ? (
             <>
               Runs before Send. Changes to <code>pm.request</code> go on the wire; <code>pm.environment.set</code>{" "}
@@ -633,9 +671,15 @@ function ScriptsEditor({ tab, phase, setPhase }: { tab: Tab; phase: "pre" | "pos
   );
 }
 
-function AuthEditor({ auth, onChange }: { auth: Auth; onChange: (a: Auth) => void }) {
+/**
+ * Auth of a request, folder or collection. `inherit` offers "Inherit from parent" and says what that sends:
+ * the levels above, what is being edited ("this request"), and whether it is saved anywhere. A collection has
+ * nothing above it, so it gets no `inherit`.
+ */
+export function AuthEditor({ auth, onChange, inherit }: { auth: Auth; onChange: (a: Auth) => void; inherit?: { levels: Level[]; self: string; saved: boolean } }) {
   const switchType = (type: Auth["type"]) => {
     switch (type) {
+      case "inherit":
       case "none":
         return onChange({ type });
       case "bearer":
@@ -650,13 +694,15 @@ function AuthEditor({ auth, onChange }: { auth: Auth; onChange: (a: Auth) => voi
     <div>
       <label className="form-row">
         <span>Type</span>
-        <Select className="field" value={auth.type} onChange={(e) => switchType(e.target.value as Auth["type"])}>
+        <Select className="field" value={auth.type === "inherit" && !inherit ? "none" : auth.type} onChange={(e) => switchType(e.target.value as Auth["type"])}>
+          {inherit && <option value="inherit">Inherit from parent</option>}
           <option value="none">No auth</option>
           <option value="bearer">Bearer token</option>
           <option value="basic">Basic auth</option>
           <option value="apikey">API key</option>
         </Select>
       </label>
+      {auth.type === "inherit" && inherit && <InheritedAuth {...inherit} />}
       {auth.type === "bearer" && (
         <label className="form-row">
           <span>Token</span>

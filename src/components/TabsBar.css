@@ -4,6 +4,8 @@
 .tab[aria-current="page"] .tab-main .name { font-weight: 600; }
 /* the method never squeezes: a shrinking tab gives up name letters, never the label (or the compact-mode dot) */
 .tab-main .m { width: auto; flex-shrink: 0; }
+/* a collection's or folder's settings tab: its icon where a request shows its method */
+.tab-main .tab-kind { width: 14px; height: 14px; flex-shrink: 0; color: var(--color-muted); }
 .tab-main:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 /* ---------- pinned tabs ----------
  * Pinned tabs live in their own group at the start of the strip, sticky to its left edge, so they stay put while

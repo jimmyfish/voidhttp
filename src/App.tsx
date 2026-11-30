@@ -6,6 +6,7 @@ import { Sidebar, type SideView } from "./components/Sidebar";
 import { TabsBar } from "./components/TabsBar";
 import { RequestPane } from "./components/RequestPane";
 import { ResponsePane } from "./components/ResponsePane";
+import { InheritPane } from "./components/InheritPane";
 import { Modals } from "./components/Modals";
 import { Home } from "./components/Home";
 import { ProjectTile } from "./components/ProjectIcon";
@@ -294,7 +295,12 @@ export default function App() {
             {!sideHidden && <Sidebar view={view} onResizeStart={startSideResize} />}
             <main className="work">
               <TabsBar />
-              {tab && (
+              {tab?.settings && (
+                <div className="work-body">
+                  <InheritPane key={tab.id} tab={tab} />
+                </div>
+              )}
+              {tab && !tab.settings && (
                 <div
                   className={`work-body${sideSplit ? " split" : ""}`}
                   ref={bodyRef}

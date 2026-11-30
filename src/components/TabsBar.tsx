@@ -11,6 +11,8 @@ import {
   ArrowRightToLine,
   Bookmark,
   CopyX,
+  Folder,
+  Layers,
   PanelLeftClose,
   PanelLeftOpen,
   Pin,
@@ -189,9 +191,16 @@ export function TabsBar() {
         title={t.request.url ? `${t.request.name}\n${t.request.url}` : t.request.name}
         onClick={() => s.setActiveTab(t.id)}
       >
-        {t.example ? <Bookmark {...ico} className="ico ex-ico" /> : <span className={`m m-${t.request.method}`}>{methodLabel(t.request.method)}</span>}
+        {/* a collection's or folder's settings: its icon where a request shows its method */}
+        {t.settings ? (
+          t.settings.folderId ? <Folder {...ico} className="ico tab-kind" /> : <Layers {...ico} className="ico tab-kind" />
+        ) : t.example ? (
+          <Bookmark {...ico} className="ico ex-ico" />
+        ) : (
+          <span className={`m m-${t.request.method}`}>{methodLabel(t.request.method)}</span>
+        )}
         <span className="name">{t.request.name}</span>
-        {t.dirty && t.savedRef && <span className="dirty" role="img" aria-label="Unsaved changes" />}
+        {t.dirty && (t.savedRef || t.settings) && <span className="dirty" role="img" aria-label="Unsaved changes" />}
       </button>
       {t.pinned ? (
         <button type="button" className="icon-btn unpin" title="Pinned · click to unpin" aria-label={`Unpin ${t.request.name}`} onClick={() => s.pinTab(t.id, false)}>

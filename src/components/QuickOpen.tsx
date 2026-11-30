@@ -2,7 +2,7 @@ import "./QuickOpen.css";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../store";
 import type { Collection, Tab, TreeNode } from "../types";
-import { findNode, methodLabel } from "../lib/model";
+import { findNode, methodLabel, pathTo } from "../lib/model";
 import { ago } from "../lib/time";
 import { KEYS, act, tabKey } from "../shortcuts";
 import { ProjectTile } from "./ProjectIcon";
@@ -11,6 +11,7 @@ import {
   Braces,
   ChevronRight,
   CircleX,
+  Folder,
   FolderPlus,
   House,
   Import,
@@ -128,6 +129,12 @@ function* requests(collections: Collection[]): Generator<Found> {
 
 /** "trx-service / Customers" for a saved request, else the URL. */
 function pathOf(collections: Collection[], tab: Tab): string {
+  if (tab.settings) {
+    const col = collections.find((c) => c.id === tab.settings!.collectionId);
+    if (!tab.settings.folderId) return "Collection settings";
+    const trail = col ? (pathTo(col.children, tab.settings.folderId) ?? []) : [];
+    return `${[col?.name ?? "", ...trail].join(" / ")} · folder settings`;
+  }
   const ref = tab.savedRef ?? tab.example;
   if (ref) {
     for (const f of requests(collections.filter((c) => c.id === ref.collectionId))) {
@@ -191,10 +198,10 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
       const reopen = st.lastClosedTab();
       const dark = document.documentElement.dataset.theme === "dark";
       const list: { group: string; icon: ReactNode; name: string; where?: string; keys?: string; run: () => void; when?: boolean }[] = [
-        { group: "Request", icon: <Send {...ico} />, name: "Send request", keys: KEYS.send, run: act.send, when: !!active && !active.example },
+        { group: "Request", icon: <Send {...ico} />, name: "Send request", keys: KEYS.send, run: act.send, when: !!active && !active.example && !active.settings },
         { group: "Request", icon: <CircleX {...ico} />, name: "Cancel request", keys: KEYS.cancel, run: act.cancel, when: !!active?.inflightId },
         { group: "Request", icon: <Save {...ico} />, name: "Save", keys: KEYS.save, run: act.save, when: !!active && !active.example },
-        { group: "Request", icon: <Save {...ico} />, name: "Save as…", keys: KEYS.saveAs, run: act.saveAs, when: !!active && !active.example },
+        { group: "Request", icon: <Save {...ico} />, name: "Save as…", keys: KEYS.saveAs, run: act.saveAs, when: !!active && !active.example && !active.settings },
         { group: "Request", icon: <Link {...ico} />, name: "Go to URL", keys: KEYS.focusUrl, run: act.focusUrl, when: !!active },
         { group: "Tabs", icon: <Plus {...ico} />, name: "New tab", keys: KEYS.newTab, run: act.newTab },
         { group: "Tabs", icon: <X {...ico} />, name: "Close tab", keys: KEYS.closeTab, run: act.closeTab, when: !!active && !active.pinned },
@@ -240,10 +247,10 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
     const tabItems: Item[] = tabs.map((t, i) => ({
       id: `t${t.id}`,
       group: "Open tabs",
-      lead: t.example ? <ExIcon /> : <Method m={t.request.method} />,
+      lead: t.settings ? t.settings.folderId ? <Folder {...ico} /> : <Layers {...ico} /> : t.example ? <ExIcon /> : <Method m={t.request.method} />,
       name: t.request.name,
       where: pathOf(collections, t),
-      dirty: t.dirty && !!t.savedRef,
+      dirty: t.dirty && (!!t.savedRef || !!t.settings),
       trail: tabKey(i, tabs.length) && <kbd>{tabKey(i, tabs.length)}</kbd>,
       score: -i,
       run: () => go(() => st.setActiveTab(t.id)),

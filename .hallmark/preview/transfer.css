@@ -175,3 +175,8 @@
 /* OpenAPI export: rows shown for one format only */
 .xf-opts .set-item[hidden], .xf-hint[hidden] { display: none; }
 .xf-opts-full + .xf-hint { margin: var(--space-sm) 0 0; }
+
+/* Insomnia, Bruno, Hoppscotch (under design, 2026-11-29): six export formats as a two-column grid of shorter cards */
+.xf-fmts--2 { grid-template-columns: 1fr 1fr; }
+.xf-fmts--2 .xf-fmt .desc code { font: var(--text-xs) var(--font-mono); color: var(--color-ink-2); }
+.xf-formats span code { font: var(--text-xs) var(--font-mono); color: var(--color-ink-2); }

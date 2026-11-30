@@ -176,6 +176,9 @@ pub fn run() {
             files::read_text_file,
             files::read_ref_file,
             files::write_text_file,
+            files::path_is_dir,
+            files::read_bruno_folder,
+            files::write_bruno_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running voidHTTP");

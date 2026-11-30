@@ -31,6 +31,8 @@ import { looksLikeCurl, parseCurl } from "../lib/curl";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput, type VarInfo } from "./UrlInput";
 import { KVEditor } from "./KVEditor";
+import { InheritedHeaders, authCount, useLevels } from "./Inherit";
+import { withInherited } from "../lib/inherit";
 import { CodeArea } from "./CodeArea";
 import {
   Braces,
@@ -88,6 +90,8 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
   const st = useStore.getState(); // actions only
 
   const req = tab.request;
+  // the collection and folders it takes auth and headers from
+  const levels = useLevels(tab);
   const def: GrpcDef = req.grpc ?? defaultGrpc(req.url);
   const setDef = (patch: Partial<GrpcDef>) => update(tab.id, { grpc: { ...def, ...patch } });
   const ex = tab.example;
@@ -95,7 +99,8 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
   const streamsOut = clientStreams(def.stream);
 
   // on every render: variables fill in within the render budget; a send prepares again with the full one
-  const call = prepareGrpc(req, scopeFor(tab.id), settings, RENDER_GROWTH);
+  // with what it inherits: reflection and Copy as grpcurl need the same metadata and auth as the call
+  const call = prepareGrpc(withInherited(req, levels), scopeFor(tab.id), settings, RENDER_GROWTH);
   const key = schemaKey(call);
   const schema = useSchema(key);
   const load = () => loadSchema(call);
@@ -272,7 +277,7 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
           <button key={s} type="button" className="subtab" aria-pressed={section === s} onClick={() => setSection(s)}>
             {s[0].toUpperCase() + s.slice(1)}
             {s === "metadata" && n(enabledMeta)}
-            {s === "auth" && n(req.auth.type !== "none" ? 1 : 0)}
+            {s === "auth" && n(authCount(levels, req.auth))}
           </button>
         ))}
         <button type="button" className="icon-btn push" title="Copy as grpcurl" aria-label="Copy as grpcurl" onClick={copyGrpcurl}>
@@ -288,6 +293,7 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
           {section === "metadata" && (
             <>
               <KVEditor rows={req.headers} nameLabel="Key" addLabel="Add a key" onChange={(headers) => update(tab.id, { headers })} />
+              <InheritedHeaders levels={levels} own={req.headers} />
               <p className="kv-note">
                 Keys are sent in lowercase. A key ending in <code>-bin</code> takes a base64 value. Unary calls use the timeout in Request
                 settings as their deadline; streams stay open until they end or you cancel.

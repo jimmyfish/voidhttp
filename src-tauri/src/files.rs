@@ -108,9 +108,234 @@ pub async fn write_text_file(path: String, contents: String) -> Result<(), Strin
     Ok(())
 }
 
+// ---------- Bruno collection folders ----------
+
+/// One file of a collection folder, by its path inside the folder (`/` between parts).
+#[derive(serde::Serialize, serde::Deserialize, Debug)]
+pub struct FolderFile {
+    pub path: String,
+    pub text: String,
+}
+
+/// More `.bru` and `.json` files than any real collection holds.
+const MAX_FOLDER_FILES: usize = 5000;
+/// All files of one folder together: the same limit as one file.
+const MAX_FOLDER_BYTES: u64 = MAX_READ;
+/// Folders inside folders, at most this deep.
+const MAX_FOLDER_DEPTH: usize = 16;
+
+/// Whether a dropped path is a folder (a Bruno collection) rather than a file.
+#[tauri::command]
+pub async fn path_is_dir(path: String) -> bool {
+    tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_dir())
+}
+
+/// The `.bru` and `.json` files of a Bruno collection folder the person picked or dropped.
+/// Nothing outside the folder is read: symlinks are not followed (files or folders), hidden folders
+/// and `node_modules` are skipped, and voidHTTP's own data is never read, even when it sits below.
+#[tauri::command]
+pub async fn read_bruno_folder(app: tauri::AppHandle, path: String) -> Result<Vec<FolderFile>, String> {
+    use tauri::Manager;
+    let mut own = vec![];
+    if let Ok(d) = crate::store::vault_dir(&app) {
+        own.push(d);
+    }
+    if let Ok(d) = app.path().app_data_dir() {
+        own.push(d);
+    }
+    read_folder(&path, &own).await
+}
+
+async fn read_folder(path: &str, own: &[std::path::PathBuf]) -> Result<Vec<FolderFile>, String> {
+    let root = tokio::fs::canonicalize(path)
+        .await
+        .map_err(|e| format!("cannot read {path}: {e}"))?;
+    let meta = tokio::fs::metadata(&root)
+        .await
+        .map_err(|e| format!("cannot read {path}: {e}"))?;
+    if !meta.is_dir() {
+        return Err(format!("{path} is not a folder"));
+    }
+    let mut own_real = vec![];
+    for d in own {
+        if let Ok(d) = tokio::fs::canonicalize(d).await {
+            if root.starts_with(&d) {
+                return Err(format!("{path} is voidHTTP's own data"));
+            }
+            own_real.push(d);
+        }
+    }
+    let mut out = vec![];
+    let mut total: u64 = 0;
+    let mut stack = vec![(root.clone(), String::new(), 0usize)];
+    while let Some((dir, rel, depth)) = stack.pop() {
+        let mut entries = tokio::fs::read_dir(&dir)
+            .await
+            .map_err(|e| format!("cannot read {}: {e}", dir.display()))?;
+        let mut found = vec![];
+        while let Some(entry) = entries
+            .next_entry()
+            .await
+            .map_err(|e| format!("cannot read {}: {e}", dir.display()))?
+        {
+            found.push(entry);
+        }
+        found.sort_by_key(|e| e.file_name());
+        for entry in found {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || name == "node_modules" {
+                continue;
+            }
+            // the entry itself, not what a symlink points at: a link is never followed
+            let Ok(kind) = entry.file_type().await else { continue };
+            if kind.is_symlink() {
+                continue;
+            }
+            let rel_path = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+            let real = entry.path();
+            if own_real.iter().any(|d| real.starts_with(d)) {
+                continue;
+            }
+            if kind.is_dir() {
+                if depth < MAX_FOLDER_DEPTH {
+                    stack.push((real, rel_path, depth + 1));
+                }
+                continue;
+            }
+            if !kind.is_file() {
+                continue;
+            }
+            let ext = real.extension().map(|e| e.to_string_lossy().to_lowercase());
+            if !matches!(ext.as_deref(), Some("bru" | "json")) {
+                continue;
+            }
+            // the folder may have changed since the listing: the file must still resolve inside it
+            let resolved = tokio::fs::canonicalize(&real)
+                .await
+                .map_err(|e| format!("cannot read {rel_path}: {e}"))?;
+            if !resolved.starts_with(&root) || resolved != real {
+                continue;
+            }
+            if out.len() >= MAX_FOLDER_FILES {
+                return Err(format!("{path} holds more than {MAX_FOLDER_FILES} .bru and .json files"));
+            }
+            let len = entry.metadata().await.map(|m| m.len()).unwrap_or(0);
+            total += len;
+            if total > MAX_FOLDER_BYTES {
+                return Err(format!("the files in {path} are larger than 64 MB in all"));
+            }
+            let bytes = tokio::fs::read(&resolved)
+                .await
+                .map_err(|e| format!("cannot read {rel_path}: {e}"))?;
+            let text = String::from_utf8(bytes).map_err(|_| format!("{rel_path} is not UTF-8 text"))?;
+            out.push(FolderFile { path: rel_path, text });
+        }
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(out)
+}
+
+/// More files than any export writes.
+const MAX_WRITE_FILES: usize = 20000;
+
+/// One part of a path inside the new folder: a plain name, nothing that climbs out or hides.
+fn plain_part(p: &str) -> bool {
+    !p.is_empty() && p != "." && p != ".." && !p.starts_with('.') && !p.contains(['/', '\\', '\0'])
+}
+
+/// Writes a Bruno collection as a NEW folder `name` inside `parent`. A folder already there is used
+/// only when it is empty. Everything is written into a fresh hidden folder beside it first, then renamed
+/// into place, so a failed export leaves nothing half-written, and a planted symlink is never followed.
+#[tauri::command]
+pub async fn write_bruno_folder(parent: String, name: String, files: Vec<FolderFile>) -> Result<String, String> {
+    if !plain_part(&name) {
+        return Err(format!("“{name}” is not a folder name"));
+    }
+    if files.len() > MAX_WRITE_FILES {
+        return Err(format!("more than {MAX_WRITE_FILES} files"));
+    }
+    for f in &files {
+        if !f.path.split('/').all(plain_part) {
+            return Err(format!("{} is not a path inside the folder", f.path));
+        }
+    }
+    let base = tokio::fs::canonicalize(&parent)
+        .await
+        .map_err(|e| format!("cannot write to {parent}: {e}"))?;
+    if !tokio::fs::metadata(&base).await.is_ok_and(|m| m.is_dir()) {
+        return Err(format!("{parent} is not a folder"));
+    }
+    let target = base.join(&name);
+    let mut replace_empty = false;
+    if let Ok(meta) = tokio::fs::symlink_metadata(&target).await {
+        if !meta.is_dir() {
+            return Err(format!("{name} already exists in that folder and is not a folder"));
+        }
+        let mut entries = tokio::fs::read_dir(&target)
+            .await
+            .map_err(|e| format!("cannot read {}: {e}", target.display()))?;
+        let empty = entries
+            .next_entry()
+            .await
+            .map_err(|e| format!("cannot read {}: {e}", target.display()))?
+            .is_none();
+        if !empty {
+            return Err(format!("{name} already exists in that folder and is not empty"));
+        }
+        replace_empty = true;
+    }
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = base.join(format!(".{name}.{}-{nonce:x}.tmp", std::process::id()));
+    // create_dir, not create_dir_all: it fails if anything (a planted link included) is already there
+    tokio::fs::create_dir(&tmp)
+        .await
+        .map_err(|e| format!("cannot write {}: {e}", target.display()))?;
+    let written = async {
+        use tokio::io::AsyncWriteExt;
+        for f in &files {
+            let mut dir = tmp.clone();
+            let parts: Vec<&str> = f.path.split('/').collect();
+            for part in &parts[..parts.len() - 1] {
+                dir.push(part);
+                match tokio::fs::symlink_metadata(&dir).await {
+                    Ok(m) if m.is_dir() => {}
+                    Ok(_) => return Err(format!("{} is not a folder", f.path)),
+                    Err(_) => tokio::fs::create_dir(&dir).await.map_err(|e| format!("cannot write {}: {e}", f.path))?,
+                }
+            }
+            let mut file = tokio::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(dir.join(parts[parts.len() - 1]))
+                .await
+                .map_err(|e| format!("cannot write {}: {e}", f.path))?;
+            file.write_all(f.text.as_bytes()).await.map_err(|e| format!("cannot write {}: {e}", f.path))?;
+            file.flush().await.map_err(|e| format!("cannot write {}: {e}", f.path))?;
+        }
+        if replace_empty {
+            // fails if something was put there meanwhile, which is what we want
+            tokio::fs::remove_dir(&target)
+                .await
+                .map_err(|e| format!("{name} already exists in that folder and is not empty: {e}"))?;
+        }
+        tokio::fs::rename(&tmp, &target)
+            .await
+            .map_err(|e| format!("cannot write {}: {e}", target.display()))
+    }
+    .await;
+    if let Err(e) = written {
+        let _ = tokio::fs::remove_dir_all(&tmp).await;
+        return Err(e);
+    }
+    Ok(target.to_string_lossy().into_owned())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{read_ref, write_text_file};
+    use super::{read_folder, read_ref, write_bruno_folder, write_text_file, FolderFile};
     use std::fs;
 
     #[test]
@@ -168,6 +393,82 @@ mod tests {
         assert_eq!(fs::read_to_string(dir.join("zshrc")).unwrap(), "ORIGINAL");
         assert_eq!(fs::read_to_string(&target).unwrap(), "{\"a\":1}");
         assert!(!fs::symlink_metadata(&target).unwrap().file_type().is_symlink());
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn a_bruno_folder_is_read_without_following_links_out_of_it() {
+        let home = std::env::temp_dir().join(format!("voidhttp-bru-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let col = home.join("work").join("api-bruno");
+        fs::create_dir_all(col.join("customers")).unwrap();
+        fs::create_dir_all(col.join(".git")).unwrap();
+        fs::create_dir_all(col.join("node_modules/pkg")).unwrap();
+        fs::create_dir_all(home.join("outside")).unwrap();
+        fs::create_dir_all(home.join("vault")).unwrap();
+        fs::write(home.join("outside/secret.bru"), "CANARY-OUTSIDE").unwrap();
+        fs::write(home.join("secret.json"), "CANARY-FILE").unwrap();
+        fs::write(col.join("bruno.json"), "{\"name\":\"api\"}").unwrap();
+        fs::write(col.join("health.bru"), "meta {\n  name: Health\n}\n").unwrap();
+        fs::write(col.join("customers/list.bru"), "get {\n  url: x\n}\n").unwrap();
+        fs::write(col.join("notes.txt"), "not read").unwrap();
+        fs::write(col.join(".git/config.bru"), "CANARY-HIDDEN").unwrap();
+        fs::write(col.join("node_modules/pkg/x.json"), "CANARY-MODULES").unwrap();
+        // a file link and a folder link, both pointing out of the collection
+        std::os::unix::fs::symlink("../../secret.json", col.join("leak.json")).unwrap();
+        std::os::unix::fs::symlink("../../outside", col.join("linked")).unwrap();
+        let read = tauri::async_runtime::block_on(read_folder(&col.to_string_lossy(), &[])).unwrap();
+        let paths: Vec<&str> = read.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["bruno.json", "customers/list.bru", "health.bru"]);
+        assert!(read.iter().all(|f| !f.text.contains("CANARY")));
+        // voidHTTP's own data is refused as a folder, and skipped below one
+        fs::write(home.join("vault/workspace.json"), "CANARY-VAULT").unwrap();
+        let own = [home.join("vault")];
+        let err = tauri::async_runtime::block_on(read_folder(&home.join("vault").to_string_lossy(), &own)).unwrap_err();
+        assert!(err.contains("own data"), "{err}");
+        let all = tauri::async_runtime::block_on(read_folder(&home.to_string_lossy(), &own)).unwrap();
+        assert!(all.iter().all(|f| !f.text.contains("CANARY-VAULT")));
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_bruno_export_makes_a_new_folder_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("voidhttp-bru-write-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("exports/taken")).unwrap();
+        fs::create_dir_all(dir.join("exports/empty")).unwrap();
+        fs::create_dir_all(dir.join("elsewhere")).unwrap();
+        fs::write(dir.join("exports/taken/keep.bru"), "KEEP").unwrap();
+        let parent = dir.join("exports").to_string_lossy().into_owned();
+        let files = || {
+            vec![
+                FolderFile { path: "bruno.json".into(), text: "{}".into() },
+                FolderFile { path: "customers/folder.bru".into(), text: "meta {}".into() },
+                FolderFile { path: "customers/List.bru".into(), text: "get {}".into() },
+            ]
+        };
+        let write = |name: &str, files: Vec<FolderFile>| tauri::async_runtime::block_on(write_bruno_folder(parent.clone(), name.into(), files));
+
+        let out = write("api", files()).unwrap();
+        assert!(out.ends_with("api"));
+        assert_eq!(fs::read_to_string(dir.join("exports/api/customers/List.bru")).unwrap(), "get {}");
+        // an empty folder may be used, a folder with something in it may not
+        write("empty", files()).unwrap();
+        assert!(dir.join("exports/empty/bruno.json").is_file());
+        assert!(write("taken", files()).unwrap_err().contains("not empty"));
+        assert_eq!(fs::read_to_string(dir.join("exports/taken/keep.bru")).unwrap(), "KEEP");
+        assert!(!dir.join("exports/taken/bruno.json").exists());
+        // a link planted where the folder goes is not followed
+        std::os::unix::fs::symlink("../elsewhere", dir.join("exports/planted")).unwrap();
+        assert!(write("planted", files()).is_err());
+        assert_eq!(fs::read_dir(dir.join("elsewhere")).unwrap().count(), 0);
+        // paths that climb out, hide, or name the folder oddly are refused before anything is written
+        assert!(write("bad", vec![FolderFile { path: "../x.bru".into(), text: String::new() }]).is_err());
+        assert!(write("bad", vec![FolderFile { path: "a/.hidden".into(), text: String::new() }]).is_err());
+        assert!(write("../up", files()).is_err());
+        assert!(!dir.join("exports/bad").exists());
+        // no temporary folder is left behind
+        let left: Vec<_> = fs::read_dir(dir.join("exports")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with('.')).collect();
+        assert!(left.is_empty(), "{left:?}");
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -6,7 +6,8 @@ import { sourceFromPath } from "../lib/files";
 
 /**
  * A file dragged over the window shows where it will go; dropping it opens Import with that file.
- * Tauri hands over the dropped paths, so OpenAPI can also read the `$ref` files beside it.
+ * Tauri hands over the dropped paths, so OpenAPI can also read the `$ref` files beside it,
+ * and a dropped folder is read as a Bruno collection.
  */
 export function DropImport() {
   const [over, setOver] = useState(false);
@@ -41,7 +42,7 @@ export function DropImport() {
     <div className="xf-dropover" aria-hidden="true">
       <FileUp size={40} strokeWidth={1.5} className="ico" />
       <strong>Drop to import{project ? ` into ${project}` : ""}</strong>
-      <span>Postman · OpenAPI / Swagger · HAR · voidHTTP</span>
+      <span>Postman · OpenAPI / Swagger · HAR · Insomnia · Bruno · Hoppscotch · voidHTTP</span>
     </div>
   );
 }

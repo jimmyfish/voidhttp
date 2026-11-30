@@ -2,7 +2,7 @@
  * voidHTTP's own export: collections and environments exactly as stored, so nothing is lost
  * (gRPC calls, saved examples, environment colours). Ids are made fresh on import.
  */
-import type { Auth, Collection, Environment, GqlDef, GrpcDef, GrpcResult, KafkaDef, KV, MqttDef, MqttSub, MultipartField, PubsubDef, RequestNode, RequestScripts, SioDef, TreeNode, WsDef } from "../../types";
+import type { Auth, Collection, Environment, GqlDef, GrpcDef, GrpcResult, Inherited, KafkaDef, KV, MqttDef, MqttSub, MultipartField, PubsubDef, RequestNode, RequestScripts, SioDef, TreeNode, WsDef } from "../../types";
 import { defaultSio } from "../sio";
 import { defaultKafka } from "../kafka";
 import { defaultMqtt } from "../mqtt";
@@ -40,7 +40,19 @@ function saneAuth(a: Any): Auth {
   if (a.type === "bearer") return { type: "bearer", token: text(a.token) };
   if (a.type === "basic") return { type: "basic", username: text(a.username), password: text(a.password) };
   if (a.type === "apikey") return { type: "apikey", key: text(a.key), value: text(a.value), in: a.in === "query" ? "query" : "header" };
+  if (a.type === "inherit") return { type: "inherit" };
   return { type: "none" };
+}
+
+/** A collection's or folder's inherited settings (src/lib/inherit.ts), each part only when the file has it. */
+function saneInherited(n: Any): Inherited {
+  const headers = rows(n.headers);
+  const scripts = saneScripts(n.scripts);
+  return {
+    ...(n.auth && typeof n.auth === "object" && { auth: saneAuth(n.auth) }),
+    ...(headers.length && { headers }),
+    ...(scripts && { scripts }),
+  };
 }
 
 /** A gRPC call's settings with every field of the type the app expects; anything that is not an object is dropped. */
@@ -240,7 +252,8 @@ function saneScripts(v: Any): RequestScripts | undefined {
 /** Fills fields a hand-edited or older file may miss, and gives every field its type, so the rest of the app can trust the shape. */
 function sane(n: Any): TreeNode | null {
   if (!n || typeof n !== "object") return null;
-  if (n.type === "folder") return { type: "folder", id: uid(), name: text(n.name, "Folder"), children: (Array.isArray(n.children) ? n.children : []).map(sane).filter(Boolean) as TreeNode[] };
+  if (n.type === "folder")
+    return { type: "folder", id: uid(), name: text(n.name, "Folder"), ...saneInherited(n), children: (Array.isArray(n.children) ? n.children : []).map(sane).filter(Boolean) as TreeNode[] };
   if (n.type !== "request") return null;
   const base = newRequest();
   const body = n.body && typeof n.body === "object" ? n.body : {};
@@ -318,6 +331,7 @@ export function importNative(doc: Any): ImportPlan {
     (Array.isArray(doc.collections) ? doc.collections : []).map((c: Any) => ({
       id: uid(),
       name: String(c.name ?? "Imported collection"),
+      ...saneInherited(c),
       children: (Array.isArray(c.children) ? c.children : []).map(sane).filter(Boolean) as TreeNode[],
       variables: rows(c.variables),
     })),

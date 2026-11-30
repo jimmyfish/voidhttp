@@ -17,7 +17,9 @@ import { BodyViewer, ExampleBanner, PairsTable, useTabExample } from "./Response
 import { LayoutSwitch } from "./LayoutSwitch";
 import { RunBanner, RunsButton } from "./Runs";
 import { BookmarkPlus, CircleCheck, CircleX, Copy, Trash2, TriangleAlert, ico } from "./Icon";
-import { OPEN_SCRIPT, hasScript, type OpenScript } from "../lib/script";
+import { OPEN_SCRIPT, type OpenScript } from "../lib/script";
+import { scriptChain, settingsRefOf } from "../lib/inherit";
+import { useLevels } from "./Inherit";
 import { gqlErrors, isGql, type GqlError } from "../lib/graphql";
 import { OPEN_GQL_LINE, type OpenGqlLine } from "./GqlPane";
 
@@ -42,7 +44,9 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   const gql = isGql(tab.request);
   const errors = useMemo(() => (gql && res && res.bodyEncoding === "utf8" ? gqlErrors(res.body) : []), [gql, res]);
   // Tests and Console show for a request with scripts, or after a send that ran some
-  const scripted = !!run || hasScript(tab.request.scripts?.pre) || hasScript(tab.request.scripts?.post);
+  // (its own, or ones its collection or folders run around it)
+  const levels = useLevels(tab);
+  const scripted = !!run || scriptChain(levels, tab.request.scripts, "pre").length > 0 || scriptChain(levels, tab.request.scripts, "post").length > 0;
 
   const shell = (children: React.ReactNode, role?: string) => (
     <section className="response" style={{ flexGrow: grow }} aria-label="Response" role={role}>
@@ -125,7 +129,7 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       className="icon-btn"
       title="Save as example"
       aria-label="Save as example"
-      onClick={() => openModal({ kind: "example", request: tab.request, response: res, target: tab.savedRef })}
+      onClick={() => openModal({ kind: "example", request: useStore.getState().effectiveRequest(tab.id), response: res, target: tab.savedRef })}
     >
       <BookmarkPlus {...ico} />
     </button>
@@ -250,22 +254,31 @@ const openScript = (detail: OpenScript) => window.dispatchEvent(new CustomEvent(
 /** The error that stopped a script, with a way back to it. */
 function ScriptFail({ run, tabId }: { run: ScriptRun; tabId: string }) {
   const sendTab = useStore((s) => s.sendTab);
+  const openSettings = useStore((s) => s.openSettings);
   const f = run.failed;
   if (!f) return null;
+  // a collection's or folder's script: its settings tab has the editor
+  const where = f.from ? ` in ${f.from.name}` : "";
   return (
     <div className="script-fail" role="alert">
       <strong>
         <TriangleAlert {...ico} />
-        {f.src === "pre" ? "Pre-request script failed. The request was not sent." : "Post-response script failed."}
+        {f.src === "pre" ? `Pre-request script${where} failed. The request was not sent.` : `Post-response script${where} failed.`}
       </strong>
       <span className="msg">
         {f.name}: {f.message}
         {f.line ? ` · line ${f.line}` : ""}
       </span>
       <div className="acts">
-        <button type="button" className="link" onClick={() => openScript({ tabId, src: f.src })}>
-          {f.line ? `Go to line ${f.line}` : "Open script"}
-        </button>
+        {f.from ? (
+          <button type="button" className="link" onClick={() => openSettings(settingsRefOf(f.from!))}>
+            Open {f.from.name} settings
+          </button>
+        ) : (
+          <button type="button" className="link" onClick={() => openScript({ tabId, src: f.src })}>
+            {f.line ? `Go to line ${f.line}` : "Open script"}
+          </button>
+        )}
         {f.src === "pre" && (
           <button type="button" className="link" onClick={() => sendTab(tabId, { skipScripts: true })}>
             Send without scripts
@@ -334,7 +347,9 @@ function TestsView({ run, tabId }: { run?: ScriptRun; tabId: string }) {
             <div key={i} className={`trow ${t.passed ? "pass" : "fail"}`}>
               {t.passed ? <CircleCheck {...ico} /> : <CircleX {...ico} />}
               <span className="name">{t.name}</span>
-              <span className="where">{t.skipped ? "skipped" : !t.passed && t.line ? `line ${t.line}` : ""}</span>
+              <span className="where">
+                {[t.from, t.skipped ? "skipped" : !t.passed && t.line ? `line ${t.line}` : ""].filter(Boolean).join(" · ")}
+              </span>
               {!t.passed && t.error && <span className="why">{t.error}</span>}
             </div>
           ))}
@@ -352,7 +367,10 @@ function ConsoleList({ run }: { run?: ScriptRun }) {
     <div className="console" role="log">
       {logs.map((l, i) => (
         <div key={i} className={`crow ${l.level}`}>
-          <span className="src">{l.src === "pre" ? "Pre" : "Post"}</span>
+          <span className="src" title={l.from ? `Written by ${l.from}’s script` : undefined}>
+            {l.src === "pre" ? "Pre" : "Post"}
+            {l.from ? ` · ${l.from}` : ""}
+          </span>
           <span className="msg">{l.text}</span>
         </div>
       ))}
@@ -366,7 +384,7 @@ function ConsoleView({ run, tabId }: { run?: ScriptRun; tabId: string }) {
   const logs = run?.logs ?? [];
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(logs.map((l) => `[${l.src}] ${l.text}`).join("\n"));
+      await navigator.clipboard.writeText(logs.map((l) => `[${l.src}${l.from ? ` ${l.from}` : ""}] ${l.text}`).join("\n"));
       notify("Console copied");
     } catch (e) {
       notify(`Copy failed: ${e}`);

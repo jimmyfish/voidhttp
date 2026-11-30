@@ -1,55 +1,109 @@
-import { useState } from "react";
+import "./ExportModal.css";
+import { useState, type ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { useStore } from "../store";
-import type { Environment } from "../types";
+import type { Environment, RequestNode } from "../types";
 import { TriangleAlert, X, ico } from "./Icon";
 import { blankHarEnv, blankValues, fileStem, requestsOf } from "../lib/formats/common";
 import { exportOpenApi } from "../lib/formats/openapiExport";
 import { exportNative } from "../lib/formats/native";
 import { exportPostman, exportPostmanEnv } from "../lib/formats/postman";
 import { exportHar } from "../lib/formats/har";
-import { baseName, pickSavePath, writeTextFile } from "../lib/files";
+import { exportInsomnia, insomniaLeavesOut } from "../lib/formats/insomnia";
+import { brunoLeavesOut, exportBruno } from "../lib/formats/bruno";
+import { baseName, pickFolder, pickSavePath, writeBrunoFolder, writeTextFile } from "../lib/files";
 import { buildScope } from "../lib/vars";
+import { flattenInherited } from "../lib/inherit";
 
-type Format = "void" | "postman" | "har" | "openapi";
+type Format = "void" | "postman" | "insomnia" | "bruno" | "openapi" | "har";
 type Envs = "none" | "active" | "all";
 
-const FORMATS: { id: Format; title: string; desc: string; ext: string; suffix: string; label: string }[] = [
+/** Six shorter cards in two columns. Bruno is written as a folder, so it has no extension. */
+const FORMATS: { id: Format; title: string; desc: ReactNode; ext: string; suffix: string; label: string }[] = [
   {
     id: "void",
     title: "voidHTTP",
-    desc: "Everything, nothing lost: gRPC calls, examples, environment colours. For backups and other voidHTTP users.",
+    desc: "Everything, nothing lost. For backups and other voidHTTP users.",
     ext: "json",
     suffix: ".voidhttp.json",
     label: "voidHTTP export",
   },
   {
     id: "postman",
-    title: "Postman Collection v2.1",
-    desc: "Opens in Postman, Insomnia, Bruno, Apidog and Hoppscotch.",
+    title: "Postman v2.1",
+    desc: "Opens in Postman, Apidog, Hoppscotch and most other clients.",
     ext: "json",
     suffix: ".postman_collection.json",
     label: "Postman collection",
   },
   {
-    id: "har",
-    title: "HAR",
-    desc: "Each request with its latest saved example as the response. For devtools and proxies.",
-    ext: "har",
-    suffix: ".har",
-    label: "HTTP Archive",
+    id: "insomnia",
+    title: "Insomnia",
+    desc: "A v5 collection with its environments, for Insomnia 10 and later.",
+    ext: "yaml",
+    suffix: ".insomnia.yaml",
+    label: "Insomnia collection",
+  },
+  {
+    id: "bruno",
+    title: "Bruno",
+    desc: (
+      <>
+        A collection folder of <code>.bru</code> files. Open it in Bruno.
+      </>
+    ),
+    ext: "",
+    suffix: "/ (a new folder)",
+    label: "Bruno collection",
   },
   {
     id: "openapi",
     title: "OpenAPI 3.0",
-    desc: "An API spec for Swagger UI, Redoc, Apidog and code generators. Built in the app, nothing to install.",
+    desc: "A spec for Swagger UI, Redoc and code generators.",
     ext: "yaml",
     suffix: ".openapi.yaml",
     label: "OpenAPI spec",
   },
+  {
+    id: "har",
+    title: "HAR",
+    desc: "Each request with its latest example as the response.",
+    ext: "har",
+    suffix: ".har",
+    label: "HTTP Archive",
+  },
 ];
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+const KINDS: [string, string][] = [
+  ["GRPC", "gRPC call"],
+  ["WS", "WebSocket"],
+  ["SIO", "Socket.IO request"],
+  ["KAFKA", "Kafka request"],
+  ["MQTT", "MQTT request"],
+  ["PUBSUB", "Pub/Sub request"],
+];
+
+/** "1 gRPC call (Get balance)", "2 gRPC calls and 1 WebSocket": what a format leaves out. */
+function leftLabel(list: RequestNode[]): ReactNode {
+  const known = new Set(KINDS.map(([m]) => m));
+  const parts = KINDS.map(([m, one]) => {
+    const n = list.filter((r) => r.method === m).length;
+    return n ? plural(n, one) : "";
+  });
+  const odd = list.filter((r) => !known.has(r.method)).length;
+  if (odd) parts.push(`${plural(odd, "request")} with a method Bruno lacks`);
+  const kept = parts.filter(Boolean);
+  const text = kept.length > 1 ? `${kept.slice(0, -1).join(", ")} and ${kept[kept.length - 1]}` : kept.join("");
+  return list.length === 1 ? (
+    <>
+      {text} (<b>{list[0].name}</b>)
+    </>
+  ) : (
+    text
+  );
+}
 
 export function ExportModal({ collectionId, onClose }: { collectionId: string; onClose: () => void }) {
   const s = useStore.getState();
@@ -65,37 +119,46 @@ export function ExportModal({ collectionId, onClose }: { collectionId: string; o
 
   if (!collection) return null;
   const reqs = requestsOf(collection.children);
-  const grpc = reqs.filter((r) => r.method === "GRPC").length;
-  const ws = reqs.filter((r) => r.method === "WS").length;
-  const sio = reqs.filter((r) => r.method === "SIO").length;
-  const kafka = reqs.filter((r) => r.method === "KAFKA").length;
-  const mqtt = reqs.filter((r) => r.method === "MQTT").length;
-  const pubsub = reqs.filter((r) => r.method === "PUBSUB").length;
-  const left = grpc + ws + sio + kafka + mqtt + pubsub;
-  const leftParts = [grpc && plural(grpc, "gRPC call"), ws && plural(ws, "WebSocket"), sio && plural(sio, "Socket.IO request"), kafka && plural(kafka, "Kafka request"), mqtt && plural(mqtt, "MQTT request"), pubsub && plural(pubsub, "Pub/Sub request")].filter(Boolean) as string[];
-  const leftLabel = leftParts.length > 1 ? `${leftParts.slice(0, -1).join(", ")} and ${leftParts[leftParts.length - 1]}` : leftParts.join("");
+  // what each format has no place for
+  const leftOut = reqs.filter((r) =>
+    format === "insomnia" ? insomniaLeavesOut(r.method) : format === "bruno" ? brunoLeavesOut(r.method) : format !== "void" && KINDS.some(([m]) => m === r.method),
+  );
+  const left = leftOut.length;
+  const grpcCalls = reqs.filter((r) => r.method === "GRPC");
   const exampleCount = reqs.reduce((n, r) => n + (r.examples?.length ?? 0), 0);
-  const scripted = reqs.some((r) => r.scripts?.pre?.trim() || r.scripts?.post?.trim());
+  // a folder's or the collection's scripts count: export puts them in front of each request's own
+  const scripted = requestsOf(flattenInherited(collection).children).some((r) => r.scripts?.pre?.trim() || r.scripts?.post?.trim());
+  // Insomnia and Bruno files get no saved responses from here
+  const noExamples = format === "insomnia" || format === "bruno";
   const found = FORMATS.find((f) => f.id === format)!;
   // OpenAPI is written as YAML or JSON
   const fmt = format === "openapi" ? { ...found, ext: as, suffix: `.openapi.${as}` } : found;
-  const fileName = fileStem(collection.name) + fmt.suffix;
+  const stem = fileStem(collection.name);
+  const fileName = stem + fmt.suffix;
   const chosenEnvs: Environment[] = envs === "all" ? s.environments : envs === "active" && active ? [active] : [];
 
   const run = async () => {
     setError("");
-    const path = await pickSavePath(fileName, fmt.ext, fmt.label);
+    // Bruno: a new folder inside the one picked; the rest: one file
+    const path = format === "bruno" ? await pickFolder("Choose where the Bruno folder goes") : await pickSavePath(fileName, fmt.ext, fmt.label);
     if (!path) return;
     setBusy(true);
     try {
       const strip = (nodes: typeof collection.children): typeof collection.children =>
         nodes.map((n) => (n.type === "folder" ? { ...n, children: strip(n.children) } : { ...n, examples: examples ? n.examples : undefined }));
       const base = { ...collection, children: strip(collection.children) };
-      const safe = keep ? { collection: base, environments: chosenEnvs } : blankValues(base, chosenEnvs, s.environments.map((e) => e.variables)) /* every environment: any of them may link a secret-named variable to a collection value */;
+      const kept = keep ? { collection: base, environments: chosenEnvs } : blankValues(base, chosenEnvs, s.environments.map((e) => e.variables)) /* every environment: any of them may link a secret-named variable to a collection value */;
+      // only voidHTTP's own file keeps folder and collection settings as such; the rest get them on each request
+      const safe = format === "void" ? kept : { ...kept, collection: flattenInherited(kept.collection) };
       const written: string[] = [baseName(path)];
       let extra = "";
       if (format === "void") {
         await writeTextFile(path, exportNative([safe.collection], safe.environments));
+      } else if (format === "insomnia") {
+        await writeTextFile(path, exportInsomnia(safe.collection, safe.environments, { examples }));
+      } else if (format === "bruno") {
+        await writeBrunoFolder(path, stem, exportBruno(safe.collection, safe.environments));
+        written[0] = `${stem}/`;
       } else if (format === "postman") {
         await writeTextFile(path, exportPostman(safe.collection, { examples }));
         // Postman keeps environments in files of their own: written beside the collection
@@ -136,21 +199,65 @@ export function ExportModal({ collectionId, onClose }: { collectionId: string; o
           </button>
         </div>
         <div className="xf-body">
-          <div className="xf-fmts" role="radiogroup" aria-label="Format">
+          <div className="xf-fmts xf-fmts--2" role="radiogroup" aria-label="Format">
             {FORMATS.map((f) => (
               <label key={f.id} className="xf-fmt">
                 <input type="radio" name="xf-fmt" value={f.id} checked={format === f.id} onChange={() => setFormat(f.id)} />
                 <b>{f.title}</b>
                 <span className="desc">{f.desc}</span>
-                <code>.{f.id === "openapi" ? as : f.ext}</code>
+                <code>{f.id === "openapi" ? `.${as}` : f.id === "bruno" ? "folder" : `.${f.ext}`}</code>
               </label>
             ))}
           </div>
-          {format !== "void" && left > 0 && (
+          {format === "insomnia" && (scripted || grpcCalls.length > 0 || left > 0) && (
             <div className="xf-warn">
               <TriangleAlert {...ico} />
               <span>
-                {leftLabel} {format === "openapi" ? "can't be described in OpenAPI" : `can't be written to ${format === "har" ? "HAR" : "Postman v2.1"}`} and {left === 1 ? "is" : "are"} left out.
+                {scripted && (
+                  <>
+                    Scripts go along as <code>insomnia.*</code>.{" "}
+                  </>
+                )}
+                {grpcCalls.length === 1 && (
+                  <>
+                    The gRPC call (<b>{grpcCalls[0].name}</b>) goes along too: Insomnia reads its methods by reflection, or from a <code>.proto</code> you add there.{" "}
+                  </>
+                )}
+                {grpcCalls.length > 1 && (
+                  <>
+                    The {grpcCalls.length} gRPC calls go along too: Insomnia reads their methods by reflection, or from a <code>.proto</code> you add there.{" "}
+                  </>
+                )}
+                {left > 0 && (
+                  <>
+                    {leftLabel(leftOut)} can't be written to Insomnia and {left === 1 ? "is" : "are"} left out.
+                  </>
+                )}
+              </span>
+            </div>
+          )}
+          {format === "bruno" && (scripted || left > 0) && (
+            <div className="xf-warn">
+              <TriangleAlert {...ico} />
+              <span>
+                {left > 0 && (
+                  <>
+                    {leftLabel(leftOut)} can't be written to <code>.bru</code> files and {left === 1 ? "is" : "are"} left out.{" "}
+                  </>
+                )}
+                {scripted && (
+                  <>
+                    Scripts are rewritten from <code>pm</code> to <code>bru</code>; lines with no match are commented out.
+                  </>
+                )}
+              </span>
+            </div>
+          )}
+          {(format === "postman" || format === "har" || format === "openapi") && left > 0 && (
+            <div className="xf-warn">
+              <TriangleAlert {...ico} />
+              <span>
+                {leftLabel(leftOut)} {format === "openapi" ? "can't be described in OpenAPI" : `can't be written to ${format === "har" ? "HAR" : "Postman v2.1"}`} and {left === 1 ? "is" : "are"} left out.
                 {format === "openapi" && scripted && " Scripts are not part of a spec."}
                 {format === "har" && active && ` Variables are filled in from ${active.name}.`}
               </span>
@@ -196,6 +303,12 @@ export function ExportModal({ collectionId, onClose }: { collectionId: string; o
                       </>
                     ) : format === "postman" ? (
                       "Written as files beside the collection"
+                    ) : format === "insomnia" ? (
+                      "Written into the same file as sub environments"
+                    ) : format === "bruno" ? (
+                      <>
+                        Written to <code>environments/</code> in the folder
+                      </>
                     ) : (
                       "Collection variables always go along"
                     )}
@@ -240,12 +353,16 @@ export function ExportModal({ collectionId, onClose }: { collectionId: string; o
                 <span className="desc">
                   {!exampleCount
                     ? "None saved in this collection"
-                    : format === "openapi"
+                    : format === "insomnia"
+                      ? "Not part of an Insomnia collection"
+                      : format === "bruno"
+                        ? "Not written to .bru files"
+                        : format === "openapi"
                       ? `${plural(exampleCount, "example")}, written as responses by status code`
                       : `${plural(exampleCount, "example")}, already masked when saved`}
                 </span>
               </div>
-              <input id="xf-exx" type="checkbox" className="switch" checked={examples} disabled={!exampleCount} onChange={(e) => setExamples(e.target.checked)} />
+              <input id="xf-exx" type="checkbox" className="switch" checked={examples && !noExamples} disabled={!exampleCount || noExamples} onChange={(e) => setExamples(e.target.checked)} />
             </div>
           </div>
           {format === "openapi" && (
@@ -273,7 +390,7 @@ export function ExportModal({ collectionId, onClose }: { collectionId: string; o
             Cancel
           </button>
           <button type="button" className="btn btn--primary" disabled={busy} aria-busy={busy} onClick={run}>
-            Export…
+            {format === "bruno" ? "Choose folder…" : "Export…"}
           </button>
         </div>
       </div>

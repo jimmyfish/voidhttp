@@ -3,16 +3,27 @@
  * the collections and environments it would add, plus what changed on the way in.
  */
 import { parse as parseYaml } from "yaml";
-import type { Auth, Collection, Environment, GrpcResult, KV, RequestDef, RequestNode, TreeNode } from "../../types";
+import type { Auth, Collection, Environment, GrpcResult, Inherited, KV, RequestDef, RequestNode, TreeNode } from "../../types";
 import { isSecretKey, scrubEchoes, scrubGrpcEchoes, sentSecrets } from "../mask";
-import { kv, parseQuery, urlWithParams } from "../model";
+import { kv, newRequest, parseQuery, urlWithParams } from "../model";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Any = any;
 
-export type FormatId = "postman" | "postman-env" | "openapi" | "swagger" | "har" | "voidhttp" | "commands";
+export type FormatId =
+  | "postman"
+  | "postman-env"
+  | "openapi"
+  | "swagger"
+  | "har"
+  | "voidhttp"
+  | "commands"
+  | "insomnia"
+  | "bruno"
+  | "hoppscotch"
+  | "hoppscotch-env";
 
-/** One line of "Changed on the way in". `code` spans are written between backticks. */
+/** One line of "Changed on the way in". `code` spans are written between backticks, **bold** names between double stars. */
 export interface Note {
   level: "warn" | "info";
   text: string;
@@ -24,6 +35,8 @@ export interface Source {
   text: string;
   path?: string;
   url?: string;
+  /** A folder (a Bruno collection): its `.bru` and `.json` files, by path inside it. `text` is empty then. */
+  files?: { path: string; text: string }[];
 }
 
 export interface ImportPlan {
@@ -35,6 +48,8 @@ export interface ImportPlan {
   collections: Collection[];
   environments: Environment[];
   notes: Note[];
+  /** A short word shown beside a request in the review, by request id (e.g. "2 asserts", "script") */
+  tags?: Record<string, string>;
 }
 
 /** JSON, or YAML when it is not JSON. A byte-order mark is dropped first. */
@@ -65,6 +80,15 @@ export function detect(text: string): { format: FormatId; doc?: Any } | null {
   if (Array.isArray(doc.log?.entries)) return { format: "har", doc };
   if (Array.isArray(doc.item)) return { format: "postman", doc };
   if (Array.isArray(doc.values)) return { format: "postman-env", doc };
+  // Insomnia: v4 is a list of resources, v5 a typed YAML document
+  if (doc._type === "export" || (Array.isArray(doc.resources) && doc.__export_format)) return { format: "insomnia", doc };
+  if (typeof doc.type === "string" && /\.insomnia\.rest\/5/.test(doc.type)) return { format: "insomnia", doc };
+  // Bruno's JSON export: items with a type, plus a version or its config
+  if (Array.isArray(doc.items) && (doc.version || doc.brunoConfig || doc.items.some((i: Any) => /^(http-request|graphql-request|folder)$/.test(i?.type)))) return { format: "bruno", doc };
+  // Hoppscotch: one collection or a list of them (folders and requests), or environments (name and variables)
+  const list: Any[] = Array.isArray(doc) ? doc : [doc];
+  if (list.length && list.every((x) => x && typeof x === "object" && (Array.isArray(x.requests) || Array.isArray(x.folders)))) return { format: "hoppscotch", doc };
+  if (list.length && list.every((x) => x && typeof x === "object" && typeof x.name === "string" && Array.isArray(x.variables))) return { format: "hoppscotch-env", doc };
   return null;
 }
 
@@ -516,10 +540,28 @@ function credentialValues(used: Set<string>, ...lists: KV[][]): string[] {
 }
 
 /** `secrets`: credential values to empty from saved gRPC calls, whose sent messages hold variables filled in. */
+/** A collection's or folder's auth and headers as a request, so the rules for a request's credentials apply to them too. */
+function levelAsRequest(l: Inherited): RequestDef {
+  return newRequest({ auth: l.auth ?? { type: "none" }, headers: l.headers ?? [] });
+}
+
+/** The auth and headers a collection or folder hands down, with literal credentials emptied like a request's. */
+function scrubLevel(l: Inherited): Inherited {
+  if (!l.auth && !l.headers) return {};
+  const r = scrubRequest(levelAsRequest(l));
+  return { ...(l.auth && { auth: r.auth }), ...(l.headers && { headers: r.headers }) };
+}
+
+/** Every collection and folder level of a collection that hands down auth or headers. */
+function levelsOf(c: Collection): Inherited[] {
+  const walk = (nodes: TreeNode[]): Inherited[] => nodes.flatMap((n) => (n.type === "folder" ? [n, ...walk(n.children)] : []));
+  return [c, ...walk(c.children)].filter((l) => l.auth || l.headers?.length);
+}
+
 function scrubNodes(nodes: TreeNode[], secrets: string[]): TreeNode[] {
   return nodes.map((n) =>
     n.type === "folder"
-      ? { ...n, children: scrubNodes(n.children, secrets) }
+      ? { ...n, ...scrubLevel(n), children: scrubNodes(n.children, secrets) }
       : {
           ...scrubRequest(n),
           examples: n.examples?.map((e) => {
@@ -554,7 +596,11 @@ export function secretVarNames(c: Collection, ...layers: KV[][]): Set<string> {
       }
     }
   };
-  const requests = requestsOf(c.children).flatMap((r): RequestDef[] => [r, ...(r.examples ?? []).map((e) => e.request).filter(Boolean)]);
+  const requests = [
+    ...requestsOf(c.children).flatMap((r): RequestDef[] => [r, ...(r.examples ?? []).map((e) => e.request).filter(Boolean)]),
+    // auth and headers a collection or folder hands down hold credentials the same way
+    ...levelsOf(c).map(levelAsRequest),
+  ];
   for (const r of requests) {
     const a = r.auth as Record<string, unknown>;
     take(a.token);
@@ -611,6 +657,7 @@ export function blankValues(c: Collection, envs: Environment[], followThrough: K
   return {
     collection: {
       ...c,
+      ...scrubLevel(c),
       variables: blankSecretKv(c.variables).map((v) => (used.has(v.key) ? { ...v, value: "" } : { ...v, value: scrubVarValue(v.value) })),
       children: scrubNodes(c.children, secrets),
     },

@@ -9,6 +9,7 @@ import type {
   GrpcResult,
   HistoryEntry,
   HttpResponse,
+  Inherited,
   ProjectData,
   ProjectMeta,
   RequestDef,
@@ -16,6 +17,7 @@ import type {
   ScriptRun,
   SessionV2,
   Settings,
+  SettingsRef,
   Tab,
   TreeNode,
   WorkspaceV2,
@@ -40,7 +42,8 @@ import {
 } from "./lib/model";
 import { buildScope, fakeReady, type VarScope } from "./lib/vars";
 import { cancel, prepare, send } from "./lib/http";
-import { applyVarOps, hasScript, runScript, withScriptRequest, type VarOp } from "./lib/script";
+import { applyVarOps, runScript, withScriptRequest, type VarOp } from "./lib/script";
+import { levelsFor, scriptChain, settingsOf, tidyInherited, withInherited, type Level } from "./lib/inherit";
 import { capEnvironments, capRows, type Source } from "./lib/formats/common";
 import {
   clientStreams,
@@ -191,6 +194,14 @@ interface State extends ProjectData {
   closeSocket(tabId: string): void;
   clearSocketMessages(tabId: string): void;
   scopeFor(tabId: string): VarScope;
+  /** The collection and folders a tab's saved request sits under, collection first: what it inherits from. */
+  levelsOfTab(tabId: string): Level[];
+  /** `req` (the tab's request when left out) as it is sent from that tab: inherited auth and headers applied. */
+  effectiveRequest(tabId: string, req?: RequestDef): RequestDef;
+  /** Open a collection's or folder's settings (auth, headers, scripts its requests inherit) in a tab. */
+  openSettings(ref: SettingsRef): void;
+  /** Edit the settings in a settings tab; Save writes them to the collection or folder. */
+  updateSettingsDraft(tabId: string, patch: Inherited): void;
 
   /** Open a history entry in a new tab, with its stored response when there is one. */
   openHistory(entryId: string): Promise<void>;
@@ -326,7 +337,16 @@ function stopInflight(t: Tab) {
 const closedTabs = new Map<string, Tab[]>();
 const CLOSED_LIMIT = 20;
 /** A blank scratch tab: nothing typed, never saved, nothing received. */
-const pristine = (t: Tab) => !t.savedRef && !t.example && !t.dirty && !t.request.url && !t.response;
+const pristine = (t: Tab) => !t.savedRef && !t.example && !t.settings && !t.dirty && !t.request.url && !t.response;
+
+/** Whether two sets of inherited settings say the same, for the settings tab's unsaved dot. */
+const sameInherited = (a: Inherited, b: Inherited, isCollection: boolean) =>
+  JSON.stringify(strip(tidyInherited(a, isCollection))) === JSON.stringify(strip(tidyInherited(b, isCollection)));
+/** Row ids left out: a row deleted and typed again is the same row. */
+const strip = (v: Inherited) => ({ ...v, headers: v.headers?.map(({ key, value, enabled }) => ({ key, value, enabled })) });
+
+/** Whether a settings tab still points at a collection or folder that exists. */
+const settingsExist = (collections: Collection[], ref: SettingsRef) => !!settingsOf(collections, ref);
 
 /** Pinned tabs first, each side in its own order: the order the strip, ⌘1–⌘9 and ⇧⌘] all follow. */
 const pinnedFirst = (tabs: Tab[]) => [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)];
@@ -335,6 +355,8 @@ const pinnedFirst = (tabs: Tab[]) => [...tabs.filter((t) => t.pinned), ...tabs.f
 function restoreTabs(tabs: Tab[], collections: Collection[]): Tab[] {
   return pinnedFirst(
     tabs.flatMap((t) => {
+      // a settings tab closes with the collection or folder it edits
+      if (t.settings) return settingsExist(collections, t.settings) ? [t] : [];
       if (!t.example) return [t];
       const ex = findExample(collections, t.example);
       return ex ? [{ ...t, response: ex.response, grpc: ex.grpc }] : [];
@@ -568,7 +590,7 @@ export const useStore = create<State>((set, get) => {
       if (tab) stopInflight(tab);
       if (tab && !pristine(tab)) {
         const key = get().currentProjectId ?? "";
-        const list = [...(closedTabs.get(key) ?? []), { id: tab.id, request: tab.request, savedRef: tab.savedRef, example: tab.example, dirty: tab.dirty, pinned: tab.pinned }];
+        const list = [...(closedTabs.get(key) ?? []), { id: tab.id, request: tab.request, savedRef: tab.savedRef, example: tab.example, settings: tab.settings, draft: tab.draft, dirty: tab.dirty, pinned: tab.pinned }];
         closedTabs.set(key, list.slice(-CLOSED_LIMIT));
       }
       set((s) => {
@@ -604,7 +626,7 @@ export const useStore = create<State>((set, get) => {
           // closed tabs come back as they were saved, without a response or a live connection
           const back = restoreTabs(
             before.tabs.flatMap((t) =>
-              now.has(t.id) ? [now.get(t.id)!] : gone.has(t.id) ? [{ id: t.id, request: t.request, savedRef: t.savedRef, dirty: t.dirty, example: t.example, pinned: t.pinned }] : [],
+              now.has(t.id) ? [now.get(t.id)!] : gone.has(t.id) ? [{ id: t.id, request: t.request, savedRef: t.savedRef, dirty: t.dirty, example: t.example, settings: t.settings, draft: t.draft, pinned: t.pinned }] : [],
             ),
             st.collections,
           );
@@ -640,6 +662,15 @@ export const useStore = create<State>((set, get) => {
       const list = closedTabs.get(key) ?? [];
       while (list.length) {
         const t = list.pop()!;
+        // a settings tab opens again with what was typed in it; one whose folder is gone is skipped
+        if (t.settings) {
+          if (!settingsExist(get().collections, t.settings)) continue;
+          get().openSettings(t.settings);
+          const id = get().activeTabId;
+          if (id && t.dirty && t.draft) get().updateSettingsDraft(id, t.draft);
+          if (t.pinned && id) get().pinTab(id, true);
+          return;
+        }
         // an example opens from its collection again; a deleted one is skipped
         if (t.example) {
           if (!findExample(get().collections, t.example)) continue;
@@ -702,8 +733,49 @@ export const useStore = create<State>((set, get) => {
       return buildScope(col?.variables, env?.variables);
     },
 
+    levelsOfTab(tabId) {
+      const tab = get().tabs.find((t) => t.id === tabId);
+      return levelsFor(get().collections, tab?.savedRef);
+    },
+
+    effectiveRequest(tabId, req) {
+      const tab = get().tabs.find((t) => t.id === tabId);
+      const r = req ?? tab?.request;
+      if (!r) throw new Error("No such tab");
+      return withInherited(r, levelsFor(get().collections, tab?.savedRef));
+    },
+
+    openSettings(ref) {
+      const same = (t: Tab) => t.settings?.collectionId === ref.collectionId && t.settings.folderId === ref.folderId;
+      const existing = get().tabs.find(same);
+      if (existing) return set({ activeTabId: existing.id });
+      const now = settingsOf(get().collections, ref);
+      if (!now) return;
+      const { name, ...draft } = structuredClone(now);
+      const tab: Tab = { id: uid(), request: newRequest({ name }), settings: ref, draft, dirty: false };
+      const active = get().tabs.find((t) => t.id === get().activeTabId);
+      // like opening a saved request: a blank scratch tab gives its place
+      set((s) => ({
+        tabs: active && pristine(active) ? s.tabs.map((t) => (t.id === active.id ? { ...tab, pinned: active.pinned } : t)) : [...s.tabs, tab],
+        activeTabId: tab.id,
+      }));
+    },
+
+    updateSettingsDraft(tabId, patch) {
+      set((s) => ({
+        tabs: patchTab(s.tabs, tabId, (t) => {
+          if (!t.settings) return t;
+          const draft = { ...t.draft, ...patch };
+          const saved = settingsOf(s.collections, t.settings);
+          const dirty = !saved || !sameInherited(draft, saved, !t.settings.folderId);
+          return { ...t, draft, dirty };
+        }),
+      }));
+    },
+
     async sendTab(tabId, opts) {
       const tab = get().tabs.find((t) => t.id === tabId);
+      if (tab?.settings) return;
       if (tab && isGrpc(tab.request)) return get().callGrpc(tabId);
       // ⌘Enter on a WebSocket or Socket.IO tab: Connect, or send (emit) once it is open
       if (tab && (isSocket(tab.request) || isKafka(tab.request) || isMqtt(tab.request) || isPubsub(tab.request))) return tab.inflightId ? get().sendSocketMessage(tabId) : get().openSocket(tabId);
@@ -713,11 +785,16 @@ export const useStore = create<State>((set, get) => {
       const inflightId = uid();
       loadingRun.delete(tabId);
       set((s) => ({ tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, inflightId, error: undefined, scripts: undefined })) }));
-      const request = structuredClone(tab.request);
+      const levels = levelsFor(get().collections, tab.savedRef);
+      // what the request inherits from its collection and folders goes in here; history keeps it as it went out
+      const request = withInherited(structuredClone(tab.request), levels);
       const ref = tab.savedRef?.nodeId;
 
-      // scripts read and write the environment active at Send and the collection the request is saved in
-      const scripts = get().settings.runScripts !== false && !opts?.skipScripts ? request.scripts : undefined;
+      // scripts read and write the environment active at Send and the collection the request is saved in;
+      // the collection's run first, then each folder's down, then the request's own
+      const scriptsOn = get().settings.runScripts !== false && !opts?.skipScripts;
+      const pre = scriptsOn ? scriptChain(levels, tab.request.scripts, "pre") : [];
+      const post = scriptsOn ? scriptChain(levels, tab.request.scripts, "post") : [];
       const envId = get().activeEnvironmentId;
       const colId = tab.savedRef?.collectionId;
       const scriptCtx = () => {
@@ -740,24 +817,26 @@ export const useStore = create<State>((set, get) => {
       // scripts see what goes on the wire: a GraphQL request as its POST and JSON payload; history keeps the GraphQL request
       let toSend = gqlAsHttp(request);
       let locals: Record<string, string> = {};
-      if (hasScript(scripts?.pre)) {
-        inScript.add(inflightId);
-        const out = await runScript("pre", scripts!.pre!, { request: toSend, ...scriptCtx() });
-        inScript.delete(inflightId);
-        if (!stillSending()) return; // cancelled while the script ran: its variable changes are dropped too
+      if (pre.length) inScript.add(inflightId);
+      for (const sc of pre) {
+        // pm.variables set by an earlier script in the chain are there for the next one
+        const out = await runScript("pre", sc.code, { request: toSend, locals, ...scriptCtx() });
+        if (!stillSending()) return void inScript.delete(inflightId); // cancelled while the script ran: its variable changes are dropped too
         saveVars(out.vars);
-        run.logs.push(...out.logs.map((l) => ({ ...l, src: "pre" as const })));
+        run.logs.push(...out.logs.map((l) => ({ ...l, src: "pre" as const, ...(sc.from && { from: sc.from.name }) })));
         if (out.error) {
+          inScript.delete(inflightId);
           // nothing goes on the wire: the error stands in for the response
-          run.failed = { src: "pre", ...out.error };
+          run.failed = { src: "pre", ...out.error, ...(sc.from && { from: sc.from }) };
           applyToProject(pid, (d) => ({
             tabs: patchTab(d.tabs, tabId, (t) => ({ ...t, inflightId: undefined, response: undefined, error: undefined, fromHistory: undefined, scripts: run })),
           }));
           return;
         }
         toSend = withScriptRequest(toSend, out.request);
-        locals = out.locals;
+        locals = { ...locals, ...out.locals };
       }
+      inScript.delete(inflightId);
 
       try {
         const d = projectOf(pid);
@@ -768,7 +847,7 @@ export const useStore = create<State>((set, get) => {
         const response = await send(prepared, get().settings, inflightId);
         const entryId = uid();
         const kept = keepResponse(entryId, response, get().settings);
-        const ran = hasScript(scripts?.pre) || hasScript(scripts?.post);
+        const ran = pre.length > 0 || post.length > 0;
         applyToProject(pid, (d) => ({
           tabs: patchTab(d.tabs, tabId, (t) => ({ ...t, inflightId: undefined, response, error: undefined, fromHistory: undefined, scripts: ran ? run : undefined })),
           history: [
@@ -776,14 +855,16 @@ export const useStore = create<State>((set, get) => {
             ...d.history,
           ].slice(0, HISTORY_LIMIT),
         }));
-        if (hasScript(scripts?.post)) {
-          const out = await runScript("post", scripts!.post!, { request: toSend, response, locals, ...scriptCtx() });
-          saveVars(out.vars);
-          const done: ScriptRun = {
-            tests: out.tests,
-            logs: [...run.logs, ...out.logs.map((l) => ({ ...l, src: "post" as const }))],
-            failed: out.error ? { src: "post", ...out.error } : undefined,
-          };
+        if (post.length) {
+          // every post-response script runs, even after one fails: the first failure is the one shown
+          const done: ScriptRun = { tests: [], logs: [...run.logs] };
+          for (const sc of post) {
+            const out = await runScript("post", sc.code, { request: toSend, response, locals, ...scriptCtx() });
+            saveVars(out.vars);
+            done.tests.push(...out.tests.map((t) => ({ ...t, ...(sc.from && { from: sc.from.name }) })));
+            done.logs.push(...out.logs.map((l) => ({ ...l, src: "post" as const, ...(sc.from && { from: sc.from.name }) })));
+            if (out.error && !done.failed) done.failed = { src: "post", ...out.error, ...(sc.from && { from: sc.from }) };
+          }
           // only onto this send's response: a newer send replaced it
           applyToProject(pid, (d) => ({ tabs: patchTab(d.tabs, tabId, (t) => (t.response === response ? { ...t, scripts: done } : t)) }));
         }
@@ -842,7 +923,7 @@ export const useStore = create<State>((set, get) => {
         if (resolvingGrpc.has(tabId)) return;
         resolvingGrpc.add(tabId);
         try {
-          const sc = await loadSchema(prepareGrpc(tab.request, get().scopeFor(tabId), settings));
+          const sc = await loadSchema(prepareGrpc(get().effectiveRequest(tabId), get().scopeFor(tabId), settings));
           const m = findMethod(sc.info, def.service, def.method);
           if (m) get().updateRequest(tabId, { grpc: { ...def, stream: m.stream, inputType: m.inputType } });
         } finally {
@@ -854,7 +935,7 @@ export const useStore = create<State>((set, get) => {
         source = now.request;
         def = now.request.grpc;
       }
-      const request = structuredClone(source);
+      const request = get().effectiveRequest(tabId, structuredClone(source));
       const call = prepareGrpc(request, get().scopeFor(tabId), settings);
       const stream = def.stream ?? "unary";
       const tls = /^https:\/\//i.test(call.target.address) || (!/^http:\/\//i.test(call.target.address) && call.target.tls);
@@ -976,7 +1057,7 @@ export const useStore = create<State>((set, get) => {
       const pid = get().currentProjectId;
       const connId = uid();
       const settings = get().settings;
-      const request = structuredClone(tab.request);
+      const request = get().effectiveRequest(tabId, structuredClone(tab.request));
       const sio = isSio(request);
       let prepared: ReturnType<typeof prepareWs> | PreparedSio;
       try {
@@ -1668,6 +1749,27 @@ export const useStore = create<State>((set, get) => {
     saveTab(tabId) {
       const tab = get().tabs.find((t) => t.id === tabId);
       if (!tab || tab.example) return;
+      if (tab.settings) {
+        const ref = tab.settings;
+        if (!settingsExist(get().collections, ref)) return;
+        // empty parts are dropped, so the folder stays as plain as it was; each part not set goes away too
+        const v = tidyInherited(tab.draft ?? {}, !ref.folderId);
+        const apply = <T extends Inherited>(n: T): T => {
+          const { auth: _a, headers: _h, scripts: _s, ...rest } = n;
+          return { ...rest, ...v } as T;
+        };
+        set((s) => ({
+          collections: s.collections.map((c) =>
+            c.id !== ref.collectionId
+              ? c
+              : ref.folderId
+                ? { ...c, children: mapTree(c.children, ref.folderId, (n) => (n.type === "folder" ? apply(n) : n)) }
+                : apply(c),
+          ),
+          tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, dirty: false })),
+        }));
+        return;
+      }
       const ref = tab.savedRef;
       const col = ref && get().collections.find((c) => c.id === ref.collectionId);
       if (!ref || !col || !findNode(col.children, ref.nodeId)) {
@@ -1716,7 +1818,7 @@ export const useStore = create<State>((set, get) => {
       if (node?.type !== "request") return;
       // Replace the active tab if it is a pristine, empty scratch tab.
       const active = get().tabs.find((t) => t.id === get().activeTabId);
-      if (active && !active.savedRef && !active.dirty && !active.request.url && !active.response) {
+      if (active && pristine(active)) {
         set((s) => ({
           tabs: patchTab(s.tabs, active.id, (t) => ({ ...t, request: toRequestDef(node), savedRef: { collectionId, nodeId } })),
         }));
@@ -1758,7 +1860,9 @@ export const useStore = create<State>((set, get) => {
           if (nodeId === c.id) return { ...c, name };
           return { ...c, children: mapTree(c.children, nodeId, (n) => ({ ...n, name })) };
         }),
-        tabs: s.tabs.map((t) => (t.savedRef?.nodeId === nodeId ? { ...t, request: { ...t.request, name } } : t)),
+        tabs: s.tabs.map((t) =>
+          t.savedRef?.nodeId === nodeId || (t.settings && (t.settings.folderId ?? t.settings.collectionId) === nodeId) ? { ...t, request: { ...t.request, name } } : t,
+        ),
       }));
     },
 
@@ -1769,6 +1873,9 @@ export const useStore = create<State>((set, get) => {
             ? s.collections.filter((c) => c.id !== collectionId)
             : s.collections.map((c) => (c.id === collectionId ? { ...c, children: removeFromTree(c.children, nodeId) } : c)),
       }));
+      // the settings of a deleted collection or folder (or one inside it) have nothing left to edit
+      const st = get();
+      for (const t of st.tabs.filter((t) => t.settings && !settingsExist(st.collections, t.settings))) get().closeTab(t.id);
     },
 
     moveNode(fromId, nodeId, toId, targetId, where) {
@@ -1797,6 +1904,8 @@ export const useStore = create<State>((set, get) => {
             : s.tabs.map((t) =>
                 t.savedRef && moved.has(t.savedRef.nodeId)
                   ? { ...t, savedRef: { ...t.savedRef, collectionId: toId } }
+                  : t.settings?.folderId && moved.has(t.settings.folderId)
+                    ? { ...t, settings: { ...t.settings, collectionId: toId } }
                   : t.example && moved.has(t.example.nodeId)
                     ? { ...t, example: { ...t.example, collectionId: toId } }
                     : t,
@@ -1949,7 +2058,7 @@ persist(
       v.projects.map((p) => {
         const d = dataOf(v as Refs, p.id);
         // tab responses are not persisted: history keeps its own copy, and examples come from their collection
-        return [p.id, { activeTabId: d.activeTabId, tabs: d.tabs.map(({ id, request, savedRef, dirty, example, pinned }) => ({ id, request, savedRef, dirty, example, pinned })) }];
+        return [p.id, { activeTabId: d.activeTabId, tabs: d.tabs.map(({ id, request, savedRef, dirty, example, settings, draft, pinned }) => ({ id, request, savedRef, dirty, example, settings, draft, pinned })) }];
       }),
     ),
   }),

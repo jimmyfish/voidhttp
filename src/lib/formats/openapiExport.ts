@@ -111,7 +111,8 @@ interface Schemes {
 
 /** The security scheme for one request's auth, added on first use; undefined for none. */
 function schemeFor(s: Schemes, a: Auth): string | undefined {
-  if (a.type === "none") return undefined;
+  // export hands over requests with inherited auth already resolved (flattenInherited); one left over sends none
+  if (a.type === "none" || a.type === "inherit") return undefined;
   const key = a.type === "apikey" ? `apikey:${a.in}:${a.key.toLowerCase()}` : a.type;
   const known = s.byKey.get(key);
   if (known) return known;

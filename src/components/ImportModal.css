@@ -22,6 +22,7 @@
 .xf-formats li + li { border-top: 1px solid var(--color-rule); }
 .xf-formats b { font-weight: 600; }
 .xf-formats span { grid-column: 1; color: var(--color-muted); font-size: var(--text-sm); }
+.xf-formats span code { font: var(--text-xs) var(--font-mono); color: var(--color-ink-2); }
 /* URL and Paste */
 .xf-url { display: flex; gap: var(--space-xs); }
 .xf-resolve { display: flex; align-items: center; gap: var(--space-xs); margin-top: var(--space-xs); color: var(--color-muted); font-size: var(--text-sm); }
@@ -87,7 +88,7 @@
 .row.xf-new .name { font-weight: 600; }
 /* app-only parts the preview did not need */
 .xf-drop { width: 100%; font: inherit; cursor: pointer; }
-.xf-drop:disabled { cursor: progress; }
+.xf-drop:disabled, .xf-drop[aria-busy="true"] { cursor: progress; }
 .xf-drop .spinner { width: 28px; height: 28px; margin-bottom: var(--space-2xs); }
 .dialog .xf-label--first { margin-top: 0; }
 textarea.xf-paste { display: block; width: 100%; min-height: 220px; padding: var(--space-sm); resize: vertical; font: var(--text-code)/1.5 var(--font-mono); white-space: pre; }

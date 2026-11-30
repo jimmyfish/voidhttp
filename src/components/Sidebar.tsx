@@ -23,6 +23,7 @@ import {
   Pencil,
   Plus,
   Search,
+  SlidersHorizontal,
   Trash2,
   ico,
 } from "./Icon";
@@ -438,6 +439,13 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
       ? ([
           { label: "Add request", icon: <FilePlus {...ico} />, run: () => s.addRequest(collectionId, parentId) },
           { label: "Add folder", icon: <FolderPlus {...ico} />, run: addFolder },
+          "sep",
+          // auth, headers and scripts every request inside inherits, opened in a tab
+          {
+            label: isCollection ? "Collection settings" : "Folder settings",
+            icon: <SlidersHorizontal {...ico} />,
+            run: () => s.openSettings(isCollection ? { collectionId } : { collectionId, folderId: nodeId }),
+          },
         ] as MenuItem[])
       : []),
     ...(isCollection

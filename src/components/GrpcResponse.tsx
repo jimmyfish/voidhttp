@@ -31,7 +31,7 @@ function SaveExampleButton({ tab, g }: { tab: Tab; g: GrpcResult }) {
       className="icon-btn"
       title="Save as example"
       aria-label="Save as example"
-      onClick={() => openModal({ kind: "example", request: tab.request, response: g, target: tab.savedRef })}
+      onClick={() => openModal({ kind: "example", request: useStore.getState().effectiveRequest(tab.id), response: g, target: tab.savedRef })}
     >
       <BookmarkPlus {...ico} />
     </button>

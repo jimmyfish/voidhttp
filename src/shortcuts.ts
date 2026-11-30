@@ -171,7 +171,7 @@ export const act = {
   saveAs() {
     const s = useStore.getState();
     const t = s.tabs.find((x) => x.id === s.activeTabId);
-    if (t && !t.example) s.openModal({ kind: "save", tabId: t.id });
+    if (t && !t.example && !t.settings) s.openModal({ kind: "save", tabId: t.id });
   },
   focusUrl() {
     focusField(".work .url-input input");
