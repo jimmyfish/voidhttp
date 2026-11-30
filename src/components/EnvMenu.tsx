@@ -15,17 +15,24 @@ const countLabel = (e: Environment) => {
  * Braces icon; grey when it has no colour, muted for "No environment"), opening our own menu instead of the
  * native macOS one. Menu rows are [dot][name over its variable count][check]: "No environment" first, a rule,
  * the environments, a rule, then Manage environments (⌘E).
+ * Generate code uses it too, for its own environment: no Manage row there, and the workspace's one is tagged.
  */
 export function EnvMenu({
   environments,
   activeId,
   onPick,
   onManage,
+  workspaceId,
+  label: aria = "Environment",
 }: {
   environments: Environment[];
   activeId: string | null | undefined;
   onPick: (id: string | null) => void;
-  onManage: () => void;
+  /** left out: no Manage environments row */
+  onManage?: () => void;
+  /** tag this environment "workspace" (the one the workspace uses, when this menu picks another for something else) */
+  workspaceId?: string | null;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -70,7 +77,10 @@ export function EnvMenu({
     <button key={id || "none"} type="button" role="menuitemradio" aria-checked={current === id} onClick={() => pick(id)}>
       {color && envStyle(color) ? <span className="env-dot" style={envStyle(color)} aria-hidden="true" /> : <span className="env-dot-slot" aria-hidden="true" />}
       <span className="env-text">
-        <span className={id ? "env-name" : "env-name env-none"}>{name}</span>
+        <span className={id ? "env-name" : "env-name env-none"}>
+          {name}
+          {workspaceId !== undefined && id === (workspaceId ?? "") && <span className="env-ws">workspace</span>}
+        </span>
         <small>{note}</small>
       </span>
       <Check {...ico} className="ico env-check" />
@@ -87,7 +97,7 @@ export function EnvMenu({
         style={envStyle(env?.color)}
         data-tint={!!envStyle(env?.color) || undefined}
         data-none={!env || undefined}
-        aria-label={`Environment: ${label}`}
+        aria-label={`${aria}: ${label}`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -97,12 +107,12 @@ export function EnvMenu({
         <ChevronDown {...ico} className="ico env-chev" />
       </button>
       {open && (
-        <div className="menu env-menu" role="menu" aria-label="Environment" ref={menu} onKeyDown={onKey}>
+        <div className="menu env-menu" role="menu" aria-label={aria} ref={menu} onKeyDown={onKey}>
           {item("", "No environment", undefined, "Collection variables only")}
           <hr />
           {environments.map((e) => item(e.id, e.name, e.color, countLabel(e)))}
-          {environments.length > 0 && <hr />}
-          <button
+          {onManage && environments.length > 0 && <hr />}
+          {onManage && <button
             type="button"
             role="menuitem"
             className="env-manage"
@@ -114,7 +124,7 @@ export function EnvMenu({
             <SlidersHorizontal {...ico} />
             <span className="env-name">Manage environments</span>
             <kbd>{KEYS.variables}</kbd>
-          </button>
+          </button>}
         </div>
       )}
     </div>

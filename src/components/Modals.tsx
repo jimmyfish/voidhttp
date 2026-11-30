@@ -5,6 +5,7 @@ import { useStore, type PromptPlace, type SettingsSection } from "../store";
 import type { Environment, KV } from "../types";
 import { kv, listFolders, methodLabel, uid } from "../lib/model";
 import { ExampleModal } from "./ExampleModal";
+import { CodeModal } from "./CodeModal";
 import { ImportModal } from "./ImportModal";
 import { ExportModal } from "./ExportModal";
 import { KVEditor } from "./KVEditor";
@@ -75,6 +76,8 @@ export function Modals() {
       return <ExportModal collectionId={modal.collectionId} onClose={close} />;
     case "example":
       return <ExampleModal request={modal.request} response={modal.response} target={modal.target} onClose={close} />;
+    case "code":
+      return <CodeModal tabId={modal.tabId} onClose={close} />;
   }
 }
 

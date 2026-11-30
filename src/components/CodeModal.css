@@ -1,0 +1,15 @@
+/* Generate code (approved preview .hallmark/preview/codegen.html): the export dialog's frame (.dialog.xf),
+ * a language and an environment for this code only in its head, the code filling the body. */
+
+.dialog.xf.cg { width: 720px; height: min(560px, calc(100vh - 64px)); }
+.cg .xf-head .select-wrap { margin-left: var(--space-xs); }
+.cg .xf-head .cg-lang { width: 200px; }
+/* the environment for this code only, beside the language; its list opens below it */
+.cg-env { display: flex; }
+.cg-env .env-group { margin-left: 0; }
+.cg-env .env-picker { min-height: var(--control); }
+.cg-env .env-menu { right: auto; left: 0; }
+.cg .xf-body { display: flex; flex-direction: column; padding-top: 0; }
+.cg .editor { flex: 1; min-height: 0; }
+.cg .editor .code { height: 100%; overflow: auto; }
+.cg .xf-foot .note strong { color: var(--color-ink-2); font-weight: 600; }

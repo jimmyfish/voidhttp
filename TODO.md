@@ -29,7 +29,7 @@ Paths in brackets point into the ApiArk repo.
 
 ## Code generation
 
-- [ ] **Generate code beyond cURL.** They ship JavaScript `fetch` and Python `requests` (README implies more). Already on our wishlist. [`apps/desktop/src/lib/code-generators.ts`, `components/response/code-generation-panel.tsx`]
+- [x] **Generate code beyond cURL.** They ship JavaScript `fetch` and Python `requests` (README implies more). We ship cURL, HTTPie, `fetch`, Python `requests` and Go `net/http`. [`apps/desktop/src/lib/code-generators.ts`, `components/response/code-generation-panel.tsx`]
 
 ## Protocols
 

@@ -38,3 +38,6 @@
 .env-menu .env-manage { min-height: 32px; }
 .env-menu .env-manage .ico { width: 14px; height: 14px; }
 .env-menu .env-manage kbd { padding: 0 5px; }
+/* Generate code's own pick: the environment the workspace uses carries a small grey tag */
+.env-menu .env-name:has(.env-ws) { display: flex; align-items: center; gap: var(--space-2xs); }
+.env-ws { padding: 0 5px; border-radius: var(--radius-pill); background: var(--color-paper-2); color: var(--color-muted); font-size: var(--text-xs); font-weight: 500; }

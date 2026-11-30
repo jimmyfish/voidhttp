@@ -89,6 +89,7 @@ You get 15 requests in 5 folders, with JSON, form and multipart bodies, bearer a
 - **See a JSON response as a table.** Pretty | Raw | Table on REST, GraphQL and gRPC unary responses (live message lists stay lists). The rows come from the biggest array in the body, or any other array or object you pick, including `$.data[*].items` (every item of every row in one table). Sort by a column, open nested objects and arrays under their row or as their own table, search to keep only matching rows, and copy the table as tab-separated text for a spreadsheet.
 - **Huge responses won't melt your laptop:** highlighting turns off above 512 KB and rendering is truncated above 4 MB.
 - **Paste a cURL** into the address bar and it becomes a request. Copy as cURL goes the other way.
+- **Generate code.** The `</>` button turns the request into cURL, HTTPie, JavaScript `fetch`, Python `requests` or Go `net/http`, with its inherited auth and headers, variables, token, timeout, redirects and TLS setting. Pick another environment for the code without changing the workspace's.
 - Shared in-memory cookie jar, and a Cancel button for when the server just… doesn't.
 
 ### <img src="docs/assets/icons/flask-conical.svg" width="20" height="20" align="top" alt="" /> Scripts (yes, your Postman ones)
@@ -335,7 +336,7 @@ The longer story is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## <img src="docs/assets/icons/lightbulb.svg" width="24" height="24" align="top" alt="" /> On the wishlist
 
-Not built yet, but on the radar: folder and collection scripts, `pm.sendRequest`, GraphQL subscriptions and autocomplete, Socket.IO long-polling, Kafka consumer groups and Schema Registry (Avro / Protobuf), AWS IAM for MSK, MQTT 5 enhanced auth and topic aliases, Pub/Sub streaming pull, schemas and Workload Identity Federation, gRPC-Web, a collection runner, and code generation beyond cURL and grpcurl.
+Not built yet, but on the radar: folder and collection scripts, `pm.sendRequest`, GraphQL subscriptions and autocomplete, Socket.IO long-polling, Kafka consumer groups and Schema Registry (Avro / Protobuf), AWS IAM for MSK, MQTT 5 enhanced auth and topic aliases, Pub/Sub streaming pull, schemas and Workload Identity Federation, gRPC-Web, and a collection runner.
 
 Want one of these sooner? Open an issue and make some noise.
 

@@ -1,11 +1,15 @@
 import type { Prepared } from "./http";
-import type { Auth, KV, MultipartField, RequestBody, RequestDef } from "../types";
+import type { Auth, KV, MultipartField, RequestBody, RequestDef, RequestOptions } from "../types";
 import { kv, paramsFromUrl } from "./model";
 
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
-export function toCurl(p: Prepared): string {
+/** `o`: the timeout, redirects and TLS check the send would use, as -L, -k and --max-time. */
+export function toCurl(p: Prepared, o?: Required<RequestOptions>): string {
   const parts = [`curl -X ${p.method} ${q(p.url)}`];
+  if (o?.followRedirects) parts.push("-L");
+  if (o?.insecure) parts.push("-k");
+  if (o) parts.push(`--max-time ${Math.round(o.timeoutMs / 100) / 10}`);
   for (const h of p.headers) parts.push(`-H ${q(`${h.key}: ${h.value}`)}`);
   // what the engine applies itself, in curl's own words
   const a = p.auth;

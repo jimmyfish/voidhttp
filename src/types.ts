@@ -845,6 +845,8 @@ export interface Settings {
   responseView?: "pretty" | "raw" | "table";
   /** Request descriptions show their first line only (default on); remembered app-wide. */
   descFolded?: boolean;
+  /** The language Generate code opened with last. */
+  codeLang?: "curl" | "httpie" | "fetch" | "python" | "go";
   /** Run pre-request and post-response scripts on send (default on). */
   runScripts?: boolean;
   /** Look for a new version when the app opens (default on). */

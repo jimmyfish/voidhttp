@@ -90,6 +90,8 @@ export type Modal =
   /** addVar: start a new, empty variable of that name in the selected environment or collection */
   | { kind: "environments"; select?: string; addVar?: string }
   | { kind: "settings"; section?: SettingsSection }
+  /** Generate code for a tab's request */
+  | { kind: "code"; tabId: string }
   /** ⌘P quick open (requests, examples, open tabs) or, with actions, ⇧⌘P (app actions) */
   | { kind: "quickopen"; actions?: boolean }
   /** About voidHTTP, from the app menu: version, updates, licence, links */
@@ -202,7 +204,8 @@ interface State extends ProjectData {
   /** WebSocket: close the socket (1000), or stop a handshake still running */
   closeSocket(tabId: string): void;
   clearSocketMessages(tabId: string): void;
-  scopeFor(tabId: string): VarScope;
+  /** The tab's variables: its collection's, then the active environment's (or `envId`'s: "" for none). */
+  scopeFor(tabId: string, envId?: string): VarScope;
 
   // OAuth 2.0 tokens, by the id of the request, folder or collection that sets the auth (src/lib/auth.ts)
   oauthTokens: Record<string, OAuth2Token>;
@@ -761,13 +764,13 @@ export const useStore = create<State>((set, get) => {
       }));
     },
 
-    scopeFor(tabId) {
+    scopeFor(tabId, envId) {
       const s = get();
       const tab = s.tabs.find((t) => t.id === tabId);
       // an example tab has no savedRef, but its variables still come from the collection that holds it
       const colId = tab?.savedRef?.collectionId ?? tab?.example?.collectionId ?? tab?.settings?.collectionId;
       const col = colId ? s.collections.find((c) => c.id === colId) : undefined;
-      const env = s.environments.find((e) => e.id === s.activeEnvironmentId);
+      const env = s.environments.find((e) => e.id === (envId ?? s.activeEnvironmentId));
       return buildScope(col?.variables, env?.variables);
     },
 

@@ -10,14 +10,14 @@ import { DYNAMIC, fakeReady, resolve, unresolved } from "../lib/vars";
 import { isSecretKey } from "../lib/mask";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput, type PathInfo, type VarInfo } from "./UrlInput";
-import { prepare } from "../lib/http";
+import { effectiveOptions, prepare } from "../lib/http";
 import { looksLikeCurl, parseCurl, toCurl } from "../lib/curl";
 import { KVEditor, PathVarsEditor } from "./KVEditor";
 import { BinaryBody } from "./BinaryBody";
 import { CodeArea } from "./CodeArea";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { KEYS } from "../shortcuts";
-import { ChevronDown, CircleCheck, CodeXml, FileCode, LoaderCircle, SendHorizontal, SlidersHorizontal, WandSparkles, WrapText, ico, icoLg } from "./Icon";
+import { ChevronDown, CircleCheck, CodeXml, Copy, FileCode, LoaderCircle, SendHorizontal, SlidersHorizontal, WandSparkles, WrapText, ico, icoLg } from "./Icon";
 import { OPEN_SCRIPT, SNIPPETS, hasScript, type OpenScript } from "../lib/script";
 import { defaultGrpc, isGrpc, looksLikeGrpcurl, parseGrpcurl } from "../lib/grpc";
 import { GrpcRequestPane } from "./GrpcPane";
@@ -155,7 +155,8 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
       const sent = st.effectiveRequest(tab.id, req);
       await fakeReady(sent, scope);
       // a token already in hand goes in; Copy never starts a sign-in
-      await navigator.clipboard.writeText(toCurl(prepare(await st.authorize(tab.id, sent, { scope, fetch: false }), scope)));
+      const p = prepare(await st.authorize(tab.id, sent, { scope, fetch: false }), scope);
+      await navigator.clipboard.writeText(toCurl(p, effectiveOptions(p.options, useStore.getState().settings)));
       st.notify("cURL copied to clipboard");
     } catch (e) {
       st.notify(`Copy failed: ${e}`);
@@ -364,8 +365,19 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
                     </button>
                   )}
                   <button type="button" role="menuitem" onClick={copyCurl}>
-                    <CodeXml {...ico} />
+                    <Copy {...ico} />
                     Copy as cURL
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      st.openModal({ kind: "code", tabId: tab.id });
+                    }}
+                  >
+                    <CodeXml {...ico} />
+                    Generate code…
                   </button>
                   <button
                     type="button"
@@ -401,7 +413,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
             {s === "settings" && n(ownSettings(req.options))}
           </button>
         ))}
-        <button type="button" className="icon-btn push" title="Copy as cURL" aria-label="Copy as cURL" onClick={copyCurl}>
+        <button type="button" className="icon-btn push" title="Generate code" aria-label="Generate code" onClick={() => st.openModal({ kind: "code", tabId: tab.id })}>
           <CodeXml {...ico} />
         </button>
       </nav>
