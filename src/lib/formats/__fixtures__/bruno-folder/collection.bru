@@ -1,0 +1,19 @@
+headers {
+  X-Client: voidhttp-test
+}
+
+auth {
+  mode: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+vars:pre-request {
+  apiVersion: v1
+}
+
+docs {
+  The collection's own notes.
+}

@@ -1,0 +1,672 @@
+/**
+ * Bruno: import of a collection folder of `.bru` files (read by the Rust side, see `read_bruno_folder`) and of
+ * Bruno's JSON export, and export as a new folder of `.bru` files. Both imports are read into the shape of Bruno's
+ * JSON export first, then converted once. Scripts are rewritten between `bru` / `req` / `res` and `pm`; `assert`
+ * lines become `pm.test` checks; folder and collection auth is flattened onto requests.
+ */
+import type { Auth, Collection, Environment, Inherited, KV, MultipartField, RequestBody, RequestNode, TreeNode } from "../../types";
+import { kv, newRequest, paramsFromUrl, pathVarNames, pathVarsFromUrl, uid } from "../model";
+import { isGql } from "../graphql";
+import { dropFilePaths, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
+import { assertToPmTest, bruToPm, pmToBru, RewriteTally } from "./scripts";
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const arr = (v: unknown): Any[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
+
+// ---------- the .bru format ----------
+
+export interface BruEntry {
+  key: string;
+  value: string;
+  enabled: boolean;
+}
+
+/** One block: `name { … }` (a dictionary or a text) or `name [ … ]` (a list). */
+export interface BruBlock {
+  name: string;
+  /** the content, the block's two-space indent taken off */
+  text: string;
+  /** the content read as `key: value` lines (or list items), `~` marking a disabled one */
+  entries: BruEntry[];
+}
+
+const dedent = (lines: string[], n: number) => lines.map((l) => (l.slice(0, n).trim() ? l.trimStart() : l.slice(n)));
+
+function dictEntries(body: string[]): BruEntry[] {
+  const out: BruEntry[] = [];
+  for (let i = 0; i < body.length; i++) {
+    let line = body[i].trim();
+    if (!line) continue;
+    const enabled = !line.startsWith("~");
+    if (!enabled) line = line.slice(1);
+    let key: string;
+    let rest: string;
+    const q = line.startsWith('"') ? /^"((?:[^"\\]|\\.)*)"\s*:?/.exec(line) : null;
+    if (q) {
+      try {
+        key = JSON.parse(`"${q[1]}"`);
+      } catch {
+        key = q[1];
+      }
+      rest = line.slice(q[0].length);
+    } else {
+      const c = line.indexOf(":");
+      key = (c === -1 ? line : line.slice(0, c)).trim();
+      rest = c === -1 ? "" : line.slice(c + 1);
+    }
+    let value = rest.trim();
+    // a value over several lines: `key: '''` … `'''`
+    if (value === "'''") {
+      const lines: string[] = [];
+      for (i++; i < body.length && body[i].trim() !== "'''"; i++) lines.push(body[i]);
+      const indent = Math.min(...lines.filter((l) => l.trim()).map((l) => /^ */.exec(l)![0].length), 99);
+      value = dedent(lines, indent === 99 ? 0 : indent).join("\n");
+    }
+    out.push({ key, value, enabled });
+  }
+  return out;
+}
+
+const listEntries = (body: string[]): BruEntry[] =>
+  body
+    .map((l) => l.trim().replace(/,$/, "").trim())
+    .filter(Boolean)
+    .map((l) => ({ key: l.replace(/^~/, ""), value: "", enabled: !l.startsWith("~") }));
+
+/** The blocks of a `.bru` file. A block ends at a `}` (or `]`) at the start of a line, so braces inside a body never end it. */
+export function parseBru(src: string): BruBlock[] {
+  const lines = src.replace(/^﻿/, "").split(/\r?\n/);
+  const out: BruBlock[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd();
+    const empty = /^([A-Za-z][\w:.-]*)\s*(\{\s*\}|\[\s*\])$/.exec(line);
+    if (empty) {
+      out.push({ name: empty[1], text: "", entries: [] });
+      continue;
+    }
+    const head = /^([A-Za-z][\w:.-]*)\s*([{[])$/.exec(line);
+    if (!head) continue;
+    const close = head[2] === "{" ? "}" : "]";
+    const body: string[] = [];
+    let j = i + 1;
+    for (; j < lines.length && lines[j].trimEnd() !== close; j++) body.push(lines[j]);
+    i = j;
+    out.push({ name: head[1], text: dedent(body, 2).join("\n"), entries: close === "]" ? listEntries(body) : dictEntries(body) });
+  }
+  return out;
+}
+
+const keyOut = (k: string) => (k && k.trim() === k && !/^[~"]/.test(k) && !k.includes(":") ? k : JSON.stringify(k));
+const oneLine = (s: string) => s.replace(/\r?\n/g, " ");
+
+function dictBlock(name: string, rows: BruEntry[]): string {
+  const lines = rows
+    .filter((r) => r.key || r.value)
+    .map((r) => {
+      const v = r.value.includes("\n") ? `'''\n${r.value.split("\n").map((l) => (l ? `    ${l}` : "")).join("\n")}\n  '''` : r.value;
+      return `  ${r.enabled ? "" : "~"}${keyOut(r.key)}: ${v}`;
+    });
+  return `${name} {\n${lines.join("\n")}\n}`;
+}
+
+const textBlock = (name: string, text: string) => `${name} {\n${text.split("\n").map((l) => (l ? `  ${l}` : "")).join("\n")}\n}`;
+
+// ---------- one shape for both imports: Bruno's JSON export ----------
+
+type Row = { name: string; value: string; enabled: boolean; type?: string; secret?: boolean };
+
+interface BrRequest {
+  url: string;
+  method: string;
+  headers: Row[];
+  params: Row[];
+  body: Any;
+  auth: Any;
+  script: { req?: string; res?: string };
+  vars: { req?: Row[]; res?: Row[] };
+  assertions: Row[];
+  tests?: string;
+  docs?: string;
+}
+
+interface BrItem {
+  type: string;
+  name: string;
+  seq?: number;
+  request?: BrRequest;
+  items?: BrItem[];
+  root?: { request?: Partial<BrRequest>; docs?: string };
+}
+
+const HTTP = ["get", "post", "put", "delete", "patch", "options", "head", "connect", "trace"];
+
+const rowsOf = (b: BruBlock | undefined): Row[] => (b?.entries ?? []).map((e) => ({ name: e.key, value: e.value, enabled: e.enabled }));
+const dictOf = (b: BruBlock | undefined): Record<string, string> => Object.fromEntries((b?.entries ?? []).filter((e) => e.enabled).map((e) => [e.key, e.value]));
+
+/** Request-level settings that also sit in folder.bru and collection.bru. */
+function settingsOf(blocks: BruBlock[], authMode: string | undefined): Partial<BrRequest> {
+  const get = (n: string) => blocks.find((b) => b.name === n);
+  const auth: Any = { mode: authMode ?? "none" };
+  for (const m of ["bearer", "basic", "apikey", "oauth2", "digest", "awsv4", "ntlm", "wsse"]) {
+    const b = get(`auth:${m}`);
+    if (b) auth[m] = dictOf(b);
+  }
+  return {
+    headers: rowsOf(get("headers")),
+    auth,
+    script: { req: get("script:pre-request")?.text, res: get("script:post-response")?.text },
+    vars: { req: rowsOf(get("vars:pre-request")), res: rowsOf(get("vars:post-response")) },
+    tests: get("tests")?.text,
+    docs: get("docs")?.text,
+  };
+}
+
+/** A request `.bru` file; null when it holds no request; `type: "other"` for a gRPC or WebSocket request. */
+function bruItem(src: string, fallback: string): BrItem | null {
+  const blocks = parseBru(src);
+  const get = (n: string) => blocks.find((b) => b.name === n);
+  const meta = dictOf(get("meta"));
+  const name = meta.name || fallback;
+  const seq = Number(meta.seq) || undefined;
+  const mb = blocks.find((b) => HTTP.includes(b.name));
+  if (!mb) return blocks.some((b) => b.name === "grpc" || b.name === "ws" || b.name === "websocket") ? { type: "other", name, seq } : null;
+  const m = dictOf(mb);
+  const multipart = rowsOf(get("body:multipart-form")).map((r) => {
+    const f = /^@file\((.*)\)$/.exec(r.value);
+    return f ? { ...r, type: "file", value: f[1].split("|")[0] } : { ...r, type: "text" };
+  });
+  return {
+    type: meta.type === "graphql" ? "graphql-request" : "http-request",
+    name,
+    seq,
+    request: {
+      ...(settingsOf(blocks, m.auth) as BrRequest),
+      url: m.url ?? "",
+      method: mb.name.toUpperCase(),
+      params: [...rowsOf(get("params:query") ?? get("query")).map((r) => ({ ...r, type: "query" })), ...rowsOf(get("params:path")).map((r) => ({ ...r, type: "path" }))],
+      body: {
+        mode: m.body ?? "none",
+        json: get("body:json")?.text,
+        text: get("body:text")?.text,
+        xml: get("body:xml")?.text,
+        sparql: get("body:sparql")?.text,
+        formUrlEncoded: rowsOf(get("body:form-urlencoded")),
+        multipartForm: multipart,
+        graphql: { query: get("body:graphql")?.text ?? "", variables: get("body:graphql:vars")?.text ?? "" },
+      },
+      assertions: rowsOf(get("assert")),
+    },
+  };
+}
+
+/** folder.bru or collection.bru: a name and order, plus settings for the requests below. */
+function bruRoot(src: string): { name?: string; seq?: number; root: BrItem["root"] } {
+  const blocks = parseBru(src);
+  const meta = dictOf(blocks.find((b) => b.name === "meta"));
+  const auth = dictOf(blocks.find((b) => b.name === "auth"));
+  // a folder with no auth of its own passes on the one above
+  const s = settingsOf(blocks, auth.mode ?? "inherit");
+  return { name: meta.name, seq: Number(meta.seq) || undefined, root: { request: s, docs: s.docs } };
+}
+
+const bySeq = (a: BrItem, b: BrItem) => (a.seq ?? Infinity) - (b.seq ?? Infinity) || a.name.localeCompare(b.name);
+
+const stem = (path: string) => (path.split("/").pop() ?? path).replace(/\.bru$/i, "");
+
+/** A collection folder, as the files `read_bruno_folder` returns (paths inside it, `/` between parts). */
+export function importBrunoFolder(name: string, files: { path: string; text: string }[]): ImportPlan {
+  const text = new Map(files.map((f) => [f.path, f.text]));
+  let title = name.split("/").pop() || "Bruno collection";
+  try {
+    const bj = JSON.parse(text.get("bruno.json") ?? "{}");
+    if (typeof bj.name === "string" && bj.name) title = bj.name;
+  } catch {
+    // no bruno.json, or one we cannot read: the folder's name stands
+  }
+  const bru = files.filter((f) => /\.bru$/i.test(f.path));
+  if (!bru.length && !text.has("bruno.json")) throw new Error("No Bruno collection in this folder: no bruno.json and no .bru files.");
+  const root = text.has("collection.bru") ? bruRoot(text.get("collection.bru")!).root : undefined;
+  const environments: Any[] = [];
+  const top: BrItem = { type: "folder", name: title, items: [] };
+  const folders = new Map<string, BrItem>([["", top]]);
+  const folderOf = (dir: string): BrItem => {
+    const hit = folders.get(dir);
+    if (hit) return hit;
+    const parent = folderOf(dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "");
+    const f: BrItem = { type: "folder", name: dir.split("/").pop()!, items: [] };
+    const fb = text.get(`${dir}/folder.bru`);
+    if (fb) {
+      const r = bruRoot(fb);
+      if (r.name) f.name = r.name;
+      f.seq = r.seq;
+      f.root = r.root;
+    }
+    parent.items!.push(f);
+    folders.set(dir, f);
+    return f;
+  };
+  let skipped = 0;
+  for (const f of bru) {
+    if (/^environments\/[^/]+\.bru$/i.test(f.path)) {
+      const blocks = parseBru(f.text);
+      const secret = blocks.find((b) => b.name === "vars:secret")?.entries ?? [];
+      environments.push({
+        name: stem(f.path),
+        variables: [...rowsOf(blocks.find((b) => b.name === "vars")), ...secret.map((s) => ({ name: s.key, value: "", enabled: s.enabled, secret: true }))],
+      });
+      continue;
+    }
+    const base = f.path.split("/").pop()!.toLowerCase();
+    if (f.path.toLowerCase() === "collection.bru") continue;
+    // a folder with nothing in it yet still comes along
+    if (base === "folder.bru") {
+      if (f.path.includes("/")) folderOf(f.path.slice(0, f.path.lastIndexOf("/")));
+      continue;
+    }
+    const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : "";
+    const item = bruItem(f.text, stem(f.path));
+    if (!item) {
+      skipped++;
+      continue;
+    }
+    folderOf(dir).items!.push(item);
+  }
+  const sort = (items: BrItem[]): BrItem[] =>
+    [...items.filter((i) => i.type === "folder").sort(bySeq).map((i) => ({ ...i, items: sort(i.items ?? []) })), ...items.filter((i) => i.type !== "folder").sort(bySeq)];
+  return brunoPlan({
+    name: title,
+    items: sort(top.items!),
+    root,
+    environments,
+    label: "Bruno collection",
+    detail: (_, envs) => `${plural(bru.length, "`.bru` file")} · ${plural(envs, "environment")}`,
+    skipped,
+  });
+}
+
+/** Bruno's own JSON export of a collection. */
+export function importBrunoJson(doc: Any): ImportPlan {
+  const item = (x: Any): BrItem => ({
+    type: str(x.type),
+    name: str(x.name) || "Untitled",
+    seq: Number(x.seq) || undefined,
+    items: Array.isArray(x.items) ? arr(x.items).map(item) : undefined,
+    root: x.root,
+    request: x.request && {
+      ...x.request,
+      params: arr(x.request.params ?? x.request.query).map((p) => ({ ...p, type: p.type ?? "query" })),
+      body: x.request.body ?? { mode: "none" },
+    },
+  });
+  const items = arr(doc.items).map(item);
+  return brunoPlan({
+    name: str(doc.name) || "Bruno collection",
+    items,
+    root: doc.root,
+    environments: arr(doc.environments),
+    label: "Bruno export",
+    detail: (n, envs) => `${str(doc.name) || "Bruno collection"} · ${plural(n, "request")} · ${plural(envs, "environment")}`,
+    skipped: 0,
+  });
+}
+
+// ---------- into voidHTTP ----------
+
+interface Ctx {
+  tally: RewriteTally;
+  tags: Record<string, string>;
+  vars: KV[];
+  asserts: number;
+  docs: number;
+  reqVars: number;
+  folderScripts: number;
+  folderVars: number;
+  scripts: number;
+  oauthFolders: { name: string; n: number }[];
+  oauthRequests: number;
+  auth: Map<string, number>;
+  other: number;
+}
+
+const OAUTH: Auth = { type: "bearer", token: "{{token}}" };
+
+/** undefined: inherit from the folder above */
+function convertAuth(a: Any, ctx: Ctx): Auth | "oauth2" | undefined {
+  const mode = str(a?.mode) || "none";
+  switch (mode) {
+    case "inherit":
+      return undefined;
+    case "none":
+      return { type: "none" };
+    case "bearer":
+      return { type: "bearer", token: str(a.bearer?.token) };
+    case "basic":
+      return { type: "basic", username: str(a.basic?.username), password: str(a.basic?.password) };
+    case "apikey":
+      return { type: "apikey", key: str(a.apikey?.key), value: str(a.apikey?.value), in: /query/i.test(str(a.apikey?.placement)) ? "query" : "header" };
+    case "oauth2":
+      return "oauth2";
+    default:
+      ctx.auth.set(mode, (ctx.auth.get(mode) ?? 0) + 1);
+      return { type: "none" };
+  }
+}
+
+const kvRows = (rows: unknown): KV[] => arr(rows).map((r) => kv(str(r.name), str(r.value), r.enabled !== false));
+
+/** `vars:pre-request` and `vars:post-response` as script lines: voidHTTP has no request variables. */
+function varLines(rows: Row[] | undefined, post: boolean): string {
+  return arr(rows)
+    .filter((r) => str(r.name))
+    .map((r) => {
+      const value = post ? bruToPm(str(r.value)).code : JSON.stringify(str(r.value));
+      const line = `pm.variables.set(${JSON.stringify(str(r.name))}, ${value});`;
+      return r.enabled === false ? `// ${line}` : line;
+    })
+    .join("\n");
+}
+
+function convertBody(b: Any): RequestBody {
+  const body: RequestBody = { mode: "none", raw: "", form: [], multipart: [] };
+  switch (str(b?.mode)) {
+    case "json":
+      return { ...body, mode: "json", raw: str(b.json) };
+    case "xml":
+      return { ...body, mode: "xml", raw: str(b.xml) };
+    case "text":
+      return { ...body, mode: "text", raw: str(b.text) };
+    case "sparql":
+      return { ...body, mode: "text", raw: str(b.sparql) };
+    case "formUrlEncoded":
+      return { ...body, mode: "form", form: kvRows(b.formUrlEncoded) };
+    case "multipartForm":
+      return {
+        ...body,
+        mode: "multipart",
+        multipart: arr(b.multipartForm).map(
+          (f): MultipartField => ({ ...kv(str(f.name), f.type === "file" ? str(Array.isArray(f.value) ? f.value[0] : f.value) : str(f.value), f.enabled !== false), kind: f.type === "file" ? "file" : "text" }),
+        ),
+      };
+    default:
+      return body;
+  }
+}
+
+function convertRequest(it: BrItem, ctx: Ctx): RequestNode | null {
+  const r = it.request;
+  if (!r || (it.type !== "http-request" && it.type !== "graphql-request")) {
+    ctx.other++;
+    return null;
+  }
+  const own = convertAuth(r.auth, ctx);
+  // "inherit" stays inherit: the folder or collection keeps its auth and headers (src/lib/inherit.ts)
+  let auth: Auth = { type: "inherit" };
+  if (own === "oauth2") {
+    ctx.oauthRequests++;
+    auth = OAUTH;
+  } else if (own) auth = own;
+  const headers = kvRows(r.headers);
+  const url = str(r.url);
+  const gql = it.type === "graphql-request" || str(r.body?.mode) === "graphql";
+  const body = gql ? { mode: "none" as const, raw: "", form: [], multipart: [] } : convertBody(r.body);
+  const req = newRequest({ name: it.name, method: gql ? "GQL" : str(r.method).toUpperCase() || "GET", url, headers, auth, body });
+  if (gql) req.gql = { query: str(r.body?.graphql?.query), variables: str(r.body?.graphql?.variables) };
+  const params = arr(r.params);
+  req.params = [...paramsFromUrl(url, []), ...kvRows(params.filter((p) => p.type !== "path" && p.enabled === false))];
+  const pathVars = pathVarsFromUrl(url, kvRows(params.filter((p) => p.type === "path")).map((p) => ({ ...p, enabled: true })));
+  if (pathVars) req.pathVars = pathVars;
+  // scripts: request variables, the scripts themselves, tests, then the assert lines
+  const preVars = varLines(r.vars?.req, false);
+  const postVars = varLines(r.vars?.res, true);
+  ctx.reqVars += arr(r.vars?.req).length + arr(r.vars?.res).length;
+  const code = (s: unknown) => {
+    const t = str(s);
+    if (!t.trim()) return "";
+    const rw = bruToPm(t);
+    ctx.tally.add(rw);
+    return rw.code;
+  };
+  const asserts = arr(r.assertions).filter((a) => str(a.name));
+  ctx.asserts += asserts.length;
+  if (str(r.docs).trim()) ctx.docs++;
+  const pre = [preVars, code(r.script?.req)].filter((s) => s.trim()).join("\n\n");
+  const post = [postVars, code(r.script?.res), code(r.tests), asserts.map((a) => assertToPmTest(str(a.name), str(a.value), a.enabled !== false)).join("\n")]
+    .filter((s) => s.trim())
+    .join("\n\n");
+  if (pre || post) {
+    req.scripts = { ...(pre && { pre }), ...(post && { post }) };
+    ctx.scripts += Number(!!pre) + Number(!!post);
+  }
+  ctx.tags[req.id] = asserts.length ? plural(asserts.length, "assert") : pre || post ? "script" : body.mode === "multipart" ? "multipart" : "";
+  if (!ctx.tags[req.id]) delete ctx.tags[req.id];
+  return { type: "request", ...req };
+}
+
+/** A folder's (or the collection's) auth, headers and scripts, kept on it for the requests below to inherit. */
+function levelOf(root: BrItem["root"], ctx: Ctx): Inherited & { oauth?: boolean } {
+  const s = root?.request;
+  if (!s) return {};
+  if (str(root?.docs ?? s.docs).trim()) ctx.docs++;
+  const own = s.auth ? convertAuth(s.auth, ctx) : undefined;
+  const auth = own === "oauth2" ? OAUTH : own;
+  const headers = kvRows(s.headers).filter((h) => h.key);
+  const code = (v: unknown) => {
+    const t = str(v);
+    if (!t.trim()) return "";
+    const rw = bruToPm(t);
+    ctx.tally.add(rw);
+    return rw.code;
+  };
+  const pre = code(s.script?.req);
+  const post = [code(s.script?.res), code(s.tests)].filter((x) => x.trim()).join("\n\n");
+  if (pre || post) ctx.folderScripts++;
+  return {
+    ...(auth && { auth }),
+    ...(headers.length && { headers }),
+    ...((pre || post) && { scripts: { ...(pre && { pre }), ...(post && { post }) } }),
+    ...(own === "oauth2" && { oauth: true }),
+  };
+}
+
+function convertItems(items: BrItem[], ctx: Ctx): TreeNode[] {
+  return items.flatMap((it): TreeNode[] => {
+    if (it.type !== "folder") {
+      const r = convertRequest(it, ctx);
+      return r ? [r] : [];
+    }
+    const { oauth, ...level } = levelOf(it.root, ctx);
+    // folder variables: voidHTTP has none, so they join the collection's (the first one of a name wins)
+    const fv = kvRows(it.root?.request?.vars?.req);
+    if (fv.length) {
+      ctx.folderVars++;
+      for (const v of fv) if (!ctx.vars.some((x) => x.key === v.key)) ctx.vars.push(v);
+    }
+    const children = convertItems(it.items ?? [], ctx);
+    if (oauth) ctx.oauthFolders.push({ name: it.name, n: requestsOf(children).length });
+    return [{ type: "folder", id: uid(), name: it.name || "Folder", ...level, children }];
+  });
+}
+
+function brunoPlan(p: {
+  name: string;
+  items: BrItem[];
+  root?: BrItem["root"];
+  environments: Any[];
+  label: string;
+  detail: (requests: number, envs: number) => string;
+  skipped: number;
+}): ImportPlan {
+  const ctx: Ctx = {
+    tally: new RewriteTally(),
+    tags: {},
+    vars: kvRows(p.root?.request?.vars?.req),
+    asserts: 0,
+    docs: 0,
+    reqVars: 0,
+    folderScripts: 0,
+    folderVars: 0,
+    scripts: 0,
+    oauthFolders: [],
+    oauthRequests: 0,
+    auth: new Map(),
+    other: 0,
+  };
+  // the collection's own settings stay on the collection; "No auth" there is the same as none set
+  const { oauth, ...root } = levelOf(p.root, ctx);
+  if (root.auth?.type === "none") delete root.auth;
+  const children = convertItems(p.items, ctx);
+  if (oauth) ctx.oauthFolders.push({ name: p.name, n: requestsOf(children).length });
+  let secrets = 0;
+  const environments: Environment[] = p.environments.map((e) => ({
+    id: uid(),
+    name: str(e.name) || "Environment",
+    variables: arr(e.variables)
+      .filter((v) => str(v.name))
+      .map((v) => {
+        if (v.secret) secrets++;
+        return kv(str(v.name), v.secret ? "" : str(v.value), v.enabled !== false);
+      }),
+  }));
+  if ((ctx.oauthFolders.length || ctx.oauthRequests) && !ctx.vars.some((v) => v.key === "token")) ctx.vars.push(kv("token", ""));
+  const files = dropFilePaths([{ id: uid(), name: p.name, ...root, children, variables: ctx.vars }]);
+  const collection = files.collections[0];
+  const notes: Note[] = [];
+  const rewritten = ctx.tally.note("bru");
+  if (rewritten) notes.push({ level: "warn", text: rewritten });
+  notes.push(...files.notes);
+  if (ctx.docs) notes.push({ level: "warn", text: `${plural(ctx.docs, "`docs` block")} ${ctx.docs === 1 ? "is" : "are"} left out. voidHTTP has no request description yet.` });
+  if (ctx.scripts) notes.push({ level: "warn", text: `${plural(ctx.scripts, "request script")} kept. They run on every send: read them first, or turn scripts off in Settings › Requests.` });
+  if (ctx.folderScripts)
+    notes.push({ level: "warn", text: `Scripts on ${plural(ctx.folderScripts, "folder or the collection", "folders or the collection")} kept. They run around every request inside: read them first.` });
+  for (const f of ctx.oauthFolders) notes.push({ level: "warn", text: `OAuth 2.0 on the **${f.name}** folder becomes Bearer \`{{token}}\` on its ${plural(f.n, "request")}. voidHTTP has no OAuth 2 flow yet.` });
+  if (ctx.oauthRequests) notes.push({ level: "warn", text: `OAuth 2.0 on ${plural(ctx.oauthRequests, "request")} becomes Bearer \`{{token}}\`. voidHTTP has no OAuth 2 flow yet.` });
+  for (const [type, n] of ctx.auth) notes.push({ level: "warn", text: `\`${type}\` auth on ${plural(n, "item")} is left out.` });
+  if (ctx.other) notes.push({ level: "warn", text: `${plural(ctx.other, "gRPC or WebSocket request")} ${ctx.other === 1 ? "is" : "are"} left out. voidHTTP reads only HTTP and GraphQL requests from Bruno.` });
+  if (p.skipped) notes.push({ level: "warn", text: `${plural(p.skipped, "`.bru` file")} with no request ${p.skipped === 1 ? "is" : "are"} skipped.` });
+  if (ctx.asserts) notes.push({ level: "info", text: `${plural(ctx.asserts, "`assert` line")} ${ctx.asserts === 1 ? "becomes a `pm.test` check" : "become `pm.test` checks"} in the post-response script.` });
+  if (ctx.reqVars) notes.push({ level: "info", text: `${plural(ctx.reqVars, "request variable")} ${ctx.reqVars === 1 ? "becomes a `pm.variables.set` line" : "become `pm.variables.set` lines"} in the scripts.` });
+  if (secrets) notes.push({ level: "info", text: `${plural(secrets, "secret variable")} come${secrets === 1 ? "s" : ""} in empty. Bruno keeps their values outside the folder.` });
+  if (ctx.folderVars) notes.push({ level: "info", text: `Variables on ${plural(ctx.folderVars, "folder")} become collection variables.` });
+  return {
+    format: "bruno",
+    label: p.label,
+    detail: p.detail(requestsOf(collection.children).length, environments.length),
+    collections: [collection],
+    environments,
+    notes,
+    tags: ctx.tags,
+  };
+}
+
+// ---------- export: a folder of .bru files ----------
+
+/** Requests a `.bru` file can't hold here: anything but HTTP (with Bruno's methods) and GraphQL. */
+export const brunoLeavesOut = (method: string) => method !== "GQL" && !HTTP.includes(method.toLowerCase());
+
+/** Names that sit in a Bruno folder already, or that Bruno skips. */
+const RESERVED = ["folder", "collection", "environments", "node_modules", "bruno"];
+
+/** A file or folder name: no characters a file system refuses, not hidden, not taken in its folder (case ignored). */
+function safeName(name: string, taken: Set<string>): string {
+  const base =
+    name
+      .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-")
+      .replace(/^[.\s]+|[.\s]+$/g, "")
+      .slice(0, 120) || "untitled";
+  let n = base;
+  for (let i = 2; taken.has(n.toLowerCase()); i++) n = `${base} (${i})`;
+  taken.add(n.toLowerCase());
+  return n;
+}
+
+const bruRows = (rows: KV[]): BruEntry[] => rows.map((r) => ({ key: r.key, value: r.value, enabled: r.enabled }));
+
+function bruAuth(a: Auth): { mode: string; block?: string } {
+  switch (a.type) {
+    // Bruno has the same idea: the request takes its folder's or collection's auth
+    case "inherit":
+      return { mode: "inherit" };
+    case "none":
+      return { mode: "none" };
+    case "bearer":
+      return { mode: "bearer", block: dictBlock("auth:bearer", [{ key: "token", value: a.token, enabled: true }]) };
+    case "basic":
+      return {
+        mode: "basic",
+        block: dictBlock("auth:basic", [
+          { key: "username", value: a.username, enabled: true },
+          { key: "password", value: a.password, enabled: true },
+        ]),
+      };
+    case "apikey":
+      return {
+        mode: "apikey",
+        block: dictBlock("auth:apikey", [
+          { key: "key", value: a.key, enabled: true },
+          { key: "value", value: a.value, enabled: true },
+          { key: "placement", value: a.in === "query" ? "queryparams" : "header", enabled: true },
+        ]),
+      };
+  }
+}
+
+/** One request as a `.bru` file. */
+export function requestToBru(r: RequestNode, seq: number): string {
+  const gql = isGql(r);
+  const b = r.body;
+  const mode = gql ? "graphql" : b.mode === "form" ? "formUrlEncoded" : b.mode === "multipart" ? "multipartForm" : b.mode;
+  const auth = bruAuth(r.auth);
+  const blocks = [
+    dictBlock("meta", [
+      { key: "name", value: oneLine(r.name), enabled: true },
+      { key: "type", value: gql ? "graphql" : "http", enabled: true },
+      { key: "seq", value: String(seq), enabled: true },
+    ]),
+    dictBlock(gql ? "post" : r.method.toLowerCase(), [
+      { key: "url", value: oneLine(r.url), enabled: true },
+      { key: "body", value: mode, enabled: true },
+      { key: "auth", value: auth.mode, enabled: true },
+    ]),
+  ];
+  if (r.params.length) blocks.push(dictBlock("params:query", bruRows(r.params)));
+  const names = pathVarNames(r.url);
+  if (names.length) blocks.push(dictBlock("params:path", names.map((key) => ({ key, value: r.pathVars?.find((p) => p.key === key)?.value ?? "", enabled: true }))));
+  if (r.headers.length) blocks.push(dictBlock("headers", bruRows(r.headers)));
+  if (auth.block) blocks.push(auth.block);
+  if (gql) {
+    blocks.push(textBlock("body:graphql", r.gql?.query ?? ""));
+    if (r.gql?.variables.trim()) blocks.push(textBlock("body:graphql:vars", r.gql.variables));
+  } else if (b.mode === "json" || b.mode === "xml" || b.mode === "text") blocks.push(textBlock(`body:${b.mode}`, b.raw));
+  else if (b.mode === "form") blocks.push(dictBlock("body:form-urlencoded", bruRows(b.form)));
+  else if (b.mode === "multipart") blocks.push(dictBlock("body:multipart-form", b.multipart.map((f) => ({ key: f.key, value: f.kind === "file" ? `@file(${f.value})` : f.value, enabled: f.enabled }))));
+  if (r.scripts?.pre?.trim()) blocks.push(textBlock("script:pre-request", pmToBru(r.scripts.pre).code));
+  if (r.scripts?.post?.trim()) blocks.push(textBlock("script:post-response", pmToBru(r.scripts.post).code));
+  return blocks.join("\n\n") + "\n";
+}
+
+/**
+ * The files of a new Bruno collection folder, by path inside it: `bruno.json`, collection variables in
+ * `collection.bru`, folders as folders with a `folder.bru`, requests as `.bru` files, environments in `environments/`.
+ */
+export function exportBruno(c: Collection, envs: Environment[]): { path: string; text: string }[] {
+  const files: { path: string; text: string }[] = [
+    { path: "bruno.json", text: JSON.stringify({ version: "1", name: c.name, type: "collection", ignore: ["node_modules", ".git"] }, null, 2) + "\n" },
+  ];
+  if (c.variables.length) files.push({ path: "collection.bru", text: dictBlock("vars:pre-request", bruRows(c.variables)) + "\n" });
+  const walk = (nodes: TreeNode[], dir: string) => {
+    const taken = new Set(RESERVED);
+    let seq = 0;
+    for (const n of nodes) {
+      if (n.type === "folder") {
+        const name = safeName(n.name, taken);
+        const path = dir + name;
+        files.push({ path: `${path}/folder.bru`, text: dictBlock("meta", [{ key: "name", value: oneLine(n.name), enabled: true }, { key: "seq", value: String(++seq), enabled: true }]) + "\n" });
+        walk(n.children, `${path}/`);
+      } else if (!brunoLeavesOut(n.method)) files.push({ path: `${dir}${safeName(n.name, taken)}.bru`, text: requestToBru(n, ++seq) });
+    }
+  };
+  walk(c.children, "");
+  const taken = new Set<string>();
+  for (const e of envs) files.push({ path: `environments/${safeName(e.name, taken)}.bru`, text: dictBlock("vars", bruRows(e.variables)) + "\n" });
+  return files;
+}

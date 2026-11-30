@@ -1,0 +1,25 @@
+meta {
+  name: List customers
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/customers?page=1
+  body: none
+  auth: inherit
+}
+
+params:query {
+  page: 1
+  ~limit: 50
+}
+
+assert {
+  res.status: eq 200
+  res.body.items: isArray
+}
+
+docs {
+  Lists customers, newest first.
+}

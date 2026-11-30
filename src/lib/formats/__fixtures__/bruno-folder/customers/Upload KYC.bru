@@ -1,0 +1,30 @@
+meta {
+  name: Upload KYC
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/customers/:id/kyc
+  body: multipartForm
+  auth: apikey
+}
+
+params:path {
+  id: c_1
+}
+
+auth:apikey {
+  key: X-API-Key
+  value: {{apiKey}}
+  placement: header
+}
+
+body:multipart-form {
+  note: passport
+  file: @file(/Users/someone/Documents/passport.pdf)
+}
+
+docs {
+  Upload a scan.
+}

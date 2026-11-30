@@ -1,0 +1,64 @@
+[
+  {
+    "v": 2,
+    "name": "Moon Grocer (Hoppscotch)",
+    "auth": { "authType": "bearer", "authActive": true, "token": "<<token>>" },
+    "headers": [{ "key": "X-Shop", "value": "moon", "active": true }],
+    "variables": [{ "key": "apiVersion", "initialValue": "v1", "currentValue": "v1", "secret": false }, { "key": "adminKey", "initialValue": "", "secret": true }],
+    "folders": [
+      {
+        "v": 2,
+        "name": "Cart",
+        "auth": { "authType": "inherit", "authActive": true },
+        "headers": [],
+        "folders": [],
+        "requests": [
+          {
+            "v": "11",
+            "name": "Add to cart",
+            "method": "POST",
+            "endpoint": "<<baseUrl>>/cart/:cartId/items",
+            "params": [{ "key": "dryRun", "value": "true", "active": false }],
+            "headers": [{ "key": "Content-Type", "value": "application/json", "active": true }],
+            "preRequestScript": "pw.env.set(\"started\", Date.now().toString());",
+            "testScript": "pw.test(\"added\", () => {\n  pw.expect(pw.response.status).toBeLevel2xx();\n  pw.expect(pw.response.body.items).toHaveLength(1);\n});",
+            "auth": { "authType": "inherit", "authActive": true },
+            "body": { "contentType": "application/json", "body": "{\n  \"sku\": \"cheese-01\",\n  \"qty\": 1\n}" },
+            "requestVariables": [{ "key": "cartId", "value": "cart_1", "active": true }],
+            "responses": {
+              "Added": { "name": "Added", "code": 201, "status": "Created", "headers": [{ "key": "Content-Type", "value": "application/json" }], "body": "{\"items\":[{\"sku\":\"cheese-01\"}]}" }
+            }
+          },
+          {
+            "v": "11",
+            "name": "Checkout",
+            "method": "POST",
+            "endpoint": "<<baseUrl>>/cart/checkout",
+            "params": [],
+            "headers": [],
+            "preRequestScript": "",
+            "testScript": "",
+            "auth": { "authType": "basic", "authActive": true, "username": "<<user>>", "password": "pa55word" },
+            "body": { "contentType": "application/x-www-form-urlencoded", "body": "method: card\n#coupon: MOON10" },
+            "requestVariables": []
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "v": "11",
+        "name": "Ping",
+        "method": "GET",
+        "endpoint": "<<baseUrl>>/ping?verbose=1",
+        "params": [],
+        "headers": [],
+        "preRequestScript": "",
+        "testScript": "",
+        "auth": { "authType": "none", "authActive": true },
+        "body": { "contentType": null, "body": null },
+        "requestVariables": []
+      }
+    ]
+  }
+]

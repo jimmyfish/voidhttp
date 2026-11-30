@@ -1,0 +1,72 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2026-11-29T08:00:00.000Z",
+  "__export_source": "insomnia.desktop.app:v2023.5.8",
+  "resources": [
+    { "_id": "wrk_1", "_type": "workspace", "parentId": null, "name": "Moon Grocer API", "scope": "collection" },
+    { "_id": "env_base", "_type": "environment", "parentId": "wrk_1", "name": "Base Environment", "data": { "baseUrl": "https://api.moon-grocer.example", "db": { "region": "mare-tranquillitatis" } } },
+    { "_id": "env_dev", "_type": "environment", "parentId": "env_base", "name": "Development", "metaSortKey": 1, "data": { "baseUrl": "http://localhost:8080", "apiKey": "dev-key-123" } },
+    { "_id": "env_prod", "_type": "environment", "parentId": "env_base", "name": "Production", "metaSortKey": 2, "data": { "baseUrl": "https://api.moon-grocer.example", "apiKey": "prod-key-456" } },
+    { "_id": "fld_auth", "_type": "request_group", "parentId": "wrk_1", "name": "Auth", "metaSortKey": -2 },
+    {
+      "_id": "req_token", "_type": "request", "parentId": "fld_auth", "name": "Get token", "metaSortKey": 1,
+      "method": "POST", "url": "{{ _.baseUrl }}/auth/token",
+      "body": { "mimeType": "application/json", "text": "{\n  \"client_id\": \"{{ _.clientId }}\",\n  \"client_secret\": \"s3cr3t-literal\"\n}" },
+      "headers": [{ "name": "Content-Type", "value": "application/json" }],
+      "parameters": [], "authentication": {},
+      "afterResponseScript": "const body = insomnia.response.json();\ninsomnia.environment.set(\"access_token\", body.access_token);"
+    },
+    {
+      "_id": "req_me", "_type": "request", "parentId": "fld_auth", "name": "Who am I", "metaSortKey": 2,
+      "method": "GET", "url": "{{ _.baseUrl }}/me",
+      "headers": [{ "name": "Authorization", "value": "Bearer {% response 'body', 'req_token', 'b64::JC5hY2Nlc3NfdG9rZW4=::46b', 'never', 60 %}" }],
+      "parameters": [{ "name": "verbose", "value": "1", "disabled": true }], "authentication": { "type": "none" }
+    },
+    {
+      "_id": "fld_cust", "_type": "request_group", "parentId": "wrk_1", "name": "Customers", "metaSortKey": -1,
+      "authentication": { "type": "oauth2", "grantType": "client_credentials", "accessTokenUrl": "{{ _.baseUrl }}/auth/token" },
+      "headers": [{ "name": "X-Tenant", "value": "moon" }]
+    },
+    {
+      "_id": "req_list", "_type": "request", "parentId": "fld_cust", "name": "List customers", "metaSortKey": 1,
+      "method": "GET", "url": "{{ _.baseUrl }}/customers",
+      "parameters": [{ "name": "page", "value": "1" }, { "name": "limit", "value": "20" }], "headers": [], "authentication": {}
+    },
+    {
+      "_id": "req_create", "_type": "request", "parentId": "fld_cust", "name": "Create customer", "metaSortKey": 2,
+      "method": "POST", "url": "{{ _.baseUrl }}/customers",
+      "body": { "mimeType": "application/json", "text": "{\n  \"name\": \"Ada Crater\",\n  \"id\": \"{% uuid 'v4' %}\"\n}" },
+      "headers": [], "authentication": {}
+    },
+    {
+      "_id": "req_update", "_type": "request", "parentId": "fld_cust", "name": "Update customer", "metaSortKey": 3,
+      "method": "PATCH", "url": "{{ _.baseUrl }}/customers/:id",
+      "pathParameters": [{ "name": "id", "value": "c_42" }],
+      "body": { "mimeType": "application/x-www-form-urlencoded", "params": [{ "name": "name", "value": "Ada" }, { "name": "tier", "value": "gold", "disabled": true }] },
+      "headers": [], "authentication": {}
+    },
+    {
+      "_id": "req_kyc", "_type": "request", "parentId": "fld_cust", "name": "Upload KYC", "metaSortKey": 4,
+      "method": "POST", "url": "{{ _.baseUrl }}/customers/:id/kyc",
+      "body": { "mimeType": "multipart/form-data", "params": [{ "name": "note", "value": "passport" }, { "name": "file", "type": "file", "fileName": "/Users/someone/.ssh/id_rsa" }] },
+      "headers": [], "authentication": { "type": "bearer", "token": "{{ _.token }}" }
+    },
+    {
+      "_id": "req_gql", "_type": "request", "parentId": "wrk_1", "name": "Order history", "metaSortKey": 3,
+      "method": "POST", "url": "{{ _.baseUrl }}/graphql",
+      "body": { "mimeType": "application/graphql", "text": "{\"query\":\"query Orders($first: Int) { orders(first: $first) { id total } }\",\"variables\":{\"first\":10}}" },
+      "headers": [{ "name": "Content-Type", "value": "application/json" }], "authentication": { "type": "apikey", "key": "X-API-Key", "value": "{{ _.apiKey }}", "addTo": "header" }
+    },
+    {
+      "_id": "greq_balance", "_type": "grpc_request", "parentId": "wrk_1", "name": "Get balance", "metaSortKey": 4,
+      "url": "grpcs://grpc.moon-grocer.example:443", "protoMethodName": "/wallet.v1.WalletService/GetBalance",
+      "body": { "text": "{\n  \"account\": \"acc_1\"\n}" }, "metadata": [{ "name": "x-request-id", "value": "{% uuid 'v4' %}" }], "protoFileId": ""
+    },
+    {
+      "_id": "ws-req_events", "_type": "websocket_request", "parentId": "wrk_1", "name": "Delivery events", "metaSortKey": 5,
+      "url": "wss://ws.moon-grocer.example/events", "headers": [{ "name": "X-Client", "value": "voidhttp" }], "parameters": [], "authentication": {}
+    },
+    { "_id": "jar_1", "_type": "cookie_jar", "parentId": "wrk_1", "name": "Default Jar", "cookies": [] }
+  ]
+}

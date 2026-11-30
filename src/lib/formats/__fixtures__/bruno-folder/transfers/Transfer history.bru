@@ -1,0 +1,26 @@
+meta {
+  name: Transfer history
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query History($first: Int) {
+    transfers(first: $first) {
+      id
+      amount
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "first": 5
+  }
+}

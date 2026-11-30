@@ -1,0 +1,104 @@
+type: collection.insomnia.rest/5.0
+name: Moon Grocer v5
+meta:
+  id: wrk_v5
+  created: 1764403200000
+  modified: 1764403200000
+  description: ""
+collection:
+  - name: Orders
+    meta:
+      id: fld_orders
+      created: 1764403200000
+      modified: 1764403200000
+      sortKey: -1
+    authentication:
+      type: bearer
+      token: "{{ _.token }}"
+    scripts:
+      preRequest: console.log("folder script")
+    children:
+      - url: "{{ _.baseUrl }}/orders?status=open"
+        name: List orders
+        meta:
+          id: req_orders
+          created: 1764403200000
+          modified: 1764403200000
+          isPrivate: false
+          sortKey: -1
+        method: GET
+        parameters:
+          - name: sort
+            value: created
+            disabled: true
+        headers:
+          - name: Accept
+            value: application/json
+        scripts:
+          preRequest: insomnia.variables.set("started", Date.now());
+          afterResponse: |-
+            insomnia.test("ok", () => {
+              insomnia.expect(insomnia.response.code).to.equal(200);
+            });
+        settings:
+          renderRequestBody: true
+          encodeUrl: true
+      - url: "{{ _.baseUrl }}/orders"
+        name: Place order
+        meta:
+          id: req_place
+          created: 1764403200000
+          modified: 1764403200000
+          sortKey: 0
+        method: POST
+        body:
+          mimeType: application/json
+          text: |-
+            {
+              "items": [{ "sku": "cheese-01", "qty": 2 }],
+              "placedAt": "{% now 'iso-8601', '' %}"
+            }
+        headers:
+          - name: Content-Type
+            value: application/json
+        authentication:
+          type: basic
+          username: "{{ _.user }}"
+          password: hunter2
+  - url: "{{ _.baseUrl }}/health"
+    name: Health
+    meta:
+      id: req_health
+      created: 1764403200000
+      modified: 1764403200000
+      sortKey: 1
+    method: GET
+    headers:
+      - name: X-Trace
+        value: "{% base64 'encode', 'normal', 'hi' %}"
+cookieJar:
+  name: Default Jar
+  meta:
+    id: jar_v5
+environments:
+  name: Base Environment
+  meta:
+    id: env_v5
+  data:
+    baseUrl: https://api.moon-grocer.example
+    user: ada
+  subEnvironments:
+    - name: Local
+      meta:
+        id: env_local
+        sortKey: 1
+      data:
+        baseUrl: http://localhost:8080
+        token: local-token
+    - name: Staging
+      meta:
+        id: env_staging
+        sortKey: 2
+      data:
+        baseUrl: https://staging.moon-grocer.example
+        token: staging-token

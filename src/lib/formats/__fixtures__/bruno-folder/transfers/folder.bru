@@ -1,0 +1,17 @@
+meta {
+  name: transfers
+  seq: 2
+}
+
+auth {
+  mode: basic
+}
+
+auth:basic {
+  username: svc
+  password: {{svcPassword}}
+}
+
+script:pre-request {
+  console.log("folder");
+}

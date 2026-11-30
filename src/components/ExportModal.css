@@ -1,0 +1,5 @@
+/* ExportModal.tsx: its own rules. The format cards and warnings it shares the look of stay in src/styles.css (.xf-fmt, .xf-warn). */
+/* six formats as a two-column grid of shorter cards; adds columns to .xf-fmts and touches nothing it sets */
+.xf-fmts--2 { grid-template-columns: 1fr 1fr; }
+/* a code span inside a card's description: more specific than .xf-fmt code, which places the extension */
+.xf-fmts--2 .xf-fmt .desc code { font: var(--text-xs) var(--font-mono); color: var(--color-ink-2); }

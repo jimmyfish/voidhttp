@@ -1,0 +1,50 @@
+{
+  "name": "Moon Grocer (Bruno)",
+  "version": "1",
+  "items": [
+    {
+      "type": "folder",
+      "name": "Catalog",
+      "seq": 1,
+      "root": { "request": { "auth": { "mode": "bearer", "bearer": { "token": "{{token}}" } }, "headers": [{ "name": "X-Shop", "value": "moon", "enabled": true }] } },
+      "items": [
+        {
+          "type": "http-request",
+          "name": "List products",
+          "seq": 1,
+          "request": {
+            "url": "{{baseUrl}}/products?q=cheese",
+            "method": "GET",
+            "headers": [],
+            "params": [{ "name": "q", "value": "cheese", "type": "query", "enabled": true }, { "name": "limit", "value": "5", "type": "query", "enabled": false }],
+            "body": { "mode": "none" },
+            "auth": { "mode": "inherit" },
+            "script": { "res": "bru.setVar(\"first\", res.body[0].id);" },
+            "vars": {},
+            "assertions": [{ "name": "res.status", "value": "eq 200", "enabled": true }],
+            "tests": "",
+            "docs": ""
+          }
+        }
+      ]
+    },
+    {
+      "type": "graphql-request",
+      "name": "Stock",
+      "seq": 2,
+      "request": {
+        "url": "{{baseUrl}}/graphql",
+        "method": "POST",
+        "headers": [],
+        "body": { "mode": "graphql", "graphql": { "query": "{ stock { sku qty } }", "variables": "" } },
+        "auth": { "mode": "none" },
+        "script": {},
+        "vars": {},
+        "assertions": []
+      }
+    }
+  ],
+  "environments": [
+    { "name": "Moon", "variables": [{ "name": "baseUrl", "value": "https://api.moon-grocer.example", "enabled": true, "secret": false }, { "name": "token", "value": "", "enabled": true, "secret": true }] }
+  ]
+}

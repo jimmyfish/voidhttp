@@ -1,0 +1,3 @@
+[
+  { "v": 2, "id": "env1", "name": "Moon prod", "variables": [{ "key": "baseUrl", "initialValue": "https://api.moon-grocer.example", "currentValue": "https://api.moon-grocer.example", "secret": false }, { "key": "token", "initialValue": "", "currentValue": "", "secret": true }] }
+]

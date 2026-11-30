@@ -1,0 +1,41 @@
+meta {
+  name: Create customer
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/customers
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  ~X-Debug: 1
+}
+
+body:json {
+  {
+    "name": "Ada",
+    "address": {
+      "city": "Crater"
+    }
+  }
+}
+
+vars:post-response {
+  customerId: res.body.id
+}
+
+script:post-response {
+  const data = res.getBody();
+  bru.setEnvVar("customerId", data.id);
+  bru.runRequest("customers/Get a customer");
+}
+
+tests {
+  test("created", function () {
+    expect(res.getStatus()).to.equal(201);
+  });
+}

@@ -1,0 +1,60 @@
+/* Hallmark · Inherited settings (collection and folder auth, headers, scripts) · preview of the styles that port into src/
+ * reuses app.css as is: tabsbar + tab, subtabs + .n counts, .form-row, .field, Select chevron, .kv table, .menu.row-menu,
+ * .joined Save + save-state, .link, .seg, editor + code; pathvars.css for .kv-h, scripts.css for .script-head + .has
+ * new (prefix inh-): the settings page head, the "where it comes from" card, inherited header rows, the run-order line.
+ * No new colour tokens: inherited = --color-muted on --color-paper-2, the source name = --color-link. */
+
+/* ---------- settings tab: a folder or collection opened like a request ---------- */
+.tab-main .ico.tab-kind { width: 14px; height: 14px; color: var(--color-muted); flex-shrink: 0; }
+
+/* page head in place of the request line: icon, name, where it sits, Save on the right */
+.inh-head { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-md) var(--space-md) var(--space-2xs); min-width: 0; }
+.inh-head > .ico { width: 16px; height: 16px; color: var(--color-muted); flex-shrink: 0; }
+.inh-head h2 { margin: 0; font-size: var(--text-md); font-weight: 600; white-space: nowrap; }
+.inh-head .path { color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inh-head .joined { margin-left: auto; }
+.inh-sub { margin: 0; padding: 0 var(--space-md) var(--space-sm); color: var(--color-muted); font-size: var(--text-sm); }
+.inh-sub strong { color: var(--color-ink-2); font-weight: 600; }
+
+/* ---------- Auth: "Inherit from parent" shows what will actually be sent ---------- */
+/* sits under the Type select, in the field column of .form-row (120px label + gap) */
+.inh-card {
+  display: grid; gap: var(--space-xs); max-width: 420px; margin: var(--space-2xs) 0 0 calc(120px + var(--space-sm));
+  padding: var(--space-sm) var(--space-md); border-radius: 8px; background: var(--color-paper-2); box-shadow: inset 0 0 0 1px var(--color-rule);
+}
+.inh-src { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 5px; color: var(--color-muted); font-size: var(--text-sm); }
+.inh-src strong { color: var(--color-ink); font-weight: 600; }
+.inh-src .link { font-size: inherit; font-weight: 600; }
+.inh-vals { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--space-md); margin: 0; font-size: var(--text-sm); }
+.inh-vals dt { color: var(--color-muted); }
+.inh-vals dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-code) var(--font-mono); color: var(--color-ink-2); }
+/* the path the value travelled: collection › folder › this one; the level that sets it is ink, the rest muted */
+.inh-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin: 0; padding: var(--space-xs) 0 0; list-style: none; border-top: 1px solid var(--color-rule); font-size: var(--text-xs); color: var(--color-muted); }
+.inh-chain li { display: inline-flex; align-items: center; gap: 4px; }
+.inh-chain li + li::before { content: "›"; color: var(--color-placeholder); }
+.inh-chain .is-src { color: var(--color-ink); font-weight: 600; }
+.inh-chain .how { color: var(--color-placeholder); }
+/* nothing above sets auth */
+.inh-card.is-empty .inh-src { color: var(--color-ink-2); }
+
+/* ---------- Headers: own rows, then the ones from above (read-only) ---------- */
+.kv-h .n { margin-left: var(--space-2xs); color: var(--color-muted); font: 600 var(--text-sm) var(--font-mono); }
+.kv--inh td { height: calc(var(--control) + var(--space-2xs) * 2); }
+.kv--inh .inh-k, .kv--inh .inh-v { display: block; padding: 0 var(--space-xs); font: var(--text-code) var(--font-mono); color: var(--color-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kv--inh .inh-v { color: var(--color-muted); }
+.kv--inh .inh-from { width: 160px; padding-right: var(--space-sm); text-align: right; white-space: nowrap; font-size: var(--text-sm); }
+.kv--inh .inh-from .link { font-size: inherit; }
+.kv--inh .inh-from .ico { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; color: var(--color-muted); }
+/* a row of this request with the same name wins: the inherited one is struck, not hidden */
+.kv--inh tr.is-over .inh-k, .kv--inh tr.is-over .inh-v { text-decoration: line-through; text-decoration-color: var(--color-placeholder); color: var(--color-placeholder); }
+.kv--inh tr.is-over .inh-from { color: var(--color-muted); }
+
+/* ---------- Scripts: the order the levels run in, above the editor ---------- */
+.inh-order { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) 6px; font-size: var(--text-sm); color: var(--color-muted); }
+.inh-order ol { display: contents; list-style: none; }
+.inh-order li { display: inline-flex; align-items: center; gap: 6px; }
+.inh-order li + li::before { content: "›"; color: var(--color-placeholder); }
+.inh-order .step { display: inline-flex; align-items: center; gap: 5px; padding: 0 var(--space-xs); border-radius: var(--radius-pill); background: var(--color-paper-2); color: var(--color-ink-2); line-height: 22px; }
+.inh-order .step.is-here { background: var(--color-accent-soft); color: var(--color-link); font-weight: 600; }
+.inh-order .step.is-none { color: var(--color-placeholder); }
+.inh-order .has { width: 6px; height: 6px; border-radius: 50%; background: var(--color-ok); }
