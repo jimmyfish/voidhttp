@@ -7,7 +7,8 @@ import { levelsAbove } from "../lib/inherit";
 import { hasScript } from "../lib/script";
 import { KEYS } from "../shortcuts";
 import { KVEditor } from "./KVEditor";
-import { AuthEditor, ScriptsEditor } from "./RequestPane";
+import { ScriptsEditor } from "./RequestPane";
+import { AuthEditor } from "./AuthEditor";
 import { InheritedHeaders, ScriptOrder, authCount } from "./Inherit";
 import { CircleCheck, Folder, Layers, ico } from "./Icon";
 
@@ -82,7 +83,7 @@ export function InheritPane({ tab }: { tab: Tab }) {
       <div className="section">
         {section === "auth" && (
           <div>
-            <AuthEditor auth={auth} onChange={(auth) => set({ auth })} inherit={isCol ? undefined : { levels, self: name, saved: true }} />
+            <AuthEditor auth={auth} onChange={(auth) => set({ auth })} inherit={isCol ? undefined : { levels, self: name, saved: true }} tabId={tab.id} />
           </div>
         )}
         {section === "headers" && (

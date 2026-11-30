@@ -41,7 +41,7 @@ function kindOf(key: string, extra: Set<string>): Kind | null {
 /** One place a value sits, so it can be replaced in a copy. */
 type Loc =
   | { t: "reqHeader" | "param" | "form" | "multipart" | "resHeader" | "trailer"; i: number }
-  | { t: "auth"; field: "token" | "password" | "value" }
+  | { t: "auth"; field: "token" | "password" | "value" | "clientSecret" | "secret" | "secretKey" | "sessionToken" }
   | { t: "reqJson" | "resJson" | "details"; path: (string | number)[] }
   /** a field inside one gRPC message, sent or received */
   | { t: "msgJson"; msg: number; path: (string | number)[] };
@@ -122,6 +122,16 @@ export function findSensitive(req: RequestDef, res: Received, extra: string[] = 
   if (a.type === "bearer") add("Request auth", "Bearer token", "secret", a.token, { t: "auth", field: "token" });
   if (a.type === "basic") add("Request auth", "Basic password", "secret", a.password, { t: "auth", field: "password" });
   if (a.type === "apikey") add("Request auth", a.key || "API key", "secret", a.value, { t: "auth", field: "value" });
+  if (a.type === "oauth2") {
+    add("Request auth", "OAuth client secret", "secret", a.clientSecret, { t: "auth", field: "clientSecret" });
+    add("Request auth", "OAuth password", "secret", a.password, { t: "auth", field: "password" });
+  }
+  if (a.type === "jwt") add("Request auth", "JWT secret", "secret", a.secret, { t: "auth", field: "secret" });
+  if (a.type === "digest" || a.type === "ntlm") add("Request auth", a.type === "ntlm" ? "NTLM password" : "Digest password", "secret", a.password, { t: "auth", field: "password" });
+  if (a.type === "awsv4") {
+    add("Request auth", "AWS secret key", "secret", a.secretKey, { t: "auth", field: "secretKey" });
+    add("Request auth", "AWS session token", "secret", a.sessionToken, { t: "auth", field: "sessionToken" });
+  }
   // a GraphQL request sends its variables, not its body
   if (req.method === "GQL") walk("GraphQL variables", (path) => ({ t: "reqJson", path }), parseJson(req.gql?.variables ?? ""), []);
   else if (req.body.mode === "json") walk(grpc ? "Request message" : "Request body", (path) => ({ t: "reqJson", path }), parseJson(req.body.raw), []);
@@ -205,7 +215,7 @@ export function sentSecrets(sentUrl: string, auth: Auth): string[] {
     };
     const key = decode(pair.slice(0, eq).replace(/\+/g, " "));
     const raw = pair.slice(eq + 1);
-    if (raw.length < 8 || !(isSecretKey(key) || (auth.type === "apikey" && auth.in === "query" && key === auth.key))) continue;
+    if (raw.length < 8 || !(isSecretKey(key) || (auth.type === "apikey" && auth.in === "query" && key === auth.key) || (auth.type === "awsv4" && key === "X-Amz-Signature"))) continue;
     // the value as it went out, decoded, and encoded again: a server may echo any of them, JSON may escape "/" as "\/"
     for (const v of [raw, decode(raw), decode(raw.replace(/\+/g, " ")), encodeURIComponent(decode(raw))]) {
       out.add(v);

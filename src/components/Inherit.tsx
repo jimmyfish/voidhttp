@@ -1,10 +1,12 @@
 import "./Inherit.css";
 import { useMemo } from "react";
 import { useStore } from "../store";
-import type { Auth, KV, Tab } from "../types";
-import { inheritedHeaders, levelsFor, resolveAuth, settingsRefOf, type Level } from "../lib/inherit";
+import type { Auth, KV, OAuth2Auth, Tab } from "../types";
+import { headerOnly, inheritedHeaders, levelsFor, resolveAuth, settingsRefOf, type Level } from "../lib/inherit";
+import { AUTH_NAME, GRANT_NAME, sendsAuth, withDefaults } from "../lib/auth";
+import { TokenCard, useOAuthToken } from "./AuthEditor";
 import { hasScript } from "../lib/script";
-import { Folder, Layers, ico } from "./Icon";
+import { Folder, Layers, TriangleAlert, ico } from "./Icon";
 
 /** The collection and folders a tab's saved request sits under, collection first; kept in step with the tree. */
 export function useLevels(tab: Tab): Level[] {
@@ -14,9 +16,16 @@ export function useLevels(tab: Tab): Level[] {
 }
 
 /** 1 when the request sends auth, its own or inherited: the count beside the Auth tab. */
-export const authCount = (levels: Level[], auth: Auth) => (resolveAuth(levels, auth).auth.type !== "none" ? 1 : 0);
+export const authCount = (levels: Level[], auth: Auth, method?: string) => {
+  const t = resolveAuth(levels, auth).auth.type;
+  return t !== "none" && (!method || sendsAuth(method, t)) ? 1 : 0;
+};
 
-const AUTH_NAME: Record<string, string> = { none: "No auth", bearer: "Bearer token", basic: "Basic auth", apikey: "API key" };
+/** The inherited OAuth 2.0 token: its state, and Refresh or Get token right here. */
+function InheritedToken({ level, auth, tabId }: { level: Level; auth: OAuth2Auth; tabId: string }) {
+  const { token, running, failed } = useOAuthToken(level.id);
+  return <TokenCard compact tokenKey={level.id} auth={auth} tabId={tabId} token={token} running={running} failed={failed} />;
+}
 
 /** A link that opens a collection's or folder's settings tab. */
 function LevelLink({ level }: { level: Level }) {
@@ -32,7 +41,7 @@ function LevelLink({ level }: { level: Level }) {
  * Under an Auth type of "Inherit from parent": what actually goes out and where it comes from.
  * `levels` are the ones above (collection first); `self` names what is being edited, for the chain's last step.
  */
-export function InheritedAuth({ levels, self, saved }: { levels: Level[]; self: string; saved: boolean }) {
+export function InheritedAuth({ levels, self, saved, tabId, method }: { levels: Level[]; self: string; saved: boolean; tabId?: string; method?: string }) {
   const { auth, from } = resolveAuth(levels, { type: "inherit" });
   if (!saved)
     return (
@@ -61,28 +70,63 @@ export function InheritedAuth({ levels, self, saved }: { levels: Level[]; self: 
       </div>
     );
   }
+  const a = withDefaults(auth);
+  const secret = (v: string) => (v ? "••••••••" : "");
   const vals: [string, string][] =
-    auth.type === "bearer"
-      ? [["Token", auth.token]]
-      : auth.type === "basic"
+    a.type === "bearer"
+      ? [["Token", a.token]]
+      : a.type === "basic" || a.type === "digest"
         ? [
-            ["Username", auth.username],
-            ["Password", auth.password ? "••••••••" : ""],
+            ["Username", a.username],
+            ["Password", secret(a.password)],
           ]
-        : auth.type === "apikey"
+        : a.type === "apikey"
           ? [
-              ["Key", auth.key],
-              ["Value", auth.value],
-              ["Add to", auth.in === "query" ? "Query params" : "Header"],
+              ["Key", a.key],
+              ["Value", a.value],
+              ["Add to", a.in === "query" ? "Query params" : "Header"],
             ]
-          : [];
+          : a.type === "ntlm"
+            ? [
+                ["Username", a.domain ? `${a.domain}\\${a.username}` : a.username],
+                ["Password", secret(a.password)],
+              ]
+            : a.type === "awsv4"
+              ? [
+                  ["Access key ID", a.accessKey],
+                  ["Region", a.region],
+                  ["Service", a.service],
+                ]
+              : a.type === "jwt"
+                ? [
+                    ["Algorithm", a.alg],
+                    [a.alg.startsWith("HS") ? "Secret" : "Private key", a.alg.startsWith("HS") ? secret(a.secret) : a.keyFile],
+                  ]
+                : a.type === "oauth2"
+                  ? [["Grant", `${GRANT_NAME[a.grant]}${a.grant === "authorization_code" && a.pkce ? ", PKCE" : ""}`]]
+                  : [];
+  // Digest, NTLM and AWS Signature need the HTTP engine; a WebSocket, Socket.IO or gRPC call goes without
+  const blocked = !!method && headerOnly(method) && !sendsAuth(method, a.type);
   const at = levels.indexOf(from);
   return (
     <div className="inh-card">
-      <div className="inh-src">
-        Uses <strong>{AUTH_NAME[auth.type]}</strong> from <LevelLink level={from} />
-      </div>
-      {vals.length > 0 && (
+      {blocked ? (
+        <>
+          <div className="inh-src">
+            <LevelLink level={from} /> sets <strong>{AUTH_NAME[a.type]}</strong>
+          </div>
+          <div className="auth-warn">
+            <TriangleAlert {...ico} />
+            <span>This connection can't answer {AUTH_NAME[a.type]}, so it goes without auth. Pick a type here to override it.</span>
+          </div>
+        </>
+      ) : (
+        <div className="inh-src">
+          Uses <strong>{AUTH_NAME[a.type]}</strong> from <LevelLink level={from} />
+        </div>
+      )}
+      {!blocked && a.type === "oauth2" && tabId && <InheritedToken level={from} auth={a} tabId={tabId} />}
+      {!blocked && vals.length > 0 && (
         <dl className="inh-vals">
           {vals.map(([k, v]) => (
             <div key={k} className="inh-val">

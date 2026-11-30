@@ -3,9 +3,10 @@
  * `{{baseUrl}}` from the first server, `{{name}}` for path parameters, bodies from examples or built from the schema,
  * and response examples saved under their request. `$ref` is followed inside the file and into files beside it.
  */
-import type { Auth, Collection, Example, KV, MultipartField, RequestBody, RequestNode, TreeNode } from "../../types";
+import type { Auth, Collection, Example, KV, MultipartField, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, pathVarNames, pathVarsFromUrl, toRequestDef, uid, urlWithParams } from "../model";
-import { parseDoc, requestsOf, type Any, type ImportPlan, type Note, type Source } from "./common";
+import { blankOAuth2 } from "../auth";
+import { parseDoc, requestsOf, str, type Any, type ImportPlan, type Note, type Source } from "./common";
 
 export interface OpenApiOptions {
   folders: "tags" | "paths";
@@ -223,8 +224,12 @@ function fromSwagger(doc: Any): Any {
   const securitySchemes: Record<string, Any> = {};
   for (const [name, d] of Object.entries<Any>(doc.securityDefinitions ?? {})) {
     if (d.type === "basic") securitySchemes[name] = { type: "http", scheme: "basic" };
-    else if (d.type === "apiKey") securitySchemes[name] = { type: "apiKey", name: d.name, in: d.in };
-    else securitySchemes[name] = { type: d.type };
+    else if (d.type === "apiKey") securitySchemes[name] = { ...d, type: "apiKey", name: d.name, in: d.in };
+    else if (d.type === "oauth2") {
+      // Swagger 2 has one flow per scheme, under older names
+      const flow = { accessCode: "authorizationCode", application: "clientCredentials", password: "password", implicit: "implicit" }[String(d.flow)] ?? "authorizationCode";
+      securitySchemes[name] = { type: "oauth2", flows: { [flow]: { authorizationUrl: d.authorizationUrl, tokenUrl: d.tokenUrl, scopes: d.scopes ?? {} } } };
+    } else securitySchemes[name] = { type: d.type };
   }
   const paths: Record<string, Any> = {};
   for (const [path, item] of Object.entries<Any>(doc.paths ?? {})) {
@@ -274,7 +279,7 @@ const pathToUrl = (path: string) =>
 interface Build {
   ctx: Ctx;
   vars: Map<string, string>;
-  notes: { oauth: Set<string>; cookieKeys: Set<string>; schemaBodies: number; examples: number; missingSchemes: Set<string> };
+  notes: { oidc: Map<string, string>; cookieKeys: Set<string>; schemaBodies: number; examples: number; missingSchemes: Set<string> };
 }
 
 function chooseMedia(content: Any): [string, Any] | undefined {
@@ -346,6 +351,13 @@ function buildAuth(b: Build, doc: Any, op: Any): Auth {
     need("password");
     return { type: "basic", username: "{{username}}", password: "{{password}}" };
   }
+  // API Gateway's Signature Version 4 scheme
+  if (scheme.type === "apiKey" && /^awsSigv4$/i.test(str(scheme["x-amazon-apigateway-authtype"]))) {
+    need("accessKey");
+    need("secretKey");
+    need("region");
+    return { type: "awsv4", accessKey: "{{accessKey}}", secretKey: "{{secretKey}}", sessionToken: "", region: "{{region}}", service: "execute-api", in: "header" };
+  }
   if (scheme.type === "apiKey" && (scheme.in === "header" || scheme.in === "query")) {
     need("apiKey");
     return { type: "apikey", key: String(scheme.name ?? "X-API-Key"), value: "{{apiKey}}", in: scheme.in };
@@ -354,9 +366,56 @@ function buildAuth(b: Build, doc: Any, op: Any): Auth {
     b.notes.cookieKeys.add(String(scheme.name));
     return { type: "none" };
   }
-  if (scheme.type !== "http") b.notes.oauth.add(name);
+  if (scheme.type === "http" && /^digest$/i.test(scheme.scheme ?? "")) {
+    need("username");
+    need("password");
+    return { type: "digest", username: "{{username}}", password: "{{password}}" };
+  }
+  if (scheme.type === "http" && /^ntlm$/i.test(scheme.scheme ?? "")) {
+    need("username");
+    need("password");
+    return { type: "ntlm", username: "{{username}}", password: "{{password}}", domain: "", workstation: "" };
+  }
+  if (scheme.type === "oauth2" || scheme.type === "openIdConnect") {
+    const scopes: unknown = reqs[0][name];
+    const scope = Array.isArray(scopes) ? scopes.map(String).join(" ") : "";
+    return oauth2From(b, name, scheme, scope, need);
+  }
   need("token");
   return { type: "bearer", token: "{{token}}" };
+}
+
+/** The flows voidHTTP prefers, best first: authorization code with PKCE for a person, then the machine ones. */
+const FLOWS: [string, OAuth2Grant][] = [
+  ["authorizationCode", "authorization_code"],
+  ["clientCredentials", "client_credentials"],
+  ["password", "password"],
+  ["implicit", "implicit"],
+];
+
+/** An `oauth2` scheme's first flow voidHTTP runs; OpenID Connect becomes an authorization code grant whose URLs are left to fill. */
+function oauth2From(b: Build, name: string, scheme: Any, scope: string, need: (v: string) => void): Auth {
+  const flows: Any = scheme.flows ?? {};
+  const [key, grant] = FLOWS.find(([k]) => flows[k]) ?? FLOWS[0];
+  const flow: Any = scheme.type === "oauth2" ? (flows[key] ?? {}) : {};
+  if (scheme.type === "openIdConnect") b.notes.oidc.set(name, str(scheme.openIdConnectUrl));
+  need("clientId");
+  if (grant !== "implicit") need("clientSecret");
+  if (grant === "password") {
+    need("username");
+    need("password");
+  }
+  return {
+    ...blankOAuth2(),
+    grant,
+    authUrl: str(flow.authorizationUrl),
+    tokenUrl: str(flow.tokenUrl),
+    clientId: "{{clientId}}",
+    clientSecret: grant === "implicit" ? "" : "{{clientSecret}}",
+    scope,
+    pkce: grant === "authorization_code",
+    ...(grant === "password" && { username: "{{username}}", password: "{{password}}" }),
+  };
 }
 
 function buildExamples(b: Build, op: Any, file: string, node: RequestNode): Example[] {
@@ -407,7 +466,7 @@ export function buildOpenApi(spec: LoadedSpec, opts: OpenApiOptions): ImportPlan
   const b: Build = {
     ctx: { refs: spec.refs, dir: "request" },
     vars: new Map(),
-    notes: { oauth: new Set(), cookieKeys: new Set(), schemaBodies: 0, examples: 0, missingSchemes: new Set() },
+    notes: { oidc: new Map(), cookieKeys: new Set(), schemaBodies: 0, examples: 0, missingSchemes: new Set() },
   };
   const notes: Note[] = [];
 
@@ -501,8 +560,11 @@ export function buildOpenApi(spec: LoadedSpec, opts: OpenApiOptions): ImportPlan
     variables: [...b.vars].map(([k, v]) => kv(k, v)),
   };
 
-  for (const name of b.notes.oauth)
-    notes.push({ level: "warn", text: `Security scheme \`${name}\` (OAuth2 / OpenID) becomes Bearer \`{{token}}\`. voidHTTP has no OAuth2 flow yet.` });
+  for (const [name, url] of b.notes.oidc)
+    notes.push({
+      level: "warn",
+      text: `Security scheme \`${name}\` (OpenID Connect) becomes OAuth 2.0 with no URLs. Copy the authorization and token URLs from ${url ? `\`${url}\`` : "its discovery document"}.`,
+    });
   for (const name of b.notes.cookieKeys) notes.push({ level: "warn", text: `Cookie API key \`${name}\` is left out. Add it as a \`Cookie\` header.` });
   for (const name of b.notes.missingSchemes) notes.push({ level: "warn", text: `Security scheme \`${name}\` is not defined in the spec; those requests have no auth.` });
   if (callbacks) notes.push({ level: "warn", text: `${callbacks} callback${callbacks === 1 ? "" : "s"} (webhooks the API calls) left out.` });

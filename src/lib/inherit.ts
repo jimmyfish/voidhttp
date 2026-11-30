@@ -23,6 +23,10 @@ const NOT_INHERITING = new Set(["KAFKA", "MQTT", "PUBSUB"]);
 /** Whether a request of this method takes auth and headers from above. */
 export const inherits = (method: string) => !NOT_INHERITING.has(method);
 
+/** Methods whose connection can only carry auth as a header or param. */
+export const headerOnly = (method: string) => method === "GRPC" || method === "WS" || method === "SIO";
+const ENGINE_ONLY = new Set<Auth["type"]>(["digest", "ntlm", "awsv4"]);
+
 /** Whether the request's scripts (and so the ones above) run around its send: HTTP and GraphQL. */
 export const runsScripts = (method: string) => inherits(method) && method !== "GRPC" && method !== "WS" && method !== "SIO";
 
@@ -116,7 +120,9 @@ function sentHeaders(levels: Level[], own: KV[]): KV[] {
  */
 export function withInherited(req: RequestDef, levels: Level[]): RequestDef {
   if (!inherits(req.method)) return req.auth.type === "inherit" ? { ...req, auth: { type: "none" } } : req;
-  const { auth } = resolveAuth(levels, req.auth);
+  const { auth: resolved } = resolveAuth(levels, req.auth);
+  // Digest, NTLM and AWS Signature need the HTTP engine: inherited onto gRPC, WebSocket or Socket.IO they send nothing
+  const auth = headerOnly(req.method) && ENGINE_ONLY.has(resolved.type) ? ({ type: "none" } as const) : resolved;
   const above = sentHeaders(levels, req.headers);
   return { ...req, auth, headers: above.length ? [...above.map((h) => ({ ...h })), ...req.headers] : req.headers };
 }

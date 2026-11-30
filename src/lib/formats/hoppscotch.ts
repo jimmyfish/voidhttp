@@ -3,9 +3,10 @@
  * `<<variable>>` references become `{{variable}}`; `pw.*` scripts are rewritten to `pm.*`; collection and folder
  * auth and headers stay where they are, and requests set to inherit take them (src/lib/inherit.ts).
  */
-import type { Auth, Collection, Environment, Example, Inherited, KV, MultipartField, RequestBody, RequestNode, TreeNode } from "../../types";
+import type { Auth, Collection, Environment, Example, Inherited, JwtAlg, KV, MultipartField, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, paramsFromUrl, parseQuery, pathVarsFromUrl, uid, urlWithParams } from "../model";
-import { dropFilePaths, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
+import { blankJwt, blankOAuth2, DEFAULT_CALLBACK, JWT_ALGS, jwtUsesSecret } from "../auth";
+import { AuthLoss, dropFilePaths, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
 import { pwToPm, RewriteTally } from "./scripts";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -16,9 +17,8 @@ interface Ctx {
   tally: RewriteTally;
   scripts: number;
   reqVars: number;
-  oauthFolders: { name: string; n: number }[];
-  oauthRequests: number;
   auth: Map<string, number>;
+  loss: AuthLoss;
   binary: number;
   tags: Record<string, string>;
 }
@@ -35,10 +35,70 @@ function v(s: unknown, ctx: Ctx): string {
 
 const rows = (list: unknown, ctx: Ctx): KV[] => arr(list).map((x) => kv(v(x.key, ctx), v(x.value, ctx), x.active !== false));
 
-const OAUTH: Auth = { type: "bearer", token: "{{token}}" };
+const GRANTS: Record<string, OAuth2Grant> = {
+  AUTHORIZATION_CODE: "authorization_code",
+  CLIENT_CREDENTIALS: "client_credentials",
+  PASSWORD: "password",
+  IMPLICIT: "implicit",
+};
+
+/** Hoppscotch's OAuth 2.0: `grantTypeInfo` in newer exports, a PKCE authorization code in older ones. The token stays behind. */
+function oauth2Of(a: Any, ctx: Ctx): Auth {
+  const g: Any = a.grantTypeInfo && typeof a.grantTypeInfo === "object" ? a.grantTypeInfo : undefined;
+  const type = str(g?.grantType) || "AUTHORIZATION_CODE";
+  const grant = GRANTS[type] ?? "authorization_code";
+  if (!GRANTS[type]) ctx.loss.add(`OAuth 2.0 grant \`${type}\` becomes Authorization code.`);
+  const query = /query/i.test(str(a.addTo));
+  // Hoppscotch's sign-in comes back to its own page; voidHTTP listens on this computer
+  if (grant === "authorization_code" || grant === "implicit")
+    ctx.loss.add(`An OAuth 2.0 sign-in comes back to \`${DEFAULT_CALLBACK}\` instead of Hoppscotch's page. Allow it at the provider.`);
+  if (!g)
+    // older exports: authorization code with PKCE, no secret
+    return { ...blankOAuth2(), authUrl: v(a.authURL, ctx), tokenUrl: v(a.accessTokenURL, ctx), clientId: v(a.clientID, ctx), scope: v(a.scope, ctx), in: query ? "query" : "header" };
+  // client credentials and password keep the token URL in authEndpoint
+  const tokenUrl = grant === "authorization_code" ? g.tokenEndpoint : (g.tokenEndpoint ?? g.authEndpoint);
+  return {
+    ...blankOAuth2(),
+    grant,
+    authUrl: grant === "authorization_code" || grant === "implicit" ? v(g.authEndpoint, ctx) : "",
+    tokenUrl: v(tokenUrl, ctx),
+    clientId: v(g.clientID, ctx),
+    clientSecret: v(g.clientSecret, ctx),
+    scope: v(g.scopes, ctx),
+    callbackUrl: DEFAULT_CALLBACK,
+    pkce: grant === "authorization_code" && g.isPKCE === true,
+    username: v(g.username, ctx),
+    password: v(g.password, ctx),
+    clientAuth: g.clientAuthentication === "AS_BASIC_AUTH_HEADERS" ? "header" : "body",
+    in: query ? "query" : "header",
+  };
+}
+
+function jwtOf(a: Any, ctx: Ctx): Auth {
+  const alg = str(a.algorithm) || "HS256";
+  const known = (JWT_ALGS as readonly string[]).includes(alg);
+  if (!known) ctx.loss.add(`JWT algorithm \`${alg}\` is not supported and becomes HS256.`);
+  if (!jwtUsesSecret(alg) && str(a.privateKey).trim())
+    ctx.loss.add("A JWT private key is left out: voidHTTP reads the key from a PEM file. Choose the file in the auth before sending.");
+  const query = /query/i.test(str(a.addTo));
+  const key = str(a.paramName) || "token";
+  if (query && key !== "token") ctx.loss.add(`A JWT sent as the \`${key}\` query param goes as \`token\`.`);
+  return {
+    ...blankJwt(),
+    alg: known ? (alg as JwtAlg) : "HS256",
+    secret: v(a.secret, ctx),
+    secretBase64: a.isSecretBase64Encoded === true,
+    header: v(a.jwtHeaders, ctx),
+    payload: v(a.payload, ctx) || "{}",
+    // Hoppscotch signs the payload as written: no iat or exp of its own
+    claims: false,
+    prefix: a.headerPrefix === undefined ? "Bearer" : v(a.headerPrefix, ctx),
+    in: query ? "query" : "header",
+  };
+}
 
 /** undefined: inherit from the collection or folder above */
-function convertAuth(a: Any, ctx: Ctx): Auth | "oauth2" | undefined {
+function convertAuth(a: Any, ctx: Ctx): Auth | undefined {
   if (!a || typeof a !== "object") return undefined;
   const type = str(a.authType);
   if (type === "inherit") return undefined;
@@ -51,21 +111,28 @@ function convertAuth(a: Any, ctx: Ctx): Auth | "oauth2" | undefined {
     case "api-key":
       return { type: "apikey", key: v(a.key, ctx), value: v(a.value, ctx), in: /query/i.test(str(a.addTo)) ? "query" : "header" };
     case "oauth-2":
-      return "oauth2";
+      return oauth2Of(a, ctx);
+    case "jwt":
+      return jwtOf(a, ctx);
+    case "digest":
+      return { type: "digest", username: v(a.username, ctx), password: v(a.password, ctx) };
+    case "aws-signature":
+      return {
+        type: "awsv4",
+        accessKey: v(a.accessKey, ctx),
+        secretKey: v(a.secretKey, ctx),
+        sessionToken: v(a.serviceToken, ctx),
+        region: v(a.region, ctx),
+        service: v(a.serviceName, ctx),
+        in: /query/i.test(str(a.addTo)) ? "query" : "header",
+      };
     default:
       ctx.auth.set(type, (ctx.auth.get(type) ?? 0) + 1);
       return { type: "none" };
   }
 }
 
-function pickAuth(a: Any, ctx: Ctx): Auth {
-  const own = convertAuth(a, ctx);
-  if (own === "oauth2") {
-    ctx.oauthRequests++;
-    return OAUTH;
-  }
-  return own ?? { type: "inherit" };
-}
+const pickAuth = (a: Any, ctx: Ctx): Auth => convertAuth(a, ctx) ?? { type: "inherit" };
 
 /** Hoppscotch keeps a url-encoded body as `key: value` lines, `#` in front of a disabled one. */
 function rawKeyValues(text: string, ctx: Ctx): KV[] {
@@ -172,24 +239,21 @@ function convertRequest(r: Any, ctx: Ctx): RequestNode {
 
 /** A collection's or folder's auth and headers, kept on it for the requests below to inherit. */
 function levelOf(c: Any, ctx: Ctx): Inherited {
-  const own = convertAuth(c.auth, ctx);
-  const auth = own === "oauth2" ? OAUTH : own;
+  const auth = convertAuth(c.auth, ctx);
   const headers = rows(c.headers, ctx).filter((h) => h.key);
   return { ...(auth && { auth }), ...(headers.length && { headers }) };
 }
 
-/** The folders and requests in a collection or folder; `c.auth` "oauth-2" is counted for the report once its requests are known. */
+/** The folders and requests in a collection or folder. */
 function convertFolder(c: Any, ctx: Ctx, depth: number): TreeNode[] {
   if (depth > 64) return [];
-  const children = [
+  return [
     ...arr(c.folders).map((f): TreeNode => ({ type: "folder", id: uid(), name: str(f.name) || "Folder", ...levelOf(f, ctx), children: convertFolder(f, ctx, depth + 1) })),
     ...arr(c.requests).map((r) => convertRequest(r, ctx)),
   ];
-  if (str(c.auth?.authType) === "oauth-2" && c.auth?.authActive !== false) ctx.oauthFolders.push({ name: str(c.name), n: requestsOf(children).length });
-  return children;
 }
 
-const newCtx = (): Ctx => ({ vars: 0, tally: new RewriteTally(), scripts: 0, reqVars: 0, oauthFolders: [], oauthRequests: 0, auth: new Map(), binary: 0, tags: {} });
+const newCtx = (): Ctx => ({ vars: 0, tally: new RewriteTally(), scripts: 0, reqVars: 0, auth: new Map(), loss: new AuthLoss(), binary: 0, tags: {} });
 
 /** A collection's own variables (newer exports): the initial value, a secret one empty. */
 function varsOf(list: unknown, ctx: Ctx): { vars: KV[]; secrets: number } {
@@ -216,16 +280,14 @@ export function importHoppscotch(doc: Any): ImportPlan {
     const children = convertFolder(c, ctx, 0);
     return { id: uid(), name: str(c.name) || "Hoppscotch collection", ...level, children, variables: own.vars };
   });
-  if (ctx.oauthFolders.length || ctx.oauthRequests) for (const c of collections) if (!c.variables.some((x) => x.key === "token")) c.variables.push(kv("token", ""));
   const files = dropFilePaths(collections);
   const notes: Note[] = [];
   const rewritten = ctx.tally.note("pw");
   if (rewritten) notes.push({ level: "warn", text: rewritten });
   notes.push(...files.notes);
   if (ctx.scripts) notes.push({ level: "warn", text: `${plural(ctx.scripts, "request script")} kept. They run on every send: read them first, or turn scripts off in Settings › Requests.` });
-  for (const f of ctx.oauthFolders) notes.push({ level: "warn", text: `OAuth 2.0 on the **${f.name}** folder becomes Bearer \`{{token}}\` on its ${plural(f.n, "request")}. voidHTTP has no OAuth 2 flow yet.` });
-  if (ctx.oauthRequests) notes.push({ level: "warn", text: `OAuth 2.0 on ${plural(ctx.oauthRequests, "request")} becomes Bearer \`{{token}}\`. voidHTTP has no OAuth 2 flow yet.` });
   for (const [type, n] of ctx.auth) notes.push({ level: "warn", text: `\`${type}\` auth on ${plural(n, "item")} is left out.` });
+  notes.push(...ctx.loss.notes());
   if (ctx.binary) notes.push({ level: "warn", text: `${plural(ctx.binary, "binary body", "binary bodies")} left out. voidHTTP has no binary body yet.` });
   if (ctx.vars) notes.push({ level: "info", text: "`<<variable>>` references become `{{variable}}`." });
   if (ctx.reqVars) notes.push({ level: "info", text: `${plural(ctx.reqVars, "request variable")} ${ctx.reqVars === 1 ? "becomes a `pm.variables.set` line" : "become `pm.variables.set` lines"} in the pre-request script.` });

@@ -4,12 +4,13 @@
  * Scripts use `insomnia.*`, the same API as `pm.*`, so only the name changes. Folder auth is flattened onto requests.
  */
 import { stringify as toYaml } from "yaml";
-import type { Auth, Collection, Environment, GqlDef, KV, MultipartField, RequestBody, RequestNode, TreeNode } from "../../types";
+import type { Auth, AwsAuth, Collection, Environment, GqlDef, KV, MultipartField, OAuth2Auth, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, paramsFromUrl, parseQuery, pathVarNames, pathVarsFromUrl, uid, urlWithParams } from "../model";
 import { defaultGrpc } from "../grpc";
 import { defaultWs } from "../ws";
 import { isGql } from "../graphql";
-import { dropFilePaths, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
+import { AUTH_NAME, blankOAuth2, DEFAULT_CALLBACK, withDefaults } from "../auth";
+import { AuthLoss, callbackNote, dropFilePaths, loopbackCallback, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
 import { insomniaToPm, pmToInsomnia, usesInsomnia } from "./scripts";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -24,11 +25,12 @@ interface Seen {
   responseTags: number;
   /** other `{% tags %}` kept as text, by tag name */
   otherTags: Map<string, number>;
-  /** OAuth 2 on a folder (its name and request count) or on requests */
-  oauthFolders: { name: string; n: number }[];
-  oauthRequests: number;
-  /** other auth types left out, by type */
+  /** auth types left out, by type */
   auth: Map<string, number>;
+  /** parts of a mapped auth left out */
+  loss: AuthLoss;
+  /** OAuth 2.0 callback URLs voidHTTP cannot listen on */
+  callbacks: Set<string>;
   folderScripts: number;
   folderVars: number;
   scripts: number;
@@ -41,9 +43,9 @@ const newSeen = (): Seen => ({
   responses: new Map(),
   responseTags: 0,
   otherTags: new Map(),
-  oauthFolders: [],
-  oauthRequests: 0,
   auth: new Map(),
+  loss: new AuthLoss(),
+  callbacks: new Set(),
   folderScripts: 0,
   folderVars: 0,
   scripts: 0,
@@ -121,32 +123,73 @@ function dataVars(data: unknown, seen: Seen, prefix = ""): KV[] {
   );
 }
 
+const GRANTS: OAuth2Grant[] = ["authorization_code", "client_credentials", "password", "implicit"];
+
+/** Insomnia's OAuth 2.0 settings; the token it holds stays behind. */
+function oauth2Of(a: Any, seen: Seen): Auth {
+  const t = (v: unknown) => fromNunjucks(v, seen);
+  const type = str(a.grantType) || "authorization_code";
+  const grant = GRANTS.includes(type as OAuth2Grant) ? (type as OAuth2Grant) : "authorization_code";
+  if (grant !== type) seen.loss.add(`OAuth 2.0 grant \`${type}\` becomes Authorization code.`);
+  const browser = grant === "authorization_code" || grant === "implicit";
+  return {
+    ...blankOAuth2(),
+    grant,
+    authUrl: t(a.authorizationUrl),
+    tokenUrl: t(a.accessTokenUrl),
+    clientId: t(a.clientId),
+    clientSecret: t(a.clientSecret),
+    scope: t(a.scope),
+    callbackUrl: browser ? loopbackCallback(t(a.redirectUrl), seen.callbacks) : DEFAULT_CALLBACK,
+    pkce: grant === "authorization_code" && a.usePkce === true,
+    username: t(a.username),
+    password: t(a.password),
+    clientAuth: a.credentialsInBody === true ? "body" : "header",
+    audience: t(a.audience),
+    resource: t(a.resource),
+    // Insomnia sends "Bearer" when the prefix is left empty
+    prefix: a.tokenPrefix === "NO_PREFIX" ? "" : t(a.tokenPrefix) || "Bearer",
+  };
+}
+
+/** Insomnia's NTLM keeps the domain in the user name: `CORP\jane`. */
+function ntlmOf(a: Any, seen: Seen): Auth {
+  const user = fromNunjucks(a.username, seen);
+  const at = user.indexOf("\\");
+  return { type: "ntlm", username: at === -1 ? user : user.slice(at + 1), password: fromNunjucks(a.password, seen), domain: at === -1 ? str(a.domain) : user.slice(0, at), workstation: str(a.workstation) };
+}
+
 /** undefined: inherit from the folder above */
-function convertAuth(a: Any, seen: Seen): Auth | undefined | "oauth2" {
+function convertAuth(a: Any, seen: Seen): Auth | undefined {
   if (!a || typeof a !== "object" || !a.type) return undefined;
   if (a.disabled) return { type: "none" };
+  const t = (v: unknown) => fromNunjucks(v, seen);
   switch (a.type) {
     case "none":
       return { type: "none" };
     case "bearer":
-      return { type: "bearer", token: fromNunjucks(a.token, seen) };
+      return { type: "bearer", token: t(a.token) };
     case "basic":
-      return { type: "basic", username: fromNunjucks(a.username, seen), password: fromNunjucks(a.password, seen) };
+      return { type: "basic", username: t(a.username), password: t(a.password) };
     case "apikey":
       if (a.addTo === "cookie") {
         seen.auth.set("apikey (cookie)", (seen.auth.get("apikey (cookie)") ?? 0) + 1);
         return { type: "none" };
       }
-      return { type: "apikey", key: fromNunjucks(a.key, seen), value: fromNunjucks(a.value, seen), in: a.addTo === "queryParams" ? "query" : "header" };
+      return { type: "apikey", key: t(a.key), value: t(a.value), in: a.addTo === "queryParams" ? "query" : "header" };
     case "oauth2":
-      return "oauth2";
+      return oauth2Of(a, seen);
+    case "digest":
+      return { type: "digest", username: t(a.username), password: t(a.password) };
+    case "ntlm":
+      return ntlmOf(a, seen);
+    case "iam":
+      return { type: "awsv4", accessKey: t(a.accessKeyId), secretKey: t(a.secretAccessKey), sessionToken: t(a.sessionToken), region: t(a.region), service: t(a.service), in: "header" };
     default:
       seen.auth.set(String(a.type), (seen.auth.get(String(a.type)) ?? 0) + 1);
       return { type: "none" };
   }
 }
-
-const OAUTH: Auth = { type: "bearer", token: "{{token}}" };
 
 function convertBody(b: Any, seen: Seen): { body: RequestBody; gql?: GqlDef } {
   const body: RequestBody = { mode: "none", raw: "", form: [], multipart: [] };
@@ -194,11 +237,7 @@ function convertRequest(n: Node, seen: Seen, tags: Record<string, string>): Requ
   const r = n.raw;
   const own = convertAuth(r.authentication, seen);
   // no auth of its own: it takes its folder's, as in Insomnia (src/lib/inherit.ts); folder headers are inherited the same way
-  let auth: Auth = { type: "inherit" };
-  if (own === "oauth2") {
-    seen.oauthRequests++;
-    auth = OAUTH;
-  } else if (own) auth = own;
+  const auth: Auth = own ?? { type: "inherit" };
   const headers = rowsOf(n.kind === "grpc" ? r.metadata : r.headers, seen);
   let url = fromNunjucks(r.url, seen);
   if (n.kind === "grpc") {
@@ -249,8 +288,7 @@ function convertNodes(nodes: Node[], seen: Seen, tags: Record<string, string>, v
     }
     const f = n.raw;
     // the folder keeps its auth, headers and scripts; the requests inside inherit them
-    const own = convertAuth(f.authentication, seen);
-    const auth = own === "oauth2" ? OAUTH : own;
+    const auth = convertAuth(f.authentication, seen);
     const headers = rowsOf(f.headers, seen).filter((h) => h.key);
     const pre = insomniaToPm(n.pre);
     const post = insomniaToPm(n.post);
@@ -265,7 +303,6 @@ function convertNodes(nodes: Node[], seen: Seen, tags: Record<string, string>, v
       for (const v of fv) if (!vars.some((x) => x.key === v.key)) vars.push(v);
     }
     const children = convertNodes(n.children, seen, tags, vars);
-    if (own === "oauth2") seen.oauthFolders.push({ name: n.name, n: requestsOf(children).length });
     return [
       {
         type: "folder",
@@ -380,14 +417,8 @@ export function importInsomnia(doc: Any): ImportPlan {
         `voidHTTP has no request chaining: ${setter ? `the **${setter.name}** script sets it instead.` : `set ${one ? "it" : "them"} from a post-response script instead.`}`,
     });
   }
-  for (const f of seen.oauthFolders)
-    notes.push({ level: "warn", text: `OAuth 2.0 on the **${f.name}** folder becomes Bearer \`{{token}}\` on its ${plural(f.n, "request")}. voidHTTP has no OAuth 2 flow yet.` });
-  if (seen.oauthRequests) notes.push({ level: "warn", text: `OAuth 2.0 on ${plural(seen.oauthRequests, "request")} becomes Bearer \`{{token}}\`. voidHTTP has no OAuth 2 flow yet.` });
-  if (seen.oauthFolders.length || seen.oauthRequests) {
-    const c = files.collections[0];
-    if (c && !c.variables.some((v) => v.key === "token")) c.variables.push(kv("token", ""));
-  }
   for (const [type, n] of seen.auth) notes.push({ level: "warn", text: `\`${type}\` auth on ${plural(n, "item")} is left out.` });
+  notes.push(...seen.loss.notes(), ...callbackNote(seen.callbacks));
   if (seen.scripts) notes.push({ level: "warn", text: `${plural(seen.scripts, "request script")} kept. They run on every send: read them first, or turn scripts off in Settings › Requests.` });
   if (seen.folderScripts) notes.push({ level: "warn", text: `Scripts on ${plural(seen.folderScripts, "folder")} kept. They run around every request inside: read them first.` });
   if (seen.otherTags.size) {
@@ -424,16 +455,60 @@ const idOf = (prefix: string) => `${prefix}_${uid().replace(/-/g, "")}`;
 
 const insKv = (rows: KV[]) => rows.filter((r) => r.key || r.value).map((r) => ({ name: toNunjucks(r.key), value: toNunjucks(r.value), ...(!r.enabled && { disabled: true }) }));
 
-function insAuth(a: Auth): Any {
+/** Insomnia's form of an auth; `lost` says why one has none (Insomnia has no JWT auth). */
+function insAuth(a: Auth): { auth?: Any; lost?: string } {
   switch (a.type) {
+    // export hands over requests with inherited auth already resolved (flattenInherited)
+    case "inherit":
     case "none":
-      return undefined;
+      return {};
     case "bearer":
-      return { type: "bearer", token: toNunjucks(a.token), prefix: "" };
+      return { auth: { type: "bearer", token: toNunjucks(a.token), prefix: "" } };
     case "basic":
-      return { type: "basic", username: toNunjucks(a.username), password: toNunjucks(a.password) };
+      return { auth: { type: "basic", username: toNunjucks(a.username), password: toNunjucks(a.password) } };
     case "apikey":
-      return { type: "apikey", key: toNunjucks(a.key), value: toNunjucks(a.value), addTo: a.in === "query" ? "queryParams" : "header" };
+      return { auth: { type: "apikey", key: toNunjucks(a.key), value: toNunjucks(a.value), addTo: a.in === "query" ? "queryParams" : "header" } };
+    case "oauth2": {
+      // Insomnia sends the token in a header only
+      const o = withDefaults(a) as OAuth2Auth;
+      const browser = o.grant === "authorization_code" || o.grant === "implicit";
+      return {
+        auth: {
+          type: "oauth2",
+          grantType: o.grant,
+          ...(browser && { authorizationUrl: toNunjucks(o.authUrl), redirectUrl: toNunjucks(o.callbackUrl) }),
+          ...(o.grant !== "implicit" && { accessTokenUrl: toNunjucks(o.tokenUrl), clientSecret: toNunjucks(o.clientSecret), credentialsInBody: o.clientAuth === "body" }),
+          clientId: toNunjucks(o.clientId),
+          scope: toNunjucks(o.scope),
+          ...(o.grant === "authorization_code" && { usePkce: o.pkce, ...(o.pkce && { pkceMethod: "S256" }) }),
+          ...(o.grant === "password" && { username: toNunjucks(o.username), password: toNunjucks(o.password) }),
+          ...(o.audience && { audience: toNunjucks(o.audience) }),
+          ...(o.resource && { resource: toNunjucks(o.resource) }),
+          tokenPrefix: o.prefix.trim() ? o.prefix : "NO_PREFIX",
+        },
+      };
+    }
+    case "digest":
+      return { auth: { type: "digest", username: toNunjucks(a.username), password: toNunjucks(a.password) } };
+    case "ntlm":
+      // Insomnia keeps the domain in the user name and has no workstation
+      return { auth: { type: "ntlm", username: toNunjucks(a.domain ? `${a.domain}\\${a.username}` : a.username), password: toNunjucks(a.password) } };
+    case "awsv4": {
+      // Insomnia signs into headers only
+      const w = withDefaults(a) as AwsAuth;
+      return {
+        auth: {
+          type: "iam",
+          accessKeyId: toNunjucks(w.accessKey),
+          secretAccessKey: toNunjucks(w.secretKey),
+          sessionToken: toNunjucks(w.sessionToken),
+          region: toNunjucks(w.region),
+          service: toNunjucks(w.service),
+        },
+      };
+    }
+    case "jwt":
+      return { lost: `${AUTH_NAME.jwt} (${a.alg}) is left out: Insomnia has no JWT auth. Sign the token in a pre-request script, or send it as a Bearer token.` };
   }
 }
 
@@ -493,14 +568,14 @@ function insNodes(nodes: TreeNode[], now: number): Any[] {
         },
       ];
     }
-    const auth = insAuth(n.auth);
+    const { auth, lost } = insAuth(n.auth);
     const disabled = insKv(n.params.filter((p) => !p.enabled));
     const pre = n.scripts?.pre?.trim() ? pmToInsomnia(n.scripts.pre) : "";
     const post = n.scripts?.post?.trim() ? pmToInsomnia(n.scripts.post) : "";
     const common = {
       url: toNunjucks(n.url),
       name: n.name,
-      meta: meta(n.method === "WS" ? "ws-req" : "req"),
+      meta: { ...meta(n.method === "WS" ? "ws-req" : "req"), ...(lost && { description: lost }) },
       ...(n.method !== "WS" && { method: isGql(n) ? "POST" : n.method }),
       ...(n.method !== "WS" && insBody(n) && { body: insBody(n) }),
       ...(disabled.length && { parameters: disabled }),

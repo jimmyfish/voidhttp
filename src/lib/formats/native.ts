@@ -2,13 +2,14 @@
  * voidHTTP's own export: collections and environments exactly as stored, so nothing is lost
  * (gRPC calls, saved examples, environment colours). Ids are made fresh on import.
  */
-import type { Auth, Collection, Environment, GqlDef, GrpcDef, GrpcResult, Inherited, KafkaDef, KV, MqttDef, MqttSub, MultipartField, PubsubDef, RequestNode, RequestScripts, SioDef, TreeNode, WsDef } from "../../types";
+import type { Auth, Collection, Environment, GqlDef, GrpcDef, GrpcResult, Inherited, KafkaDef, KV, MqttDef, MqttSub, MultipartField, OAuth2Grant, PubsubDef, RequestNode, RequestScripts, SioDef, TreeNode, WsDef } from "../../types";
 import { defaultSio } from "../sio";
 import { defaultKafka } from "../kafka";
 import { defaultMqtt } from "../mqtt";
 import { defaultPubsub } from "../pubsub";
 import { cloneNode, uid } from "../model";
 import { newRequest } from "../model";
+import { blankAuth, blankJwt, blankOAuth2, GRANT_NAME, JWT_ALGS } from "../auth";
 import { dropFilePaths, requestsOf, type Any, type ImportPlan } from "./common";
 
 export const NATIVE_VERSION = 1;
@@ -34,13 +35,37 @@ function rows<T extends KV>(list: unknown, extra: (r: Any) => Partial<T> = () =>
     .map((r: Any) => ({ ...r, id: text(r.id) || uid(), key: text(r.key), value: text(r.value), enabled: r.enabled !== false, ...extra(r) }) as T);
 }
 
-/** Auth with the fields of its type, as strings; an unknown type becomes none. */
+/** Each field of `blank` taken from `a` when it has the same type (a finite number for a number), else the blank's. */
+function fill<T extends object>(blank: T, a: Any): T {
+  const out: Any = { ...blank };
+  for (const [k, d] of Object.entries(blank)) {
+    const v = a[k];
+    if (typeof d === "string") out[k] = text(v, d);
+    else if (typeof d === "boolean") out[k] = typeof v === "boolean" ? v : d;
+    else if (typeof d === "number") out[k] = typeof v === "number" && Number.isFinite(v) ? v : d;
+  }
+  return out;
+}
+
+const oneOf = <T extends string>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
+const where = (v: unknown) => oneOf(v, ["header", "query"] as const, "header");
+
+/** Auth with the fields of its type, as strings; an unknown type becomes none. An OAuth 2.0 token is never in it. */
 function saneAuth(a: Any): Auth {
   if (!a || typeof a !== "object") return { type: "none" };
   if (a.type === "bearer") return { type: "bearer", token: text(a.token) };
   if (a.type === "basic") return { type: "basic", username: text(a.username), password: text(a.password) };
-  if (a.type === "apikey") return { type: "apikey", key: text(a.key), value: text(a.value), in: a.in === "query" ? "query" : "header" };
+  if (a.type === "apikey") return { type: "apikey", key: text(a.key), value: text(a.value), in: where(a.in) };
   if (a.type === "inherit") return { type: "inherit" };
+  if (a.type === "oauth2") {
+    const o = fill(blankOAuth2(), a);
+    return { ...o, grant: oneOf(a.grant, Object.keys(GRANT_NAME) as OAuth2Grant[], "authorization_code"), clientAuth: oneOf(a.clientAuth, ["header", "body"] as const, "header"), in: where(a.in) };
+  }
+  if (a.type === "jwt") return { ...fill(blankJwt(), a), alg: oneOf(a.alg, JWT_ALGS, "HS256"), in: where(a.in) };
+  if (a.type === "digest" || a.type === "ntlm" || a.type === "awsv4") {
+    const out = fill(blankAuth(a.type), a);
+    return out.type === "awsv4" ? { ...out, in: where(a.in) } : out;
+  }
   return { type: "none" };
 }
 

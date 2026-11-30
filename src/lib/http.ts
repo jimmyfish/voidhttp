@@ -4,6 +4,7 @@ import { resolve, type VarScope, resolveWithin } from "./vars";
 import { uid, withPathVars } from "./model";
 import { stripJsonComments } from "./jsonc";
 import { gqlAsHttp } from "./graphql";
+import { engineAuth, type EngineAuth } from "./auth";
 
 type WireKV = { key: string; value: string };
 type WireBody =
@@ -16,6 +17,8 @@ export interface Prepared {
   url: string;
   headers: WireKV[];
   body: WireBody | null;
+  /** Digest, NTLM or AWS Signature: the engine applies it as the request goes out */
+  auth?: EngineAuth;
 }
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -32,7 +35,10 @@ function base64Utf8(s: string): string {
   return btoa(bin);
 }
 
-/** Applies variables, auth and implicit headers. Pure: used by Send and by cURL export. */
+/**
+ * Applies variables, auth and implicit headers. Pure: used by Send and by cURL export.
+ * OAuth 2.0 and JWT must be turned into what they send first (materialize in ./auth); left as is they send nothing.
+ */
 export function prepare(request: RequestDef, scope: VarScope, budget?: number): Prepared {
   // GraphQL goes out as a POST of its JSON payload; a request a pre-request script already turned into one passes as is
   const req = gqlAsHttp(request);
@@ -77,7 +83,8 @@ export function prepare(request: RequestDef, scope: VarScope, budget?: number): 
     };
   }
 
-  return { method: req.method, url, headers, body };
+  const engine = engineAuth(auth, r);
+  return { method: req.method, url, headers, body, ...(engine && { auth: engine }) };
 }
 
 export async function send(
@@ -92,6 +99,7 @@ export async function send(
       url: p.url,
       headers: p.headers,
       body: p.body,
+      auth: p.auth ?? null,
       options: {
         timeoutMs: settings.timeoutMs,
         followRedirects: settings.followRedirects,

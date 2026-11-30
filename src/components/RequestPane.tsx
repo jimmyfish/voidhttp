@@ -1,9 +1,8 @@
 import "./RequestPane.css";
 import { TitleName } from "./InlineRename";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Select } from "./Select";
 import { useStore } from "../store";
-import type { Auth, BodyMode, RequestDef, RequestScripts, Tab } from "../types";
+import type { BodyMode, RequestDef, RequestScripts, Tab } from "../types";
 import { capRequest } from "../lib/formats/common";
 import { findNode, paramsFromUrl, pathTo, pathVarsFromUrl, urlWithParams } from "../lib/model";
 import { DYNAMIC, fakeReady, resolve, unresolved } from "../lib/vars";
@@ -32,8 +31,8 @@ import { PubsubRequestPane } from "./PubsubPane";
 import { defaultPubsub, isPubsub } from "../lib/pubsub";
 import { defaultGql, gqlFromJson, gqlPayload, isGql } from "../lib/graphql";
 import { GqlQueryEditor, OPEN_GQL_LINE, type OpenGqlLine } from "./GqlPane";
-import { InheritedAuth, InheritedHeaders, ScriptOrder, authCount, useLevels } from "./Inherit";
-import type { Level } from "../lib/inherit";
+import { InheritedHeaders, ScriptOrder, authCount, useLevels } from "./Inherit";
+import { AuthEditor } from "./AuthEditor";
 
 type Section = "params" | "headers" | "body" | "query" | "auth" | "scripts";
 
@@ -71,7 +70,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
   // the collection and folders it inherits auth, headers and scripts from
   const levels = useLevels(tab);
   const inherit = { levels, self: "this request", saved };
-  const authEditor = <AuthEditor auth={req.auth} onChange={(auth) => set({ auth })} inherit={inherit} />;
+  const authEditor = <AuthEditor auth={req.auth} onChange={(auth) => set({ auth })} inherit={inherit} tabId={tab.id} method={req.method} />;
 
   // where a {{name}} in the address bar gets its value; the environment overrides the collection
   const env = environments.find((e) => e.id === activeEnvId);
@@ -153,7 +152,8 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
       const scope = scopeFor(tab.id);
       const sent = st.effectiveRequest(tab.id, req);
       await fakeReady(sent, scope);
-      await navigator.clipboard.writeText(toCurl(prepare(sent, scope)));
+      // a token already in hand goes in; Copy never starts a sign-in
+      await navigator.clipboard.writeText(toCurl(prepare(await st.authorize(tab.id, sent, { scope, fetch: false }), scope)));
       st.notify("cURL copied to clipboard");
     } catch (e) {
       st.notify(`Copy failed: ${e}`);
@@ -398,7 +398,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
             {s === "params" && n(enabledParams)}
             {s === "body" && n(req.body.mode !== "none" ? 1 : 0)}
             {s === "headers" && n(enabledHeaders)}
-            {s === "auth" && n(authCount(levels, req.auth))}
+            {s === "auth" && n(authCount(levels, req.auth, req.method))}
             {s === "scripts" && n(Number(hasScript(req.scripts?.pre)) + Number(hasScript(req.scripts?.post)))}
           </button>
         ))}
@@ -668,78 +668,5 @@ export function ScriptsEditor({
         </span>
       )}
     </>
-  );
-}
-
-/**
- * Auth of a request, folder or collection. `inherit` offers "Inherit from parent" and says what that sends:
- * the levels above, what is being edited ("this request"), and whether it is saved anywhere. A collection has
- * nothing above it, so it gets no `inherit`.
- */
-export function AuthEditor({ auth, onChange, inherit }: { auth: Auth; onChange: (a: Auth) => void; inherit?: { levels: Level[]; self: string; saved: boolean } }) {
-  const switchType = (type: Auth["type"]) => {
-    switch (type) {
-      case "inherit":
-      case "none":
-        return onChange({ type });
-      case "bearer":
-        return onChange({ type, token: "" });
-      case "basic":
-        return onChange({ type, username: "", password: "" });
-      case "apikey":
-        return onChange({ type, key: "", value: "", in: "header" });
-    }
-  };
-  return (
-    <div>
-      <label className="form-row">
-        <span>Type</span>
-        <Select className="field" value={auth.type === "inherit" && !inherit ? "none" : auth.type} onChange={(e) => switchType(e.target.value as Auth["type"])}>
-          {inherit && <option value="inherit">Inherit from parent</option>}
-          <option value="none">No auth</option>
-          <option value="bearer">Bearer token</option>
-          <option value="basic">Basic auth</option>
-          <option value="apikey">API key</option>
-        </Select>
-      </label>
-      {auth.type === "inherit" && inherit && <InheritedAuth {...inherit} />}
-      {auth.type === "bearer" && (
-        <label className="form-row">
-          <span>Token</span>
-          <input className="field" spellCheck={false} value={auth.token} placeholder="{{token}}" onChange={(e) => onChange({ ...auth, token: e.target.value })} />
-        </label>
-      )}
-      {auth.type === "basic" && (
-        <>
-          <label className="form-row">
-            <span>Username</span>
-            <input className="field" spellCheck={false} value={auth.username} onChange={(e) => onChange({ ...auth, username: e.target.value })} />
-          </label>
-          <label className="form-row">
-            <span>Password</span>
-            <input className="field" type="password" value={auth.password} onChange={(e) => onChange({ ...auth, password: e.target.value })} />
-          </label>
-        </>
-      )}
-      {auth.type === "apikey" && (
-        <>
-          <label className="form-row">
-            <span>Key</span>
-            <input className="field" spellCheck={false} value={auth.key} placeholder="X-API-Key" onChange={(e) => onChange({ ...auth, key: e.target.value })} />
-          </label>
-          <label className="form-row">
-            <span>Value</span>
-            <input className="field" spellCheck={false} value={auth.value} onChange={(e) => onChange({ ...auth, value: e.target.value })} />
-          </label>
-          <label className="form-row">
-            <span>Add to</span>
-            <Select className="field" value={auth.in} onChange={(e) => onChange({ ...auth, in: e.target.value as "header" | "query" })}>
-              <option value="header">Header</option>
-              <option value="query">Query params</option>
-            </Select>
-          </label>
-        </>
-      )}
-    </div>
   );
 }

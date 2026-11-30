@@ -6,6 +6,7 @@ import { parse as parseYaml } from "yaml";
 import type { Auth, Collection, Environment, GrpcResult, Inherited, KV, RequestDef, RequestNode, TreeNode } from "../../types";
 import { isSecretKey, scrubEchoes, scrubGrpcEchoes, sentSecrets } from "../mask";
 import { kv, newRequest, parseQuery, urlWithParams } from "../model";
+import { DEFAULT_CALLBACK } from "../auth";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Any = any;
@@ -102,35 +103,91 @@ export function requestsOf(nodes: TreeNode[]): RequestNode[] {
 
 // ---------- file fields on import ----------
 
+/** An auth with a JWT key file path emptied; the path, when there was one, goes to `dropped`. */
+function clearKeyFile(a: Auth | undefined, dropped: Set<string>): Auth | undefined {
+  if (a?.type !== "jwt" || !a.keyFile) return a;
+  dropped.add(String(a.keyFile));
+  return { ...a, keyFile: "" };
+}
+
 /**
  * A multipart file row holds a path on this Mac, and Send uploads the file it names. A path that came
  * in with an imported file would let that file choose what leaves the machine (an SSH key, a token file),
- * so it is dropped and the person picks the file again. Returns the collections and a note naming the paths.
+ * so it is dropped and the person picks the file again. A JWT key file is dropped the same way: it would let the
+ * file have tokens signed with a key of this Mac. Returns the collections and a note naming the paths.
  */
 export function dropFilePaths(collections: Collection[]): { collections: Collection[]; notes: Note[] } {
   const dropped = new Set<string>();
+  const keys = new Set<string>();
   const clear = <T extends RequestDef>(r: T): T => {
+    const auth = clearKeyFile(r.auth, keys) ?? r.auth;
     const rows = r.body?.multipart;
-    if (!Array.isArray(rows) || !rows.some((f) => f?.kind === "file" && f.value)) return r;
+    if (!Array.isArray(rows) || !rows.some((f) => f?.kind === "file" && f.value)) return auth === r.auth ? r : { ...r, auth };
     const multipart = rows.map((f) => {
       if (f?.kind !== "file" || !f.value) return f;
       dropped.add(String(f.value));
       return { ...f, value: "" };
     });
-    return { ...r, body: { ...r.body, multipart } };
+    return { ...r, auth, body: { ...r.body, multipart } };
+  };
+  const level = <T extends Inherited>(l: T): T => {
+    const auth = clearKeyFile(l.auth, keys);
+    return auth === l.auth ? l : { ...l, auth };
   };
   const walk = (nodes: TreeNode[]): TreeNode[] =>
     nodes.map((n) => {
-      if (n.type === "folder") return { ...n, children: walk(n.children) };
+      if (n.type === "folder") return { ...level(n), children: walk(n.children) };
       const node = clear(n);
       return n.examples ? { ...node, examples: n.examples.map((e) => (e?.request ? { ...e, request: clear(e.request) } : e)) } : node;
     });
-  const out = collections.map((c) => ({ ...c, children: walk(c.children) }));
+  const out = collections.map((c) => ({ ...level(c), children: walk(c.children) }));
   const paths = [...dropped];
   const notes: Note[] = paths.length
     ? [{ level: "warn", text: `File field${paths.length === 1 ? "" : "s"} left empty: ${paths.map((p) => `\`${p}\``).join(", ")}. Choose the file${paths.length === 1 ? "" : "s"} again before sending.` }]
     : [];
+  const keyPaths = [...keys];
+  if (keyPaths.length)
+    notes.push({ level: "warn", text: `JWT key file${keyPaths.length === 1 ? "" : "s"} left empty: ${keyPaths.map((p) => `\`${p}\``).join(", ")}. Choose the key again before sending.` });
   return { collections: out, notes };
+}
+
+// ---------- auth on import ----------
+
+/**
+ * A callback URL voidHTTP can listen on (http, 127.0.0.1 / localhost / [::1], a port) stays, and so does one built
+ * from `{{variables}}`. Anything else (Postman's `https://oauth.pstmn.io/v1/callback`) becomes DEFAULT_CALLBACK, and
+ * `replaced` gets it for a note: the provider must allow the new one.
+ */
+export function loopbackCallback(url: string, replaced: Set<string>): string {
+  const u = url.trim();
+  if (!u) return DEFAULT_CALLBACK;
+  if (u.includes("{{") || /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+(\/|$)/i.test(u)) return u;
+  replaced.add(u);
+  return DEFAULT_CALLBACK;
+}
+
+/** The note for callback URLs `loopbackCallback` replaced. */
+export function callbackNote(replaced: Set<string>): Note[] {
+  if (!replaced.size) return [];
+  const list = [...replaced].map((u) => `\`${u}\``).join(", ");
+  return [
+    {
+      level: "warn",
+      text: `OAuth 2.0 callback URL${replaced.size === 1 ? "" : "s"} ${list} become${replaced.size === 1 ? "s" : ""} \`${DEFAULT_CALLBACK}\`: voidHTTP catches the sign-in on this computer. Allow it at the provider.`,
+    },
+  ];
+}
+
+/** Parts of an auth an import mapped but could not carry over, each counted once per item, for the report. */
+export class AuthLoss {
+  private seen = new Map<string, number>();
+  add(text: string) {
+    this.seen.set(text, (this.seen.get(text) ?? 0) + 1);
+  }
+  /** `text` is a sentence; the count goes in front of its full stop. */
+  notes(): Note[] {
+    return [...this.seen].map(([text, n]) => ({ level: "warn", text: n === 1 ? text : text.replace(/\.(\s|$)/, ` (${n} items).$1`) }));
+  }
 }
 
 // ---------- secrets on export ----------
@@ -338,17 +395,34 @@ function basicKept(a: Extract<Auth, { type: "basic" }>): Auth {
   return kept ? { ...a, username: kept.user, password: kept.pass } : a;
 }
 
+/** An auth with its literal secrets emptied; `{{variables}}` stay. User names, client ids and access key ids stay. */
+function scrubAuth(a: Auth): Auth {
+  const blank = (v: string | undefined) => (isVarRef(String(v ?? "")) ? (v as string) : "");
+  switch (a.type) {
+    case "bearer":
+      return isVarRef(a.token) ? a : { ...a, token: "" };
+    case "basic":
+      return basicKept(a); // same rule as user-info: `sk_live_…:` is the key itself
+    case "apikey":
+      return isVarRef(a.value) ? a : { ...a, value: "" };
+    case "oauth2":
+      return { ...a, clientSecret: blank(a.clientSecret), password: blank(a.password) };
+    case "jwt":
+      // the claims are JSON: their secret-looking fields go like a body's
+      return { ...a, secret: blank(a.secret), payload: blankSecretJson(a.payload ?? "") };
+    case "digest":
+    case "ntlm":
+      return { ...a, password: blank(a.password) };
+    case "awsv4":
+      return { ...a, secretKey: blank(a.secretKey), sessionToken: blank(a.sessionToken) };
+    default:
+      return a;
+  }
+}
+
 /** Literal tokens and passwords in a request are emptied; `{{variables}}` stay. */
 export function scrubRequest<T extends RequestDef>(r: T): T {
-  const a = r.auth;
-  const auth =
-    a.type === "bearer" && !isVarRef(a.token)
-      ? { ...a, token: "" }
-      : a.type === "basic"
-        ? basicKept(a) // same rule as user-info: `sk_live_…:` is the key itself
-        : a.type === "apikey" && !isVarRef(a.value)
-          ? { ...a, value: "" }
-          : a;
+  const auth = scrubAuth(r.auth);
   const params = blankSecretKv(r.params);
   // the URL carries its own query, which the table may not list in full: its secret params are emptied there
   const rebuilt = scrubQuery(r.url);
@@ -605,6 +679,11 @@ export function secretVarNames(c: Collection, ...layers: KV[][]): Set<string> {
     const a = r.auth as Record<string, unknown>;
     take(a.token);
     take(a.password);
+    // OAuth 2.0 client secret, JWT secret, AWS secret key and session token
+    take(a.clientSecret);
+    take(a.secret);
+    take(a.secretKey);
+    take(a.sessionToken);
     // a user name with no real password is the credential itself (`curl -u sk_live_…:`, `token:x-oauth-basic`)
     if (r.auth.type === "basic" && userIsKey(r.auth.password)) take(r.auth.username);
     take(a.value);

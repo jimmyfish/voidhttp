@@ -11,12 +11,14 @@ use std::{
 use base64::Engine;
 use reqwest::{
     cookie::Jar,
-    header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE},
-    multipart, redirect, Client, Method,
+    header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, CONTENT_TYPE, WWW_AUTHENTICATE},
+    multipart, redirect, Client, Method, StatusCode,
 };
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tokio_util::sync::CancellationToken;
+
+use crate::auth::EngineAuth;
 
 const USER_AGENT: &str = concat!("voidHTTP/", env!("CARGO_PKG_VERSION"));
 
@@ -71,6 +73,9 @@ pub struct HttpRequest {
     pub headers: Vec<Kv>,
     pub body: Option<RequestBody>,
     pub options: RequestOptions,
+    /// Digest, NTLM or AWS Signature: applied here, after the body is known (src/auth.rs)
+    #[serde(default)]
+    pub auth: Option<crate::auth::EngineAuth>,
 }
 
 #[derive(Debug, Serialize)]
@@ -88,8 +93,8 @@ pub struct HttpResponse {
     pub elapsed_ms: u64,
 }
 
-/// follow_redirects, insecure, the id of the client certificate in use
-type ClientKey = (bool, bool, Option<String>);
+/// follow_redirects, insecure, HTTP/1.1 only (NTLM), the id of the client certificate in use
+type ClientKey = (bool, bool, bool, Option<String>);
 
 /// Shared HTTP state: pooled clients and in-flight cancellation tokens.
 pub struct HttpState {
@@ -116,29 +121,33 @@ impl HttpState {
         }
     }
 
-    /// One pooled client per (follow_redirects, insecure, client certificate) combination so
+    /// One pooled client per (follow_redirects, insecure, HTTP/1.1 only, client certificate) combination so
     /// keep-alive connections are reused across sends. TLS comes from Settings > Certificates.
-    fn client(&self, follow_redirects: bool, insecure: bool, url: &reqwest::Url) -> Result<Client, String> {
+    /// `http1`: NTLM's three messages must share one connection, which HTTP/2 multiplexing would not promise.
+    pub(crate) fn client(&self, follow_redirects: bool, insecure: bool, http1: bool, url: &reqwest::Url) -> Result<Client, String> {
         let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
         let port = url.port_or_known_default().unwrap_or(443);
-        let key: ClientKey = (follow_redirects, insecure, crate::certs::client_id_for(host, port));
+        let key: ClientKey = (follow_redirects, insecure, http1, crate::certs::client_id_for(host, port));
         let mut clients = self.clients.lock().map_err(|e| e.to_string())?;
         if let Some(c) = clients.get(&key) {
             return Ok(c.clone());
         }
         let mut tls = crate::certs::tls_config(insecure, host, port)?;
         // reqwest leaves ALPN to a preconfigured rustls config
-        tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        tls.alpn_protocols = if http1 { vec![b"http/1.1".to_vec()] } else { vec![b"h2".to_vec(), b"http/1.1".to_vec()] };
         let policy = if follow_redirects {
             redirect::Policy::limited(10)
         } else {
             redirect::Policy::none()
         };
-        let builder = Client::builder()
+        let mut builder = Client::builder()
             .user_agent(USER_AGENT)
             .redirect(policy)
             .use_preconfigured_tls(tls)
             .cookie_provider(self.jar.clone());
+        if http1 {
+            builder = builder.http1_only();
+        }
         let client = crate::net::current()
             .apply(builder)?
             .build()
@@ -197,49 +206,49 @@ async fn execute(state: &HttpState, req: HttpRequest) -> Result<HttpResponse, St
         .map_err(|_| format!("Invalid HTTP method: {}", req.method))?;
 
     let url = normalize_url(&req.url)?;
-    let client = state.client(req.options.follow_redirects, req.options.insecure, &url)?;
-
-    let mut headers = HeaderMap::new();
-    for h in req.headers.iter().filter(|h| !h.key.trim().is_empty()) {
-        let name = HeaderName::from_bytes(h.key.trim().as_bytes())
-            .map_err(|_| format!("Invalid header name: {}", h.key))?;
-        let value = HeaderValue::from_str(&h.value)
-            .map_err(|_| format!("Invalid value for header {}", h.key))?;
-        headers.append(name, value);
-    }
-
-    let mut builder = client.request(method, url);
-
-    if let Some(body) = req.body {
-        builder = match body {
-            RequestBody::Text { content } => builder.body(content),
-            RequestBody::FormUrlEncoded { fields } => {
-                let pairs: Vec<(String, String)> =
-                    fields.into_iter().map(|f| (f.key, f.value)).collect();
-                if !headers.contains_key(CONTENT_TYPE) {
-                    headers.insert(
-                        CONTENT_TYPE,
-                        HeaderValue::from_static("application/x-www-form-urlencoded"),
-                    );
-                }
-                let encoded = url_encode_pairs(&pairs);
-                builder.body(encoded)
-            }
-            RequestBody::Multipart { fields } => {
-                // reqwest generates the boundary; a user-supplied Content-Type
-                // would break it.
-                headers.remove(CONTENT_TYPE);
-                builder.multipart(build_multipart(fields).await?)
-            }
-        };
-    }
-
-    let builder = builder
-        .headers(headers)
-        .timeout(Duration::from_millis(req.options.timeout_ms.max(1)));
+    let ntlm = matches!(req.auth, Some(EngineAuth::Ntlm { .. }));
+    let client = state.client(req.options.follow_redirects, req.options.insecure, ntlm, &url)?;
 
     let started = Instant::now();
-    let resp = builder.send().await.map_err(describe_error)?;
+    let resp = match &req.auth {
+        None | Some(EngineAuth::Awsv4 { .. }) => send_once(&client, &req, &method, &url, None).await?,
+        Some(EngineAuth::Digest { username, password }) => {
+            let first = send_once(&client, &req, &method, &url, None).await?;
+            let challenge = (first.status() == StatusCode::UNAUTHORIZED)
+                .then(|| crate::auth::digest::pick(www_authenticate(&first).iter().map(String::as_str)).map(str::to_string))
+                .flatten();
+            match challenge {
+                Some(ch) => {
+                    // the challenge is for where the request ended up (after redirects); answer there
+                    let at = first.url().clone();
+                    drain(first).await;
+                    let uri = match at.query() {
+                        Some(q) => format!("{}?{q}", at.path()),
+                        None => at.path().to_string(),
+                    };
+                    let answer = crate::auth::digest::answer(&ch, username, password, method.as_str(), &uri, None)?;
+                    send_once(&client, &req, &method, &at, Some(answer)).await?
+                }
+                None => first,
+            }
+        }
+        Some(EngineAuth::Ntlm { username, password, domain, workstation }) => {
+            let first = send_once(&client, &req, &method, &url, Some(format!("NTLM {}", crate::auth::ntlm::negotiate()))).await?;
+            let challenge = (first.status() == StatusCode::UNAUTHORIZED)
+                .then(|| crate::auth::ntlm::pick(www_authenticate(&first).iter().map(String::as_str)).map(str::to_string))
+                .flatten();
+            match challenge {
+                Some(ch) => {
+                    let at = first.url().clone();
+                    // read the 401 to its end so the kept-alive connection carries the answer
+                    drain(first).await;
+                    let answer = crate::auth::ntlm::authenticate(&ch, username, password, domain, workstation)?;
+                    send_once(&client, &req, &method, &at, Some(format!("NTLM {answer}"))).await?
+                }
+                None => first,
+            }
+        }
+    };
 
     let status = resp.status();
     let http_version = format!("{:?}", resp.version());
@@ -278,6 +287,94 @@ async fn execute(state: &HttpState, req: HttpRequest) -> Result<HttpResponse, St
     })
 }
 
+fn www_authenticate(resp: &reqwest::Response) -> Vec<String> {
+    resp.headers()
+        .get_all(WWW_AUTHENTICATE)
+        .iter()
+        .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned())
+        .collect()
+}
+
+async fn drain(resp: reqwest::Response) {
+    let _ = resp.bytes().await;
+}
+
+/// Builds and sends the request once; `authorization` is set by a challenge answer. AWS Signature is
+/// applied here, over the body as it will go out.
+async fn send_once(
+    client: &Client,
+    req: &HttpRequest,
+    method: &Method,
+    url: &reqwest::Url,
+    authorization: Option<String>,
+) -> Result<reqwest::Response, String> {
+    let mut headers = HeaderMap::new();
+    for h in req.headers.iter().filter(|h| !h.key.trim().is_empty()) {
+        let name = HeaderName::from_bytes(h.key.trim().as_bytes())
+            .map_err(|_| format!("Invalid header name: {}", h.key))?;
+        let value = HeaderValue::from_str(&h.value)
+            .map_err(|_| format!("Invalid value for header {}", h.key))?;
+        headers.append(name, value);
+    }
+    if let Some(a) = authorization {
+        headers.insert(AUTHORIZATION, HeaderValue::from_str(&a).map_err(|_| "Invalid Authorization value".to_string())?);
+    }
+
+    let mut builder = client.request(method.clone(), url.clone());
+
+    if let Some(body) = &req.body {
+        builder = match body {
+            RequestBody::Text { content } => builder.body(content.clone()),
+            RequestBody::FormUrlEncoded { fields } => {
+                let pairs: Vec<(String, String)> =
+                    fields.iter().map(|f| (f.key.clone(), f.value.clone())).collect();
+                if !headers.contains_key(CONTENT_TYPE) {
+                    headers.insert(
+                        CONTENT_TYPE,
+                        HeaderValue::from_static("application/x-www-form-urlencoded"),
+                    );
+                }
+                let encoded = url_encode_pairs(&pairs);
+                builder.body(encoded)
+            }
+            RequestBody::Multipart { fields } => {
+                // reqwest generates the boundary; a user-supplied Content-Type
+                // would break it.
+                headers.remove(CONTENT_TYPE);
+                builder.multipart(build_multipart(fields).await?)
+            }
+        };
+    }
+
+    let builder = builder
+        .headers(headers)
+        .timeout(Duration::from_millis(req.options.timeout_ms.max(1)));
+
+    let mut request = builder.build().map_err(describe_error)?;
+    if let Some(EngineAuth::Awsv4 { access_key, secret_key, session_token, region, service, r#in }) = &req.auth {
+        let creds = crate::auth::aws::Creds { access_key, secret_key, session_token, region, service };
+        let date = crate::auth::aws::amz_now();
+        if r#in == "query" {
+            *request.url_mut() = crate::auth::aws::presign(&creds, method.as_str(), request.url(), &date, 86_400);
+        } else {
+            // a streamed body (form-data) can't be hashed before it goes
+            let payload = match request.body() {
+                Some(b) => match b.as_bytes() {
+                    Some(bytes) => crate::auth::aws::payload_hash(Some(bytes)),
+                    None => crate::auth::aws::UNSIGNED.to_string(),
+                },
+                None => crate::auth::aws::payload_hash(None),
+            };
+            for (k, v) in crate::auth::aws::sign_headers(&creds, method.as_str(), request.url(), &date, &payload, true) {
+                let name = HeaderName::from_bytes(k.as_bytes()).map_err(|e| e.to_string())?;
+                let value = HeaderValue::from_str(&v).map_err(|_| format!("Invalid value for {k}"))?;
+                request.headers_mut().insert(name, value);
+            }
+        }
+    }
+    client.execute(request).await.map_err(describe_error)
+}
+
 /// Accepts `localhost:3000/x` or `example.com` like Postman does.
 fn normalize_url(raw: &str) -> Result<reqwest::Url, String> {
     let trimmed = raw.trim();
@@ -298,7 +395,7 @@ fn url_encode_pairs(pairs: &[(String, String)]) -> String {
     ser.query().unwrap_or("").to_string()
 }
 
-async fn build_multipart(fields: Vec<MultipartField>) -> Result<multipart::Form, String> {
+async fn build_multipart(fields: &[MultipartField]) -> Result<multipart::Form, String> {
     let mut form = multipart::Form::new();
     for f in fields {
         if f.kind == "file" {
@@ -314,9 +411,9 @@ async fn build_multipart(fields: Vec<MultipartField>) -> Result<multipart::Form,
                 .file_name(file_name)
                 .mime_str(mime.as_ref())
                 .map_err(|e| e.to_string())?;
-            form = form.part(f.key, part);
+            form = form.part(f.key.clone(), part);
         } else {
-            form = form.text(f.key, f.value);
+            form = form.text(f.key.clone(), f.value.clone());
         }
     }
     Ok(form)
@@ -357,6 +454,110 @@ mod tests {
         assert_eq!(normalize_url("localhost:3000/x").unwrap().as_str(), "http://localhost:3000/x");
         assert_eq!(normalize_url(" https://a.b/c?d=1 ").unwrap().as_str(), "https://a.b/c?d=1");
         assert!(normalize_url("").is_err());
+    }
+
+    /// A one-route HTTP/1.1 server: `answer(request head, connection number)` gives the response head to send.
+    async fn serve(answer: impl Fn(&str, usize) -> String + Send + Sync + 'static) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let conns = Arc::new(AtomicUsize::new(0));
+        let answer = Arc::new(answer);
+        let counted = conns.clone();
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let n = counted.fetch_add(1, Ordering::SeqCst) + 1;
+                let answer = answer.clone();
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    loop {
+                        let Ok(k) = sock.read(&mut chunk).await else { return };
+                        if k == 0 {
+                            return;
+                        }
+                        buf.extend_from_slice(&chunk[..k]);
+                        while let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            let head = String::from_utf8_lossy(&buf[..end]).into_owned();
+                            buf.drain(..end + 4);
+                            let resp = answer(&head, n);
+                            if sock.write_all(resp.as_bytes()).await.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        (format!("http://{addr}/dir/index.html?x=1"), conns)
+    }
+
+    fn get(url: &str, auth: crate::auth::EngineAuth) -> HttpRequest {
+        HttpRequest {
+            id: "t".into(),
+            method: "GET".into(),
+            url: url.into(),
+            headers: vec![],
+            body: None,
+            options: RequestOptions { timeout_ms: 5_000, follow_redirects: true, insecure: false },
+            auth: Some(auth),
+        }
+    }
+
+    fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+        head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim()))
+    }
+
+    #[tokio::test]
+    async fn digest_answers_the_challenge() {
+        let (url, _) = serve(|head, _| match header(head, "authorization") {
+            Some(a) if a.starts_with("Digest ") && a.contains(r#"username="u""#) && a.contains(r#"uri="/dir/index.html?x=1""#) => {
+                "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".to_string()
+            }
+            _ => "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Digest realm=\"r\", nonce=\"n1\", qop=\"auth\"\r\nContent-Length: 0\r\n\r\n".to_string(),
+        })
+        .await;
+        let res = execute(&HttpState::default(), get(&url, crate::auth::EngineAuth::Digest { username: "u".into(), password: "p".into() })).await.unwrap();
+        assert_eq!((res.status, res.body.as_str()), (200, "ok"));
+    }
+
+    #[tokio::test]
+    async fn ntlm_runs_its_handshake_on_one_connection() {
+        // a type 2 message: no target name, challenge 0123456789abcdef, empty target info
+        let mut t2 = b"NTLMSSP\0".to_vec();
+        t2.extend_from_slice(&2u32.to_le_bytes());
+        t2.extend_from_slice(&[0, 0, 0, 0, 48, 0, 0, 0]);
+        t2.extend_from_slice(&0x0008_8205u32.to_le_bytes());
+        t2.extend_from_slice(&[0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef]);
+        t2.extend_from_slice(&[0; 8]);
+        t2.extend_from_slice(&[4, 0, 4, 0, 48, 0, 0, 0]);
+        t2.extend_from_slice(&[0; 4]);
+        let t2 = base64::engine::general_purpose::STANDARD.encode(t2);
+        let (url, conns) = serve(move |head, n| match header(head, "authorization") {
+            Some(a) if a.starts_with("NTLM TlRMTVNTUAABAAAA") => format!("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: NTLM {t2}\r\nContent-Length: 0\r\n\r\n"),
+            // the answer must come on the connection that got the challenge
+            Some(a) if a.starts_with("NTLM TlRMTVNTUAADAAAA") && n == 1 => "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".to_string(),
+            _ => "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: NTLM\r\nContent-Length: 0\r\n\r\n".to_string(),
+        })
+        .await;
+        let auth = crate::auth::EngineAuth::Ntlm { username: "u".into(), password: "p".into(), domain: "D".into(), workstation: String::new() };
+        let res = execute(&HttpState::default(), get(&url, auth)).await.unwrap();
+        assert_eq!((res.status, res.body.as_str()), (200, "ok"));
+        assert_eq!(conns.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn aws_signs_headers() {
+        let (url, _) = serve(|head, _| {
+            let ok = header(head, "authorization").is_some_and(|a| a.starts_with("AWS4-HMAC-SHA256 Credential=AK/") && a.contains("SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token"))
+                && header(head, "x-amz-security-token") == Some("st");
+            format!("HTTP/1.1 {}\r\nContent-Length: 0\r\n\r\n", if ok { "200 OK" } else { "403 Forbidden" })
+        })
+        .await;
+        let auth = crate::auth::EngineAuth::Awsv4 { access_key: "AK".into(), secret_key: "SK".into(), session_token: "st".into(), region: "us-east-1".into(), service: "execute-api".into(), r#in: "header".into() };
+        let res = execute(&HttpState::default(), get(&url, auth)).await.unwrap();
+        assert_eq!(res.status, 200);
     }
 
     #[test]

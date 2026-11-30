@@ -7,6 +7,14 @@ const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 export function toCurl(p: Prepared): string {
   const parts = [`curl -X ${p.method} ${q(p.url)}`];
   for (const h of p.headers) parts.push(`-H ${q(`${h.key}: ${h.value}`)}`);
+  // what the engine applies itself, in curl's own words
+  const a = p.auth;
+  if (a?.type === "digest") parts.push("--digest", `-u ${q(`${a.username}:${a.password}`)}`);
+  if (a?.type === "ntlm") parts.push("--ntlm", `-u ${q(`${a.domain ? `${a.domain}\\` : ""}${a.username}:${a.password}`)}`);
+  if (a?.type === "awsv4") {
+    parts.push(`--aws-sigv4 ${q(`aws:amz:${a.region}:${a.service}`)}`, `-u ${q(`${a.accessKey}:${a.secretKey}`)}`);
+    if (a.sessionToken) parts.push(`-H ${q(`x-amz-security-token: ${a.sessionToken}`)}`);
+  }
   if (p.body?.type === "text") parts.push(`--data-raw ${q(p.body.content)}`);
   if (p.body?.type === "formUrlEncoded")
     for (const f of p.body.fields) parts.push(`--data-urlencode ${q(`${f.key}=${f.value}`)}`);

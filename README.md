@@ -78,7 +78,7 @@ You get 15 requests in 5 folders, with JSON, form and multipart bodies, bearer a
 
 ### <img src="docs/assets/icons/globe.svg" width="20" height="20" align="top" alt="" /> HTTP, done properly
 
-- All the methods, URL ↔ query params kept in sync, headers, and auth (Bearer, Basic, API key).
+- All the methods, URL ↔ query params kept in sync, headers, and auth: Bearer, Basic, API key, OAuth 2.0 (authorization code with PKCE, client credentials, password, implicit; the token is fetched and refreshed for you on Send), JWT Bearer (signed on every send), Digest, NTLM and AWS Signature v4.
 - **Set it once, up top.** Collections and folders have their own auth, headers and scripts (… › Collection settings / Folder settings). New requests start on **Inherit from parent**, so the token you set on the collection just works everywhere. A folder can override it, a request can override that. The Auth tab tells you exactly what will be sent and from where, and the Headers tab lists what's inherited.
 - **Bodies:** JSON (with `//` comments, stripped before sending, you're welcome), text, XML, `x-www-form-urlencoded`, and `multipart/form-data` with text and file fields.
 - **Responses:** status, time, size, HTTP version, headers, pretty JSON, raw view, and image preview.
@@ -193,7 +193,7 @@ Bring stuff in from a file (picker or just drag it onto the window), a URL, or p
 | Postman Collection v2.0 / v2.1 and Postman environments | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> auth inheritance flattened; request scripts kept, folder and collection scripts dropped; GraphQL bodies become GraphQL requests | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> v2.1, environments written beside it |
 | OpenAPI 3.x and Swagger 2 (JSON or YAML) | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> folders from tags or paths, `{{baseUrl}}` from the first server, response examples, `$ref` into nearby files or URLs | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> OpenAPI 3.0.3 as YAML or JSON; folders become tags, saved examples become responses, environment addresses become servers |
 | HAR | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> you pick which captured calls become requests | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> each request with its latest saved example as the response |
-| Insomnia v4 (JSON or YAML) and v5 (YAML), environments included | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> base environment becomes collection variables, sub environments become environments; folder auth flattened; `insomnia.*` scripts read as `pm.*`; `{% response %}` tags become empty variables, OAuth 2 becomes Bearer `{{token}}`; gRPC and WebSocket requests come along | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> one v5 YAML file, environments as sub environments; gRPC and WebSocket go along, Socket.IO, Kafka, MQTT and Pub/Sub are left out |
+| Insomnia v4 (JSON or YAML) and v5 (YAML), environments included | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> base environment becomes collection variables, sub environments become environments; folder auth flattened; `insomnia.*` scripts read as `pm.*`; `{% response %}` tags become empty variables; gRPC and WebSocket requests come along | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> one v5 YAML file, environments as sub environments; gRPC and WebSocket go along, Socket.IO, Kafka, MQTT and Pub/Sub are left out |
 | Bruno: a collection folder of `.bru` files, or a Bruno JSON export | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> folder and collection auth flattened; scripts rewritten from `bru` to `pm`; `assert` lines become `pm.test` checks; `docs` blocks dropped; secret environment values come in empty | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> a new folder: `bruno.json`, folders with `folder.bru`, one `.bru` per request, `environments/`; scripts rewritten from `pm` to `bru`; HTTP and GraphQL only |
 | Hoppscotch collections and environments | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> `<<variable>>` becomes `{{variable}}`, `pw.*` scripts rewritten to `pm.*`, inherited auth flattened, saved responses become examples | |
 | cURL and grpcurl commands, one or many | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> | |
@@ -307,6 +307,7 @@ bun run typecheck      # TypeScript check only
 
 ```
 src-tauri/src/http.rs     HTTP engine: reqwest, pooled clients, cancellation, multipart
+src-tauri/src/auth.rs     auth the engine applies: Digest, NTLMv2, AWS SigV4, JWT signing, OAuth 2.0 grants and the loopback callback (auth/)
 src-tauri/src/grpc.rs     gRPC engine: tonic, dynamic messages (prost-reflect), reflection, protox, streams
 src-tauri/src/ws.rs       WebSocket engine: tokio-tungstenite over rustls, one live socket per tab
 src-tauri/src/sio.rs      Socket.IO client on the WebSocket engine: Engine.IO 3/4, namespace join, emits, acks
@@ -319,7 +320,7 @@ src-tauri/src/store.rs    atomic JSON persistence in ~/.config/voidhttp and the 
 src-tauri/src/files.rs    read and write import/export files and Bruno folders (64 MB read limit, atomic writes, no links followed)
 src-tauri/src/fonts.rs    installed system fonts for Settings
 src/store.ts              app state (zustand) and debounced persistence
-src/lib/                  vars, request preparation, GraphQL (wire body, introspection), gRPC calls and schemas, WebSocket, Socket.IO, Kafka, MQTT, Pub/Sub, network settings, cURL, JSONPath, masking, themes
+src/lib/                  vars, request preparation, auth (OAuth 2.0 tokens, JWT), GraphQL (wire body, introspection), gRPC calls and schemas, WebSocket, Socket.IO, Kafka, MQTT, Pub/Sub, network settings, cURL, JSONPath, masking, themes
 src/lib/formats/          import and export: Postman, OpenAPI / Swagger, HAR, Insomnia, Bruno, Hoppscotch, voidHTTP, pasted commands
 src/components/           UI
 ```
@@ -330,7 +331,7 @@ The longer story is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## <img src="docs/assets/icons/lightbulb.svg" width="24" height="24" align="top" alt="" /> On the wishlist
 
-Not built yet, but on the radar: folder and collection scripts, `pm.sendRequest`, GraphQL subscriptions and autocomplete, Socket.IO long-polling, Kafka consumer groups and Schema Registry (Avro / Protobuf), AWS IAM for MSK, MQTT 5 enhanced auth and topic aliases, Pub/Sub streaming pull, schemas and Workload Identity Federation, gRPC-Web, OAuth 2 flows, a collection runner, and code generation beyond cURL and grpcurl.
+Not built yet, but on the radar: folder and collection scripts, `pm.sendRequest`, GraphQL subscriptions and autocomplete, Socket.IO long-polling, Kafka consumer groups and Schema Registry (Avro / Protobuf), AWS IAM for MSK, MQTT 5 enhanced auth and topic aliases, Pub/Sub streaming pull, schemas and Workload Identity Federation, gRPC-Web, a collection runner, and code generation beyond cURL and grpcurl.
 
 Want one of these sooner? Open an issue and make some noise.
 

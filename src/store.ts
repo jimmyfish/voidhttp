@@ -25,6 +25,7 @@ import type {
   WsResult,
   KafkaSeek,
 } from "./types";
+import type { OAuth2Auth, OAuth2Token } from "./types";
 import {
   cloneNode,
   findNode,
@@ -44,6 +45,7 @@ import { buildScope, fakeReady, type VarScope } from "./lib/vars";
 import { cancel, prepare, send } from "./lib/http";
 import { applyVarOps, runScript, withScriptRequest, type VarOp } from "./lib/script";
 import { levelsFor, scriptChain, settingsOf, tidyInherited, withInherited, type Level } from "./lib/inherit";
+import { cancelGrant, failureText, materialize, reopenGrant, runGrant, tokenKeyFor, tokenState, type OAuthFailure } from "./lib/auth";
 import { capEnvironments, capRows, type Source } from "./lib/formats/common";
 import {
   clientStreams,
@@ -194,6 +196,25 @@ interface State extends ProjectData {
   closeSocket(tabId: string): void;
   clearSocketMessages(tabId: string): void;
   scopeFor(tabId: string): VarScope;
+
+  // OAuth 2.0 tokens, by the id of the request, folder or collection that sets the auth (src/lib/auth.ts)
+  oauthTokens: Record<string, OAuth2Token>;
+  /** grants in flight: token key -> grant id (for Cancel and Open again) */
+  oauthRuns: Record<string, string>;
+  /** the last refused grant per token key, until the next try */
+  oauthFailed: Record<string, OAuthFailure>;
+  /** Where the OAuth 2.0 token of a tab's auth is kept. */
+  tokenKeyOf(tabId: string): string;
+  /** Runs the grant (or a refresh with the kept refresh token) and keeps the token; undefined when refused or cancelled. */
+  fetchOAuthToken(key: string, auth: OAuth2Auth, scope: VarScope, refresh?: boolean): Promise<OAuth2Token | undefined>;
+  cancelOAuth(key: string): void;
+  reopenOAuth(key: string): void;
+  clearOAuthToken(key: string): void;
+  /**
+   * `req` with OAuth 2.0 and JWT turned into the header or param they send. Gets or refreshes an OAuth 2.0 token
+   * when the auth says so (unless `fetch` is false: Copy as cURL uses what is there). Throws a readable Error.
+   */
+  authorize(tabId: string, req: RequestDef, opts?: { scope?: VarScope; fetch?: boolean }): Promise<RequestDef>;
   /** The collection and folders a tab's saved request sits under, collection first: what it inherits from. */
   levelsOfTab(tabId: string): Level[];
   /** `req` (the tab's request when left out) as it is sent from that tab: inherited auth and headers applied. */
@@ -364,6 +385,15 @@ function restoreTabs(tabs: Tab[], collections: Collection[]): Tab[] {
   );
 }
 
+/** OAuth 2.0 grants in flight, by token key: a second Send while one signs in waits for the same token. */
+const grants = new Map<string, Promise<OAuth2Token | undefined>>();
+
+function without<T>(rec: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in rec)) return rec;
+  const { [key]: _gone, ...rest } = rec;
+  return rest;
+}
+
 export const useStore = create<State>((set, get) => {
   /** Before a send reads a tab: faker loads first when the tab's request or its variables use {{$random…}}. */
   const fakeFor = async (tabId: string) => {
@@ -402,7 +432,8 @@ export const useStore = create<State>((set, get) => {
       initStarted = true;
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const raw = await invoke<{ workspace: any; history: any; session: any }>("load_state");
+        const raw = await invoke<{ workspace: any; history: any; session: any; tokens: any }>("load_state");
+        if (raw.tokens?.tokens && typeof raw.tokens.tokens === "object") set({ oauthTokens: raw.tokens.tokens });
         const ws = raw.workspace;
         const projects: ProjectMeta[] = [];
         const data: Record<string, ProjectData> = {};
@@ -727,10 +758,93 @@ export const useStore = create<State>((set, get) => {
       const s = get();
       const tab = s.tabs.find((t) => t.id === tabId);
       // an example tab has no savedRef, but its variables still come from the collection that holds it
-      const colId = tab?.savedRef?.collectionId ?? tab?.example?.collectionId;
+      const colId = tab?.savedRef?.collectionId ?? tab?.example?.collectionId ?? tab?.settings?.collectionId;
       const col = colId ? s.collections.find((c) => c.id === colId) : undefined;
       const env = s.environments.find((e) => e.id === s.activeEnvironmentId);
       return buildScope(col?.variables, env?.variables);
+    },
+
+    oauthTokens: {},
+    oauthRuns: {},
+    oauthFailed: {},
+
+    tokenKeyOf(tabId) {
+      const tab = get().tabs.find((t) => t.id === tabId);
+      if (!tab) return tabId;
+      // a settings tab edits the collection's or folder's own auth
+      if (tab.settings) return tab.settings.folderId ?? tab.settings.collectionId;
+      return tokenKeyFor(levelsFor(get().collections, tab.savedRef), tab.request.auth, tab.savedRef, tabId);
+    },
+
+    fetchOAuthToken(key, auth, scope, refresh) {
+      const running = grants.get(key);
+      if (running) return running;
+      const id = uid();
+      const run = (async () => {
+        set((s) => ({ oauthRuns: { ...s.oauthRuns, [key]: id }, oauthFailed: without(s.oauthFailed, key) }));
+        try {
+          const kept = get().oauthTokens[key];
+          const res = await runGrant(id, auth, scope, { insecure: get().settings.insecure, refreshToken: refresh ? kept?.refreshToken : undefined });
+          if (res.token) {
+            // a refresh answer may leave the refresh token out: the old one still stands
+            const token = refresh && !res.token.refreshToken && kept?.refreshToken ? { ...res.token, refreshToken: kept.refreshToken } : res.token;
+            set((s) => ({ oauthTokens: { ...s.oauthTokens, [key]: token } }));
+            return token;
+          }
+          set((s) => ({ oauthFailed: { ...s.oauthFailed, [key]: res.failed! } }));
+          return undefined;
+        } catch (e) {
+          const msg = String(e);
+          if (msg !== "cancelled") set((s) => ({ oauthFailed: { ...s.oauthFailed, [key]: { error: msg, elapsedMs: 0 } } }));
+          return undefined;
+        } finally {
+          grants.delete(key);
+          set((s) => ({ oauthRuns: without(s.oauthRuns, key) }));
+        }
+      })();
+      grants.set(key, run);
+      return run;
+    },
+
+    cancelOAuth(key) {
+      const id = get().oauthRuns[key];
+      if (id) cancelGrant(id);
+    },
+
+    reopenOAuth(key) {
+      const id = get().oauthRuns[key];
+      if (id) reopenGrant(id).catch((e) => get().notify(String(e)));
+    },
+
+    clearOAuthToken(key) {
+      set((s) => ({ oauthTokens: without(s.oauthTokens, key), oauthFailed: without(s.oauthFailed, key) }));
+    },
+
+    async authorize(tabId, req, opts) {
+      const scope = opts?.scope ?? get().scopeFor(tabId);
+      const key = get().tokenKeyOf(tabId);
+      try {
+        return await materialize(req, scope, async (auth) => {
+          const kept = get().oauthTokens[key];
+          const state = tokenState(kept);
+          if (state === "valid" || opts?.fetch === false || !auth.auto) {
+            if (kept || opts?.fetch === false) return kept;
+            throw new Error("No OAuth 2.0 token yet. Get one in the Auth tab, or turn on getting it on Send.");
+          }
+          if (state === "expired" && kept?.refreshToken) {
+            const fresh = await get().fetchOAuthToken(key, auth, scope, true);
+            if (fresh) return fresh;
+          }
+          const got = await get().fetchOAuthToken(key, auth, scope);
+          if (got) return got;
+          const failed = get().oauthFailed[key];
+          throw new Error(failed ? `Getting the OAuth 2.0 token failed: ${failureText(failed)}` : "Sign-in was cancelled, so the request was not sent.");
+        });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        // a JWT that could not be signed comes back from Rust as a plain string
+        throw new Error(req.auth.type === "jwt" && !(e instanceof Error) ? `JWT Bearer: ${msg}` : msg);
+      }
     },
 
     levelsOfTab(tabId) {
@@ -843,7 +957,7 @@ export const useStore = create<State>((set, get) => {
         const scope = buildScope(d?.collections.find((c) => c.id === colId)?.variables, d?.environments.find((e) => e.id === envId)?.variables);
         for (const [k, v] of Object.entries(locals)) scope.set(k, v);
         await fakeReady(toSend, scope);
-        const prepared = prepare(toSend, scope);
+        const prepared = prepare(await get().authorize(tabId, toSend, { scope }), scope);
         const response = await send(prepared, get().settings, inflightId);
         const entryId = uid();
         const kept = keepResponse(entryId, response, get().settings);
@@ -923,7 +1037,9 @@ export const useStore = create<State>((set, get) => {
         if (resolvingGrpc.has(tabId)) return;
         resolvingGrpc.add(tabId);
         try {
-          const sc = await loadSchema(prepareGrpc(get().effectiveRequest(tabId), get().scopeFor(tabId), settings));
+          const eff = get().effectiveRequest(tabId);
+          const sendable = await get().authorize(tabId, eff).catch(() => eff);
+          const sc = await loadSchema(prepareGrpc(sendable, get().scopeFor(tabId), settings));
           const m = findMethod(sc.info, def.service, def.method);
           if (m) get().updateRequest(tabId, { grpc: { ...def, stream: m.stream, inputType: m.inputType } });
         } finally {
@@ -936,7 +1052,14 @@ export const useStore = create<State>((set, get) => {
         def = now.request.grpc;
       }
       const request = get().effectiveRequest(tabId, structuredClone(source));
-      const call = prepareGrpc(request, get().scopeFor(tabId), settings);
+      let call: ReturnType<typeof prepareGrpc>;
+      try {
+        call = prepareGrpc(await get().authorize(tabId, request), get().scopeFor(tabId), settings);
+      } catch (e) {
+        return get().notify((e as Error).message);
+      }
+      // sent meanwhile (a sign-in can take a while): the other call stands
+      if (get().tabs.find((t) => t.id === tabId)?.inflightId) return;
       const stream = def.stream ?? "unary";
       const tls = /^https:\/\//i.test(call.target.address) || (!/^http:\/\//i.test(call.target.address) && call.target.tls);
       loadingRun.delete(tabId);
@@ -1061,10 +1184,12 @@ export const useStore = create<State>((set, get) => {
       const sio = isSio(request);
       let prepared: ReturnType<typeof prepareWs> | PreparedSio;
       try {
-        prepared = sio ? prepareSio(request, get().scopeFor(tabId), settings) : prepareWs(request, get().scopeFor(tabId), settings);
+        const sendable = await get().authorize(tabId, request);
+        prepared = sio ? prepareSio(sendable, get().scopeFor(tabId), settings) : prepareWs(sendable, get().scopeFor(tabId), settings);
       } catch (e) {
         return get().notify((e as Error).message);
       }
+      if (get().tabs.find((t) => t.id === tabId)?.inflightId) return;
       loadingRun.delete(tabId);
       const fresh: WsResult = {
         connId,
@@ -2063,6 +2188,14 @@ persist(
     ),
   }),
   800,
+);
+
+// OAuth 2.0 tokens: on this device only (beside session.json, not in the vault), never in an export
+persist(
+  "tokens",
+  (s) => ({ tokens: s.oauthTokens }),
+  (v) => ({ version: 1, tokens: v.tokens }),
+  300,
 );
 
 /** New collection in the open project; refuses a name the project already has. */

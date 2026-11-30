@@ -5,21 +5,89 @@
  * inherit them, as in Postman (src/lib/inherit.ts). Export writes each request's inherited auth, headers and scripts
  * into the request instead (see ExportModal), since Postman folders have no headers.
  */
-import type { Auth, Collection, Environment, Example, Inherited, KV, RequestBody, RequestNode, TreeNode } from "../../types";
+import type { Auth, AwsAuth, Collection, Environment, Example, Inherited, JwtAlg, JwtAuth, KV, OAuth2Auth, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, paramsFromUrl, parseQuery, pathVarNames, pathVarsFromUrl, uid } from "../model";
-import { dropFilePaths, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
+import { blankJwt, blankOAuth2, DEFAULT_CALLBACK, JWT_ALGS, jwtUsesSecret, withDefaults } from "../auth";
+import { AuthLoss, callbackNote, dropFilePaths, loopbackCallback, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
 import { isGql } from "../graphql";
 
 const toKV = (list: Any[] | undefined): KV[] =>
   (Array.isArray(list) ? list : []).filter((x) => x && typeof x === "object").map((x) => kv(str(x.key), str(x.value), !x.disabled && x.enabled !== false));
 
+const entry = (list: Any[] | undefined, key: string): Any => (Array.isArray(list) ? list : []).find((x) => x?.key === key);
+
 function pick(list: Any[] | undefined, key: string): string {
-  return String((Array.isArray(list) ? list : []).find((x) => x.key === key)?.value ?? "");
+  const v = entry(list, key)?.value;
+  // audience and resource may be kept as an object (per request): its first text value
+  if (v && typeof v === "object") return String(Object.values(v).find((x) => typeof x === "string") ?? "");
+  return String(v ?? "");
 }
 
-/** Postman auth types voidHTTP has no form for, counted for the report. */
-/** `scripts`: folder and collection scripts brought in; `kept`: request scripts brought in */
-type Seen = { scripts: number; kept: number; auth: Map<string, number> };
+/** A Postman flag, kept as a boolean or as "true". */
+const flag = (list: Any[] | undefined, key: string) => /^true$/i.test(pick(list, key));
+/** A value Postman gives a default when the key is missing (a header prefix). */
+const pickOr = (list: Any[] | undefined, key: string, fallback: string) => (entry(list, key) ? pick(list, key) : fallback);
+
+/** `scripts`: folder and collection scripts brought in; `kept`: request scripts brought in; `auth`: auth types left out */
+type Seen = { scripts: number; kept: number; auth: Map<string, number>; loss: AuthLoss; callbacks: Set<string> };
+
+const GRANTS: Record<string, OAuth2Grant> = {
+  authorization_code: "authorization_code",
+  authorization_code_with_pkce: "authorization_code",
+  client_credentials: "client_credentials",
+  password_credentials: "password",
+  implicit: "implicit",
+};
+
+/** Postman's OAuth 2.0 settings; the access token it holds stays behind, voidHTTP gets its own. */
+function oauth2Of(o: Any[], seen: Seen): Auth {
+  const type = pick(o, "grant_type") || "authorization_code";
+  const grant = GRANTS[type] ?? "authorization_code";
+  if (!GRANTS[type]) seen.loss.add(`OAuth 2.0 grant \`${type}\` becomes Authorization code.`);
+  const browser = grant === "authorization_code" || grant === "implicit";
+  const query = /query/i.test(pick(o, "addTokenTo"));
+  return {
+    ...blankOAuth2(),
+    grant,
+    authUrl: pick(o, "authUrl"),
+    tokenUrl: pick(o, "accessTokenUrl"),
+    clientId: pick(o, "clientId"),
+    clientSecret: pick(o, "clientSecret"),
+    scope: pick(o, "scope"),
+    callbackUrl: browser ? loopbackCallback(pick(o, "redirect_uri"), seen.callbacks) : DEFAULT_CALLBACK,
+    pkce: type === "authorization_code_with_pkce",
+    username: pick(o, "username"),
+    password: pick(o, "password"),
+    clientAuth: pick(o, "client_authentication") === "body" ? "body" : "header",
+    audience: pick(o, "audience"),
+    resource: pick(o, "resource"),
+    prefix: pickOr(o, "headerPrefix", "Bearer"),
+    in: query ? "query" : "header",
+  };
+}
+
+function jwtOf(j: Any[], seen: Seen): Auth {
+  const alg = pick(j, "algorithm") || "HS256";
+  const known = (JWT_ALGS as readonly string[]).includes(alg);
+  if (!known) seen.loss.add(`JWT algorithm \`${alg}\` is not supported and becomes HS256.`);
+  if (!jwtUsesSecret(alg) && pick(j, "privateKey").trim())
+    seen.loss.add("A JWT private key is left out: voidHTTP reads the key from a PEM file. Choose the file in the auth before sending.");
+  const query = /query/i.test(pick(j, "addTokenTo"));
+  const key = pick(j, "queryParamKey") || "token";
+  if (query && key !== "token") seen.loss.add(`A JWT sent as the \`${key}\` query param goes as \`token\`.`);
+  return {
+    ...blankJwt(),
+    alg: known ? (alg as JwtAlg) : "HS256",
+    secret: pick(j, "secret"),
+    secretBase64: flag(j, "isSecretBase64Encoded"),
+    header: pick(j, "header"),
+    payload: pick(j, "payload") || "{}",
+    // Postman signs the payload as written: no iat or exp of its own
+    claims: false,
+    prefix: pickOr(j, "headerPrefix", "Bearer"),
+    in: query ? "query" : "header",
+  };
+}
 
 function convertAuth(a: Any, seen: Seen): Auth | undefined {
   if (!a || !a.type) return undefined;
@@ -38,8 +106,23 @@ function convertAuth(a: Any, seen: Seen): Auth | undefined {
         in: pick(a.apikey, "in") === "query" ? "query" : "header",
       };
     case "oauth2":
-      seen.auth.set("oauth2", (seen.auth.get("oauth2") ?? 0) + 1);
-      return { type: "bearer", token: pick(a.oauth2, "accessToken") || "{{token}}" };
+      return oauth2Of(a.oauth2, seen);
+    case "jwt":
+      return jwtOf(a.jwt, seen);
+    case "digest":
+      return { type: "digest", username: pick(a.digest, "username"), password: pick(a.digest, "password") };
+    case "ntlm":
+      return { type: "ntlm", username: pick(a.ntlm, "username"), password: pick(a.ntlm, "password"), domain: pick(a.ntlm, "domain"), workstation: pick(a.ntlm, "workstation") };
+    case "awsv4":
+      return {
+        type: "awsv4",
+        accessKey: pick(a.awsv4, "accessKey"),
+        secretKey: pick(a.awsv4, "secretKey"),
+        sessionToken: pick(a.awsv4, "sessionToken"),
+        region: pick(a.awsv4, "region"),
+        service: pick(a.awsv4, "service"),
+        in: flag(a.awsv4, "addAuthDataToQuery") ? "query" : "header",
+      };
     default:
       seen.auth.set(a.type, (seen.auth.get(a.type) ?? 0) + 1);
       return undefined;
@@ -168,7 +251,7 @@ function convertItems(items: Any[], seen: Seen): TreeNode[] {
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function importPostman(doc: Any): ImportPlan {
-  const seen: Seen = { scripts: 0, kept: 0, auth: new Map() };
+  const seen: Seen = { scripts: 0, kept: 0, auth: new Map(), loss: new AuthLoss(), callbacks: new Set() };
   const root = convertLevel(doc, seen);
   const files = dropFilePaths([
     {
@@ -189,9 +272,8 @@ export function importPostman(doc: Any): ImportPlan {
       level: "warn",
       text: `Scripts on ${count(seen.scripts, "folder or the collection", "folders or the collection")} kept. They run around every request inside: read them first.`,
     });
-  const oauth = seen.auth.get("oauth2");
-  if (oauth) notes.push({ level: "warn", text: `OAuth2 auth on ${count(oauth, "item")} becomes Bearer \`{{token}}\`. voidHTTP has no OAuth2 flow yet.` });
-  for (const [type, n] of seen.auth) if (type !== "oauth2") notes.push({ level: "warn", text: `\`${type}\` auth on ${count(n, "item")} is left out.` });
+  for (const [type, n] of seen.auth) notes.push({ level: "warn", text: `\`${type}\` auth on ${count(n, "item")} is left out.` });
+  notes.push(...seen.loss.notes(), ...callbackNote(seen.callbacks));
   const schema = String(doc.info?.schema ?? "");
   const version = /v2\.1/.test(schema) ? "v2.1" : /v2\.0/.test(schema) ? "v2.0" : "v2";
   const n = requestsOf(collection.children).length;
@@ -221,29 +303,70 @@ export function importPostmanEnv(doc: Any): ImportPlan {
 
 const pmKv = (rows: KV[]) => rows.map((r) => ({ key: r.key, value: r.value, ...(!r.enabled && { disabled: true }) }));
 
+/** Postman's `[{ key, value, type }]` list; booleans stay booleans. */
+const pmList = (fields: Record<string, string | boolean>) =>
+  Object.entries(fields).map(([key, value]) => ({ key, value, type: typeof value === "boolean" ? "boolean" : "string" }));
+
 function pmAuth(a: Auth): Any {
   switch (a.type) {
+    // export hands over requests with inherited auth already resolved (flattenInherited); a missing auth inherits in Postman
+    case "inherit":
     case "none":
       return undefined;
     case "bearer":
-      return { type: "bearer", bearer: [{ key: "token", value: a.token, type: "string" }] };
+      return { type: "bearer", bearer: pmList({ token: a.token }) };
     case "basic":
-      return {
-        type: "basic",
-        basic: [
-          { key: "username", value: a.username, type: "string" },
-          { key: "password", value: a.password, type: "string" },
-        ],
-      };
+      return { type: "basic", basic: pmList({ username: a.username, password: a.password }) };
     case "apikey":
+      return { type: "apikey", apikey: pmList({ key: a.key, value: a.value, in: a.in }) };
+    case "oauth2": {
+      const o = withDefaults(a) as OAuth2Auth;
+      const grant = o.grant === "password" ? "password_credentials" : o.grant === "authorization_code" && o.pkce ? "authorization_code_with_pkce" : o.grant;
+      const browser = o.grant === "authorization_code" || o.grant === "implicit";
       return {
-        type: "apikey",
-        apikey: [
-          { key: "key", value: a.key, type: "string" },
-          { key: "value", value: a.value, type: "string" },
-          { key: "in", value: a.in, type: "string" },
-        ],
+        type: "oauth2",
+        oauth2: pmList({
+          grant_type: grant,
+          ...(browser && { authUrl: o.authUrl, redirect_uri: o.callbackUrl }),
+          ...(o.grant !== "implicit" && { accessTokenUrl: o.tokenUrl, clientSecret: o.clientSecret, client_authentication: o.clientAuth }),
+          clientId: o.clientId,
+          scope: o.scope,
+          ...(o.grant === "password" && { username: o.username, password: o.password }),
+          ...(o.pkce && o.grant === "authorization_code" && { challengeAlgorithm: "S256" }),
+          ...(o.audience && { audience: o.audience }),
+          ...(o.resource && { resource: o.resource }),
+          headerPrefix: o.prefix,
+          addTokenTo: o.in === "query" ? "queryParams" : "header",
+        }),
       };
+    }
+    case "jwt": {
+      // a key file stays here: Postman wants the PEM text, which is not read into an export
+      const j = withDefaults(a) as JwtAuth;
+      return {
+        type: "jwt",
+        jwt: pmList({
+          algorithm: j.alg,
+          ...(jwtUsesSecret(j.alg) && { secret: j.secret, isSecretBase64Encoded: j.secretBase64 }),
+          payload: j.payload,
+          ...(j.header.trim() && { header: j.header }),
+          headerPrefix: j.prefix,
+          addTokenTo: j.in === "query" ? "queryParam" : "header",
+          ...(j.in === "query" && { queryParamKey: "token" }),
+        }),
+      };
+    }
+    case "digest":
+      return { type: "digest", digest: pmList({ username: a.username, password: a.password }) };
+    case "ntlm":
+      return { type: "ntlm", ntlm: pmList({ username: a.username, password: a.password, domain: a.domain ?? "", workstation: a.workstation ?? "" }) };
+    case "awsv4": {
+      const w = withDefaults(a) as AwsAuth;
+      return {
+        type: "awsv4",
+        awsv4: pmList({ accessKey: w.accessKey, secretKey: w.secretKey, region: w.region, service: w.service, sessionToken: w.sessionToken, addAuthDataToQuery: w.in === "query" }),
+      };
+    }
   }
 }
 

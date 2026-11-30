@@ -103,7 +103,16 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
   const call = prepareGrpc(withInherited(req, levels), scopeFor(tab.id), settings, RENDER_GROWTH);
   const key = schemaKey(call);
   const schema = useSchema(key);
-  const load = () => loadSchema(call);
+  // reflection carries the call's auth: an OAuth 2.0 token or a signed JWT is made first
+  const load = async () => {
+    try {
+      const sendable = await st.authorize(tab.id, withInherited(req, levels));
+      return loadSchema(prepareGrpc(sendable, scopeFor(tab.id), settings));
+    } catch (e) {
+      st.notify((e as Error).message);
+      return loadSchema(call);
+    }
+  };
   const info = findMethod(schema?.info, def.service, def.method);
 
   useEffect(() => {
@@ -122,7 +131,8 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
   const copyGrpcurl = async () => {
     setMenuOpen(false);
     try {
-      await navigator.clipboard.writeText(toGrpcurl(call));
+      const sendable = await st.authorize(tab.id, withInherited(req, levels), { fetch: false });
+      await navigator.clipboard.writeText(toGrpcurl(prepareGrpc(sendable, scopeFor(tab.id), settings)));
       st.notify("grpcurl command copied to clipboard");
     } catch (e) {
       st.notify(`Copy failed: ${e}`);
@@ -277,7 +287,7 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
           <button key={s} type="button" className="subtab" aria-pressed={section === s} onClick={() => setSection(s)}>
             {s[0].toUpperCase() + s.slice(1)}
             {s === "metadata" && n(enabledMeta)}
-            {s === "auth" && n(authCount(levels, req.auth))}
+            {s === "auth" && n(authCount(levels, req.auth, req.method))}
           </button>
         ))}
         <button type="button" className="icon-btn push" title="Copy as grpcurl" aria-label="Copy as grpcurl" onClick={copyGrpcurl}>

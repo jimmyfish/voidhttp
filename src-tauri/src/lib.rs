@@ -1,3 +1,4 @@
+mod auth;
 mod certs;
 mod files;
 mod fonts;
@@ -121,6 +122,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
         .manage(http::HttpState::default())
+        .manage(auth::oauth::OAuthState::default())
         .manage(grpc::GrpcState::default())
         .manage(ws::WsState::default())
         .manage(sio::SioState::default())
@@ -131,6 +133,10 @@ pub fn run() {
             script::run_script,
             http::send_request,
             http::cancel_request,
+            auth::jwt::auth_jwt_sign,
+            auth::oauth::oauth2_token,
+            auth::oauth::oauth2_cancel,
+            auth::oauth::oauth2_reopen,
             grpc::grpc_describe,
             grpc::grpc_invoke,
             grpc::grpc_send,

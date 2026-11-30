@@ -19,7 +19,7 @@ use tauri::{AppHandle, Manager};
 /// Portable documents, kept in the vault.
 const VAULT_DOCS: &[&str] = &["workspace", "history"];
 /// Per-device documents, kept in the app data dir.
-const LOCAL_DOCS: &[&str] = &["session"];
+const LOCAL_DOCS: &[&str] = &["session", "tokens"];
 /// Write-only documents (never loaded back): the v1 data kept once before the projects migration.
 const WRITE_ONLY: &[&str] = &["backup-v1"];
 /// Written to the app data dir once the old data was copied into the vault (or found nothing to copy).

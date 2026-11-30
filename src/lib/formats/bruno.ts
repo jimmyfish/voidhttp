@@ -4,10 +4,11 @@
  * JSON export first, then converted once. Scripts are rewritten between `bru` / `req` / `res` and `pm`; `assert`
  * lines become `pm.test` checks; folder and collection auth is flattened onto requests.
  */
-import type { Auth, Collection, Environment, Inherited, KV, MultipartField, RequestBody, RequestNode, TreeNode } from "../../types";
+import type { Auth, AwsAuth, Collection, Environment, Inherited, KV, MultipartField, OAuth2Auth, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, paramsFromUrl, pathVarNames, pathVarsFromUrl, uid } from "../model";
 import { isGql } from "../graphql";
-import { dropFilePaths, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
+import { AUTH_NAME, blankOAuth2, DEFAULT_CALLBACK, withDefaults } from "../auth";
+import { AuthLoss, callbackNote, dropFilePaths, loopbackCallback, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
 import { assertToPmTest, bruToPm, pmToBru, RewriteTally } from "./scripts";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -322,16 +323,66 @@ interface Ctx {
   folderScripts: number;
   folderVars: number;
   scripts: number;
-  oauthFolders: { name: string; n: number }[];
-  oauthRequests: number;
   auth: Map<string, number>;
+  loss: AuthLoss;
+  callbacks: Set<string>;
   other: number;
 }
 
-const OAUTH: Auth = { type: "bearer", token: "{{token}}" };
+/** A field of Bruno's auth: snake_case in a `.bru` file, camelCase in the JSON export. */
+const field = (o: Any, snake: string, camel: string): string => str(o?.[snake] ?? o?.[camel]);
+/** A flag, `true` in the JSON export and "true" in a `.bru` file; `fallback` when missing. */
+const yes = (o: Any, snake: string, camel: string, fallback: boolean) => {
+  const v = o?.[snake] ?? o?.[camel];
+  return v === undefined || v === "" ? fallback : v === true || /^true$/i.test(str(v));
+};
+
+const GRANTS: OAuth2Grant[] = ["authorization_code", "client_credentials", "password", "implicit"];
+
+/** Bruno's OAuth 2.0 settings; a token it fetched stays behind. */
+function oauth2Of(o: Any, ctx: Ctx): Auth {
+  const type = field(o, "grant_type", "grantType") || "authorization_code";
+  const grant = GRANTS.includes(type as OAuth2Grant) ? (type as OAuth2Grant) : "authorization_code";
+  if (grant !== type) ctx.loss.add(`OAuth 2.0 grant \`${type}\` becomes Authorization code.`);
+  const browser = grant === "authorization_code" || grant === "implicit";
+  const query = /url|query/i.test(field(o, "token_placement", "tokenPlacement"));
+  const key = field(o, "token_query_key", "tokenQueryKey") || "access_token";
+  if (query && key !== "access_token") ctx.loss.add(`An OAuth 2.0 token sent as the \`${key}\` query param goes as \`access_token\`.`);
+  return {
+    ...blankOAuth2(),
+    grant,
+    authUrl: field(o, "authorization_url", "authorizationUrl"),
+    tokenUrl: field(o, "access_token_url", "accessTokenUrl"),
+    clientId: field(o, "client_id", "clientId"),
+    clientSecret: field(o, "client_secret", "clientSecret"),
+    scope: field(o, "scope", "scope"),
+    callbackUrl: browser ? loopbackCallback(field(o, "callback_url", "callbackUrl"), ctx.callbacks) : DEFAULT_CALLBACK,
+    pkce: grant === "authorization_code" && yes(o, "pkce", "pkce", false),
+    username: field(o, "username", "username"),
+    password: field(o, "password", "password"),
+    clientAuth: /body/i.test(field(o, "credentials_placement", "credentialsPlacement")) ? "body" : "header",
+    prefix: (o?.token_header_prefix ?? o?.tokenHeaderPrefix) !== undefined ? field(o, "token_header_prefix", "tokenHeaderPrefix") : "Bearer",
+    in: query ? "query" : "header",
+    auto: yes(o, "auto_fetch_token", "autoFetchToken", true),
+  };
+}
+
+function awsOf(o: Any, ctx: Ctx): Auth {
+  const profile = field(o, "profileName", "profileName");
+  if (profile) ctx.loss.add(`AWS profile \`${profile}\` is left out: voidHTTP signs with the keys in the auth.`);
+  return {
+    type: "awsv4",
+    accessKey: field(o, "accessKeyId", "accessKeyId"),
+    secretKey: field(o, "secretAccessKey", "secretAccessKey"),
+    sessionToken: field(o, "sessionToken", "sessionToken"),
+    region: field(o, "region", "region"),
+    service: field(o, "service", "service"),
+    in: "header",
+  };
+}
 
 /** undefined: inherit from the folder above */
-function convertAuth(a: Any, ctx: Ctx): Auth | "oauth2" | undefined {
+function convertAuth(a: Any, ctx: Ctx): Auth | undefined {
   const mode = str(a?.mode) || "none";
   switch (mode) {
     case "inherit":
@@ -345,7 +396,13 @@ function convertAuth(a: Any, ctx: Ctx): Auth | "oauth2" | undefined {
     case "apikey":
       return { type: "apikey", key: str(a.apikey?.key), value: str(a.apikey?.value), in: /query/i.test(str(a.apikey?.placement)) ? "query" : "header" };
     case "oauth2":
-      return "oauth2";
+      return oauth2Of(a.oauth2, ctx);
+    case "digest":
+      return { type: "digest", username: str(a.digest?.username), password: str(a.digest?.password) };
+    case "ntlm":
+      return { type: "ntlm", username: str(a.ntlm?.username), password: str(a.ntlm?.password), domain: str(a.ntlm?.domain), workstation: "" };
+    case "awsv4":
+      return awsOf(a.awsv4, ctx);
     default:
       ctx.auth.set(mode, (ctx.auth.get(mode) ?? 0) + 1);
       return { type: "none" };
@@ -400,11 +457,7 @@ function convertRequest(it: BrItem, ctx: Ctx): RequestNode | null {
   }
   const own = convertAuth(r.auth, ctx);
   // "inherit" stays inherit: the folder or collection keeps its auth and headers (src/lib/inherit.ts)
-  let auth: Auth = { type: "inherit" };
-  if (own === "oauth2") {
-    ctx.oauthRequests++;
-    auth = OAUTH;
-  } else if (own) auth = own;
+  const auth: Auth = own ?? { type: "inherit" };
   const headers = kvRows(r.headers);
   const url = str(r.url);
   const gql = it.type === "graphql-request" || str(r.body?.mode) === "graphql";
@@ -443,12 +496,11 @@ function convertRequest(it: BrItem, ctx: Ctx): RequestNode | null {
 }
 
 /** A folder's (or the collection's) auth, headers and scripts, kept on it for the requests below to inherit. */
-function levelOf(root: BrItem["root"], ctx: Ctx): Inherited & { oauth?: boolean } {
+function levelOf(root: BrItem["root"], ctx: Ctx): Inherited {
   const s = root?.request;
   if (!s) return {};
   if (str(root?.docs ?? s.docs).trim()) ctx.docs++;
-  const own = s.auth ? convertAuth(s.auth, ctx) : undefined;
-  const auth = own === "oauth2" ? OAUTH : own;
+  const auth = s.auth ? convertAuth(s.auth, ctx) : undefined;
   const headers = kvRows(s.headers).filter((h) => h.key);
   const code = (v: unknown) => {
     const t = str(v);
@@ -464,7 +516,6 @@ function levelOf(root: BrItem["root"], ctx: Ctx): Inherited & { oauth?: boolean 
     ...(auth && { auth }),
     ...(headers.length && { headers }),
     ...((pre || post) && { scripts: { ...(pre && { pre }), ...(post && { post }) } }),
-    ...(own === "oauth2" && { oauth: true }),
   };
 }
 
@@ -474,7 +525,7 @@ function convertItems(items: BrItem[], ctx: Ctx): TreeNode[] {
       const r = convertRequest(it, ctx);
       return r ? [r] : [];
     }
-    const { oauth, ...level } = levelOf(it.root, ctx);
+    const level = levelOf(it.root, ctx);
     // folder variables: voidHTTP has none, so they join the collection's (the first one of a name wins)
     const fv = kvRows(it.root?.request?.vars?.req);
     if (fv.length) {
@@ -482,7 +533,6 @@ function convertItems(items: BrItem[], ctx: Ctx): TreeNode[] {
       for (const v of fv) if (!ctx.vars.some((x) => x.key === v.key)) ctx.vars.push(v);
     }
     const children = convertItems(it.items ?? [], ctx);
-    if (oauth) ctx.oauthFolders.push({ name: it.name, n: requestsOf(children).length });
     return [{ type: "folder", id: uid(), name: it.name || "Folder", ...level, children }];
   });
 }
@@ -506,16 +556,15 @@ function brunoPlan(p: {
     folderScripts: 0,
     folderVars: 0,
     scripts: 0,
-    oauthFolders: [],
-    oauthRequests: 0,
     auth: new Map(),
+    loss: new AuthLoss(),
+    callbacks: new Set(),
     other: 0,
   };
   // the collection's own settings stay on the collection; "No auth" there is the same as none set
-  const { oauth, ...root } = levelOf(p.root, ctx);
+  const root = levelOf(p.root, ctx);
   if (root.auth?.type === "none") delete root.auth;
   const children = convertItems(p.items, ctx);
-  if (oauth) ctx.oauthFolders.push({ name: p.name, n: requestsOf(children).length });
   let secrets = 0;
   const environments: Environment[] = p.environments.map((e) => ({
     id: uid(),
@@ -527,7 +576,6 @@ function brunoPlan(p: {
         return kv(str(v.name), v.secret ? "" : str(v.value), v.enabled !== false);
       }),
   }));
-  if ((ctx.oauthFolders.length || ctx.oauthRequests) && !ctx.vars.some((v) => v.key === "token")) ctx.vars.push(kv("token", ""));
   const files = dropFilePaths([{ id: uid(), name: p.name, ...root, children, variables: ctx.vars }]);
   const collection = files.collections[0];
   const notes: Note[] = [];
@@ -538,9 +586,8 @@ function brunoPlan(p: {
   if (ctx.scripts) notes.push({ level: "warn", text: `${plural(ctx.scripts, "request script")} kept. They run on every send: read them first, or turn scripts off in Settings › Requests.` });
   if (ctx.folderScripts)
     notes.push({ level: "warn", text: `Scripts on ${plural(ctx.folderScripts, "folder or the collection", "folders or the collection")} kept. They run around every request inside: read them first.` });
-  for (const f of ctx.oauthFolders) notes.push({ level: "warn", text: `OAuth 2.0 on the **${f.name}** folder becomes Bearer \`{{token}}\` on its ${plural(f.n, "request")}. voidHTTP has no OAuth 2 flow yet.` });
-  if (ctx.oauthRequests) notes.push({ level: "warn", text: `OAuth 2.0 on ${plural(ctx.oauthRequests, "request")} becomes Bearer \`{{token}}\`. voidHTTP has no OAuth 2 flow yet.` });
   for (const [type, n] of ctx.auth) notes.push({ level: "warn", text: `\`${type}\` auth on ${plural(n, "item")} is left out.` });
+  notes.push(...ctx.loss.notes(), ...callbackNote(ctx.callbacks));
   if (ctx.other) notes.push({ level: "warn", text: `${plural(ctx.other, "gRPC or WebSocket request")} ${ctx.other === 1 ? "is" : "are"} left out. voidHTTP reads only HTTP and GraphQL requests from Bruno.` });
   if (p.skipped) notes.push({ level: "warn", text: `${plural(p.skipped, "`.bru` file")} with no request ${p.skipped === 1 ? "is" : "are"} skipped.` });
   if (ctx.asserts) notes.push({ level: "info", text: `${plural(ctx.asserts, "`assert` line")} ${ctx.asserts === 1 ? "becomes a `pm.test` check" : "become `pm.test` checks"} in the post-response script.` });
@@ -581,7 +628,35 @@ function safeName(name: string, taken: Set<string>): string {
 
 const bruRows = (rows: KV[]): BruEntry[] => rows.map((r) => ({ key: r.key, value: r.value, enabled: r.enabled }));
 
-function bruAuth(a: Auth): { mode: string; block?: string } {
+const on = (rows: Record<string, string>): BruEntry[] => Object.entries(rows).map(([key, value]) => ({ key, value, enabled: true }));
+
+/** Bruno's `auth:oauth2` block: the fields its grant uses, as Bruno writes them. */
+function bruOAuth2(a: OAuth2Auth): string {
+  const browser = a.grant === "authorization_code" || a.grant === "implicit";
+  return dictBlock(
+    "auth:oauth2",
+    on({
+      grant_type: a.grant,
+      ...(browser && { callback_url: a.callbackUrl, authorization_url: a.authUrl }),
+      ...(a.grant !== "implicit" && { access_token_url: a.tokenUrl, refresh_token_url: "" }),
+      ...(a.grant === "password" && { username: a.username, password: a.password }),
+      client_id: a.clientId,
+      ...(a.grant !== "implicit" && { client_secret: a.clientSecret }),
+      scope: a.scope,
+      ...(browser && { state: "" }),
+      ...(a.grant === "authorization_code" && { pkce: String(a.pkce) }),
+      ...(a.grant !== "implicit" && { credentials_placement: a.clientAuth === "body" ? "body" : "basic_auth_header" }),
+      credentials_id: "credentials",
+      token_placement: a.in === "query" ? "url" : "header",
+      ...(a.in === "query" ? { token_query_key: "access_token" } : { token_header_prefix: a.prefix }),
+      auto_fetch_token: String(a.auto),
+      auto_refresh_token: String(a.auto),
+    }),
+  );
+}
+
+/** The auth mode, its block, and a line for the `docs` block when Bruno has no such auth. */
+function bruAuth(a: Auth): { mode: string; block?: string; lost?: string } {
   switch (a.type) {
     // Bruno has the same idea: the request takes its folder's or collection's auth
     case "inherit":
@@ -607,6 +682,23 @@ function bruAuth(a: Auth): { mode: string; block?: string } {
           { key: "placement", value: a.in === "query" ? "queryparams" : "header", enabled: true },
         ]),
       };
+    case "oauth2":
+      return { mode: "oauth2", block: bruOAuth2(withDefaults(a) as OAuth2Auth) };
+    case "digest":
+      return { mode: "digest", block: dictBlock("auth:digest", on({ username: a.username, password: a.password })) };
+    case "ntlm":
+      // Bruno's NTLM has no workstation
+      return { mode: "ntlm", block: dictBlock("auth:ntlm", on({ username: a.username, password: a.password, domain: a.domain ?? "" })) };
+    case "awsv4": {
+      // Bruno signs into headers only
+      const w = withDefaults(a) as AwsAuth;
+      return {
+        mode: "awsv4",
+        block: dictBlock("auth:awsv4", on({ accessKeyId: w.accessKey, secretAccessKey: w.secretKey, sessionToken: w.sessionToken, service: w.service, region: w.region, profileName: "" })),
+      };
+    }
+    case "jwt":
+      return { mode: "none", lost: `${AUTH_NAME.jwt} (${a.alg}) is left out: Bruno has no JWT auth. Sign the token in a pre-request script, or send it as a Bearer token.` };
   }
 }
 
@@ -641,6 +733,7 @@ export function requestToBru(r: RequestNode, seq: number): string {
   else if (b.mode === "multipart") blocks.push(dictBlock("body:multipart-form", b.multipart.map((f) => ({ key: f.key, value: f.kind === "file" ? `@file(${f.value})` : f.value, enabled: f.enabled }))));
   if (r.scripts?.pre?.trim()) blocks.push(textBlock("script:pre-request", pmToBru(r.scripts.pre).code));
   if (r.scripts?.post?.trim()) blocks.push(textBlock("script:post-response", pmToBru(r.scripts.post).code));
+  if (auth.lost) blocks.push(textBlock("docs", auth.lost));
   return blocks.join("\n\n") + "\n";
 }
 

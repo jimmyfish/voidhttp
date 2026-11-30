@@ -262,7 +262,18 @@ function useTabSchema(tab: Tab) {
   const scope = scopeFor(tab.id);
   const key = gqlSchemaKey(resolve(tab.request.url, scope));
   const state = useGqlSchema(key);
-  const fetchNow = () => (tab.request.url.trim() ? fetchGqlSchema(useStore.getState().effectiveRequest(tab.id), scopeFor(tab.id), settings) : undefined);
+  const fetchNow = async () => {
+    if (!tab.request.url.trim()) return;
+    const st = useStore.getState();
+    // introspection goes out with the request's auth, OAuth 2.0 and JWT included
+    let req;
+    try {
+      req = await st.authorize(tab.id, st.effectiveRequest(tab.id));
+    } catch (e) {
+      return st.notify((e as Error).message);
+    }
+    return fetchGqlSchema(req, scopeFor(tab.id), settings);
+  };
   const loadFile = async () => {
     const picked = await open({ multiple: false, filters: [{ name: "Introspection JSON", extensions: ["json"] }] });
     if (typeof picked !== "string") return;

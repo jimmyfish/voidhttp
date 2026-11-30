@@ -107,23 +107,73 @@ function splitUrl(url: string): { prefix: string; path: string; names: string[] 
 interface Schemes {
   defs: Record<string, Any>;
   byKey: Map<string, string>;
+  /** variables in OAuth 2.0 URLs are filled in from here */
+  scope: VarScope;
 }
 
-/** The security scheme for one request's auth, added on first use; undefined for none. */
+const FLOW = { authorization_code: "authorizationCode", client_credentials: "clientCredentials", password: "password", implicit: "implicit" } as const;
+
+/** A URL for a scheme: variables filled in, as written when one is missing. */
+const schemeUrl = (s: Schemes, url: string) => {
+  const v = url.includes("{{") ? resolve(url, s.scope) : url;
+  return v.includes("{{") ? url : v;
+};
+
+/** The scheme's name and definition for an auth that has none yet. */
+function schemeDef(s: Schemes, a: Exclude<Auth, { type: "none" | "inherit" }>): [string, Any] {
+  switch (a.type) {
+    case "bearer":
+      return ["bearerAuth", { type: "http", scheme: "bearer" }];
+    case "basic":
+      return ["basicAuth", { type: "http", scheme: "basic" }];
+    case "apikey":
+      return ["apiKey", { type: "apiKey", in: a.in, name: a.key }];
+    case "digest":
+      return ["digestAuth", { type: "http", scheme: "digest" }];
+    case "ntlm":
+      return ["ntlmAuth", { type: "http", scheme: "ntlm" }];
+    case "jwt":
+      return a.in === "query" ? ["jwtAuth", { type: "apiKey", in: "query", name: "token" }] : ["jwtAuth", { type: "http", scheme: "bearer", bearerFormat: "JWT" }];
+    case "awsv4":
+      // the form API Gateway writes for Signature Version 4
+      return ["sigv4", { type: "apiKey", in: "header", name: "Authorization", "x-amazon-apigateway-authtype": "awsSigv4" }];
+    case "oauth2": {
+      const flow: Any = {};
+      if (a.grant === "authorization_code" || a.grant === "implicit") flow.authorizationUrl = schemeUrl(s, a.authUrl ?? "");
+      if (a.grant !== "implicit") flow.tokenUrl = schemeUrl(s, a.tokenUrl ?? "");
+      flow.scopes = {};
+      return ["oauth2", { type: "oauth2", flows: { [FLOW[a.grant] ?? "authorizationCode"]: flow } }];
+    }
+  }
+}
+
+/** The scopes an OAuth 2.0 auth asks for, as a security requirement lists them. */
+const scopesOf = (a: Auth) => (a.type === "oauth2" ? (a.scope ?? "").split(/\s+/).filter(Boolean) : []);
+
+/** The security scheme for one request's auth, added on first use; undefined for none. OAuth 2.0 scopes join the scheme's list. */
 function schemeFor(s: Schemes, a: Auth): string | undefined {
   // export hands over requests with inherited auth already resolved (flattenInherited); one left over sends none
   if (a.type === "none" || a.type === "inherit") return undefined;
-  const key = a.type === "apikey" ? `apikey:${a.in}:${a.key.toLowerCase()}` : a.type;
-  const known = s.byKey.get(key);
-  if (known) return known;
-  let name: string;
-  let def: Any;
-  if (a.type === "bearer") [name, def] = ["bearerAuth", { type: "http", scheme: "bearer" }];
-  else if (a.type === "basic") [name, def] = ["basicAuth", { type: "http", scheme: "basic" }];
-  else [name, def] = ["apiKey", { type: "apiKey", in: a.in, name: a.key }];
-  for (let i = 2; s.defs[name]; i++) name = `${name.replace(/\d+$/, "")}${i}`;
-  s.defs[name] = def;
-  s.byKey.set(key, name);
+  const key =
+    a.type === "apikey"
+      ? `apikey:${a.in}:${a.key.toLowerCase()}`
+      : a.type === "oauth2"
+        ? `oauth2:${a.grant}:${a.authUrl}:${a.tokenUrl}`
+        : a.type === "jwt"
+          ? `jwt:${a.in}`
+          : a.type;
+  let name = s.byKey.get(key);
+  if (!name) {
+    const [base, def] = schemeDef(s, a);
+    name = base;
+    for (let i = 2; s.defs[name]; i++) name = `${base}${i}`;
+    s.defs[name] = def;
+    s.byKey.set(key, name);
+  }
+  if (a.type === "oauth2") {
+    const flow = Object.values<Any>(s.defs[name].flows)[0];
+    for (const sc of scopesOf(a)) flow.scopes[sc] ??= "";
+  }
   return name;
 }
 
@@ -171,6 +221,8 @@ interface Op {
   body: Map<string, Media>;
   bodyRequired: boolean;
   security?: string;
+  /** OAuth 2.0 scopes the operation asks for */
+  scopes: string[];
   responses: Map<string, { description: string; content: Map<string, Media> }>;
 }
 
@@ -331,7 +383,7 @@ export function exportOpenApi(c: Collection, envs: Environment[], opts: OpenApiE
   // examples: collection values under the first chosen environment, the same precedence as a send
   const scope = buildScope(c.variables, envs[0]?.variables);
   const collectionScope = buildScope(c.variables);
-  const schemes: Schemes = { defs: {}, byKey: new Map() };
+  const schemes: Schemes = { defs: {}, byKey: new Map(), scope: collectionScope };
   const ops = new Map<string, Op>();
   const ids = new Set<string>();
   const tags: string[] = [];
@@ -376,6 +428,7 @@ export function exportOpenApi(c: Collection, envs: Environment[], opts: OpenApiE
           body: new Map(),
           bodyRequired: false,
           security: schemeFor(schemes, n.auth),
+          scopes: scopesOf(n.auth),
           responses: new Map(),
         };
         ops.set(key, op);
@@ -404,7 +457,7 @@ export function exportOpenApi(c: Collection, envs: Environment[], opts: OpenApiE
       ...(op.params.size && { parameters: [...op.params.values()] }),
       ...(op.body.size && { requestBody: { required: op.bodyRequired, content: writeContent(op.body) } }),
       responses,
-      ...(op.security && { security: [{ [op.security]: [] }] }),
+      ...(op.security && { security: [{ [op.security]: op.scopes }] }),
       ...(op.prefix !== main && { servers: serversFor(op.prefix, collectionScope, envs) }),
     };
     (paths[op.path] ??= {})[op.method] = operation;

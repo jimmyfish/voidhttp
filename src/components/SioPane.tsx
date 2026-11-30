@@ -55,7 +55,7 @@ export function SioRequestPane({ tab, grow, lookup, missing, path, saveControls,
     ["message", "Message", 0],
     ["params", "Params", enabledParams],
     ["headers", "Headers", enabledHeaders],
-    ["auth", "Auth", authCount(levels, req.auth)],
+    ["auth", "Auth", authCount(levels, req.auth, req.method)],
     ["settings", "Settings", changed],
   ];
 

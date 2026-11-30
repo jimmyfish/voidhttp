@@ -8,15 +8,15 @@ Paths in brackets point into the ApiArk repo.
 
 ## HTTP requests
 
-- [ ] **More auth types.** We have Bearer, Basic and API key. They add:
-  - [ ] OAuth 2.0: authorization code (with PKCE), client credentials, implicit, password. Local callback server, browser opens for the login. [`apps/desktop/src-tauri/src/oauth/`]
-  - [ ] Digest
-  - [ ] AWS Signature v4 (access key, secret, session token, region, service)
-  - [ ] NTLM
-  - [ ] JWT Bearer (sign a JWT from a secret or key, configurable header prefix)
-  - [ ] SAML (their version is a thin token holder, low priority)
+- [x] **More auth types.** We had Bearer, Basic and API key. They add:
+  - [x] OAuth 2.0: authorization code (with PKCE), client credentials, implicit, password. Local callback server, browser opens for the login. [`apps/desktop/src-tauri/src/oauth/`]
+  - [x] Digest
+  - [x] AWS Signature v4 (access key, secret, session token, region, service)
+  - [x] NTLM (v2 only)
+  - [x] JWT Bearer (sign a JWT from a secret or key, configurable header prefix)
+  - [ ] SAML (their version is a thin token holder, low priority; left out on purpose for now)
   [`apps/desktop/src-tauri/src/models/auth.rs`, `http/auth_handlers.rs`]
-- [ ] **Auth inheritance.** Auth set on a collection or folder, inherited by its requests. Postman import currently flattens it. [`models/collection.rs`: `CollectionDefaults.auth`, `FolderConfig.auth`]
+- [x] **Auth inheritance.** Auth set on a collection or folder, inherited by its requests (shipped in 0.1.10 with headers and scripts). [`models/collection.rs`: `CollectionDefaults.auth`, `FolderConfig.auth`]
 - [ ] **Binary body.** Send a file as the raw request body. [`models/request.rs`: `BodyType::Binary`]
 - [ ] **Cookie jar you can see and edit.** Per-collection jar, a dialog to view and delete cookies, optional persistence to disk, per-collection switches for send/store/persist. Ours is in memory, shared, and invisible. [`http/cookies.rs`, `components/collection/cookie-jar-dialog.tsx`]
 - [ ] **Per-request settings.** Timeout, follow redirects, verify TLS per request instead of only app-wide. [`models/request.rs`: `SendRequestParams`]
