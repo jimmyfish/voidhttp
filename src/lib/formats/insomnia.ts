@@ -36,7 +36,6 @@ interface Seen {
   scripts: number;
   insomniaApi: boolean;
   protoFiles: number;
-  fileBodies: number;
 }
 
 const newSeen = (): Seen => ({
@@ -51,7 +50,6 @@ const newSeen = (): Seen => ({
   scripts: 0,
   insomniaApi: false,
   protoFiles: 0,
-  fileBodies: 0,
 });
 
 /** Insomnia keeps the JSONPath of a response tag as `b64::<base64>::46b` in newer versions. */
@@ -214,10 +212,8 @@ function convertBody(b: Any, seen: Seen): { body: RequestBody; gql?: GqlDef } {
     }));
     return { body: { ...body, mode: "multipart", multipart } };
   }
-  if (b.fileName && !text) {
-    seen.fileBodies++;
-    return { body };
-  }
+  // a file body: binary, its path dropped with the others (dropFilePaths)
+  if (b.fileName && !text) return { body: { ...body, mode: "binary", file: { path: str(b.fileName), ...(mime && { type: mime }) } } };
   if (!text) return { body };
   const mode = mime.includes("json") ? "json" : mime.includes("xml") ? "xml" : !mime && /^\s*[[{]/.test(text) ? "json" : "text";
   return { body: { ...body, mode, raw: text } };
@@ -427,7 +423,6 @@ export function importInsomnia(doc: Any): ImportPlan {
     notes.push({ level: "warn", text: `${n === 1 ? `The \`{% ${tag} %}\` template tag is` : `${plural(n, "template tag")} like \`{% ${tag} %}\` are`} kept as text. voidHTTP does not run them.` });
   }
   if (seen.protoFiles) notes.push({ level: "warn", text: `${plural(seen.protoFiles, "gRPC call")} used a \`.proto\` file in Insomnia. ${seen.protoFiles === 1 ? "It reads" : "They read"} methods by reflection here, or pick the file again.` });
-  if (seen.fileBodies) notes.push({ level: "warn", text: `${plural(seen.fileBodies, "file body", "file bodies")} left out. voidHTTP has no binary body yet.` });
   if (envOnly) {
     if (environments.length) notes.push({ level: "info", text: `The base environment and its sub environments become environments.` });
   } else if (baseUsed || subCount)
@@ -543,6 +538,8 @@ function insBody(r: RequestNode): Any {
             : { name: toNunjucks(f.key), value: toNunjucks(f.value), type: "text", ...(!f.enabled && { disabled: true }) },
         ),
       };
+    case "binary":
+      return { mimeType: b.file?.type || "application/octet-stream", fileName: b.file?.path ?? "" };
   }
 }
 

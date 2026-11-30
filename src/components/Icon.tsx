@@ -46,6 +46,7 @@ export {
   FilePlus,
   FileText,
   FileUp,
+  FileX,
   Filter,
   Folder,
   FolderOpen,

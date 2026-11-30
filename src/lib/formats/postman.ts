@@ -145,6 +145,10 @@ function convertBody(b: Any): RequestBody {
       ...kv(String(f.key ?? ""), String(f.type === "file" ? (Array.isArray(f.src) ? f.src[0] ?? "" : f.src ?? "") : f.value ?? ""), !f.disabled),
       kind: f.type === "file" ? "file" : "text",
     }));
+  } else if (b.mode === "file") {
+    // the path is dropped with the others (dropFilePaths); the mode stays so the person picks the file again
+    body.mode = "binary";
+    body.file = { path: String(b.file?.src ?? "") };
   } else if (b.mode === "graphql") {
     body.mode = "json";
     body.raw = JSON.stringify({ query: b.graphql?.query ?? "", variables: safeJson(b.graphql?.variables) }, null, 2);
@@ -389,6 +393,8 @@ function pmBody(b: RequestBody): Any {
             : { key: f.key, type: "text", value: f.value, ...(!f.enabled && { disabled: true }) },
         ),
       };
+    case "binary":
+      return { mode: "file", file: { src: b.file?.path ?? "" } };
   }
 }
 

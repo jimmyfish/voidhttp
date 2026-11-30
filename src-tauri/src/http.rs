@@ -43,6 +43,8 @@ pub enum RequestBody {
     Text { content: String },
     FormUrlEncoded { fields: Vec<Kv> },
     Multipart { fields: Vec<MultipartField> },
+    /// The bytes of a file on disk, as they are. `path` is empty when none was chosen.
+    File { path: String },
 }
 
 #[derive(Debug, Deserialize)]
@@ -343,6 +345,16 @@ async fn send_once(
                 headers.remove(CONTENT_TYPE);
                 builder.multipart(build_multipart(fields).await?)
             }
+            RequestBody::File { path } => {
+                let bytes = read_body_file(path).await?;
+                if !headers.contains_key(CONTENT_TYPE) {
+                    let mime = mime_guess::from_path(path).first_or_octet_stream();
+                    if let Ok(v) = HeaderValue::from_str(mime.as_ref()) {
+                        headers.insert(CONTENT_TYPE, v);
+                    }
+                }
+                builder.body(bytes)
+            }
         };
     }
 
@@ -393,6 +405,22 @@ fn url_encode_pairs(pairs: &[(String, String)]) -> String {
     let mut ser = reqwest::Url::parse("http://x/").expect("static url");
     ser.query_pairs_mut().extend_pairs(pairs.iter());
     ser.query().unwrap_or("").to_string()
+}
+
+/// A binary body's file, read again on every send (and on each leg of a Digest or NTLM exchange).
+async fn read_body_file(path: &str) -> Result<Vec<u8>, String> {
+    if path.trim().is_empty() {
+        return Err("The body is set to binary but has no file. Choose one in Body, or pick another body type.".into());
+    }
+    match tokio::fs::metadata(path).await {
+        Ok(m) if m.is_file() => {}
+        Ok(_) => return Err(format!("The body file {path} is not a file. Choose another one in Body.")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!("The body file {path} isn't there any more. Choose it again in Body."))
+        }
+        Err(e) => return Err(format!("Cannot read the body file {path}: {e}")),
+    }
+    tokio::fs::read(path).await.map_err(|e| format!("Cannot read the body file {path}: {e}"))
 }
 
 async fn build_multipart(fields: &[MultipartField]) -> Result<multipart::Form, String> {
@@ -558,6 +586,50 @@ mod tests {
         let auth = crate::auth::EngineAuth::Awsv4 { access_key: "AK".into(), secret_key: "SK".into(), session_token: "st".into(), region: "us-east-1".into(), service: "execute-api".into(), r#in: "header".into() };
         let res = execute(&HttpState::default(), get(&url, auth)).await.unwrap();
         assert_eq!(res.status, 200);
+    }
+
+    fn put_file(url: &str, path: &str, headers: Vec<Kv>) -> HttpRequest {
+        HttpRequest {
+            id: "t".into(),
+            method: "PUT".into(),
+            url: url.into(),
+            headers,
+            body: Some(RequestBody::File { path: path.into() }),
+            options: RequestOptions { timeout_ms: 5_000, follow_redirects: true, insecure: false },
+            auth: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn binary_body_sends_the_file_with_its_type() {
+        let dir = std::env::temp_dir().join(format!("voidhttp-bin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("scan.png");
+        std::fs::write(&file, [0x89, b'P', b'N', b'G', 0, 1, 2, 3, 0xff]).unwrap();
+        let (url, _) = serve(|head, _| {
+            let echo = format!("{}|{}", header(head, "content-type").unwrap_or("-"), header(head, "content-length").unwrap_or("-"));
+            format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{echo}", echo.len())
+        })
+        .await;
+        let path = file.to_string_lossy().into_owned();
+        let res = execute(&HttpState::default(), put_file(&url, &path, vec![])).await.unwrap();
+        assert_eq!(res.body, "image/png|9");
+        // a Content-Type set in Headers wins
+        let own = vec![Kv { key: "Content-Type".into(), value: "application/octet-stream".into() }];
+        let res = execute(&HttpState::default(), put_file(&url, &path, own)).await.unwrap();
+        assert_eq!(res.body, "application/octet-stream|9");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn binary_body_without_its_file_is_not_sent() {
+        let (url, conns) = serve(|_, _| "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_string()).await;
+        let gone = std::env::temp_dir().join("voidhttp-no-such-file.bin").to_string_lossy().into_owned();
+        let err = execute(&HttpState::default(), put_file(&url, &gone, vec![])).await.unwrap_err();
+        assert!(err.contains("isn't there any more"), "{err}");
+        let err = execute(&HttpState::default(), put_file(&url, "", vec![])).await.unwrap_err();
+        assert!(err.contains("has no file"), "{err}");
+        assert_eq!(conns.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
     #[test]

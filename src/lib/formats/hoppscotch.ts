@@ -159,9 +159,10 @@ function convertBody(b: Any, ctx: Ctx): RequestBody {
     return { ...body, mode: "multipart", multipart };
   }
   if (type.includes("x-www-form-urlencoded")) return { ...body, mode: "form", form: Array.isArray(b.body) ? rows(b.body, ctx) : rawKeyValues(str(b.body), ctx) };
+  // Hoppscotch keeps the file in the browser, not a path: the body comes in as binary with no file yet
   if (type.includes("octet-stream")) {
     ctx.binary++;
-    return body;
+    return { ...body, mode: "binary" };
   }
   const raw = v(b.body, ctx);
   return { ...body, mode: type.includes("json") ? "json" : type.includes("xml") ? "xml" : "text", raw };
@@ -288,7 +289,7 @@ export function importHoppscotch(doc: Any): ImportPlan {
   if (ctx.scripts) notes.push({ level: "warn", text: `${plural(ctx.scripts, "request script")} kept. They run on every send: read them first, or turn scripts off in Settings › Requests.` });
   for (const [type, n] of ctx.auth) notes.push({ level: "warn", text: `\`${type}\` auth on ${plural(n, "item")} is left out.` });
   notes.push(...ctx.loss.notes());
-  if (ctx.binary) notes.push({ level: "warn", text: `${plural(ctx.binary, "binary body", "binary bodies")} left out. voidHTTP has no binary body yet.` });
+  if (ctx.binary) notes.push({ level: "warn", text: `${plural(ctx.binary, "binary body", "binary bodies")} came in without ${ctx.binary === 1 ? "its file" : "their files"}: Hoppscotch exports don't carry them. Choose the file in Body before sending.` });
   if (ctx.vars) notes.push({ level: "info", text: "`<<variable>>` references become `{{variable}}`." });
   if (ctx.reqVars) notes.push({ level: "info", text: `${plural(ctx.reqVars, "request variable")} ${ctx.reqVars === 1 ? "becomes a `pm.variables.set` line" : "become `pm.variables.set` lines"} in the pre-request script.` });
   if (secrets) notes.push({ level: "info", text: `${plural(secrets, "secret variable")} come${secrets === 1 ? "s" : ""} in empty. Hoppscotch does not export their values.` });

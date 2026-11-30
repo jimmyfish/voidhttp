@@ -12,6 +12,7 @@ import { UrlInput, type PathInfo, type VarInfo } from "./UrlInput";
 import { prepare } from "../lib/http";
 import { looksLikeCurl, parseCurl, toCurl } from "../lib/curl";
 import { KVEditor, PathVarsEditor } from "./KVEditor";
+import { BinaryBody } from "./BinaryBody";
 import { CodeArea } from "./CodeArea";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { KEYS } from "../shortcuts";
@@ -464,6 +465,7 @@ const BODY_MODES: { mode: BodyMode; label: string }[] = [
   { mode: "xml", label: "xml" },
   { mode: "form", label: "x-www-form-urlencoded" },
   { mode: "multipart", label: "form-data" },
+  { mode: "binary", label: "binary" },
 ];
 
 function BodyEditor({ tab }: { tab: Tab }) {
@@ -524,6 +526,14 @@ function BodyEditor({ tab }: { tab: Tab }) {
       )}
       {body.mode === "form" && <KVEditor rows={body.form} addLabel="Add a field" onChange={(form) => set({ form })} />}
       {body.mode === "multipart" && <KVEditor files rows={body.multipart} addLabel="Add a field" onChange={(multipart) => set({ multipart })} />}
+      {body.mode === "binary" && (
+        <BinaryBody
+          file={body.file}
+          onChange={(file) => set({ file })}
+          headerType={tab.request.headers.find((h) => h.enabled && h.key.trim().toLowerCase() === "content-type" && h.value.trim())?.value.trim()}
+          readOnly={!!tab.example}
+        />
+      )}
       {body.mode === "none" && <p className="muted">This request has no body.</p>}
     </>
   );

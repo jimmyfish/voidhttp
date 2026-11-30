@@ -10,7 +10,9 @@ type WireKV = { key: string; value: string };
 type WireBody =
   | { type: "text"; content: string }
   | { type: "formUrlEncoded"; fields: WireKV[] }
-  | { type: "multipart"; fields: (WireKV & { kind: "text" | "file" })[] };
+  | { type: "multipart"; fields: (WireKV & { kind: "text" | "file" })[] }
+  /** binary: the engine reads the file on every send and refuses an empty or missing path */
+  | { type: "file"; path: string };
 
 export interface Prepared {
   method: string;
@@ -81,6 +83,9 @@ export function prepare(request: RequestDef, scope: VarScope, budget?: number): 
         .filter((f) => f.enabled && f.key)
         .map((f) => ({ key: r(f.key), value: f.kind === "file" ? f.value : r(f.value), kind: f.kind })),
     };
+  } else if (b.mode === "binary") {
+    body = { type: "file", path: b.file?.path ?? "" };
+    if (!has("content-type") && b.file?.type) headers.push({ key: "Content-Type", value: b.file.type });
   }
 
   const engine = engineAuth(auth, r);

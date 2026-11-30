@@ -1,4 +1,5 @@
 mod auth;
+mod bodyfile;
 mod certs;
 mod files;
 mod fonts;
@@ -185,6 +186,8 @@ pub fn run() {
             files::path_is_dir,
             files::read_bruno_folder,
             files::write_bruno_folder,
+            bodyfile::body_file_info,
+            bodyfile::body_file_neighbours,
         ])
         .run(tauri::generate_context!())
         .expect("error while running voidHTTP");

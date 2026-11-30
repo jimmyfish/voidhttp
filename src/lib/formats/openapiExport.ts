@@ -276,6 +276,10 @@ function addBody(op: Op, r: RequestNode) {
       addExample(op.body, "multipart/form-data", schema, name, Object.keys(value).length ? value : undefined);
       break;
     }
+    case "binary":
+      // the file is a path on this Mac: never an example
+      addExample(op.body, declared ?? b.file?.type ?? "application/octet-stream", { type: "string", format: "binary" }, name, undefined);
+      break;
   }
   op.bodyRequired = true;
 }

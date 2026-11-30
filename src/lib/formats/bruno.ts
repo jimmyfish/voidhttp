@@ -193,6 +193,12 @@ function bruItem(src: string, fallback: string): BrItem | null {
         sparql: get("body:sparql")?.text,
         formUrlEncoded: rowsOf(get("body:form-urlencoded")),
         multipartForm: multipart,
+        // body:file { file: @file(path) @contentType(type) }, one row per file, the enabled one is sent
+        file: rowsOf(get("body:file")).map((r) => ({
+          filePath: /@file\(([^)]*)\)/.exec(r.value)?.[1] ?? "",
+          contentType: /@contentType\(([^)]*)\)/.exec(r.value)?.[1] ?? "",
+          selected: r.enabled !== false,
+        })),
         graphql: { query: get("body:graphql")?.text ?? "", variables: get("body:graphql:vars")?.text ?? "" },
       },
       assertions: rowsOf(get("assert")),
@@ -444,6 +450,12 @@ function convertBody(b: Any): RequestBody {
           (f): MultipartField => ({ ...kv(str(f.name), f.type === "file" ? str(Array.isArray(f.value) ? f.value[0] : f.value) : str(f.value), f.enabled !== false), kind: f.type === "file" ? "file" : "text" }),
         ),
       };
+    case "file": {
+      // the path is dropped with the others (dropFilePaths); the mode stays so the person picks the file again
+      const files = arr(b.file);
+      const f = files.find((x) => x?.selected !== false) ?? files[0];
+      return { ...body, mode: "binary", file: { path: str(f?.filePath), ...(str(f?.contentType) && { type: str(f.contentType) }) } };
+    }
     default:
       return body;
   }
@@ -706,7 +718,7 @@ function bruAuth(a: Auth): { mode: string; block?: string; lost?: string } {
 export function requestToBru(r: RequestNode, seq: number): string {
   const gql = isGql(r);
   const b = r.body;
-  const mode = gql ? "graphql" : b.mode === "form" ? "formUrlEncoded" : b.mode === "multipart" ? "multipartForm" : b.mode;
+  const mode = gql ? "graphql" : b.mode === "form" ? "formUrlEncoded" : b.mode === "multipart" ? "multipartForm" : b.mode === "binary" ? "file" : b.mode;
   const auth = bruAuth(r.auth);
   const blocks = [
     dictBlock("meta", [
@@ -731,6 +743,7 @@ export function requestToBru(r: RequestNode, seq: number): string {
   } else if (b.mode === "json" || b.mode === "xml" || b.mode === "text") blocks.push(textBlock(`body:${b.mode}`, b.raw));
   else if (b.mode === "form") blocks.push(dictBlock("body:form-urlencoded", bruRows(b.form)));
   else if (b.mode === "multipart") blocks.push(dictBlock("body:multipart-form", b.multipart.map((f) => ({ key: f.key, value: f.kind === "file" ? `@file(${f.value})` : f.value, enabled: f.enabled }))));
+  else if (b.mode === "binary" && b.file?.path) blocks.push(dictBlock("body:file", [{ key: "file", value: `@file(${b.file.path}) @contentType(${b.file.type || "application/octet-stream"})`, enabled: true }]));
   if (r.scripts?.pre?.trim()) blocks.push(textBlock("script:pre-request", pmToBru(r.scripts.pre).code));
   if (r.scripts?.post?.trim()) blocks.push(textBlock("script:post-response", pmToBru(r.scripts.post).code));
   if (auth.lost) blocks.push(textBlock("docs", auth.lost));

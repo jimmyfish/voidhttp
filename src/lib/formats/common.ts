@@ -111,7 +111,7 @@ function clearKeyFile(a: Auth | undefined, dropped: Set<string>): Auth | undefin
 }
 
 /**
- * A multipart file row holds a path on this Mac, and Send uploads the file it names. A path that came
+ * A multipart file row, or a binary body, holds a path on this Mac, and Send uploads the file it names. A path that came
  * in with an imported file would let that file choose what leaves the machine (an SSH key, a token file),
  * so it is dropped and the person picks the file again. A JWT key file is dropped the same way: it would let the
  * file have tokens signed with a key of this Mac. Returns the collections and a note naming the paths.
@@ -121,14 +121,21 @@ export function dropFilePaths(collections: Collection[]): { collections: Collect
   const keys = new Set<string>();
   const clear = <T extends RequestDef>(r: T): T => {
     const auth = clearKeyFile(r.auth, keys) ?? r.auth;
-    const rows = r.body?.multipart;
-    if (!Array.isArray(rows) || !rows.some((f) => f?.kind === "file" && f.value)) return auth === r.auth ? r : { ...r, auth };
+    // a binary body's file: the same risk as a multipart file row
+    let body = r.body;
+    if (body?.file) {
+      if (body.file.path) dropped.add(String(body.file.path));
+      const { file: _gone, ...rest } = body;
+      body = rest;
+    }
+    const rows = body?.multipart;
+    if (!Array.isArray(rows) || !rows.some((f) => f?.kind === "file" && f.value)) return auth === r.auth && body === r.body ? r : { ...r, auth, body };
     const multipart = rows.map((f) => {
       if (f?.kind !== "file" || !f.value) return f;
       dropped.add(String(f.value));
       return { ...f, value: "" };
     });
-    return { ...r, auth, body: { ...r.body, multipart } };
+    return { ...r, auth, body: { ...body, multipart } };
   };
   const level = <T extends Inherited>(l: T): T => {
     const auth = clearKeyFile(l.auth, keys);
@@ -143,7 +150,7 @@ export function dropFilePaths(collections: Collection[]): { collections: Collect
   const out = collections.map((c) => ({ ...level(c), children: walk(c.children) }));
   const paths = [...dropped];
   const notes: Note[] = paths.length
-    ? [{ level: "warn", text: `File field${paths.length === 1 ? "" : "s"} left empty: ${paths.map((p) => `\`${p}\``).join(", ")}. Choose the file${paths.length === 1 ? "" : "s"} again before sending.` }]
+    ? [{ level: "warn", text: `File${paths.length === 1 ? "" : "s"} left out: ${paths.map((p) => `\`${p}\``).join(", ")}. Choose the file${paths.length === 1 ? "" : "s"} again before sending.` }]
     : [];
   const keyPaths = [...keys];
   if (keyPaths.length)

@@ -80,7 +80,7 @@ You get 15 requests in 5 folders, with JSON, form and multipart bodies, bearer a
 
 - All the methods, URL ↔ query params kept in sync, headers, and auth: Bearer, Basic, API key, OAuth 2.0 (authorization code with PKCE, client credentials, password, implicit; the token is fetched and refreshed for you on Send), JWT Bearer (signed on every send), Digest, NTLM and AWS Signature v4.
 - **Set it once, up top.** Collections and folders have their own auth, headers and scripts (… › Collection settings / Folder settings). New requests start on **Inherit from parent**, so the token you set on the collection just works everywhere. A folder can override it, a request can override that. The Auth tab tells you exactly what will be sent and from where, and the Headers tab lists what's inherited.
-- **Bodies:** JSON (with `//` comments, stripped before sending, you're welcome), text, XML, `x-www-form-urlencoded`, and `multipart/form-data` with text and file fields.
+- **Bodies:** JSON (with `//` comments, stripped before sending, you're welcome), text, XML, `x-www-form-urlencoded`, `multipart/form-data` with text and file fields, and binary: one file sent byte for byte, chosen or dropped on the body. If that file moves, the body says so and lists the files of the same type in its folder, so a renamed one is a click away.
 - **Responses:** status, time, size, HTTP version, headers, pretty JSON, raw view, and image preview.
 - **Filter the response** with plain text (jump between matches) or a JSONPath query starting with `$` (Goessner / jsonpath-plus dialect, filters included). Copy grabs only what you filtered.
 - **See a JSON response as a table.** Pretty | Raw | Table on REST, GraphQL and gRPC unary responses (live message lists stay lists). The rows come from the biggest array in the body, or any other array or object you pick, including `$.data[*].items` (every item of every row in one table). Sort by a column, open nested objects and arrays under their row or as their own table, search to keep only matching rows, and copy the table as tab-separated text for a spreadsheet.
@@ -207,7 +207,7 @@ On export, choose which environments tag along (none, the active one, or all). S
 
 Someone sent you a collection? Cool. voidHTTP still doesn't trust it:
 
-- A file path inside an imported multipart field is dropped, and the review step tells you which. Pick the file again yourself before sending. An imported collection can't choose which of your local files gets uploaded.
+- A file path inside an imported multipart field or binary body is dropped, and the review step tells you which. Pick the file again yourself before sending. An imported collection can't choose which of your local files gets uploaded.
 - OpenAPI `$ref` files are read only from the spec's folder or below (symlinks resolved), and only `.json`, `.yaml` and `.yml`, never from hidden folders or voidHTTP's own data.
 - A Bruno folder is read only inside the folder you picked: links are never followed, hidden folders and `node_modules` are skipped, only `.bru` and `.json` files are read, and the file count and total size are capped. Nothing in the folder is changed.
 - Bruno export writes a new folder inside the one you pick, and refuses if a folder of that name is already there and not empty.
@@ -306,7 +306,8 @@ bun run typecheck      # TypeScript check only
 <br />
 
 ```
-src-tauri/src/http.rs     HTTP engine: reqwest, pooled clients, cancellation, multipart
+src-tauri/src/http.rs     HTTP engine: reqwest, pooled clients, cancellation, multipart, binary bodies
+src-tauri/src/bodyfile.rs a binary body's file: size and type, and what is in its folder when it goes missing
 src-tauri/src/auth.rs     auth the engine applies: Digest, NTLMv2, AWS SigV4, JWT signing, OAuth 2.0 grants and the loopback callback (auth/)
 src-tauri/src/grpc.rs     gRPC engine: tonic, dynamic messages (prost-reflect), reflection, protox, streams
 src-tauri/src/ws.rs       WebSocket engine: tokio-tungstenite over rustls, one live socket per tab

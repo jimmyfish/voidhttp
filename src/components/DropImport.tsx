@@ -3,9 +3,11 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useStore } from "../store";
 import { FileUp } from "./Icon";
 import { sourceFromPath } from "../lib/files";
+import { dropTargetAt, type DropTarget } from "../lib/dropTarget";
 
 /**
- * A file dragged over the window shows where it will go; dropping it opens Import with that file.
+ * A file dragged over the window shows where it will go; dropping it opens Import with that file, unless it is
+ * over a place that takes a file itself (a binary body, src/lib/dropTarget.ts).
  * Tauri hands over the dropped paths, so OpenAPI can also read the `$ref` files beside it,
  * and a dropped folder is read as a Bruno collection.
  */
@@ -16,19 +18,40 @@ export function DropImport() {
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let gone = false;
+    // the dragged paths come with "enter"; "over" and "drop" say where, in physical pixels
+    let paths: string[] = [];
+    let held: DropTarget | undefined;
+    const hold = (t: DropTarget | undefined) => {
+      if (t === held) return;
+      held?.over(null);
+      held = t;
+      t?.over(paths);
+    };
     getCurrentWebview()
       .onDragDropEvent(({ payload }) => {
-        if (payload.type === "enter" || payload.type === "over") setOver(true);
-        else if (payload.type === "leave") setOver(false);
-        else if (payload.type === "drop") {
+        if (payload.type === "leave") {
+          hold(undefined);
           setOver(false);
-          const path = payload.paths[0];
-          if (!path) return;
-          const s = useStore.getState();
-          sourceFromPath(path)
-            .then((source) => s.openModal({ kind: "import", source }))
-            .catch((e) => s.notify(`Import failed: ${e}`));
+          return;
         }
+        if (payload.type === "enter") paths = payload.paths;
+        const at = dropTargetAt(payload.position.x / devicePixelRatio, payload.position.y / devicePixelRatio);
+        if (payload.type === "enter" || payload.type === "over") {
+          hold(at);
+          setOver(!at);
+          return;
+        }
+        // drop
+        hold(undefined);
+        setOver(false);
+        const dropped = payload.paths.length ? payload.paths : paths;
+        if (at) return at.drop(dropped);
+        const path = dropped[0];
+        if (!path) return;
+        const s = useStore.getState();
+        sourceFromPath(path)
+          .then((source) => s.openModal({ kind: "import", source }))
+          .catch((e) => s.notify(`Import failed: ${e}`));
       })
       .then((fn) => (gone ? fn() : (unlisten = fn)));
     return () => {

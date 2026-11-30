@@ -20,6 +20,7 @@ export function toCurl(p: Prepared): string {
     for (const f of p.body.fields) parts.push(`--data-urlencode ${q(`${f.key}=${f.value}`)}`);
   if (p.body?.type === "multipart")
     for (const f of p.body.fields) parts.push(`-F ${q(f.kind === "file" ? `${f.key}=@${f.value}` : `${f.key}=${f.value}`)}`);
+  if (p.body?.type === "file" && p.body.path) parts.push(`--data-binary ${q(`@${p.body.path}`)}`);
   return parts.join(" \\\n  ");
 }
 
@@ -98,7 +99,7 @@ export function shellWords(src: string): string[] {
 /** Short options this parser reads, by their long name. */
 const SHORT: Record<string, string> = {
   X: "request", H: "header", d: "data", F: "form", u: "user", A: "user-agent",
-  e: "referer", b: "cookie", G: "get", I: "head",
+  e: "referer", b: "cookie", G: "get", I: "head", T: "upload-file",
 };
 /** Short options that take a value (handled or not). */
 const SHORT_VALUE = new Set("XHdFuAebocCmxwEKQrTUyYzP".split(""));
@@ -158,6 +159,9 @@ export function parseCurl(text: string): ParsedCurl | null {
   const formFields: MultipartField[] = [];
   let auth: Auth = { type: "none" };
   let json = false;
+  /** --data-binary @path or -T path: the file is the body */
+  let file: string | undefined;
+  let upload = false;
 
   const take = (name: string, value: string) => {
     switch (name) {
@@ -173,7 +177,9 @@ export function parseCurl(text: string): ParsedCurl | null {
         }
         break;
       }
-      case "data": case "data-raw": case "data-binary": case "data-ascii": data.push(value); break;
+      case "data-binary": if (value.startsWith("@") && value !== "@-") file = value.slice(1); else data.push(value); break;
+      case "upload-file": if (value !== "-" && value !== ".") { file = value; upload = true; } break;
+      case "data": case "data-raw": case "data-ascii": data.push(value); break;
       case "data-urlencode": data.push(urlencodeArg(value)); break;
       case "json": data.push(value); json = true; break;
       case "form": case "form-string": {
@@ -235,6 +241,9 @@ export function parseCurl(text: string): ParsedCurl | null {
   const body: RequestBody = { mode: "none", raw: "", form: [], multipart: [] };
   if (get && data.length) {
     url += (url.includes("?") ? "&" : "?") + joined;
+  } else if (file) {
+    body.mode = "binary";
+    body.file = { path: file };
   } else if (formFields.length) {
     body.mode = "multipart";
     body.multipart = formFields;
@@ -260,7 +269,7 @@ export function parseCurl(text: string): ParsedCurl | null {
 
   const sendsBody = body.mode !== "none";
   return {
-    method: method ?? (head ? "HEAD" : sendsBody ? "POST" : "GET"),
+    method: method ?? (head ? "HEAD" : upload ? "PUT" : sendsBody ? "POST" : "GET"),
     url,
     params: paramsFromUrl(url, []),
     headers,

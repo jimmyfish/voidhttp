@@ -327,6 +327,10 @@ function buildBody(b: Build, rb: Any, file: string, headers: KV[]): RequestBody 
       const file = p?.format === "binary" || p?.format === "base64" || p?.type === "file";
       return { ...kv(k, file ? "" : text(obj[k])), kind: file ? "file" : "text" };
     });
+  } else if (/octet-stream|^(image|audio|video)\//i.test(ct) || /^application\/(pdf|zip|gzip)$/i.test(ct) || b.ctx.refs.deref(media?.schema, f)[0]?.format === "binary") {
+    // a file upload: binary, with no file until the person picks one
+    body.mode = "binary";
+    if (!/^application\/octet-stream$/i.test(ct)) headers.push(kv("Content-Type", ct));
   } else {
     body.mode = /xml/i.test(ct) ? "xml" : "text";
     body.raw = typeof value === "string" ? value : "";

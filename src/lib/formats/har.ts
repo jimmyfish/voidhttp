@@ -301,7 +301,10 @@ export function exportHar(c: Collection, scope: VarScope, version: string): { te
           ? { mimeType: "application/x-www-form-urlencoded", params: p.body.fields.map((f) => ({ name: f.key, value: f.value })), text: new URLSearchParams(p.body.fields.map((f) => [f.key, f.value])).toString() }
           : p.body?.type === "multipart"
             ? { mimeType: "multipart/form-data", params: p.body.fields.map((f) => (f.kind === "file" ? { name: f.key, fileName: f.value } : { name: f.key, value: f.value })) }
-            : undefined;
+            : p.body?.type === "file"
+              ? // the file's bytes aren't in HAR's text; its type is
+                { mimeType: p.headers.find((h) => /^content-type$/i.test(h.key))?.value ?? "application/octet-stream", text: "" }
+              : undefined;
     const r = ex?.response;
     return [
       {

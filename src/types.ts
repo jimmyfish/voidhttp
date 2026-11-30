@@ -4,7 +4,7 @@ export type KV = { id: string; key: string; value: string; enabled: boolean };
 
 export type MultipartField = KV & { kind: "text" | "file" };
 
-export type BodyMode = "none" | "json" | "text" | "xml" | "form" | "multipart";
+export type BodyMode = "none" | "json" | "text" | "xml" | "form" | "multipart" | "binary";
 
 export type Auth =
   /** use the auth of the nearest folder or collection above that sets one (src/lib/inherit.ts); none when nothing does */
@@ -99,6 +99,17 @@ export interface RequestBody {
   raw: string;
   form: KV[];
   multipart: MultipartField[];
+  /** binary mode: the file sent as the body, read from disk on every send */
+  file?: BinaryFile;
+}
+
+/** A file on this Mac sent byte for byte as the body. Kept by path; an import never brings one in. */
+export interface BinaryFile {
+  path: string;
+  /** bytes when it was chosen, to say what went missing */
+  size?: number;
+  /** the Content-Type its extension says, sent unless Headers sets one */
+  type?: string;
 }
 
 export interface RequestDef {
