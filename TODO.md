@@ -23,7 +23,7 @@ Paths in brackets point into the ApiArk repo.
 
 ## Responses
 
-- [ ] **Save response to file.** Download button on the response. [`components/response/response-panel.tsx`]
+- [x] **Save response to file.** Download button on the response. [`components/response/response-panel.tsx`]
 - [ ] **Response diff.** Snapshot a response, compare two side by side, line diff. We have Runs (flip between earlier responses) but no diff view. [`components/response/response-diff-dialog.tsx`, `lib/diff.ts`]
 - [ ] **Timing panel.** Theirs only shows size and transfer speed with a fast/slow rating. A real DNS / connect / TLS / first byte / download breakdown would beat it. [`components/response/timing-panel.tsx`]
 

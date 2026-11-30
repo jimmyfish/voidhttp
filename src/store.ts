@@ -110,6 +110,13 @@ export type SettingsSection = "appearance" | "requests" | "network" | "certifica
  * The open project's data sits at the top of the state (collections, environments, history, tabs…),
  * so every request/collection action works on it unchanged. Other projects wait in `stash`.
  */
+/** A toast's button: Undo by default, or Show in Finder. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+  icon?: "undo" | "reveal";
+}
+
 interface State extends ProjectData {
   loaded: boolean;
   /** Set when loading failed: saving now would write an empty state over the real files. */
@@ -118,7 +125,7 @@ interface State extends ProjectData {
   modal: Modal | null;
   toast: string | null;
   /** a button on the toast, e.g. Undo after an import */
-  toastAction: { label: string; run: () => void } | null;
+  toastAction: ToastAction | null;
 
   projects: ProjectMeta[];
   currentProjectId: string | null;
@@ -127,7 +134,7 @@ interface State extends ProjectData {
   stash: Record<string, ProjectData>;
 
   init(): Promise<void>;
-  notify(msg: string, action?: { label: string; run: () => void }): void;
+  notify(msg: string, action?: ToastAction): void;
   openModal(m: Modal | null): void;
 
   // projects

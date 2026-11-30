@@ -11,7 +11,7 @@ import { Modals } from "./components/Modals";
 import { Home } from "./components/Home";
 import { ProjectTile } from "./components/ProjectIcon";
 import { DEFAULT_SCHEME, findScheme, isDark, schemeTokens } from "./lib/themes";
-import { Braces, CircleCheck, HistoryIcon, House, Layers, Mark, Settings2, Undo2, X, ico, icoLg } from "./components/Icon";
+import { Braces, CircleCheck, FolderOpen, HistoryIcon, House, Layers, Mark, Settings2, Undo2, X, ico, icoLg } from "./components/Icon";
 import { DropImport } from "./components/DropImport";
 import { UpdateChip } from "./components/UpdateChip";
 import { BuildTag } from "./components/BuildTag";
@@ -329,7 +329,7 @@ export default function App() {
             <CircleCheck {...ico} />
             <span>{toast}</span>
             <button type="button" className="btn btn--quiet" onClick={toastAction.run}>
-              <Undo2 {...ico} />
+              {toastAction.icon === "reveal" ? <FolderOpen {...ico} /> : <Undo2 {...ico} />}
               {toastAction.label}
             </button>
             <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => useStore.setState({ toast: null, toastAction: null })}>

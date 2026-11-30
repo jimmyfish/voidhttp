@@ -71,6 +71,23 @@ async fn read_ref(spec: &str, path: &str, own: &[std::path::PathBuf]) -> Result<
 /// Writes next to the target first, then renames, so a failed write never leaves half a file.
 #[tauri::command]
 pub async fn write_text_file(path: String, contents: String) -> Result<(), String> {
+    write_atomic(&path, contents.as_bytes()).await
+}
+
+/// A response body saved where the person chose in the save panel: the bytes as they came, so a body
+/// that is not UTF-8 arrives as base64 and is decoded here.
+#[tauri::command]
+pub async fn write_response_file(path: String, body: String, base64: bool) -> Result<(), String> {
+    use base64::Engine;
+    let bytes = if base64 {
+        base64::engine::general_purpose::STANDARD.decode(body.as_bytes()).map_err(|e| format!("the response body is not valid base64: {e}"))?
+    } else {
+        body.into_bytes()
+    };
+    write_atomic(&path, &bytes).await
+}
+
+async fn write_atomic(path: &str, contents: &[u8]) -> Result<(), String> {
     let target = Path::new(&path);
     let name = target
         .file_name()
@@ -92,7 +109,7 @@ pub async fn write_text_file(path: String, contents: String) -> Result<(), Strin
         .map_err(|e| format!("cannot write {path}: {e}"))?;
     let written = async {
         use tokio::io::AsyncWriteExt;
-        file.write_all(contents.as_bytes()).await?;
+        file.write_all(contents).await?;
         file.flush().await
     }
     .await;
@@ -335,7 +352,7 @@ pub async fn write_bruno_folder(parent: String, name: String, files: Vec<FolderF
 
 #[cfg(test)]
 mod tests {
-    use super::{read_folder, read_ref, write_bruno_folder, write_text_file, FolderFile};
+    use super::{read_folder, read_ref, write_bruno_folder, write_response_file, write_text_file, FolderFile};
     use std::fs;
 
     #[test]
@@ -395,6 +412,23 @@ mod tests {
         assert!(!fs::symlink_metadata(&target).unwrap().file_type().is_symlink());
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn a_response_is_saved_as_its_bytes() {
+        let dir = std::env::temp_dir().join(format!("voidhttp-save-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let png = dir.join("logo.png").to_string_lossy().into_owned();
+        // 0x89 'P' 'N' 'G' 0xff: not UTF-8, so it travels as base64
+        tauri::async_runtime::block_on(write_response_file(png.clone(), "iVBOR/8=".into(), true)).unwrap();
+        assert_eq!(fs::read(&png).unwrap(), [0x89, b'P', b'N', b'G', 0xff]);
+        let json = dir.join("cus.json").to_string_lossy().into_owned();
+        tauri::async_runtime::block_on(write_response_file(json.clone(), "{\"a\":\"é\"}".into(), false)).unwrap();
+        assert_eq!(fs::read_to_string(&json).unwrap(), "{\"a\":\"é\"}");
+        assert!(tauri::async_runtime::block_on(write_response_file(json, "%%".into(), true)).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_bruno_folder_is_read_without_following_links_out_of_it() {
         let home = std::env::temp_dir().join(format!("voidhttp-bru-{}", std::process::id()));

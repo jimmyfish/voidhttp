@@ -16,7 +16,8 @@ import { PubsubResponsePane } from "./PubsubResponse";
 import { BodyViewer, ExampleBanner, PairsTable, useTabExample } from "./ResponseBody";
 import { LayoutSwitch } from "./LayoutSwitch";
 import { RunBanner, RunsButton } from "./Runs";
-import { BookmarkPlus, CircleCheck, CircleX, Copy, Trash2, TriangleAlert, ico } from "./Icon";
+import { BookmarkPlus, CircleCheck, CircleX, Copy, Download, Trash2, TriangleAlert, ico } from "./Icon";
+import { saveResponseToFile } from "../lib/saveResponse";
 import { OPEN_SCRIPT, type OpenScript } from "../lib/script";
 import { scriptChain, settingsRefOf } from "../lib/inherit";
 import { useLevels } from "./Inherit";
@@ -134,6 +135,11 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       <BookmarkPlus {...ico} />
     </button>
   );
+  const saveFile = (
+    <button type="button" className="icon-btn" title="Save response to file" aria-label="Save response to file" onClick={() => void saveResponseToFile(res)}>
+      <Download {...ico} />
+    </button>
+  );
 
   return shell(
     <>
@@ -197,6 +203,7 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
           <div className="res-tools">
             <span className="push" />
             {saveExample}
+            {saveFile}
             <button type="button" className="icon-btn" title="Copy response" aria-label="Copy response" onClick={copyRaw}>
               <Copy {...ico} />
             </button>
@@ -212,7 +219,7 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       ) : (
         <>
           {errors.length > 0 && <GqlErrorList errors={errors} tabId={tab.id} canJump={!tab.example} />}
-          <BodyViewer tabId={tab.id} body={res.body} contentType={contentType} example={!!tab.example} tools={saveExample} />
+          <BodyViewer tabId={tab.id} body={res.body} contentType={contentType} example={!!tab.example} tools={<>{saveExample}{saveFile}</>} />
         </>
       )}
     </>,
