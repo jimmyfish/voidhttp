@@ -6,7 +6,7 @@
 import type { Auth, Collection, Example, KV, MultipartField, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, pathVarNames, pathVarsFromUrl, toRequestDef, uid, urlWithParams } from "../model";
 import { blankOAuth2 } from "../auth";
-import { parseDoc, requestsOf, str, type Any, type ImportPlan, type Note, type Source } from "./common";
+import { parseDoc, descriptionOf, requestsOf, str, type Any, type ImportPlan, type Note, type Source } from "./common";
 
 export interface OpenApiOptions {
   folders: "tags" | "paths";
@@ -538,6 +538,9 @@ export function buildOpenApi(spec: LoadedSpec, opts: OpenApiOptions): ImportPlan
           auth: buildAuth(b, doc, op),
         }),
       };
+      // the summary names the request, the description describes it
+      const description = descriptionOf(op.description);
+      if (description) node.description = description;
       if (opts.examples) {
         b.ctx.dir = "response";
         const ex = buildExamples(b, op, itemFile, node);

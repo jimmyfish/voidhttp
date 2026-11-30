@@ -1,0 +1,42 @@
+/* A request's title row and its description (approved preview .hallmark/preview/description.html).
+ * The row itself (.req-title, .name, .path, .hint) is shared kit in styles.css. */
+
+/* the way in: a quiet link right after the folder path */
+.req-title .desc-add { flex-shrink: 0; margin-left: var(--space-2xs); color: var(--color-muted); font-size: var(--text-sm); white-space: nowrap; }
+.req-title .desc-add:hover { color: var(--color-link); }
+
+/* lined up with the title's name; the text is a button (click to edit), the fold controls sit after it */
+.desc-wrap { max-width: 760px; margin: calc(-1 * var(--space-2xs)) var(--space-md) var(--space-sm); }
+.desc { font-size: var(--text-sm); line-height: 1.6; color: var(--color-ink-2); }
+.desc-text {
+  display: block; width: 100%; margin: 0; padding: 0; border: none; border-radius: 4px; background: none;
+  font: inherit; color: inherit; text-align: left; cursor: text;
+}
+.desc-text:disabled { cursor: default; }
+.desc-text:not(:disabled):hover { color: var(--color-ink); }
+.desc-text:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.desc-l { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.desc code { color: var(--color-ink); font: var(--text-code) var(--font-mono); background: var(--color-paper-2); border-radius: 3px; padding: 0 3px; }
+
+/* folded: the first line cut with an ellipsis, then how much is hidden (click to open) */
+.desc.is-folded { display: flex; align-items: baseline; gap: var(--space-xs); }
+.desc.is-folded .desc-text { flex: 1; min-width: 0; }
+.desc.is-folded .desc-l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desc-more {
+  flex-shrink: 0; padding: 0 7px; border: none; border-radius: var(--radius-pill); background: var(--color-paper-2);
+  color: var(--color-muted); font: var(--text-xs)/18px var(--font-ui); white-space: nowrap; cursor: pointer;
+}
+.desc-more:hover { background: var(--color-paper-3); color: var(--color-ink); }
+.desc-more:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+/* open: Show less after the text, quiet like Edit description */
+.desc-less { margin-top: 2px; color: var(--color-muted); font-size: var(--text-sm); }
+.desc-less:hover { color: var(--color-link); }
+
+/* editing: the same text in a growing box with a field edge, nudged out so the words stay where they were */
+.desc-input {
+  display: block; width: calc(100% + 2 * var(--space-xs)); margin: calc(-1 * var(--space-2xs)) calc(-1 * var(--space-xs)); padding: var(--space-2xs) var(--space-xs);
+  border: 1px solid var(--color-field-edge); border-radius: 6px; background: var(--color-paper); color: var(--color-ink);
+  box-shadow: 0 0 0 3px var(--color-accent-soft); outline: none; resize: none; overflow: hidden;
+  font: inherit; font-size: var(--text-sm); line-height: 1.6;
+}
+.desc-input::placeholder { color: var(--color-muted); }

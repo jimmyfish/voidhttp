@@ -136,6 +136,8 @@ export interface RequestDef {
   gql?: GqlDef;
   /** Postman-style JavaScript run around an HTTP send: `pre` before it, `post` once the response arrives. */
   scripts?: RequestScripts;
+  /** Free text about the request, shown under its title; `code` in backticks shows as code. */
+  description?: string;
 }
 
 export interface RequestScripts {
@@ -833,6 +835,8 @@ export interface Settings {
   wrapResponseBody?: boolean;
   /** How static response bodies open: Pretty (default), Raw or Table; remembered between responses and launches. */
   responseView?: "pretty" | "raw" | "table";
+  /** Request descriptions show their first line only (default on); remembered app-wide. */
+  descFolded?: boolean;
   /** Run pre-request and post-response scripts on send (default on). */
   runScripts?: boolean;
   /** Look for a new version when the app opens (default on). */

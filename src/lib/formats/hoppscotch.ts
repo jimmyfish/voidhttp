@@ -6,7 +6,7 @@
 import type { Auth, Collection, Environment, Example, Inherited, JwtAlg, KV, MultipartField, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, paramsFromUrl, parseQuery, pathVarsFromUrl, uid, urlWithParams } from "../model";
 import { blankJwt, blankOAuth2, DEFAULT_CALLBACK, JWT_ALGS, jwtUsesSecret } from "../auth";
-import { AuthLoss, dropFilePaths, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
+import { AuthLoss, dropFilePaths, descriptionOf, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
 import { pwToPm, RewriteTally } from "./scripts";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -198,6 +198,12 @@ function examplesOf(responses: unknown, req: RequestNode, ctx: Ctx): Example[] {
 }
 
 function convertRequest(r: Any, ctx: Ctx): RequestNode {
+  const node = convertRequestOnly(r, ctx);
+  const description = descriptionOf(r.description);
+  return description ? { ...node, description } : node;
+}
+
+function convertRequestOnly(r: Any, ctx: Ctx): RequestNode {
   const headers = rows(r.headers, ctx);
   const auth = pickAuth(r.auth, ctx);
   // a GraphQL collection's request: a url, a query and its variables

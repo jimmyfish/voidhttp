@@ -1,4 +1,5 @@
 import "./PubsubPane.css";
+import { RequestTitle } from "./RequestTitle";
 import { useEffect, useState, type ReactNode } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useDismiss } from "./useDismiss";
@@ -11,7 +12,6 @@ import { MethodMenu } from "./MethodMenu";
 import { UrlInput, type VarInfo } from "./UrlInput";
 import { KVEditor } from "./KVEditor";
 import { CodeArea } from "./CodeArea";
-import { TitleName } from "./InlineRename";
 import { Check, ChevronDown, Cloud, FileKey, Plug, RefreshCw, Search, Send, TriangleAlert, Unplug, WandSparkles, WrapText, ico } from "./Icon";
 
 type Section = "message" | "attributes" | "read" | "auth" | "settings";
@@ -110,11 +110,7 @@ export function PubsubRequestPane({ tab, grow, lookup, missing, path, saveContro
         {saveControls}
       </form>
 
-      <div className="req-title">
-        <TitleName tab={tab} />
-        <span className="path">{path}</span>
-        {missing.length > 0 && <span className="hint">Unresolved: {missing.map((m) => `{{${m}}}`).join(", ")}</span>}
-      </div>
+      <RequestTitle tab={tab} path={path} missing={missing} />
 
       <nav className="subtabs" aria-label="Request">
         {tabs.map(([s, label, count]) => (

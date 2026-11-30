@@ -28,8 +28,8 @@ export function cloneRequest(r: RequestDef): RequestDef {
 
 /** Strips tree-only fields so a node can be edited as a plain request. */
 export function toRequestDef(node: RequestDef): RequestDef {
-  const { id, name, method, url, params, pathVars, headers, body, auth, grpc, ws, sio, kafka, mqtt, pubsub, gql, scripts } = node;
-  return cloneRequest({ id, name, method, url, params, ...(pathVars && { pathVars }), headers, body, auth, ...(grpc && { grpc }), ...(ws && { ws }), ...(sio && { sio }), ...(kafka && { kafka }), ...(mqtt && { mqtt }), ...(pubsub && { pubsub }), ...(gql && { gql }), ...(scripts && { scripts }) });
+  const { id, name, method, url, params, pathVars, headers, body, auth, grpc, ws, sio, kafka, mqtt, pubsub, gql, scripts, description } = node;
+  return cloneRequest({ id, name, method, url, params, ...(pathVars && { pathVars }), headers, body, auth, ...(grpc && { grpc }), ...(ws && { ws }), ...(sio && { sio }), ...(kafka && { kafka }), ...(mqtt && { mqtt }), ...(pubsub && { pubsub }), ...(gql && { gql }), ...(scripts && { scripts }), ...(description && { description }) });
 }
 
 /**

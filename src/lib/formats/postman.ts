@@ -8,7 +8,7 @@
 import type { Auth, AwsAuth, Collection, Environment, Example, Inherited, JwtAlg, JwtAuth, KV, OAuth2Auth, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, paramsFromUrl, parseQuery, pathVarNames, pathVarsFromUrl, uid } from "../model";
 import { blankJwt, blankOAuth2, DEFAULT_CALLBACK, JWT_ALGS, jwtUsesSecret, withDefaults } from "../auth";
-import { AuthLoss, callbackNote, dropFilePaths, loopbackCallback, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
+import { AuthLoss, callbackNote, dropFilePaths, loopbackCallback, descriptionOf, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
 import { isGql } from "../graphql";
 
 const toKV = (list: Any[] | undefined): KV[] =>
@@ -240,6 +240,8 @@ function convertItems(items: Any[], seen: Seen): TreeNode[] {
       req.scripts = { ...(pre && { pre }), ...(post && { post }) };
       seen.kept += Number(!!pre) + Number(!!post);
     }
+    const description = typeof r === "object" ? descriptionOf(r.description) : undefined;
+    if (description) req.description = description;
     req.params = paramsFromUrl(url, []);
     // :name values from the structured url; Postman has no "disabled" for them, so every row counts
     const pathVars = pathVarsFromUrl(url, typeof r.url === "object" ? toKV(r.url?.variable).map((v) => ({ ...v, enabled: true })) : []);
@@ -405,6 +407,7 @@ function pmRequest(r: Omit<RequestNode, "type" | "examples">): Any {
     // GraphQL: Postman's own graphql body on a POST
     method: isGql(r) ? "POST" : r.method,
     header: pmKv(r.headers),
+    ...(r.description && { description: r.description }),
     ...(isGql(r)
       ? { body: { mode: "graphql", graphql: { query: r.gql?.query ?? "", variables: r.gql?.variables ?? "" } } }
       : pmBody(r.body) && { body: pmBody(r.body) }),

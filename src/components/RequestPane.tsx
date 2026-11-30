@@ -1,5 +1,5 @@
 import "./RequestPane.css";
-import { TitleName } from "./InlineRename";
+import { RequestTitle } from "./RequestTitle";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../store";
 import type { BodyMode, RequestDef, RequestScripts, Tab } from "../types";
@@ -386,11 +386,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
         {saveControls}
       </form>
 
-      <div className="req-title">
-        <TitleName tab={tab} />
-        <span className="path">{titlePath}</span>
-        {missing.length > 0 && <span className="hint">Unresolved: {missing.map((m) => `{{${m}}}`).join(", ")}</span>}
-      </div>
+      <RequestTitle tab={tab} path={titlePath} missing={missing} />
 
       <nav className="subtabs" aria-label="Request">
         {((gql ? ["query", "params", "headers", "auth", "scripts"] : ["params", "body", "headers", "auth", "scripts"]) as Section[]).map((s) => (

@@ -8,7 +8,7 @@ import type { Auth, AwsAuth, Collection, Environment, Inherited, KV, MultipartFi
 import { kv, newRequest, paramsFromUrl, pathVarNames, pathVarsFromUrl, uid } from "../model";
 import { isGql } from "../graphql";
 import { AUTH_NAME, blankOAuth2, DEFAULT_CALLBACK, withDefaults } from "../auth";
-import { AuthLoss, callbackNote, dropFilePaths, loopbackCallback, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
+import { AuthLoss, callbackNote, dropFilePaths, loopbackCallback, descriptionOf, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
 import { assertToPmTest, bruToPm, pmToBru, RewriteTally } from "./scripts";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -493,7 +493,9 @@ function convertRequest(it: BrItem, ctx: Ctx): RequestNode | null {
   };
   const asserts = arr(r.assertions).filter((a) => str(a.name));
   ctx.asserts += asserts.length;
-  if (str(r.docs).trim()) ctx.docs++;
+  // a request's docs block is its description
+  const description = descriptionOf(r.docs);
+  if (description) req.description = description;
   const pre = [preVars, code(r.script?.req)].filter((s) => s.trim()).join("\n\n");
   const post = [postVars, code(r.script?.res), code(r.tests), asserts.map((a) => assertToPmTest(str(a.name), str(a.value), a.enabled !== false)).join("\n")]
     .filter((s) => s.trim())
@@ -594,7 +596,7 @@ function brunoPlan(p: {
   const rewritten = ctx.tally.note("bru");
   if (rewritten) notes.push({ level: "warn", text: rewritten });
   notes.push(...files.notes);
-  if (ctx.docs) notes.push({ level: "warn", text: `${plural(ctx.docs, "`docs` block")} ${ctx.docs === 1 ? "is" : "are"} left out. voidHTTP has no request description yet.` });
+  if (ctx.docs) notes.push({ level: "warn", text: `${plural(ctx.docs, "folder or collection `docs` block", "folder and collection `docs` blocks")} left out: in voidHTTP only requests have a description.` });
   if (ctx.scripts) notes.push({ level: "warn", text: `${plural(ctx.scripts, "request script")} kept. They run on every send: read them first, or turn scripts off in Settings › Requests.` });
   if (ctx.folderScripts)
     notes.push({ level: "warn", text: `Scripts on ${plural(ctx.folderScripts, "folder or the collection", "folders or the collection")} kept. They run around every request inside: read them first.` });
@@ -746,7 +748,8 @@ export function requestToBru(r: RequestNode, seq: number): string {
   else if (b.mode === "binary" && b.file?.path) blocks.push(dictBlock("body:file", [{ key: "file", value: `@file(${b.file.path}) @contentType(${b.file.type || "application/octet-stream"})`, enabled: true }]));
   if (r.scripts?.pre?.trim()) blocks.push(textBlock("script:pre-request", pmToBru(r.scripts.pre).code));
   if (r.scripts?.post?.trim()) blocks.push(textBlock("script:post-response", pmToBru(r.scripts.post).code));
-  if (auth.lost) blocks.push(textBlock("docs", auth.lost));
+  const docs = [r.description, auth.lost].filter(Boolean).join("\n\n");
+  if (docs) blocks.push(textBlock("docs", docs));
   return blocks.join("\n\n") + "\n";
 }
 

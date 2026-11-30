@@ -309,6 +309,7 @@ function sane(n: Any): TreeNode | null {
     pubsub: sanePubsub(n.pubsub),
     gql: saneGql(n.gql),
     scripts: saneScripts(n.scripts),
+    description: typeof n.description === "string" && n.description.trim() ? n.description : undefined,
     examples: Array.isArray(n.examples)
       ? n.examples
           // an HTTP example has a response; a gRPC example has an ended call instead

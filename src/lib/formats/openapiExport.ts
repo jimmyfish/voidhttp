@@ -215,6 +215,8 @@ interface Op {
   path: string;
   prefix: string;
   summary: string;
+  /** the first request's description for this method and path */
+  description?: string;
   operationId: string;
   tag?: string;
   params: Map<string, Any>;
@@ -426,6 +428,7 @@ export function exportOpenApi(c: Collection, envs: Environment[], opts: OpenApiE
           path,
           prefix,
           summary: n.name,
+          ...(n.description && { description: n.description }),
           operationId: id,
           tag,
           params: new Map(),
@@ -457,6 +460,7 @@ export function exportOpenApi(c: Collection, envs: Environment[], opts: OpenApiE
     const operation: Any = {
       ...(op.tag && { tags: [op.tag] }),
       summary: op.summary,
+      ...(op.description && { description: op.description }),
       operationId: op.operationId,
       ...(op.params.size && { parameters: [...op.params.values()] }),
       ...(op.body.size && { requestBody: { required: op.bodyRequired, content: writeContent(op.body) } }),

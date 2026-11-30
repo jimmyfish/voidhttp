@@ -19,7 +19,7 @@ Paths in brackets point into the ApiArk repo.
 - [x] **Binary body.** Send a file as the raw request body. [`models/request.rs`: `BodyType::Binary`]
 - [ ] **Cookie jar you can see and edit.** Per-collection jar, a dialog to view and delete cookies, optional persistence to disk, per-collection switches for send/store/persist. Ours is in memory, shared, and invisible. [`http/cookies.rs`, `components/collection/cookie-jar-dialog.tsx`]
 - [ ] **Per-request settings.** Timeout, follow redirects, verify TLS per request instead of only app-wide. [`models/request.rs`: `SendRequestParams`]
-- [ ] **Request description.** A free-text description saved with each request. [`models/collection.rs`: `RequestFile.description`]
+- [x] **Request description.** A free-text description saved with each request. [`models/collection.rs`: `RequestFile.description`]
 
 ## Responses
 

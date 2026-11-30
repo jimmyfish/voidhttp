@@ -1,11 +1,11 @@
 import "./GrpcPane.css";
+import { RequestTitle } from "./RequestTitle";
 import { defaultSio } from "../lib/sio";
 import { defaultKafka } from "../lib/kafka";
 import { defaultMqtt } from "../lib/mqtt";
 import { defaultPubsub } from "../lib/pubsub";
 import { defaultGql } from "../lib/graphql";
 import { RENDER_GROWTH } from "../lib/vars";
-import { TitleName } from "./InlineRename";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useStore } from "../store";
@@ -271,16 +271,13 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
         {saveControls}
       </form>
 
-      <div className="req-title">
-        <TitleName tab={tab} />
-        <span className="path">{path}</span>
-        {missing.length > 0 && <span className="hint">Unresolved: {missing.map((m) => `{{${m}}}`).join(", ")}</span>}
+      <RequestTitle tab={tab} path={path} missing={missing}>
         {def.service && def.method && (
           <span className="rpc-full">
             {def.service}/{def.method}
           </span>
         )}
-      </div>
+      </RequestTitle>
 
       <nav className="subtabs" aria-label="Request">
         {(["message", "metadata", "auth", "schema"] as Section[]).map((s) => (

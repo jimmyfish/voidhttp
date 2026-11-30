@@ -1,4 +1,5 @@
 import "./SioPane.css";
+import { RequestTitle } from "./RequestTitle";
 import { useMemo, useState, type ReactNode } from "react";
 import { useStore } from "../store";
 import type { SioDef, Tab } from "../types";
@@ -11,7 +12,6 @@ import { UrlInput, type VarInfo } from "./UrlInput";
 import { KVEditor } from "./KVEditor";
 import { InheritedHeaders, authCount, useLevels } from "./Inherit";
 import { CodeArea } from "./CodeArea";
-import { TitleName } from "./InlineRename";
 import { Plug, Send, Unplug, WandSparkles, WrapText, ico } from "./Icon";
 
 type Section = "message" | "params" | "headers" | "auth" | "settings";
@@ -127,11 +127,7 @@ export function SioRequestPane({ tab, grow, lookup, missing, path, saveControls,
         {saveControls}
       </form>
 
-      <div className="req-title">
-        <TitleName tab={tab} />
-        <span className="path">{path}</span>
-        {missing.length > 0 && <span className="hint">Unresolved: {missing.map((m) => `{{${m}}}`).join(", ")}</span>}
-      </div>
+      <RequestTitle tab={tab} path={path} missing={missing} />
 
       <nav className="subtabs" aria-label="Request">
         {tabs.map(([s, label, count]) => (

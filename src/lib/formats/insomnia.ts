@@ -10,7 +10,7 @@ import { defaultGrpc } from "../grpc";
 import { defaultWs } from "../ws";
 import { isGql } from "../graphql";
 import { AUTH_NAME, blankOAuth2, DEFAULT_CALLBACK, withDefaults } from "../auth";
-import { AuthLoss, callbackNote, dropFilePaths, loopbackCallback, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
+import { AuthLoss, callbackNote, dropFilePaths, loopbackCallback, descriptionOf, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
 import { insomniaToPm, pmToInsomnia, usesInsomnia } from "./scripts";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -280,6 +280,9 @@ function convertNodes(nodes: Node[], seen: Seen, tags: Record<string, string>, v
   return nodes.flatMap((n): TreeNode[] => {
     if (n.kind !== "folder") {
       const r = convertRequest(n, seen, tags);
+      // v4 keeps it on the request, v5 in its meta
+      const description = descriptionOf(n.raw.description || n.raw.meta?.description);
+      if (r && description) r.description = description;
       return r ? [r] : [];
     }
     const f = n.raw;
@@ -557,7 +560,7 @@ function insNodes(nodes: TreeNode[], now: number): Any[] {
         {
           url: (g?.tls ? "grpcs://" : "") + toNunjucks(n.url),
           name: n.name,
-          meta: meta("greq"),
+          meta: { ...meta("greq"), ...(n.description && { description: n.description }) },
           body: { text: toNunjucks(n.body.raw) },
           metadata: insKv(n.headers),
           protoFileId: "",
@@ -572,7 +575,7 @@ function insNodes(nodes: TreeNode[], now: number): Any[] {
     const common = {
       url: toNunjucks(n.url),
       name: n.name,
-      meta: { ...meta(n.method === "WS" ? "ws-req" : "req"), ...(lost && { description: lost }) },
+      meta: { ...meta(n.method === "WS" ? "ws-req" : "req"), ...((n.description || lost) && { description: [n.description, lost].filter(Boolean).join("\n\n") }) },
       ...(n.method !== "WS" && { method: isGql(n) ? "POST" : n.method }),
       ...(n.method !== "WS" && insBody(n) && { body: insBody(n) }),
       ...(disabled.length && { parameters: disabled }),

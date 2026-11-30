@@ -758,3 +758,10 @@ export const fileStem = (name: string) =>
     .replace(/[\\/:*?"<>|]+/g, "-")
     .replace(/\s+/g, "-")
     .toLowerCase() || "collection";
+
+/** A description as formats keep it: a string, or Postman's `{ content }`. Blank is none; long ones are cut. */
+export function descriptionOf(v: unknown): string | undefined {
+  const t = typeof v === "string" ? v : v && typeof v === "object" && typeof (v as { content?: unknown }).content === "string" ? (v as { content: string }).content : "";
+  const tidy = t.replace(/\r\n?/g, "\n").trim();
+  return tidy ? tidy.slice(0, 20_000) : undefined;
+}
