@@ -6,7 +6,9 @@
   counter-increment: ln; content: counter(ln); position: absolute; left: 0; top: 0; width: 40px;
   text-align: right; color: var(--color-gutter); font-variant-numeric: tabular-nums;
 }
-.code .l:empty::after { content: ""; }
+/* with the number out of flow an empty line has nothing to hold its height: a zero-width space gives it one row,
+   or the layer under the code editor drifts up from the textarea's caret by one row per blank line */
+.code .l:empty::after { content: "\200b"; }
 /* a binary frame: a small tag in front of the hex preview */
 .smsg .bin { display: inline-block; margin-right: var(--space-xs); padding: 0 var(--space-2xs); border-radius: var(--radius-pill); background: var(--color-paper-2); color: var(--color-ink-2); font: var(--text-xs)/1.6 var(--font-ui); }
 .ws-fail .ws-fail-body { color: var(--color-ink-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }

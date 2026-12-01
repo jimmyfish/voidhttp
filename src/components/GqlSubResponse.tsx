@@ -8,7 +8,6 @@ import { GQL_CLOSE_NAMES, eventPayload, framePayload, frameType, isEventType, su
 import { resolve } from "../lib/vars";
 import { isSecretKey } from "../lib/mask";
 import { subscribing, useStore } from "../store";
-import { LayoutSwitch } from "./LayoutSwitch";
 import { RunBanner, RunsButton } from "./Runs";
 import { Handshake, Refused, duration, pretty, seconds } from "./WsResponse";
 import { ConsoleList, GqlErrorList, ScriptFail } from "./ResponsePane";
@@ -78,7 +77,6 @@ export function GqlSubResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
             <span className="fail">Not subscribed</span>
             <span className="dim">pre-request script failed</span>
           </span>
-          <LayoutSwitch />
         </nav>
         <div className="res-body">
           <ScriptFail run={run} tabId={tab.id} />
@@ -89,9 +87,6 @@ export function GqlSubResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   if (tab.error)
     return shell(
       <>
-        <div className="res-head">
-          <LayoutSwitch />
-        </div>
         <div className="error-box" role="alert">
           <strong>Could not connect</strong>
           <span className="msg">{tab.error}</span>
@@ -102,9 +97,6 @@ export function GqlSubResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
     if (tab.inflightId)
       return shell(
         <>
-          <div className="res-head">
-            <LayoutSwitch />
-          </div>
           <div className="empty" role="status">
             <div className="spinner" />
             <span>Subscribing…</span>
@@ -118,7 +110,6 @@ export function GqlSubResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       <>
         <div className="res-head">
           <RunsButton tab={tab} />
-          <LayoutSwitch />
         </div>
         <div className="empty">
           <Radio {...icoLg} />
@@ -134,9 +125,6 @@ export function GqlSubResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   if (!w.handshake)
     return shell(
       <>
-        <div className="res-head">
-          <LayoutSwitch />
-        </div>
         <div className="empty" role="status">
           <div className="spinner" />
           <span>Connecting…</span>
@@ -167,7 +155,6 @@ export function GqlSubResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
         )}
         <StatusLine w={w} live={live} events={events} />
         {!live && <RunsButton tab={tab} />}
-        <LayoutSwitch />
       </nav>
       {sub === "handshake" ? (
         <Handshake w={w} />

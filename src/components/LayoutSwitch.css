@@ -1,3 +1,7 @@
 /* LayoutSwitch.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
-/* response position: below or beside the request, at the far end of the response bar */
-.layout-switch { flex-shrink: 0; align-self: center; margin-left: var(--space-xs); }
+/* response position: below or beside the request, in the title strip left of the Settings gear (design: .hallmark/preview/layoutswitch.html) */
+.layout-switch { flex-shrink: 0; align-self: center; }
+/* on the canvas strip the track steps up to paper-3 and the pressed thumb is paper, sized to sit beside the 28px gear */
+.strip-end .layout-switch { padding: 2px; background: var(--color-paper-3); }
+.strip-end .layout-switch button { min-height: 22px; padding: 0 5px; }
+.strip-end .layout-switch button[aria-pressed="true"] { background: var(--color-paper); }

@@ -15,6 +15,7 @@ import { Braces, CircleCheck, FolderOpen, HistoryIcon, House, Layers, Mark, Sett
 import { DropImport } from "./components/DropImport";
 import { UpdateChip } from "./components/UpdateChip";
 import { BuildTag } from "./components/BuildTag";
+import { LayoutSwitch } from "./components/LayoutSwitch";
 import { useUpdates } from "./updates";
 import { useNetwork } from "./lib/net";
 import { useCerts } from "./lib/certs";
@@ -121,6 +122,7 @@ function AppStrip() {
       <div className="strip-end">
         <BuildTag />
         <UpdateChip />
+        {view !== "home" && <LayoutSwitch />}
         <button
           type="button"
           className="icon-btn strip-settings"

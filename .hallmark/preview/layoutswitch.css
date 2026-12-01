@@ -1,0 +1,17 @@
+/* Hallmark · layout switch in the title strip, left of the Settings gear (moved out of every response header).
+ * Ports to src/components/LayoutSwitch.css; App.tsx AppStrip renders it in .strip-end before BuildTag/UpdateChip. */
+
+.strip-end .layout-switch { margin: 0; align-self: center; }
+
+/* Seg: same control, track on the canvas reads as paper-3 */
+.strip-end .layout-switch { padding: 2px; background: var(--color-paper-3); }
+.strip-end .layout-switch button { min-height: 22px; padding: 0 5px; }
+.strip-end .layout-switch button[aria-pressed="true"] { background: var(--color-paper); }
+.strip-end .layout-switch .ico { width: 14px; height: 14px; }
+
+/* Icons: no track, each button sized like the gear; pressed = the gear's open look */
+.app-strip[data-sb="icons"] .layout-switch { padding: 0; gap: 2px; background: none; }
+.app-strip[data-sb="icons"] .layout-switch button { min-height: var(--control); min-width: var(--control); padding: 0; border-radius: var(--radius-control); }
+.app-strip[data-sb="icons"] .layout-switch button:hover { color: var(--color-ink); background: var(--color-paper-3); }
+.app-strip[data-sb="icons"] .layout-switch button[aria-pressed="true"] { color: var(--color-ink); background: var(--color-paper); box-shadow: none; font-weight: 400; }
+.app-strip[data-sb="icons"] .layout-switch .ico { width: 16px; height: 16px; }

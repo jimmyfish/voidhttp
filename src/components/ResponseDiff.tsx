@@ -12,7 +12,6 @@ import { isGqlSub } from "../lib/gqlSub";
 import { alignKeys, blocks, diffLines, diffPairs, tokens, wordMarks, type Block, type DiffOp, type PairDiff } from "../lib/diff";
 import { isEditable, KEYS } from "../shortcuts";
 import { RunsButton, useAnchoredMenu, useRuns } from "./Runs";
-import { LayoutSwitch } from "./LayoutSwitch";
 import { when } from "./ResponseBody";
 import { Bookmark, ChevronDown, ChevronUp, ChevronsUpDown, Equal, GitCompareArrows, HistoryIcon, X, ico } from "./Icon";
 
@@ -386,7 +385,6 @@ export function CompareView({
         ))}
         {meta}
         <RunsButton tab={tab} />
-        <LayoutSwitch />
       </nav>
 
       {sub >= 0 ? (

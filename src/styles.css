@@ -592,7 +592,6 @@ body.tree-dragging, body.tree-dragging * { cursor: grabbing !important; user-sel
 .runs-btn .ico { width: 15px; height: 15px; color: var(--color-muted); }
 /* the pill's row when there is no response yet: same spot as in the response bar */
 .res-head { display: flex; justify-content: flex-end; padding: var(--space-xs) var(--space-md) 0; flex-shrink: 0; }
-.subtabs .layout-switch { margin-left: calc(var(--space-xs) - var(--space-lg)); } /* the bar's gap is for tabs; sit close to the History pill */
 .layout-switch button { display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--space-2xs); }
 .layout-switch .ico { width: 14px; height: 14px; }
 .runs-menu > button[role="menuitemradio"] { justify-content: space-between; gap: var(--space-md); flex-shrink: 0; }

@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1796038871.3926184,
-    "seen": 1796038903.3292239,
-    "ast_hash": "dd67081abae933b342a703ea0be16b9d",
+    "mtime": 1796124276.2857473,
+    "seen": 1796124281.575936,
+    "ast_hash": "84245e4a8205aa3c188d95058da27d19",
     "semantic_hash": ""
   },
   "src/components/CodeArea.tsx": {
@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "src/components/ResponsePane.tsx": {
-    "mtime": 1796123259.1878195,
-    "seen": 1796123328.862637,
-    "ast_hash": "f7cbad23005698c29a8b9b3c7ecb9f43",
+    "mtime": 1796124230.0751064,
+    "seen": 1796124260.187941,
+    "ast_hash": "ed86089e893663206eb269aad1660dce",
     "semantic_hash": ""
   },
   "src/components/Sidebar.tsx": {
@@ -420,9 +420,9 @@
     "semantic_hash": ""
   },
   "src/components/GrpcResponse.tsx": {
-    "mtime": 1796123279.124009,
-    "seen": 1796123328.862622,
-    "ast_hash": "ad7215f9bdbd523af19ef2a09ed41d0c",
+    "mtime": 1796124230.072439,
+    "seen": 1796124260.187925,
+    "ast_hash": "02fcccf6fd65d0bd9a78648ad59b1f86",
     "semantic_hash": ""
   },
   "src/components/ResponseBody.tsx": {
@@ -606,9 +606,9 @@
     "semantic_hash": ""
   },
   "src/components/WsResponse.tsx": {
-    "mtime": 1796120616.6475627,
-    "seen": 1796120669.552043,
-    "ast_hash": "cd9c2040914c4ccb0779941283bc5398",
+    "mtime": 1796124230.0777369,
+    "seen": 1796124260.187948,
+    "ast_hash": "f542eca38046ef9f6854cd84ef71d0cd",
     "semantic_hash": ""
   },
   "src-tauri/src/net.rs": {
@@ -1062,9 +1062,9 @@
     "semantic_hash": ""
   },
   "src/components/KafkaResponse.tsx": {
-    "mtime": 1795694663.2718666,
-    "seen": 1795964696.603754,
-    "ast_hash": "9b0f52f14a2b3a2235edb0514c8204ff",
+    "mtime": 1796124230.0742903,
+    "seen": 1796124260.187932,
+    "ast_hash": "de696dea679354799be7e28cd620ce3a",
     "semantic_hash": ""
   },
   "src/components/useDismiss.ts": {
@@ -1116,9 +1116,9 @@
     "semantic_hash": ""
   },
   "src/components/MqttResponse.tsx": {
-    "mtime": 1795694663.2744677,
-    "seen": 1795964696.6037571,
-    "ast_hash": "2a0876078a9435a1c939912a0db8eabb",
+    "mtime": 1796124230.0738885,
+    "seen": 1796124260.1879349,
+    "ast_hash": "acaa74d051d9b787e7c2907241d07e48",
     "semantic_hash": ""
   },
   "docs/assets/icons/router.svg": {
@@ -1158,9 +1158,9 @@
     "semantic_hash": ""
   },
   "src/components/PubsubResponse.tsx": {
-    "mtime": 1795688184.9681447,
-    "seen": 1795688232.393153,
-    "ast_hash": "c23765750edf13ddd48a3774072f2ecc",
+    "mtime": 1796124230.0712,
+    "seen": 1796124260.187936,
+    "ast_hash": "b2a53ea59df2d7ba09c8cab583795f22",
     "semantic_hash": ""
   },
   "src-tauri/src/pubsub/tests.rs": {
@@ -1206,9 +1206,9 @@
     "semantic_hash": ""
   },
   "src/components/LayoutSwitch.tsx": {
-    "mtime": 1795694663.2722578,
-    "seen": 1795964696.603755,
-    "ast_hash": "cb635a816b7f65c7a850681e162721ec",
+    "mtime": 1796124257.8341334,
+    "seen": 1796124260.187932,
+    "ast_hash": "8a5c4ed8bcfb6179d1ad505132d24615",
     "semantic_hash": ""
   },
   "src/lib/formats/openapiExport.ts": {
@@ -1536,9 +1536,9 @@
     "semantic_hash": ""
   },
   "src/components/GqlSubResponse.tsx": {
-    "mtime": 1796120680.8712187,
-    "seen": 1796120798.480515,
-    "ast_hash": "1405bc2013b61c0dc90c01e0d72d8d5a",
+    "mtime": 1796124230.0728557,
+    "seen": 1796124260.187924,
+    "ast_hash": "71581c19e7753c29a9be3d64bca9767b",
     "semantic_hash": ""
   },
   ".hallmark/preview/app-variables.html": {
@@ -1560,9 +1560,15 @@
     "semantic_hash": ""
   },
   "src/components/ResponseDiff.tsx": {
-    "mtime": 1796123243.255461,
-    "seen": 1796123328.862637,
-    "ast_hash": "78f2905cea28b466722b2c36eef9c4b3",
+    "mtime": 1796124230.07671,
+    "seen": 1796124260.1879401,
+    "ast_hash": "965f641160c80c554d88fd870ebe31a4",
+    "semantic_hash": ""
+  },
+  ".hallmark/preview/layoutswitch.html": {
+    "mtime": 1796124202.1160095,
+    "seen": 1796124260.188003,
+    "ast_hash": "8965db79b09f272b2855a51e088b171b",
     "semantic_hash": ""
   }
 }
