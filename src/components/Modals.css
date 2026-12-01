@@ -109,3 +109,5 @@
 .net-step { display: contents; }
 .net-steps dd.bad { color: var(--color-error); }
 .net-hint { color: var(--color-muted); }
+/* the note above the format switch (collection variables, globals): the same gap as an environment's name row */
+.vars-body > p.muted { margin: 0 0 var(--space-sm); line-height: 1.5; }

@@ -108,7 +108,7 @@ export function EnvMenu({
       </button>
       {open && (
         <div className="menu env-menu" role="menu" aria-label={aria} ref={menu} onKeyDown={onKey}>
-          {item("", "No environment", undefined, "Collection variables only")}
+          {item("", "No environment", undefined, "Globals and collection variables")}
           <hr />
           {environments.map((e) => item(e.id, e.name, e.color, countLabel(e)))}
           {onManage && environments.length > 0 && <hr />}

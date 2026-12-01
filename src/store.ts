@@ -10,6 +10,7 @@ import type {
   HistoryEntry,
   HttpResponse,
   Inherited,
+  KV,
   ProjectData,
   ProjectMeta,
   RequestDef,
@@ -266,6 +267,8 @@ interface State extends ProjectData {
   updateCollection(collectionId: string, patch: Partial<Collection>): void;
 
   setEnvironments(envs: Environment[]): void;
+  /** the open project's globals */
+  setGlobals(globals: KV[]): void;
   setActiveEnvironment(id: string | null): void;
   setSettings(s: Partial<Settings>): void;
   clearHistory(): void;
@@ -276,6 +279,7 @@ const DEFAULT_SETTINGS: Settings = { timeoutMs: 30000, followRedirects: true, in
 const emptyData = (): ProjectData => ({
   collections: [],
   environments: [],
+  globals: [],
   activeEnvironmentId: null,
   history: [],
   tabs: [],
@@ -286,6 +290,7 @@ const emptyData = (): ProjectData => ({
 const liveData = (s: ProjectData): ProjectData => ({
   collections: s.collections,
   environments: s.environments,
+  globals: s.globals,
   activeEnvironmentId: s.activeEnvironmentId,
   history: s.history,
   tabs: s.tabs,
@@ -453,12 +458,13 @@ export const useStore = create<State>((set, get) => {
         if (ws?.version === 2) {
           const sess = (raw.session ?? {}) as Partial<SessionV2>;
           for (const p of (ws as WorkspaceV2).projects) {
-            const { collections, environments, activeEnvironmentId, ...meta } = p;
+            const { collections, environments, activeEnvironmentId, globals, ...meta } = p;
             projects.push(meta);
             const per = sess.perProject?.[p.id];
             data[p.id] = {
               collections,
               environments,
+              globals: Array.isArray(globals) ? globals : [],
               activeEnvironmentId,
               history: raw.history?.[p.id] ?? [],
               tabs: restoreTabs(per?.tabs ?? [], collections),
@@ -484,6 +490,7 @@ export const useStore = create<State>((set, get) => {
           data[id] = {
             collections: ws?.collections ?? [],
             environments: ws?.environments ?? [],
+            globals: [],
             activeEnvironmentId: ws?.activeEnvironmentId ?? null,
             history: Array.isArray(raw.history) ? raw.history : [],
             tabs,
@@ -772,7 +779,7 @@ export const useStore = create<State>((set, get) => {
       const colId = tab?.savedRef?.collectionId ?? tab?.example?.collectionId ?? tab?.settings?.collectionId;
       const col = colId ? s.collections.find((c) => c.id === colId) : undefined;
       const env = s.environments.find((e) => e.id === (envId ?? s.activeEnvironmentId));
-      return buildScope(col?.variables, env?.variables);
+      return buildScope(s.globals, col?.variables, env?.variables);
     },
 
     oauthTokens: {},
@@ -925,13 +932,15 @@ export const useStore = create<State>((set, get) => {
       const scriptCtx = () => {
         const d = projectOf(pid);
         const col = d?.collections.find((c) => c.id === colId);
-        return { environment: d?.environments.find((e) => e.id === envId), collectionVariables: col?.variables, inCollection: !!col, requestId: ref };
+        return { environment: d?.environments.find((e) => e.id === envId), collectionVariables: col?.variables, globals: d?.globals, inCollection: !!col, requestId: ref };
       };
       const saveVars = (ops: VarOp[]) => {
         const env = ops.filter((o) => o.scope === "environment");
         const col = ops.filter((o) => o.scope === "collectionVariables");
-        if (!env.length && !col.length) return;
+        const glob = ops.filter((o) => o.scope === "globals");
+        if (!env.length && !col.length && !glob.length) return;
         applyToProject(pid, (d) => ({
+          ...(glob.length && { globals: applyVarOps(d.globals, glob) }),
           ...(env.length && { environments: d.environments.map((e) => (e.id === envId ? { ...e, variables: applyVarOps(e.variables, env) } : e)) }),
           ...(col.length && { collections: d.collections.map((c) => (c.id === colId ? { ...c, variables: applyVarOps(c.variables, col) } : c)) }),
         }));
@@ -967,7 +976,7 @@ export const useStore = create<State>((set, get) => {
 
       try {
         const d = projectOf(pid);
-        const scope = buildScope(d?.collections.find((c) => c.id === colId)?.variables, d?.environments.find((e) => e.id === envId)?.variables);
+        const scope = buildScope(d?.globals, d?.collections.find((c) => c.id === colId)?.variables, d?.environments.find((e) => e.id === envId)?.variables);
         for (const [k, v] of Object.entries(locals)) scope.set(k, v);
         await fakeReady(toSend, scope);
         const prepared = prepare(await get().authorize(tabId, toSend, { scope }), scope);
@@ -996,7 +1005,7 @@ export const useStore = create<State>((set, get) => {
           if (asserts.length) {
             // after the scripts: an expected `{{value}}` reads what they just set
             const d = projectOf(pid);
-            const scope = buildScope(d?.collections.find((c) => c.id === colId)?.variables, d?.environments.find((e) => e.id === envId)?.variables);
+            const scope = buildScope(d?.globals, d?.collections.find((c) => c.id === colId)?.variables, d?.environments.find((e) => e.id === envId)?.variables);
             for (const [k, v] of Object.entries(locals)) scope.set(k, v);
             done.tests.push(...checkAssertions(asserts, response, scope));
           }
@@ -2099,6 +2108,10 @@ export const useStore = create<State>((set, get) => {
       }));
     },
 
+    setGlobals(globals) {
+      set({ globals });
+    },
+
     setActiveEnvironment(id) {
       set({ activeEnvironmentId: id });
     },
@@ -2147,6 +2160,7 @@ const refs = (s: State) => ({
   current: s.currentProjectId,
   collections: s.collections,
   environments: s.environments,
+  globals: s.globals,
   activeEnvironmentId: s.activeEnvironmentId,
   history: s.history,
   tabs: s.tabs,
@@ -2161,14 +2175,14 @@ persist(
   "workspace",
   (s) => {
     const r = refs(s);
-    return { settings: r.settings, projects: r.projects, stash: r.stash, current: r.current, collections: r.collections, environments: r.environments, activeEnvironmentId: r.activeEnvironmentId };
+    return { settings: r.settings, projects: r.projects, stash: r.stash, current: r.current, collections: r.collections, environments: r.environments, globals: r.globals, activeEnvironmentId: r.activeEnvironmentId };
   },
   (v): WorkspaceV2 => ({
     version: 2,
     settings: v.settings,
     projects: v.projects.map((p) => {
       const d = dataOf(v as Refs, p.id);
-      return { ...p, collections: d.collections, environments: d.environments, activeEnvironmentId: d.activeEnvironmentId };
+      return { ...p, collections: d.collections, environments: d.environments, ...(d.globals.length && { globals: d.globals }), activeEnvironmentId: d.activeEnvironmentId };
     }),
   }),
 );

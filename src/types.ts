@@ -959,6 +959,8 @@ export interface ProjectMeta {
 export interface ProjectData {
   collections: Collection[];
   environments: Environment[];
+  /** variables every request in the project sees; collection variables and environments override them */
+  globals: KV[];
   activeEnvironmentId: string | null;
   history: HistoryEntry[];
   tabs: Tab[];
@@ -969,7 +971,7 @@ export interface ProjectData {
 export interface WorkspaceV2 {
   version: 2;
   settings: Settings;
-  projects: (ProjectMeta & Pick<ProjectData, "collections" | "environments" | "activeEnvironmentId">)[];
+  projects: (ProjectMeta & Pick<ProjectData, "collections" | "environments" | "activeEnvironmentId"> & { globals?: KV[] })[];
 }
 
 /** session.json, version 2: what was open, per project. */

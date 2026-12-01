@@ -23,6 +23,7 @@ import { ago } from "../lib/time";
 import { RowMenu, openAtPointer, type MenuItem, type MenuState } from "./RowMenu";
 import { CodeArea } from "./CodeArea";
 import { formatVars, parseVars, type VarsFormat } from "../lib/varsFormat";
+import { GLOBALS_ID } from "../lib/vars";
 import { TAG_COLORS, envStyle, tagName, type TagColor } from "../lib/tags";
 import { systemFonts } from "../lib/fonts";
 import { DNS_PROVIDERS, checkHost, netSettings, useNetProblems, type NetCheck } from "../lib/net";
@@ -354,17 +355,20 @@ function VariablesModal({ onClose, select, addVar }: { onClose: () => void; sele
   const [colVars, setColVars] = useState<Record<string, KV[]>>(() =>
     Object.fromEntries(s.collections.map((c) => [c.id, withNew(c.id, structuredClone(c.variables))])),
   );
-  const [sel, setSel] = useState<string>(select ?? s.activeEnvironmentId ?? envs[0]?.id ?? s.collections[0]?.id ?? "");
+  const [globals, setGlobals] = useState<KV[]>(() => withNew(GLOBALS_ID, structuredClone(s.globals)));
+  const [sel, setSel] = useState<string>(select ?? s.activeEnvironmentId ?? envs[0]?.id ?? s.collections[0]?.id ?? GLOBALS_ID);
   const [format, setFormat] = useState<VarsFormat>(s.settings.variablesFormat ?? "table");
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const env = envs.find((e) => e.id === sel);
   const col = s.collections.find((c) => c.id === sel);
-  const rows = env ? env.variables : col ? (colVars[col.id] ?? []) : [];
+  const glob = sel === GLOBALS_ID;
+  const rows = env ? env.variables : col ? (colVars[col.id] ?? []) : glob ? globals : [];
   const setRows = (v: KV[]) => {
     if (env) setEnvs(envs.map((e) => (e.id === env.id ? { ...e, variables: v } : e)));
     else if (col) setColVars({ ...colVars, [col.id]: v });
+    else if (glob) setGlobals(v);
   };
 
   // the text is written from the rows when the selection or the format changes, never while typing
@@ -406,11 +410,12 @@ function VariablesModal({ onClose, select, addVar }: { onClose: () => void; sele
     const i = envs.findIndex((e) => e.id === id);
     const rest = envs.filter((e) => e.id !== id);
     setEnvs(rest);
-    if (sel === id) setSel(rest[Math.min(i, rest.length - 1)]?.id ?? s.collections[0]?.id ?? "");
+    if (sel === id) setSel(rest[Math.min(i, rest.length - 1)]?.id ?? s.collections[0]?.id ?? GLOBALS_ID);
   };
 
   const save = () => {
     s.setEnvironments(envs);
+    if (globals !== s.globals) s.setGlobals(globals);
     for (const c of s.collections) if (colVars[c.id] !== c.variables) s.updateCollection(c.id, { variables: colVars[c.id] });
     onClose();
   };
@@ -442,6 +447,11 @@ function VariablesModal({ onClose, select, addVar }: { onClose: () => void; sele
       <div className="sh-body">
         <div className="vars">
           <ul>
+            <li>
+              <button type="button" aria-current={glob} onClick={() => !error && setSel(GLOBALS_ID)}>
+                Globals
+              </button>
+            </li>
             <li className="group">
               Environments
               <button type="button" className="icon-btn" title="Add environment" aria-label="Add environment" onClick={addEnv}>
@@ -468,7 +478,7 @@ function VariablesModal({ onClose, select, addVar }: { onClose: () => void; sele
             ))}
           </ul>
           <div className="vars-body">
-            {(env || col) && (
+            {(env || col || glob) && (
               <>
                 {env ? (
                   <div className="env-head">
@@ -480,9 +490,13 @@ function VariablesModal({ onClose, select, addVar }: { onClose: () => void; sele
                     />
                     <EnvColor value={env.color} onChange={(color) => setEnvs(envs.map((x) => (x.id === env.id ? { ...x, color } : x)))} />
                   </div>
+                ) : col ? (
+                  <p className="muted">
+                    Used by requests saved in <b>{col.name}</b>. Environment values override these.
+                  </p>
                 ) : (
                   <p className="muted">
-                    Used by requests saved in <b>{col!.name}</b>. Environment values override these.
+                    Used by every request in <b>{projectName}</b>. Collection variables and environments override these.
                   </p>
                 )}
                 <div className="vars-tools">
@@ -497,9 +511,14 @@ function VariablesModal({ onClose, select, addVar }: { onClose: () => void; sele
                   {format === "env" && <span className="vars-hint">Lines starting with # are disabled</span>}
                 </div>
                 {editor}
+                {glob && (
+                  <p className="kv-note">
+                    Scripts read and write these with <code>pm.globals</code>.
+                  </p>
+                )}
               </>
             )}
-            {!env && !col && (
+            {!env && !col && !glob && (
               <div className="empty">
                 <strong>No environments yet</strong>
                 <span>Add one to store variables like {"{{baseUrl}}"}.</span>

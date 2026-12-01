@@ -7,6 +7,9 @@ const VAR_RE = /\{\{([^{}]*)\}\}/g;
 
 export type VarScope = Map<string, string>;
 
+/** The Variables dialog's id for the project's globals (environments and collections have uid ids). */
+export const GLOBALS_ID = "globals";
+
 /** Collection vars first, environment overrides (Postman precedence). */
 export function buildScope(...layers: (KV[] | undefined)[]): VarScope {
   const scope: VarScope = new Map();

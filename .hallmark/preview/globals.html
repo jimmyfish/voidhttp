@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>voidHTTP Globals</title>
+<meta name="description" content="Design preview: project-wide global variables in the Variables dialog, under collection and environment values.">
+<link rel="stylesheet" href="../../src/styles.css">
+<link rel="stylesheet" href="../../src/components/Modals.css">
+<link rel="stylesheet" href="../../src/components/KVEditor.css">
+<link rel="stylesheet" href="./preview.css">
+<link rel="stylesheet" href="./globals.css">
+</head>
+<body>
+<!-- icons: Lucide (ISC) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<symbol id="i-braces" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+</svg>
+<header class="pv-bar">
+  <strong>voidHTTP preview · Globals</strong>
+  <nav class="pv-screens" aria-label="Screens">
+    <button type="button" data-show="globals" title="Four globals, one off">Globals</button>
+    <button type="button" data-show="globals-empty" title="No globals yet">Empty</button>
+    <button type="button" data-show="env" title="Today: an environment, for comparison">Environment</button>
+    <button type="button" data-show="collection" title="Today: collection variables, for comparison">Collection</button>
+  </nav>
+  <div class="pv-theme" role="group" aria-label="Theme">
+    <button type="button" data-theme-set="light" aria-pressed="true">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="backdrop" data-screen="globals">
+  <div class="dialog sh wide" role="dialog" aria-modal="true" aria-label="Variables">
+    <div class="sh-head">
+      <span class="sh-tile sh-tile--plain"><svg aria-hidden="true" class="ico"><use href="#i-braces"/></svg></span>
+      <div class="sh-title"><h3>Variables</h3><p class="sh-sub">Amarbank</p></div>
+      <button type="button" class="icon-btn sh-close" aria-label="Close" title="Close"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="sh-body">
+      <div class="vars">
+        <ul>
+          <li><button type="button" aria-current="true">Globals</button></li>
+          <li class="group">Environments<button type="button" class="icon-btn" title="Add environment" aria-label="Add environment"><svg aria-hidden="true" class="ico"><use href="#i-plus"/></svg></button></li>
+          <li class="env-item"><button type="button" aria-current="false" title="Local">Local</button><button type="button" class="icon-btn row-more" title="More actions" aria-label="More actions for Local"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></li><li class="env-item"><button type="button" aria-current="false" title="Staging"><span class="env-dot" aria-hidden="true" style="--env-c: var(--tag-sunflower); --env-ink: var(--tag-sunflower-ink)"></span>Staging</button><button type="button" class="icon-btn row-more" title="More actions" aria-label="More actions for Staging"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></li><li class="env-item"><button type="button" aria-current="false" title="Production"><span class="env-dot" aria-hidden="true" style="--env-c: var(--tag-alizarin); --env-ink: var(--tag-alizarin-ink)"></span>Production</button><button type="button" class="icon-btn row-more" title="More actions" aria-label="More actions for Production"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></li>
+          <li class="group">Collection variables</li>
+          <li><button type="button" aria-current="false">trx-service</button></li><li><button type="button" aria-current="false">Centralized Login</button></li>
+        </ul>
+        <div class="vars-body"><p class="muted">Used by every request in <b>Amarbank</b>. Collection variables and environments override these.</p><div class="vars-tools"><div class="seg" role="group" aria-label="Format"><button type="button" aria-pressed="true">Table</button><button type="button" aria-pressed="false">JSON</button><button type="button" aria-pressed="false">.env</button></div></div><table class="kv"><thead><tr><th class="check"><span class="visually-hidden">Enabled</span></th><th>Variable</th><th>Value</th><th class="del"><span class="visually-hidden">Remove</span></th></tr></thead><tbody><tr class=""><td class="check"><input type="checkbox" aria-label="Enabled" checked></td><td><input class="field" spellcheck="false" aria-label="Variable" value="tenantId"></td><td><input class="field" spellcheck="false" aria-label="Value" value="amarbank"></td><td class="del"><button type="button" class="icon-btn" title="Remove" aria-label="Remove row"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></td></tr><tr class=""><td class="check"><input type="checkbox" aria-label="Enabled" checked></td><td><input class="field" spellcheck="false" aria-label="Variable" value="authToken"></td><td><input class="field" spellcheck="false" aria-label="Value" value="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjdXNfOGYyYzQxIn0"></td><td class="del"><button type="button" class="icon-btn" title="Remove" aria-label="Remove row"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></td></tr><tr class=""><td class="check"><input type="checkbox" aria-label="Enabled" checked></td><td><input class="field" spellcheck="false" aria-label="Variable" value="clientVersion"></td><td><input class="field" spellcheck="false" aria-label="Value" value="1.4.2"></td><td class="del"><button type="button" class="icon-btn" title="Remove" aria-label="Remove row"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></td></tr><tr class="off"><td class="check"><input type="checkbox" aria-label="Enabled"></td><td><input class="field" spellcheck="false" aria-label="Variable" value="debugHeader"></td><td><input class="field" spellcheck="false" aria-label="Value" value="on"></td><td class="del"><button type="button" class="icon-btn" title="Remove" aria-label="Remove row"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></td></tr><tr class="add"><td class="check"></td><td><input class="field" spellcheck="false" aria-label="Variable" placeholder="Add a variable"></td><td><input class="field" spellcheck="false" aria-label="Value" placeholder="Value"></td><td class="del"></td></tr></tbody></table></div>
+      </div>
+    </div>
+    <footer class="sh-foot"><button type="button" class="btn btn--quiet">Cancel</button><button type="button" class="btn btn--primary"><svg aria-hidden="true" class="ico"><use href="#i-check"/></svg>Save</button></footer>
+  </div>
+</div>
+<div class="backdrop" data-screen="globals-empty">
+  <div class="dialog sh wide" role="dialog" aria-modal="true" aria-label="Variables">
+    <div class="sh-head">
+      <span class="sh-tile sh-tile--plain"><svg aria-hidden="true" class="ico"><use href="#i-braces"/></svg></span>
+      <div class="sh-title"><h3>Variables</h3><p class="sh-sub">Amarbank</p></div>
+      <button type="button" class="icon-btn sh-close" aria-label="Close" title="Close"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="sh-body">
+      <div class="vars">
+        <ul>
+          <li><button type="button" aria-current="true">Globals</button></li>
+          <li class="group">Environments<button type="button" class="icon-btn" title="Add environment" aria-label="Add environment"><svg aria-hidden="true" class="ico"><use href="#i-plus"/></svg></button></li>
+          <li class="env-item"><button type="button" aria-current="false" title="Local">Local</button><button type="button" class="icon-btn row-more" title="More actions" aria-label="More actions for Local"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></li><li class="env-item"><button type="button" aria-current="false" title="Staging"><span class="env-dot" aria-hidden="true" style="--env-c: var(--tag-sunflower); --env-ink: var(--tag-sunflower-ink)"></span>Staging</button><button type="button" class="icon-btn row-more" title="More actions" aria-label="More actions for Staging"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></li><li class="env-item"><button type="button" aria-current="false" title="Production"><span class="env-dot" aria-hidden="true" style="--env-c: var(--tag-alizarin); --env-ink: var(--tag-alizarin-ink)"></span>Production</button><button type="button" class="icon-btn row-more" title="More actions" aria-label="More actions for Production"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></li>
+          <li class="group">Collection variables</li>
+          <li><button type="button" aria-current="false">trx-service</button></li><li><button type="button" aria-current="false">Centralized Login</button></li>
+        </ul>
+        <div class="vars-body"><p class="muted">Used by every request in <b>Amarbank</b>. Collection variables and environments override these.</p><div class="vars-tools"><div class="seg" role="group" aria-label="Format"><button type="button" aria-pressed="true">Table</button><button type="button" aria-pressed="false">JSON</button><button type="button" aria-pressed="false">.env</button></div></div><table class="kv"><thead><tr><th class="check"><span class="visually-hidden">Enabled</span></th><th>Variable</th><th>Value</th><th class="del"><span class="visually-hidden">Remove</span></th></tr></thead><tbody><tr class="add"><td class="check"></td><td><input class="field" spellcheck="false" aria-label="Variable" placeholder="Add a variable"></td><td><input class="field" spellcheck="false" aria-label="Value" placeholder="Value"></td><td class="del"></td></tr></tbody></table></div>
+      </div>
+    </div>
+    <footer class="sh-foot"><button type="button" class="btn btn--quiet">Cancel</button><button type="button" class="btn btn--primary"><svg aria-hidden="true" class="ico"><use href="#i-check"/></svg>Save</button></footer>
+  </div>
+</div>
+<div class="backdrop" data-screen="env">
+  <div class="dialog sh wide" role="dialog" aria-modal="true" aria-label="Variables">
+    <div class="sh-head">
+      <span class="sh-tile sh-tile--plain"><svg aria-hidden="true" class="ico"><use href="#i-braces"/></svg></span>
+      <div class="sh-title"><h3>Variables</h3><p class="sh-sub">Amarbank</p></div>
+      <button type="button" class="icon-btn sh-close" aria-label="Close" title="Close"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="sh-body">
+      <div class="vars">
+        <ul>
+          <li><button type="button" aria-current="false">Globals</button></li>
+          <li class="group">Environments<button type="button" class="icon-btn" title="Add environment" aria-label="Add environment"><svg aria-hidden="true" class="ico"><use href="#i-plus"/></svg></button></li>
+          <li class="env-item"><button type="button" aria-current="false" title="Local">Local</button><button type="button" class="icon-btn row-more" title="More actions" aria-label="More actions for Local"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></li><li class="env-item"><button type="button" aria-current="true" title="Staging"><span class="env-dot" aria-hidden="true" style="--env-c: var(--tag-sunflower); --env-ink: var(--tag-sunflower-ink)"></span>Staging</button><button type="button" class="icon-btn row-more" title="More actions" aria-label="More actions for Staging"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></li><li class="env-item"><button type="button" aria-current="false" title="Production"><span class="env-dot" aria-hidden="true" style="--env-c: var(--tag-alizarin); --env-ink: var(--tag-alizarin-ink)"></span>Production</button><button type="button" class="icon-btn row-more" title="More actions" aria-label="More actions for Production"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></li>
+          <li class="group">Collection variables</li>
+          <li><button type="button" aria-current="false">trx-service</button></li><li><button type="button" aria-current="false">Centralized Login</button></li>
+        </ul>
+        <div class="vars-body"><div class="env-head"><input class="field" aria-label="Environment name" value="Staging"><div class="env-color"><button type="button" class="env-color-btn" title="Colour" aria-label="Environment colour: Sun Flower" style="--env-c: var(--tag-sunflower); --env-ink: var(--tag-sunflower-ink)"><span class="env-dot" aria-hidden="true"></span></button></div></div><div class="vars-tools"><div class="seg" role="group" aria-label="Format"><button type="button" aria-pressed="true">Table</button><button type="button" aria-pressed="false">JSON</button><button type="button" aria-pressed="false">.env</button></div></div><table class="kv"><thead><tr><th class="check"><span class="visually-hidden">Enabled</span></th><th>Variable</th><th>Value</th><th class="del"><span class="visually-hidden">Remove</span></th></tr></thead><tbody><tr class=""><td class="check"><input type="checkbox" aria-label="Enabled" checked></td><td><input class="field" spellcheck="false" aria-label="Variable" value="baseUrl"></td><td><input class="field" spellcheck="false" aria-label="Value" value="https://api.staging.example.test"></td><td class="del"><button type="button" class="icon-btn" title="Remove" aria-label="Remove row"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></td></tr><tr class=""><td class="check"><input type="checkbox" aria-label="Enabled" checked></td><td><input class="field" spellcheck="false" aria-label="Variable" value="currency"></td><td><input class="field" spellcheck="false" aria-label="Value" value="IDR"></td><td class="del"><button type="button" class="icon-btn" title="Remove" aria-label="Remove row"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></td></tr><tr class="add"><td class="check"></td><td><input class="field" spellcheck="false" aria-label="Variable" placeholder="Add a variable"></td><td><input class="field" spellcheck="false" aria-label="Value" placeholder="Value"></td><td class="del"></td></tr></tbody></table></div>
+      </div>
+    </div>
+    <footer class="sh-foot"><button type="button" class="btn btn--quiet">Cancel</button><button type="button" class="btn btn--primary"><svg aria-hidden="true" class="ico"><use href="#i-check"/></svg>Save</button></footer>
+  </div>
+</div>
+<div class="backdrop" data-screen="collection">
+  <div class="dialog sh wide" role="dialog" aria-modal="true" aria-label="Variables">
+    <div class="sh-head">
+      <span class="sh-tile sh-tile--plain"><svg aria-hidden="true" class="ico"><use href="#i-braces"/></svg></span>
+      <div class="sh-title"><h3>Variables</h3><p class="sh-sub">Amarbank</p></div>
+      <button type="button" class="icon-btn sh-close" aria-label="Close" title="Close"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="sh-body">
+      <div class="vars">
+        <ul>
+          <li><button type="button" aria-current="false">Globals</button></li>
+          <li class="group">Environments<button type="button" class="icon-btn" title="Add environment" aria-label="Add environment"><svg aria-hidden="true" class="ico"><use href="#i-plus"/></svg></button></li>
+          <li class="env-item"><button type="button" aria-current="false" title="Local">Local</button><button type="button" class="icon-btn row-more" title="More actions" aria-label="More actions for Local"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></li><li class="env-item"><button type="button" aria-current="false" title="Staging"><span class="env-dot" aria-hidden="true" style="--env-c: var(--tag-sunflower); --env-ink: var(--tag-sunflower-ink)"></span>Staging</button><button type="button" class="icon-btn row-more" title="More actions" aria-label="More actions for Staging"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></li><li class="env-item"><button type="button" aria-current="false" title="Production"><span class="env-dot" aria-hidden="true" style="--env-c: var(--tag-alizarin); --env-ink: var(--tag-alizarin-ink)"></span>Production</button><button type="button" class="icon-btn row-more" title="More actions" aria-label="More actions for Production"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></li>
+          <li class="group">Collection variables</li>
+          <li><button type="button" aria-current="true">trx-service</button></li><li><button type="button" aria-current="false">Centralized Login</button></li>
+        </ul>
+        <div class="vars-body"><p class="muted">Used by requests saved in <b>trx-service</b>. Environment values override these.</p><div class="vars-tools"><div class="seg" role="group" aria-label="Format"><button type="button" aria-pressed="true">Table</button><button type="button" aria-pressed="false">JSON</button><button type="button" aria-pressed="false">.env</button></div></div><table class="kv"><thead><tr><th class="check"><span class="visually-hidden">Enabled</span></th><th>Variable</th><th>Value</th><th class="del"><span class="visually-hidden">Remove</span></th></tr></thead><tbody><tr class=""><td class="check"><input type="checkbox" aria-label="Enabled" checked></td><td><input class="field" spellcheck="false" aria-label="Variable" value="pageSize"></td><td><input class="field" spellcheck="false" aria-label="Value" value="20"></td><td class="del"><button type="button" class="icon-btn" title="Remove" aria-label="Remove row"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></td></tr><tr class="add"><td class="check"></td><td><input class="field" spellcheck="false" aria-label="Variable" placeholder="Add a variable"></td><td><input class="field" spellcheck="false" aria-label="Value" placeholder="Value"></td><td class="del"></td></tr></tbody></table></div>
+      </div>
+    </div>
+    <footer class="sh-foot"><button type="button" class="btn btn--quiet">Cancel</button><button type="button" class="btn btn--primary"><svg aria-hidden="true" class="ico"><use href="#i-check"/></svg>Save</button></footer>
+  </div>
+</div>
+<script>
+  const go = (s) => {
+    if (!document.querySelector(`[data-screen="${s}"]`)) s = "globals";
+    document.querySelectorAll("[data-screen]").forEach((el) => (el.hidden = el.dataset.screen !== s));
+    document.querySelectorAll("[data-show]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.show === s)));
+    history.replaceState(null, "", `#${s}`);
+  };
+  document.querySelectorAll("[data-show]").forEach((b) => b.addEventListener("click", () => go(b.dataset.show)));
+  document.querySelectorAll("[data-theme-set]").forEach((b) => b.addEventListener("click", () => {
+    document.documentElement.dataset.theme = b.dataset.themeSet;
+    document.querySelectorAll("[data-theme-set]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  }));
+  go(location.hash.slice(1));
+</script>
+</body>
+</html>

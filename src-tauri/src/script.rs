@@ -222,6 +222,27 @@ pm.request.body.raw = JSON.stringify({ a: 1 });
     }
 
     #[test]
+    fn globals_are_read_and_kept() {
+        let mut input = post();
+        input["globals"] = json!({ "tenantId": "amarbank", "token": "g" });
+        let out = go(
+            r#"
+pm.globals.set("seen", pm.globals.get("tenantId"));
+postman.setGlobalVariable("legacy", 1);
+pm.globals.unset("token");
+pm.environment.set("token", pm.variables.get("token") === "abc" ? "env-wins" : "no");
+"#,
+            input,
+        );
+        let vars = out["vars"].as_array().unwrap();
+        assert_eq!(vars[0], json!({ "scope": "globals", "op": "set", "key": "seen", "value": "amarbank" }), "{out}");
+        assert_eq!(vars[1], json!({ "scope": "globals", "op": "set", "key": "legacy", "value": "1" }));
+        assert_eq!(vars[2], json!({ "scope": "globals", "op": "unset", "key": "token" }));
+        assert_eq!(vars[3]["value"], "env-wins");
+        assert!(out["logs"].as_array().unwrap().iter().all(|l| l["level"] != "warn"), "{out}");
+    }
+
+    #[test]
     fn no_environment_warns_instead_of_keeping() {
         let mut input = post();
         input["environment"] = J::Null;

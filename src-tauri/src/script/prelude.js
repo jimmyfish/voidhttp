@@ -105,12 +105,12 @@
   const environment = scope("environment", env && env.values, true, env ? null : "No environment is selected");
   environment.name = env ? env.name : undefined;
   const collectionVariables = scope("collectionVariables", input.collectionVariables, true, input.inCollection ? null : "This request is not saved in a collection");
-  const globals = scope("globals", {}, true, "voidHTTP has no global variables yet");
+  const globals = scope("globals", input.globals, true, null);
   // pm.variables: this send only, carried from the pre-request script into the post-response one
   const local = scope("variables", input.locals, false);
   const iterationData = scope("iterationData", {}, false);
 
-  /** Postman's lookup order, as voidHTTP resolves {{name}}: this run's values, then the environment, then the collection. */
+  /** Postman's lookup order, as voidHTTP resolves {{name}}: this run's values, then the environment, the collection, the project's globals. */
   const lookup = (k) => {
     for (const s of [local, environment, collectionVariables, globals]) if (s._map.has(k)) return s._map.get(k);
     return undefined;

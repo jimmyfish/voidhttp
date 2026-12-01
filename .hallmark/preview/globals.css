@@ -1,0 +1,9 @@
+/* Globals (preview): a plain item above the Environments group in the Variables dialog. No new app rules. */
+/* preview only: one screen at a time, under the preview bar */
+.backdrop[hidden] { display: none; }
+body { margin: 0; background: var(--color-paper-2); }
+.backdrop { top: 49px; }
+
+/* ports into Modals.css: the note above the format switch gets the same gap as an environment's name row
+   (.env-head, margin-bottom --space-sm); the collection note has the same squeeze today */
+.vars-body > p.muted { margin: 0 0 var(--space-sm); line-height: 1.5; }

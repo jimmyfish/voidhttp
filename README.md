@@ -74,6 +74,7 @@ You get 15 requests in 5 folders, with JSON, form and multipart bodies, bearer a
 - **Request tabs** with the response stacked below or split beside. Drag the divider until it feels right. Drag a tab along the strip to reorder it; pinned tabs stay in front.
 - **Collections** with nested folders, drag-to-reorder, collection variables and inline rename. One button collapses every collection and folder, and expands them again.
 - **Environments** with `{{variables}}`, a colour tag each so you never fire at prod by accident, and a picker right in the tabs bar, tinted with the active environment's colour, showing each environment's variable count, with Manage environments at the bottom. Nested variables work, and so do `{{$guid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}` and Postman's faker set (`{{$randomFirstName}}`, `{{$randomEmail}}`, `{{$randomCity}}` and 110 more, English only).
+- **Globals** per project, in the Variables dialog (⌘E): every request in the project sees them, and collection variables and environments override them.
 - **Edit variables your way**: as a table, as JSON, or as `.env` lines.
 
 ### <img src="docs/assets/icons/globe.svg" width="20" height="20" align="top" alt="" /> HTTP, done properly
@@ -96,7 +97,7 @@ You get 15 requests in 5 folders, with JSON, form and multipart bodies, bearer a
 
 Each HTTP request can have a **pre-request** script (runs before Send) and a **post-response** script (runs when the response lands), written with Postman's `pm` API.
 
-- `pm.environment`, `pm.collectionVariables` and `pm.variables` (`get`, `set`, `unset`, `replaceIn`). Changes save to the active environment or the request's collection.
+- `pm.environment`, `pm.collectionVariables`, `pm.globals` and `pm.variables` (`get`, `set`, `unset`, `replaceIn`). Changes save to the active environment, the request's collection or the project's globals.
 - Tweak the outgoing request: `pm.request.url`, `.method`, `.headers` (`add`, `upsert`, `remove`) and a text body.
 - `pm.test` with `pm.expect` (chai-ish: `equal`, `eql`, `include`, `match`, `property`, `keys`, `length`, `above`/`below`, `a`/`an` and friends) plus `pm.response.to.have.status` / `.header`. Old-school `tests["…"]`, `responseBody` and `postman.setEnvironmentVariable` still work too.
 - Results show in the **Tests** tab (pass/fail, with the failing assertion and its line) and the **Console** tab (`console.log`, variable changes, errors).
@@ -104,7 +105,7 @@ Each HTTP request can have a **pre-request** script (runs before Send) and a **p
 - **Sandboxed hard:** scripts run in an isolated QuickJS box with no network, no file and no app access, capped at 10 seconds and 64 MB. Post-response scripts see the first 8 MB of the body, and the Console keeps the first 1,000 lines.
 - **Folder and collection scripts** run around every request inside: collection first, then each folder, then the request's own. Tests and Console say which folder a line came from.
 - **Assert tab, no script needed:** rows like *Status code equals 201*, *Body `$.id` matches `^cus_`* or *Header `Content-Type` contains `json`*. Check the status code, status text, response time, body size, a header, or anything in the body by JSONPath, with equals, greater/less than, at least/at most, one of, contains, exists, is type, has length, matches, and their opposites. Expected values can use `{{variables}}`. The rows run after the post-response script, even with scripts turned off, and their results land in the same **Tests** tab. Each row also shows what the last send actually got. Postman and Insomnia exports turn them into `pm.test` lines.
-- **Not yet:** `pm.sendRequest`, `require()` libraries (lodash, CryptoJS…), cookies, and globals (`pm.globals.set` warns and keeps nothing).
+- **Not yet:** `pm.sendRequest`, `require()` libraries (lodash, CryptoJS…) and cookies.
 
 ### <img src="docs/assets/icons/waypoints.svg" width="20" height="20" align="top" alt="" /> GraphQL
 

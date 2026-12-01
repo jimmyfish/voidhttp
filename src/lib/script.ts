@@ -4,7 +4,7 @@ import { uid } from "./model";
 
 /** A variable change a script asked for; the app saves it to the environment or the collection. */
 export interface VarOp {
-  scope: "environment" | "collectionVariables";
+  scope: "environment" | "collectionVariables" | "globals";
   op: "set" | "unset" | "clear";
   key?: string;
   value?: string;
@@ -44,6 +44,7 @@ export async function runScript(
     response?: HttpResponse;
     environment?: Environment;
     collectionVariables?: KV[];
+    globals?: KV[];
     inCollection: boolean;
     requestId?: string;
     /** pm.variables set by the pre-request script, still there for the post-response one */
@@ -74,6 +75,7 @@ export async function runScript(
     },
     environment: ctx.environment ? { name: ctx.environment.name, values: values(ctx.environment.variables) } : null,
     collectionVariables: values(ctx.collectionVariables),
+    globals: values(ctx.globals),
     inCollection: ctx.inCollection,
     locals: ctx.locals ?? {},
   };

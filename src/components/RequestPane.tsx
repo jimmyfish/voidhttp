@@ -36,6 +36,7 @@ import { GqlQueryEditor, OPEN_GQL_LINE, type OpenGqlLine } from "./GqlPane";
 import { InheritedHeaders, ScriptOrder, authCount, useLevels } from "./Inherit";
 import { AuthEditor } from "./AuthEditor";
 import { AssertEditor } from "./AssertEditor";
+import { GLOBALS_ID } from "../lib/vars";
 import { OPEN_ASSERT, type OpenAssert } from "../lib/assert";
 
 type Section = "params" | "headers" | "body" | "query" | "auth" | "scripts" | "assert" | "settings";
@@ -50,6 +51,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
   // re-render when variables change so the unresolved hint and the address bar stay correct
   const activeEnvId = useStore((s) => s.activeEnvironmentId);
   const environments = useStore((s) => s.environments);
+  const globals = useStore((s) => s.globals);
   const collections = useStore((s) => s.collections);
   const st = useStore.getState(); // actions only
 
@@ -76,7 +78,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
   const inherit = { levels, self: "this request", saved };
   const authEditor = <AuthEditor auth={req.auth} onChange={(auth) => set({ auth })} inherit={inherit} tabId={tab.id} method={req.method} />;
 
-  // where a {{name}} in the address bar gets its value; the environment overrides the collection
+  // where a {{name}} in the address bar gets its value; the environment overrides the collection, the collection the globals
   const env = environments.find((e) => e.id === activeEnvId);
   // an example tab has no savedRef: its variables come from the collection that holds the example
   const varCol = col || exCol || undefined;
@@ -89,6 +91,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
   };
   let envVars: ReturnType<typeof byName> | undefined;
   let colVars: ReturnType<typeof byName> | undefined;
+  let globVars: ReturnType<typeof byName> | undefined;
   const lookup = (name: string): VarInfo => {
     const known = looked.get(name);
     if (known) return known;
@@ -99,17 +102,25 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
   const lookupOnce = (name: string): VarInfo => {
     envVars ??= byName(env?.variables);
     colVars ??= byName(varCol?.variables);
+    globVars ??= byName(globals);
     const hit = envVars.get(name);
     const colHit = colVars.get(name);
-    const v = hit ?? colHit;
+    const v = hit ?? colHit ?? globVars.get(name);
     // a tooltip shows the value: a small budget keeps a variable that grows on expansion cheap
-    if (v) return { kind: "value", value: resolve(v.value, scope, 0, 1 << 12), source: hit ? env!.name : `Collection · ${varCol?.name}`, secret: isSecretKey(name) };
+    if (v)
+      return {
+        kind: "value",
+        value: resolve(v.value, scope, 0, 1 << 12),
+        source: hit ? env!.name : colHit ? `Collection · ${varCol?.name}` : "Globals",
+        secret: isSecretKey(name),
+      };
     if (DYNAMIC.includes(name)) return { kind: "dynamic" };
-    const target = env ?? varCol;
+    // no environment and no collection: it can still go in the project's globals
+    const target = env ?? varCol ?? { id: GLOBALS_ID, name: "Globals" };
     return {
       kind: "missing",
-      addLabel: target ? `Add to ${target.name}` : "Open Variables",
-      onAdd: () => st.openModal({ kind: "environments", ...(target && { select: target.id, addVar: name }) }),
+      addLabel: `Add to ${target.name}`,
+      onAdd: () => st.openModal({ kind: "environments", select: target.id, addVar: name }),
     };
   };
 
