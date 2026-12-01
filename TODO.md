@@ -25,7 +25,7 @@ Paths in brackets point into the ApiArk repo.
 
 - [x] **Save response to file.** Download button on the response. [`components/response/response-panel.tsx`]
 - [x] **Response diff.** Snapshot a response, compare two side by side, line diff. We have Runs (flip between earlier responses) but no diff view. [`components/response/response-diff-dialog.tsx`, `lib/diff.ts`]
-- [ ] **Timing panel.** Theirs only shows size and transfer speed with a fast/slow rating. A real DNS / connect / TLS / first byte / download breakdown would beat it. [`components/response/timing-panel.tsx`]
+- [x] **Timing panel.** Theirs only shows size and transfer speed with a fast/slow rating. A real DNS / connect / TLS / first byte / download breakdown would beat it. [`components/response/timing-panel.tsx`]
 
 ## Code generation
 
@@ -50,7 +50,6 @@ Paths in brackets point into the ApiArk repo.
 ## Local tools (no cloud, fits our rules)
 
 - [ ] **Local mock server.** Serve a collection's saved responses from a local port (axum), with simulated latency and an error rate. [`src-tauri/src/mock/server.rs`, `components/mock/mock-server-dialog.tsx`]
-- [ ] **Scheduled monitors.** Run a collection on a cron schedule while the app is open, desktop notification on failure, optional webhook. [`src-tauri/src/scheduler/monitor.rs`, `components/scheduler/monitor-dialog.tsx`]
 - [ ] **API docs generation.** Render a collection as HTML and Markdown documentation, with a preview. [`src-tauri/src/docs/generator.rs`, `components/docs/docs-preview-dialog.tsx`]
 
 ## Storage and files

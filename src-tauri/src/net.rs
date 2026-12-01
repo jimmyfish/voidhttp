@@ -209,11 +209,10 @@ impl Net {
         connect_any(&ips, port).await
     }
 
-    /// Hands secure DNS and the proxy to a reqwest client; with both off the builder is untouched.
+    /// Hands our lookup and the proxy to a reqwest client. The lookup goes in even with secure DNS
+    /// off (it is then the Mac's resolver, as reqwest's own would be) so a send's DNS time is known.
     pub fn apply(self: &Arc<Self>, mut builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, String> {
-        if self.doh.is_some() {
-            builder = builder.dns_resolver(Arc::new(Resolve(self.clone())));
-        }
+        builder = builder.dns_resolver(Arc::new(Resolve(self.clone())));
         if let Some(p) = &self.proxy {
             let proxy = reqwest::Proxy::all(&p.url)
                 .map_err(|e| format!("Invalid proxy address: {e}"))?
@@ -283,7 +282,7 @@ async fn http_connect(mut stream: TcpStream, host: &str, port: u16, auth: Option
     }
 }
 
-/// reqwest's hook into `Net::lookup`.
+/// reqwest's hook into `Net::lookup`; it also stamps the send's DNS time (`timing.rs`).
 struct Resolve(Arc<Net>);
 
 impl reqwest::dns::Resolve for Resolve {
@@ -291,7 +290,9 @@ impl reqwest::dns::Resolve for Resolve {
         let net = self.0.clone();
         let host = name.as_str().to_string();
         Box::pin(async move {
-            let (ips, _) = net.lookup(&host).await?;
+            crate::timing::dns_start();
+            let (ips, source) = net.lookup(&host).await?;
+            crate::timing::dns_end(&source);
             let addrs: reqwest::dns::Addrs = Box::new(ips.into_iter().map(|ip| SocketAddr::new(ip, 0)));
             Ok(addrs)
         })

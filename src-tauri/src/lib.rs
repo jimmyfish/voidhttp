@@ -12,6 +12,7 @@ mod pubsub;
 mod script;
 mod store;
 mod sio;
+mod timing;
 mod ws;
 
 #[cfg(target_os = "macos")]

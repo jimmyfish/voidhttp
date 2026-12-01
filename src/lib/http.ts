@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { HttpResponse, RequestDef, RequestOptions, Settings } from "../types";
+import type { HttpResponse, RequestDef, RequestOptions, Settings, Timing } from "../types";
 import { resolve, type VarScope, resolveWithin } from "./vars";
 import { uid, withPathVars } from "./model";
 import { stripJsonComments } from "./jsonc";
@@ -94,22 +94,43 @@ export function prepare(request: RequestDef, scope: VarScope, budget?: number): 
   return { method: req.method, url, headers, body, ...(engine && { auth: engine }), ...(req.options && { options: req.options }) };
 }
 
+/** A send that got no response. String(e) is the message alone, as when the engine rejected with a string. */
+export class SendError extends Error {
+  readonly timing?: Timing;
+  constructor(message: string, timing?: Timing) {
+    super(message);
+    this.timing = timing;
+  }
+  override toString() {
+    return this.message;
+  }
+}
+
 export async function send(
   p: Prepared,
   settings: Settings,
   inflightId: string = uid(),
 ): Promise<HttpResponse> {
-  return invoke<HttpResponse>("send_request", {
-    request: {
-      id: inflightId,
-      method: p.method,
-      url: p.url,
-      headers: p.headers,
-      body: p.body,
-      auth: p.auth ?? null,
-      options: effectiveOptions(p.options, settings),
-    },
-  });
+  try {
+    return await invoke<HttpResponse>("send_request", {
+      request: {
+        id: inflightId,
+        method: p.method,
+        url: p.url,
+        headers: p.headers,
+        body: p.body,
+        auth: p.auth ?? null,
+        options: effectiveOptions(p.options, settings),
+      },
+    });
+  } catch (e) {
+    // the engine rejects with { message, timing? }
+    if (e && typeof e === "object" && typeof (e as { message?: unknown }).message === "string") {
+      const { message, timing } = e as { message: string; timing?: Timing };
+      throw new SendError(message, timing);
+    }
+    throw e;
+  }
 }
 
 export function cancel(inflightId: string): Promise<void> {

@@ -824,6 +824,33 @@ export interface HttpResponse {
   bodyEncoding: "utf8" | "base64";
   size: number;
   elapsedMs: number;
+  /** where the time went (src-tauri/src/timing.rs); missing on responses kept before 0.1.10 */
+  timing?: Timing;
+}
+
+/** One send's phases, in ms from its start. Only the last hop's phases: earlier ones (redirects, auth challenges) add up to beforeMs. */
+export interface Timing {
+  totalMs: number;
+  beforeMs: number;
+  redirects: number;
+  challenges: number;
+  /** the last hop reused a kept-alive connection: no dns, tcp or tls phase */
+  reused: boolean;
+  phases: TimingPhase[];
+  /** where the address came from, e.g. "system DNS" or "Cloudflare over HTTPS" */
+  dns?: string;
+  /** "TLS 1.3" or "TLS 1.2" */
+  tls?: string;
+  /** ip:port the response came from */
+  remote?: string;
+}
+
+export interface TimingPhase {
+  name: "dns" | "tcp" | "tls" | "wait" | "download";
+  startMs: number;
+  ms: number;
+  /** still running when the send ended: the phase a timeout or error hit */
+  open?: boolean;
 }
 
 export interface SavedRef {
@@ -859,6 +886,8 @@ export interface Tab {
   /** the last connection of a WebSocket tab, live while it is open */
   ws?: WsResult;
   error?: string;
+  /** how far a failed send got (shown with `error`) */
+  errorTiming?: Timing;
   /** what the pre-request and post-response scripts of the last send reported */
   scripts?: ScriptRun;
   /** The response came from history, not from a send in this tab. Cleared by the next send. */

@@ -93,6 +93,17 @@ pub struct HttpResponse {
     pub body_encoding: &'static str,
     pub size: usize,
     pub elapsed_ms: u64,
+    /// where the time went, phase by phase (timing.rs)
+    pub timing: crate::timing::Timing,
+}
+
+/// A send that got no response: the message, and how far it got before it failed.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendError {
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timing: Option<Box<crate::timing::Timing>>,
 }
 
 /// follow_redirects, insecure, HTTP/1.1 only (NTLM), the id of the client certificate in use
@@ -137,8 +148,19 @@ impl HttpState {
         let mut tls = crate::certs::tls_config(insecure, host, port)?;
         // reqwest leaves ALPN to a preconfigured rustls config
         tls.alpn_protocols = if http1 { vec![b"http/1.1".to_vec()] } else { vec![b"h2".to_vec(), b"http/1.1".to_vec()] };
+        // rustls' default session cache and no key log, each with a timing stamp (timing.rs)
+        tls.resumption = rustls::client::Resumption::store(Arc::new(crate::timing::TimedSessions::new()));
+        tls.key_log = Arc::new(crate::timing::TlsVersionLog);
         let policy = if follow_redirects {
-            redirect::Policy::limited(10)
+            // reqwest's limited(10), plus a timing stamp for each redirect it follows
+            redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= 10 {
+                    attempt.error("too many redirects")
+                } else {
+                    crate::timing::hop(crate::timing::Hop::Redirect);
+                    attempt.follow()
+                }
+            })
         } else {
             redirect::Policy::none()
         };
@@ -146,6 +168,7 @@ impl HttpState {
             .user_agent(USER_AGENT)
             .redirect(policy)
             .use_preconfigured_tls(tls)
+            .connector_layer(crate::timing::ConnectLayer)
             .cookie_provider(self.jar.clone());
         if http1 {
             builder = builder.http1_only();
@@ -177,22 +200,28 @@ impl Drop for InflightGuard<'_> {
 pub async fn send_request(
     state: State<'_, HttpState>,
     request: HttpRequest,
-) -> Result<HttpResponse, String> {
+) -> Result<HttpResponse, SendError> {
     let token = CancellationToken::new();
     state
         .inflight
         .lock()
-        .map_err(|e| e.to_string())?
+        .map_err(|e| SendError { message: e.to_string(), timing: None })?
         .insert(request.id.clone(), token.clone());
     let _guard = InflightGuard {
         state: &state,
         id: request.id.clone(),
     };
 
-    tokio::select! {
-        res = execute(&state, request) => res,
+    let trace = crate::timing::trace();
+    let res = tokio::select! {
+        res = crate::timing::run(trace.clone(), execute(&state, request)) => res,
         _ = token.cancelled() => Err("Request cancelled".into()),
-    }
+    };
+    // a failed send keeps the phases it got through; the one it failed in runs to now
+    res.map_err(|message| SendError {
+        message,
+        timing: trace.lock().ok().map(|t| t.timing(Instant::now(), None)).filter(|t| !t.phases.is_empty()).map(Box::new),
+    })
 }
 
 #[tauri::command]
@@ -211,6 +240,7 @@ async fn execute(state: &HttpState, req: HttpRequest) -> Result<HttpResponse, St
     let ntlm = matches!(req.auth, Some(EngineAuth::Ntlm { .. }));
     let client = state.client(req.options.follow_redirects, req.options.insecure, ntlm, &url)?;
 
+    crate::timing::begin();
     let started = Instant::now();
     let resp = match &req.auth {
         None | Some(EngineAuth::Awsv4 { .. }) => send_once(&client, &req, &method, &url, None).await?,
@@ -229,6 +259,7 @@ async fn execute(state: &HttpState, req: HttpRequest) -> Result<HttpResponse, St
                         None => at.path().to_string(),
                     };
                     let answer = crate::auth::digest::answer(&ch, username, password, method.as_str(), &uri, None)?;
+                    crate::timing::hop(crate::timing::Hop::Challenge);
                     send_once(&client, &req, &method, &at, Some(answer)).await?
                 }
                 None => first,
@@ -245,6 +276,7 @@ async fn execute(state: &HttpState, req: HttpRequest) -> Result<HttpResponse, St
                     // read the 401 to its end so the kept-alive connection carries the answer
                     drain(first).await;
                     let answer = crate::auth::ntlm::authenticate(&ch, username, password, domain, workstation)?;
+                    crate::timing::hop(crate::timing::Hop::Challenge);
                     send_once(&client, &req, &method, &at, Some(format!("NTLM {answer}"))).await?
                 }
                 None => first,
@@ -255,6 +287,7 @@ async fn execute(state: &HttpState, req: HttpRequest) -> Result<HttpResponse, St
     let status = resp.status();
     let http_version = format!("{:?}", resp.version());
     let final_url = resp.url().to_string();
+    let remote = resp.remote_addr().map(|a| a.to_string());
     let headers: Vec<Kv> = resp
         .headers()
         .iter()
@@ -265,7 +298,10 @@ async fn execute(state: &HttpState, req: HttpRequest) -> Result<HttpResponse, St
         .collect();
 
     let bytes = resp.bytes().await.map_err(describe_error)?;
-    let elapsed_ms = started.elapsed().as_millis() as u64;
+    crate::timing::body_end();
+    let ended = Instant::now();
+    let elapsed_ms = ended.duration_since(started).as_millis() as u64;
+    let timing = crate::timing::snapshot(ended, remote).unwrap_or_else(|| crate::timing::Trace::empty(started, ended));
     let size = bytes.len();
 
     let (body, body_encoding) = match String::from_utf8(bytes.to_vec()) {
@@ -286,6 +322,7 @@ async fn execute(state: &HttpState, req: HttpRequest) -> Result<HttpResponse, St
         body_encoding,
         size,
         elapsed_ms,
+        timing,
     })
 }
 
@@ -384,7 +421,9 @@ async fn send_once(
             }
         }
     }
-    client.execute(request).await.map_err(describe_error)
+    let resp = client.execute(request).await.map_err(describe_error)?;
+    crate::timing::headers();
+    Ok(resp)
 }
 
 /// Accepts `localhost:3000/x` or `example.com` like Postman does.
@@ -535,6 +574,61 @@ mod tests {
 
     fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
         head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim()))
+    }
+
+    /// Sends inside a timing trace, the way send_request does.
+    async fn timed(state: &HttpState, req: HttpRequest) -> HttpResponse {
+        crate::timing::run(crate::timing::trace(), execute(state, req)).await.unwrap()
+    }
+
+    fn names(res: &HttpResponse) -> Vec<&'static str> {
+        res.timing.phases.iter().map(|p| p.name).collect()
+    }
+
+    #[tokio::test]
+    async fn timing_fresh_then_reused_connection() {
+        let (url, conns) = serve(|_, _| "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".to_string()).await;
+        let state = HttpState::default();
+        let req = || HttpRequest { auth: None, ..get(&url, crate::auth::EngineAuth::Digest { username: String::new(), password: String::new() }) };
+        let first = timed(&state, req()).await;
+        // an IP address: no DNS; plain http: all of the connect is TCP
+        assert_eq!(names(&first), vec!["tcp", "wait", "download"]);
+        assert!(!first.timing.reused);
+        assert!(first.timing.remote.as_deref().is_some_and(|r| r.starts_with("127.0.0.1:")));
+        let second = timed(&state, req()).await;
+        assert_eq!(names(&second), vec!["wait", "download"]);
+        assert!(second.timing.reused);
+        assert_eq!(conns.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn timing_counts_redirects() {
+        let (url, _) = serve(|head, _| {
+            if head.starts_with("GET /ok ") {
+                "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".to_string()
+            } else {
+                "HTTP/1.1 302 Found\r\nLocation: /ok\r\nContent-Length: 0\r\n\r\n".to_string()
+            }
+        })
+        .await;
+        let req = HttpRequest { auth: None, ..get(&url, crate::auth::EngineAuth::Digest { username: String::new(), password: String::new() }) };
+        let res = timed(&HttpState::default(), req).await;
+        assert_eq!(res.status, 200);
+        assert_eq!(res.timing.redirects, 1);
+        // the last hop went out on the connection the redirect came over
+        assert!(res.timing.reused);
+        assert!(res.timing.phases[0].start_ms >= res.timing.before_ms);
+    }
+
+    /// Needs the network: `cargo test --lib timing_live -- --ignored`
+    #[tokio::test]
+    #[ignore]
+    async fn timing_live_https() {
+        let req = HttpRequest { auth: None, url: "https://example.com/".into(), ..get("", crate::auth::EngineAuth::Digest { username: String::new(), password: String::new() }) };
+        let res = timed(&HttpState::default(), req).await;
+        println!("{:#?}", res.timing);
+        assert_eq!(names(&res), vec!["dns", "tcp", "tls", "wait", "download"]);
+        assert!(res.timing.tls.is_some());
     }
 
     #[tokio::test]

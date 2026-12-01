@@ -26,6 +26,7 @@ import { scriptChain, settingsRefOf } from "../lib/inherit";
 import { useLevels } from "./Inherit";
 import { gqlErrors, isGql, type GqlError } from "../lib/graphql";
 import { OPEN_GQL_LINE, type OpenGqlLine } from "./GqlPane";
+import { TimingButton, TimingCard, failMessage } from "./Timing";
 
 /** Compare mode's tab names for an HTTP or GraphQL response. */
 const HTTP_LABELS = { body: "Body", groups: ["Headers"] };
@@ -84,7 +85,8 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       <>
         <div className="error-box" role="alert">
           <strong>Could not get a response</strong>
-          <span className="msg">{tab.error}</span>
+          <span className="msg">{failMessage(tab.error, tab.errorTiming)}</span>
+          {tab.errorTiming && tab.error !== "Request cancelled" && <TimingCard t={tab.errorTiming} />}
         </div>
       </>,
     );
@@ -159,9 +161,8 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
           {errors.length} {errors.length === 1 ? "error" : "errors"}
         </span>
       )}
-      <span className="dim">{res.elapsedMs} ms</span>
+      <TimingButton res={res} />
       <span className="dim">{formatBytes(res.size)}</span>
-      <span className="dim">{res.httpVersion.replace(/^HTTP\/([23])\.0$/, "HTTP/$1")}</span>
     </span>
   );
 

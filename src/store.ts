@@ -44,7 +44,7 @@ import {
   type DropWhere,
 } from "./lib/model";
 import { buildScope, fakeReady, type VarScope } from "./lib/vars";
-import { cancel, prepare, send } from "./lib/http";
+import { cancel, prepare, send, SendError } from "./lib/http";
 import { applyVarOps, runScript, withScriptRequest, type VarOp } from "./lib/script";
 import { checkAssertions } from "./lib/assert";
 import { levelsFor, scriptChain, settingsOf, tidyInherited, withInherited, type Level } from "./lib/inherit";
@@ -1172,12 +1172,14 @@ export const useStore = create<State>((set, get) => {
       } catch (e) {
         subStarting.delete(inflightId);
         const error = String(e);
+        const errorTiming = e instanceof SendError ? e.timing : undefined;
         applyToProject(pid, (d) => ({
           tabs: patchTab(d.tabs, tabId, (t) => ({
             ...t,
             inflightId: undefined,
             response: undefined,
             error,
+            errorTiming,
             fromHistory: undefined,
             scripts: run.logs.length ? run : undefined,
           })),

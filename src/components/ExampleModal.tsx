@@ -85,9 +85,10 @@ export function ExampleModal({
     const masked = applyMasks(request, response, chosen, style);
     const out = masked.response;
     // a saved call is finished: the call id and the open send side belong to a live tab only
+    // timing stays out of the collection: it describes one send, and names the server's address
     const kept: Pick<Example, "response" | "grpc"> = isGrpcResult(out)
       ? { grpc: { ...out, callId: undefined, sendOpen: undefined } }
-      : { response: out };
+      : { response: { ...out, timing: undefined } };
     s.saveExample(ref, {
       id: uid(),
       name: name.trim(),

@@ -33,6 +33,7 @@ export {
   CopyPlus,
   CopyX,
   CornerDownLeft,
+  CornerDownRight,
   Cloud,
   Download,
   Ellipsis,
