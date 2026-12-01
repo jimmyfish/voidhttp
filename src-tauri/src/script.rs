@@ -222,6 +222,18 @@ pm.request.body.raw = JSON.stringify({ a: 1 });
     }
 
     #[test]
+    fn app_globals_are_read_last() {
+        let mut input = post();
+        input["globals"] = json!({ "tenantId": "amarbank" });
+        input["appGlobals"] = json!({ "tenantId": "app", "myApiKey": "k1" });
+        let out = go(
+            r#"pm.environment.set("seen", pm.variables.get("tenantId") + "," + pm.variables.get("myApiKey") + "," + pm.variables.replaceIn("{{myApiKey}}"));"#,
+            input,
+        );
+        assert_eq!(out["vars"][0]["value"], "amarbank,k1,k1", "{out}");
+    }
+
+    #[test]
     fn globals_are_read_and_kept() {
         let mut input = post();
         input["globals"] = json!({ "tenantId": "amarbank", "token": "g" });

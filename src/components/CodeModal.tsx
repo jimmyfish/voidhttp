@@ -19,6 +19,8 @@ export function CodeModal({ tabId, onClose }: { tabId: string; onClose: () => vo
   const st = useStore.getState();
   const tab = useStore((s) => s.tabs.find((t) => t.id === tabId));
   const environments = useStore((s) => s.environments);
+  const shared = useStore((s) => s.appEnvironments);
+  const projectName = useStore((s) => s.projects.find((p) => p.id === s.currentProjectId)?.name);
   const workspaceEnv = useStore((s) => s.activeEnvironmentId);
   const settings = useStore((s) => s.settings);
   const setSettings = useStore((s) => s.setSettings);
@@ -27,7 +29,7 @@ export function CodeModal({ tabId, onClose }: { tabId: string; onClose: () => vo
   const [envId, setEnvId] = useState<string>(workspaceEnv ?? "");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const envName = environments.find((e) => e.id === envId)?.name;
+  const envName = (environments.find((e) => e.id === envId) ?? shared.find((e) => e.id === envId))?.name;
 
   useEffect(() => {
     if (!tab) return;
@@ -51,7 +53,7 @@ export function CodeModal({ tabId, onClose }: { tabId: string; onClose: () => vo
       live = false;
     };
     // the request, the language, the environment and the app's request settings shape the code
-  }, [tab?.request, lang, envId, settings.timeoutMs, settings.followRedirects, settings.insecure]);
+  }, [tab?.request, lang, envId, settings.timeoutMs, settings.followRedirects, settings.insecure, environments, shared]);
 
   const html = useMemo(() => highlightLines(code, code.length > 200_000 ? false : "js"), [code]);
 
@@ -78,7 +80,7 @@ export function CodeModal({ tabId, onClose }: { tabId: string; onClose: () => vo
             ))}
           </Select>
           <div className="cg-env">
-            <EnvMenu environments={environments} activeId={envId || null} onPick={(id) => setEnvId(id ?? "")} workspaceId={workspaceEnv ?? null} label="Environment for this code" />
+            <EnvMenu environments={environments} shared={shared} projectName={projectName} activeId={envId || null} onPick={(id) => setEnvId(id ?? "")} workspaceId={workspaceEnv ?? null} label="Environment for this code" />
           </div>
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
             <X {...ico} />

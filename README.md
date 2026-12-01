@@ -75,6 +75,7 @@ You get 15 requests in 5 folders, with JSON, form and multipart bodies, bearer a
 - **Collections** with nested folders, drag-to-reorder, collection variables and inline rename. One button collapses every collection and folder, and expands them again.
 - **Environments** with `{{variables}}`, a colour tag each so you never fire at prod by accident, and a picker right in the tabs bar, tinted with the active environment's colour, showing each environment's variable count, with Manage environments at the bottom. Nested variables work, and so do `{{$guid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}` and Postman's faker set (`{{$randomFirstName}}`, `{{$randomEmail}}`, `{{$randomCity}}` and 110 more, English only).
 - **Globals** per project, in the Variables dialog (⌘E): every request in the project sees them, and collection variables and environments override them.
+- **Variables for all projects.** The bottom of the Variables dialog is "All projects": globals every request in every project sees (a project's own globals, collection variables and environments override them), and environments every project can pick from its environment picker, under its own. On Home, ⌘E opens just that part.
 - **Edit variables your way**: as a table, as JSON, or as `.env` lines.
 
 ### <img src="docs/assets/icons/globe.svg" width="20" height="20" align="top" alt="" /> HTTP, done properly
@@ -97,7 +98,7 @@ You get 15 requests in 5 folders, with JSON, form and multipart bodies, bearer a
 
 Each HTTP request can have a **pre-request** script (runs before Send) and a **post-response** script (runs when the response lands), written with Postman's `pm` API.
 
-- `pm.environment`, `pm.collectionVariables`, `pm.globals` and `pm.variables` (`get`, `set`, `unset`, `replaceIn`). Changes save to the active environment, the request's collection or the project's globals.
+- `pm.environment`, `pm.collectionVariables`, `pm.globals` and `pm.variables` (`get`, `set`, `unset`, `replaceIn`). Changes save to the active environment (a project's own or one for all projects), the request's collection or the project's globals; `pm.variables` also reads the globals for all projects, last.
 - Tweak the outgoing request: `pm.request.url`, `.method`, `.headers` (`add`, `upsert`, `remove`) and a text body.
 - `pm.test` with `pm.expect` (chai-ish: `equal`, `eql`, `include`, `match`, `property`, `keys`, `length`, `above`/`below`, `a`/`an` and friends) plus `pm.response.to.have.status` / `.header`. Old-school `tests["…"]`, `responseBody` and `postman.setEnvironmentVariable` still work too.
 - Results show in the **Tests** tab (pass/fail, with the failing assertion and its line) and the **Console** tab (`console.log`, variable changes, errors).

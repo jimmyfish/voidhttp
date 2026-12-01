@@ -1,8 +1,10 @@
 /* WsResponse.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
-.code .l { display: block; padding-right: var(--space-md); white-space: pre-wrap; word-break: break-word; padding-left: 52px; text-indent: -52px; }
+/* the line number sits in the 52px gutter, out of the text's flow: an inline number would give the browser a break
+   right after it, and a long unbroken value (a token) would wrap whole onto the next row, leaving the number alone */
+.code .l { position: relative; display: block; padding-right: var(--space-md); white-space: pre-wrap; word-break: break-word; padding-left: 52px; }
 .code .l::before {
-  counter-increment: ln; content: counter(ln); display: inline-block; width: 40px; margin-right: var(--space-sm);
-  text-align: right; text-indent: 0; color: var(--color-gutter); font-variant-numeric: tabular-nums;
+  counter-increment: ln; content: counter(ln); position: absolute; left: 0; top: 0; width: 40px;
+  text-align: right; color: var(--color-gutter); font-variant-numeric: tabular-nums;
 }
 .code .l:empty::after { content: ""; }
 /* a binary frame: a small tag in front of the hex preview */

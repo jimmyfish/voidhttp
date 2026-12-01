@@ -1,0 +1,49 @@
+/* App variables (preview): globals and environments for all projects, beside each project's own. */
+/* preview only: one screen at a time, under the preview bar */
+.backdrop[hidden], .av-stage[hidden] { display: none; }
+body { margin: 0; background: var(--color-paper-2); }
+.backdrop { top: 49px; }
+.vars-body > p.muted { margin: 0 0 var(--space-sm); line-height: 1.5; }
+
+/* the sidebar's two scopes: the open project first, then All projects at the bottom (its values are the ones overridden) */
+.vars li.scope {
+  display: flex; align-items: center; gap: var(--space-2xs); padding: var(--space-xs) var(--space-sm) var(--space-3xs);
+  color: var(--color-ink); font-size: var(--text-sm); font-weight: 700;
+}
+.vars li.scope .ico { width: 14px; height: 14px; color: var(--color-muted); }
+.vars li.scope--app { margin-top: var(--space-md); padding-top: var(--space-sm); border-top: 1px solid var(--color-rule); }
+.vars ul > li.scope--app:first-child { margin-top: 0; padding-top: var(--space-xs); border-top: none; }
+/* "All projects" said where it applies, beside the note */
+.av-badge { display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; padding: 0 7px; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-link); font-size: var(--text-xs); font-weight: 600; vertical-align: 1px; }
+.av-badge .ico { width: 12px; height: 12px; }
+
+/* picker screens: a slice of the tabs bar with the menu open */
+.av-stage { padding: var(--space-xl); }
+.av-strip { position: relative; display: flex; align-items: center; gap: var(--space-md); max-width: 640px; min-height: 48px; padding: 0 var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper); }
+.av-proj { display: inline-flex; align-items: center; gap: var(--space-2xs); font-weight: 600; }
+.av-proj .ico { width: 16px; height: 16px; color: var(--color-muted); }
+.av-strip .env-group { margin-left: auto; }
+.av-strip .env-menu { position: absolute; }
+.av-grp { display: flex; align-items: center; gap: 6px; padding: var(--space-2xs) var(--space-sm) 2px; color: var(--color-muted); font-size: var(--text-xs); font-weight: 600; }
+.av-grp .ico { width: 12px; height: 12px; }
+.av-cap { max-width: 640px; margin: 340px 0 0; color: var(--color-muted); font-size: var(--text-sm); }
+
+/* which value wins: the lookup, top down */
+.av-order { max-width: 720px; padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper); }
+.av-order h3 { margin: 0 0 var(--space-2xs); font-size: var(--text-lg); }
+.av-order code { font: var(--text-code) var(--font-mono); }
+.av-order ol { margin: var(--space-md) 0; padding: 0; list-style: none; border: 1px solid var(--color-rule); border-radius: 10px; }
+.av-order li { display: grid; grid-template-columns: 190px 170px 1fr 60px; align-items: center; gap: var(--space-sm); min-height: 44px; padding: 0 var(--space-md); color: var(--color-muted); }
+.av-order li + li { border-top: 1px solid var(--color-rule); }
+.av-order li.is-hit { color: var(--color-ink); background: var(--color-accent-soft); }
+.av-order .av-layer { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.av-order .av-where { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-sm); }
+.av-order .av-where .ico { width: 12px; height: 12px; }
+.av-order li code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.av-order li.is-hidden code { text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 50%, transparent); }
+.av-order .av-mark { font-size: var(--text-xs); font-weight: 600; text-align: right; }
+.av-order li.is-hit .av-mark { color: var(--color-link); }
+
+/* the Home screen under the dialog (preview only) */
+.av-home[hidden] { display: none; }
+.av-home-hint { position: fixed; left: var(--space-md); bottom: var(--space-md); color: var(--color-muted); font-size: var(--text-sm); }

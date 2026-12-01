@@ -911,6 +911,8 @@ export interface Settings {
   /** Soft-wrap long lines in the request body editor (default off) and the response body (default on). */
   wrapRequestBody?: boolean;
   wrapResponseBody?: boolean;
+  /** Soft-wrap long lines in the Variables dialog's JSON and .env views (default off). */
+  wrapVariables?: boolean;
   /** How static response bodies open: Pretty (default), Raw or Table; remembered between responses and launches. */
   responseView?: "pretty" | "raw" | "table";
   /** Request descriptions show their first line only (default on); remembered app-wide. */
@@ -1003,6 +1005,10 @@ export interface WorkspaceV2 {
   version: 2;
   settings: Settings;
   projects: (ProjectMeta & Pick<ProjectData, "collections" | "environments" | "activeEnvironmentId"> & { globals?: KV[] })[];
+  /** variables every project shares, always on, under each project's own globals */
+  appGlobals?: KV[];
+  /** environments every project can pick, beside its own */
+  appEnvironments?: Environment[];
 }
 
 /** session.json, version 2: what was open, per project. */

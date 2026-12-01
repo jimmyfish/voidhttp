@@ -87,6 +87,8 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
   // re-render when variables change, so a {{var}} in the address resolves to the right schema
   useStore((s) => s.activeEnvironmentId);
   useStore((s) => s.environments);
+  useStore((s) => s.appEnvironments);
+  useStore((s) => s.appGlobals);
   const st = useStore.getState(); // actions only
 
   const req = tab.request;

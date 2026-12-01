@@ -53,6 +53,8 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
   const activeEnvId = useStore((s) => s.activeEnvironmentId);
   const environments = useStore((s) => s.environments);
   const globals = useStore((s) => s.globals);
+  const appGlobals = useStore((s) => s.appGlobals);
+  const appEnvironments = useStore((s) => s.appEnvironments);
   const collections = useStore((s) => s.collections);
   const st = useStore.getState(); // actions only
 
@@ -82,8 +84,9 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
   const inherit = { levels, self: "this request", saved };
   const authEditor = <AuthEditor auth={req.auth} onChange={(auth) => set({ auth })} inherit={inherit} tabId={tab.id} method={req.method} />;
 
-  // where a {{name}} in the address bar gets its value; the environment overrides the collection, the collection the globals
-  const env = environments.find((e) => e.id === activeEnvId);
+  // where a {{name}} in the address bar gets its value; the environment overrides the collection, the collection the
+  // project's globals, those the globals every project shares
+  const env = environments.find((e) => e.id === activeEnvId) ?? appEnvironments.find((e) => e.id === activeEnvId);
   // an example tab has no savedRef: its variables come from the collection that holds the example
   const varCol = col || exCol || undefined;
   // once per name per render: the address bar asks for every {{token}}, and a URL may repeat one many times
@@ -96,6 +99,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
   let envVars: ReturnType<typeof byName> | undefined;
   let colVars: ReturnType<typeof byName> | undefined;
   let globVars: ReturnType<typeof byName> | undefined;
+  let appVars: ReturnType<typeof byName> | undefined;
   const lookup = (name: string): VarInfo => {
     const known = looked.get(name);
     if (known) return known;
@@ -107,15 +111,17 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
     envVars ??= byName(env?.variables);
     colVars ??= byName(varCol?.variables);
     globVars ??= byName(globals);
+    appVars ??= byName(appGlobals);
     const hit = envVars.get(name);
     const colHit = colVars.get(name);
-    const v = hit ?? colHit ?? globVars.get(name);
+    const globHit = globVars.get(name);
+    const v = hit ?? colHit ?? globHit ?? appVars.get(name);
     // a tooltip shows the value: a small budget keeps a variable that grows on expansion cheap
     if (v)
       return {
         kind: "value",
         value: resolve(v.value, scope, 0, 1 << 12),
-        source: hit ? env!.name : colHit ? `Collection · ${varCol?.name}` : "Globals",
+        source: hit ? env!.name : colHit ? `Collection · ${varCol?.name}` : globHit ? "Globals" : "Globals · All projects",
         secret: isSecretKey(name),
       };
     if (DYNAMIC.includes(name)) return { kind: "dynamic" };
@@ -656,7 +662,7 @@ export function ScriptsEditor({
   hint?: ReactNode;
 }) {
   const runScripts = useStore((s) => s.settings.runScripts !== false);
-  const envName = useStore((s) => s.environments.find((e) => e.id === s.activeEnvironmentId)?.name);
+  const envName = useStore((s) => (s.environments.find((e) => e.id === s.activeEnvironmentId) ?? s.appEnvironments.find((e) => e.id === s.activeEnvironmentId))?.name);
   const openModal = useStore((s) => s.openModal);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);

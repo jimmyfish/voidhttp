@@ -52,6 +52,7 @@ export {
   Folder,
   FolderOpen,
   FolderPlus,
+  Globe,
   History as HistoryIcon,
   House,
   Info,

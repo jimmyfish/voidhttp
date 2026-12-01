@@ -271,6 +271,11 @@ interface State extends ProjectData {
   setEnvironments(envs: Environment[]): void;
   /** the open project's globals */
   setGlobals(globals: KV[]): void;
+  /** Variables every project shares, always on, under each project's own globals. */
+  appGlobals: KV[];
+  /** Environments every project can pick, beside its own. */
+  appEnvironments: Environment[];
+  setAppVariables(globals: KV[], environments: Environment[]): void;
   setActiveEnvironment(id: string | null): void;
   setSettings(s: Partial<Settings>): void;
   clearHistory(): void;
@@ -287,6 +292,10 @@ const emptyData = (): ProjectData => ({
   tabs: [],
   activeTabId: null,
 });
+
+/** The environment `id` names: one of the project's own, or one every project shares. */
+export const envOf = (d: Pick<ProjectData, "environments">, id: string | null | undefined): Environment | undefined =>
+  id ? (d.environments.find((e) => e.id === id) ?? useStore.getState().appEnvironments.find((e) => e.id === id)) : undefined;
 
 /** The open project's data, read off the top of the state. */
 const liveData = (s: ProjectData): ProjectData => ({
@@ -567,6 +576,8 @@ export const useStore = create<State>((set, get) => {
     loaded: false,
     saveBlocked: false,
     ...emptyData(),
+    appGlobals: [],
+    appEnvironments: [],
     settings: DEFAULT_SETTINGS,
     modal: null,
     toast: null,
@@ -638,6 +649,8 @@ export const useStore = create<State>((set, get) => {
           projects,
           stash: data,
           settings: { ...DEFAULT_SETTINGS, ...ws?.settings },
+          appGlobals: Array.isArray(ws?.appGlobals) ? ws.appGlobals : [],
+          appEnvironments: Array.isArray(ws?.appEnvironments) ? ws.appEnvironments : [],
           openProjectIds: session.openProjectIds.filter((id) => known.has(id)),
         });
         const target = session.currentProjectId && known.has(session.currentProjectId) ? session.currentProjectId : null;
@@ -912,8 +925,8 @@ export const useStore = create<State>((set, get) => {
       // an example tab has no savedRef, but its variables still come from the collection that holds it
       const colId = tab?.savedRef?.collectionId ?? tab?.example?.collectionId ?? tab?.settings?.collectionId;
       const col = colId ? s.collections.find((c) => c.id === colId) : undefined;
-      const env = s.environments.find((e) => e.id === (envId ?? s.activeEnvironmentId));
-      return buildScope(s.globals, col?.variables, env?.variables);
+      const env = envOf(s, envId ?? s.activeEnvironmentId);
+      return buildScope(s.appGlobals, s.globals, col?.variables, env?.variables);
     },
 
     oauthTokens: {},
@@ -1068,13 +1081,16 @@ export const useStore = create<State>((set, get) => {
       const scriptCtx = () => {
         const d = projectOf(pid);
         const col = d?.collections.find((c) => c.id === colId);
-        return { environment: d?.environments.find((e) => e.id === envId), collectionVariables: col?.variables, globals: d?.globals, inCollection: !!col, requestId: ref };
+        return { environment: d && envOf(d, envId), collectionVariables: col?.variables, globals: d?.globals, appGlobals: get().appGlobals, inCollection: !!col, requestId: ref };
       };
       const saveVars = (ops: VarOp[]) => {
         const env = ops.filter((o) => o.scope === "environment");
         const col = ops.filter((o) => o.scope === "collectionVariables");
         const glob = ops.filter((o) => o.scope === "globals");
         if (!env.length && !col.length && !glob.length) return;
+        // pm.environment writes to the environment picked at Send, a project's own or one every project shares
+        if (env.length && get().appEnvironments.some((e) => e.id === envId))
+          set((st) => ({ appEnvironments: st.appEnvironments.map((e) => (e.id === envId ? { ...e, variables: applyVarOps(e.variables, env) } : e)) }));
         applyToProject(pid, (d) => ({
           ...(glob.length && { globals: applyVarOps(d.globals, glob) }),
           ...(env.length && { environments: d.environments.map((e) => (e.id === envId ? { ...e, variables: applyVarOps(e.variables, env) } : e)) }),
@@ -1113,7 +1129,7 @@ export const useStore = create<State>((set, get) => {
 
       try {
         const d = projectOf(pid);
-        const scope = buildScope(d?.globals, d?.collections.find((c) => c.id === colId)?.variables, d?.environments.find((e) => e.id === envId)?.variables);
+        const scope = buildScope(get().appGlobals, d?.globals, d?.collections.find((c) => c.id === colId)?.variables, d ? envOf(d, envId)?.variables : undefined);
         for (const [k, v] of Object.entries(locals)) scope.set(k, v);
         await fakeReady(toSend, scope);
         // a subscription goes out over a WebSocket from here: no response, so no post-response scripts or assertions
@@ -1144,7 +1160,7 @@ export const useStore = create<State>((set, get) => {
           if (asserts.length) {
             // after the scripts: an expected `{{value}}` reads what they just set
             const d = projectOf(pid);
-            const scope = buildScope(d?.globals, d?.collections.find((c) => c.id === colId)?.variables, d?.environments.find((e) => e.id === envId)?.variables);
+            const scope = buildScope(get().appGlobals, d?.globals, d?.collections.find((c) => c.id === colId)?.variables, d ? envOf(d, envId)?.variables : undefined);
             for (const [k, v] of Object.entries(locals)) scope.set(k, v);
             done.tests.push(...checkAssertions(asserts, response, scope));
           }
@@ -2246,8 +2262,21 @@ export const useStore = create<State>((set, get) => {
     setEnvironments(environments) {
       set((s) => ({
         environments,
-        activeEnvironmentId: environments.some((e) => e.id === s.activeEnvironmentId) ? s.activeEnvironmentId : null,
+        activeEnvironmentId: environments.some((e) => e.id === s.activeEnvironmentId) || s.appEnvironments.some((e) => e.id === s.activeEnvironmentId) ? s.activeEnvironmentId : null,
       }));
+    },
+
+    setAppVariables(appGlobals, appEnvironments) {
+      set((s) => {
+        // a removed shared environment stops being the picked one in every project
+        const gone = new Set(s.appEnvironments.filter((e) => !appEnvironments.some((x) => x.id === e.id)).map((e) => e.id));
+        const unpick = <T extends { activeEnvironmentId: string | null }>(d: T): T => (d.activeEnvironmentId && gone.has(d.activeEnvironmentId) ? { ...d, activeEnvironmentId: null } : d);
+        return {
+          appGlobals,
+          appEnvironments,
+          ...(gone.size && { activeEnvironmentId: unpick(s).activeEnvironmentId, stash: Object.fromEntries(Object.entries(s.stash).map(([k, d]) => [k, unpick(d)])) }),
+        };
+      });
     },
 
     setGlobals(globals) {
@@ -2304,6 +2333,8 @@ const refs = (s: State) => ({
   environments: s.environments,
   globals: s.globals,
   activeEnvironmentId: s.activeEnvironmentId,
+  appGlobals: s.appGlobals,
+  appEnvironments: s.appEnvironments,
   history: s.history,
   tabs: s.tabs,
   activeTabId: s.activeTabId,
@@ -2317,11 +2348,13 @@ persist(
   "workspace",
   (s) => {
     const r = refs(s);
-    return { settings: r.settings, projects: r.projects, stash: r.stash, current: r.current, collections: r.collections, environments: r.environments, globals: r.globals, activeEnvironmentId: r.activeEnvironmentId };
+    return { settings: r.settings, projects: r.projects, stash: r.stash, current: r.current, collections: r.collections, environments: r.environments, globals: r.globals, activeEnvironmentId: r.activeEnvironmentId, appGlobals: r.appGlobals, appEnvironments: r.appEnvironments };
   },
   (v): WorkspaceV2 => ({
     version: 2,
     settings: v.settings,
+    ...(v.appGlobals.length && { appGlobals: v.appGlobals }),
+    ...(v.appEnvironments.length && { appEnvironments: v.appEnvironments }),
     projects: v.projects.map((p) => {
       const d = dataOf(v as Refs, p.id);
       return { ...p, collections: d.collections, environments: d.environments, ...(d.globals.length && { globals: d.globals }), activeEnvironmentId: d.activeEnvironmentId };

@@ -56,7 +56,7 @@ Paths in brackets point into the ApiArk repo.
 ## Storage and files
 
 - [ ] **Secret environment variables.** Variables flagged as secret in the environment file. Ours blank secrets only on export. [`models/environment.rs`: `secrets`]
-- [ ] **Global environment scope** next to project environments. [`models/environment.rs`: `EnvironmentScope`]
+- [x] **Global environment scope** next to project environments. Ours: an "All projects" part of Variables with its own globals (always on, under each project's) and environments every project can pick. [`models/environment.rs`: `EnvironmentScope`]
 
 ## Import and export
 

@@ -6,6 +6,7 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 
 ### Added
 
+- **Globals and environments for all projects.** The Variables dialog (⌘E) ends with an "All projects" part, below the project's own. Its **Globals** are seen by every request in every project, under everything a project sets: a `{{name}}` is looked up in the picked environment, then collection variables, then the project's globals, then these. Its **Environments** (a shared "Local", say) show in every project's environment picker under an "All projects" heading, after the project's own, and are used only while picked; `pm.environment.set` writes to whichever one is picked. On Home, ⌘E opens only the part for all projects. The address bar's tooltip names where a value came from ("Globals · All projects"), and Generate code can pick a shared environment too.
 - **GraphQL subscriptions.** When the picked operation is a `subscription`, Send becomes **Subscribe**. It opens a WebSocket to the request URL (`http` becomes `ws`, `https` becomes `wss`) and speaks `graphql-ws` (subprotocol `graphql-transport-ws`). While subscribed, the button becomes a red **Unsubscribe** and the method, URL and operation lock. Settings gets a Subscriptions group with four rows:
   - Protocol: graphql-ws, or Legacy for Apollo's `subscriptions-transport-ws`
   - Subscription URL, for subscriptions on another host or path

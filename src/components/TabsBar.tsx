@@ -27,6 +27,8 @@ export function TabsBar() {
   const activeTabId = useStore((s) => s.activeTabId);
   const environments = useStore((s) => s.environments);
   const activeEnvironmentId = useStore((s) => s.activeEnvironmentId);
+  const sharedEnvironments = useStore((s) => s.appEnvironments);
+  const projectName = useStore((s) => s.projects.find((p) => p.id === s.currentProjectId)?.name);
   const sidebarHidden = useStore((s) => !!s.settings.sidebarHidden);
   const s = useStore.getState(); // actions only
   const pins = tabs.filter((t) => t.pinned);
@@ -251,6 +253,8 @@ export function TabsBar() {
 
       <EnvMenu
         environments={environments}
+        shared={sharedEnvironments}
+        projectName={projectName}
         activeId={activeEnvironmentId}
         onPick={(id) => s.setActiveEnvironment(id)}
         onManage={() => s.openModal({ kind: "environments" })}

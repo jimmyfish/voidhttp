@@ -45,6 +45,8 @@ export async function runScript(
     environment?: Environment;
     collectionVariables?: KV[];
     globals?: KV[];
+    /** the globals every project shares, read only */
+    appGlobals?: KV[];
     inCollection: boolean;
     requestId?: string;
     /** pm.variables set by the pre-request script, still there for the post-response one */
@@ -76,6 +78,7 @@ export async function runScript(
     environment: ctx.environment ? { name: ctx.environment.name, values: values(ctx.environment.variables) } : null,
     collectionVariables: values(ctx.collectionVariables),
     globals: values(ctx.globals),
+    appGlobals: values(ctx.appGlobals),
     inCollection: ctx.inCollection,
     locals: ctx.locals ?? {},
   };

@@ -106,14 +106,16 @@
   environment.name = env ? env.name : undefined;
   const collectionVariables = scope("collectionVariables", input.collectionVariables, true, input.inCollection ? null : "This request is not saved in a collection");
   const globals = scope("globals", input.globals, true, null);
+  // the globals every project shares: read through pm.variables and {{name}}, never written by a script
+  const appGlobals = new Map(Object.entries(input.appGlobals || {}));
   // pm.variables: this send only, carried from the pre-request script into the post-response one
   const local = scope("variables", input.locals, false);
   const iterationData = scope("iterationData", {}, false);
 
-  /** Postman's lookup order, as voidHTTP resolves {{name}}: this run's values, then the environment, the collection, the project's globals. */
+  /** Postman's lookup order, as voidHTTP resolves {{name}}: this run's values, then the environment, the collection, the project's globals, the app's. */
   const lookup = (k) => {
     for (const s of [local, environment, collectionVariables, globals]) if (s._map.has(k)) return s._map.get(k);
-    return undefined;
+    return appGlobals.get(k);
   };
   const dynamic = (n) => {
     if (n === "$guid" || n === "$randomUUID") return uuid();

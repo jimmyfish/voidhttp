@@ -9,6 +9,8 @@ export type VarScope = Map<string, string>;
 
 /** The Variables dialog's id for the project's globals (environments and collections have uid ids). */
 export const GLOBALS_ID = "globals";
+/** The Variables dialog's id for the globals every project shares. */
+export const APP_GLOBALS_ID = "app-globals";
 
 /** Collection vars first, environment overrides (Postman precedence). */
 export function buildScope(...layers: (KV[] | undefined)[]): VarScope {

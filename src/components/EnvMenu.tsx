@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Environment } from "../types";
 import { envStyle } from "../lib/tags";
 import { KEYS } from "../shortcuts";
-import { Braces, Check, ChevronDown, SlidersHorizontal, ico } from "./Icon";
+import { Braces, Check, ChevronDown, Globe, SlidersHorizontal, ico } from "./Icon";
 
 const countLabel = (e: Environment) => {
   const n = e.variables.filter((v) => v.key.trim()).length;
@@ -16,6 +16,7 @@ const countLabel = (e: Environment) => {
  * native macOS one. Menu rows are [dot][name over its variable count][check]: "No environment" first, a rule,
  * the environments, a rule, then Manage environments (⌘E).
  * Generate code uses it too, for its own environment: no Manage row there, and the workspace's one is tagged.
+ * Environments every project shares come last, under an "All projects" heading.
  */
 export function EnvMenu({
   environments,
@@ -24,8 +25,14 @@ export function EnvMenu({
   onManage,
   workspaceId,
   label: aria = "Environment",
+  shared = [],
+  projectName,
 }: {
   environments: Environment[];
+  /** environments every project shares: their own group under the project's */
+  shared?: Environment[];
+  /** heads the project's group when there is a shared one */
+  projectName?: string;
   activeId: string | null | undefined;
   onPick: (id: string | null) => void;
   /** left out: no Manage environments row */
@@ -38,7 +45,7 @@ export function EnvMenu({
   const wrap = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const env = environments.find((e) => e.id === activeId);
+  const env = environments.find((e) => e.id === activeId) ?? shared.find((e) => e.id === activeId);
   const current = env?.id ?? "";
 
   useEffect(() => {
@@ -110,7 +117,18 @@ export function EnvMenu({
         <div className="menu env-menu" role="menu" aria-label={aria} ref={menu} onKeyDown={onKey}>
           {item("", "No environment", undefined, "Globals and collection variables")}
           <hr />
+          {shared.length > 0 && environments.length > 0 && <div className="env-grp">{projectName ?? "This project"}</div>}
           {environments.map((e) => item(e.id, e.name, e.color, countLabel(e)))}
+          {shared.length > 0 && (
+            <>
+              {environments.length > 0 && <hr />}
+              <div className="env-grp">
+                <Globe {...ico} />
+                All projects
+              </div>
+              {shared.map((e) => item(e.id, e.name, e.color, countLabel(e)))}
+            </>
+          )}
           {onManage && environments.length > 0 && <hr />}
           {onManage && <button
             type="button"

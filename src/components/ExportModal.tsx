@@ -1,7 +1,7 @@
 import "./ExportModal.css";
 import { useState, type ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { useStore } from "../store";
+import { envOf, useStore } from "../store";
 import type { Environment, RequestNode } from "../types";
 import { TriangleAlert, X, ico } from "./Icon";
 import { blankHarEnv, blankValues, fileStem, requestsOf } from "../lib/formats/common";
@@ -108,7 +108,8 @@ function leftLabel(list: RequestNode[]): ReactNode {
 export function ExportModal({ collectionId, onClose }: { collectionId: string; onClose: () => void }) {
   const s = useStore.getState();
   const collection = s.collections.find((c) => c.id === collectionId);
-  const active = s.environments.find((e) => e.id === s.activeEnvironmentId);
+  // the picked environment, one of the project's or one every project shares
+  const active = envOf(s, s.activeEnvironmentId);
   const [format, setFormat] = useState<Format>("void");
   const [envs, setEnvs] = useState<Envs>(active ? "active" : "none");
   const [keep, setKeep] = useState(false);

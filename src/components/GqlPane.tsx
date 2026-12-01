@@ -402,6 +402,8 @@ function useTabSchema(tab: Tab) {
   // re-render when the environment changes: the endpoint may be a variable
   useStore((s) => s.activeEnvironmentId);
   useStore((s) => s.environments);
+  useStore((s) => s.appEnvironments);
+  useStore((s) => s.appGlobals);
   const settings = useStore((s) => s.settings);
   const scope = scopeFor(tab.id);
   const key = gqlSchemaKey(resolve(tab.request.url, scope));

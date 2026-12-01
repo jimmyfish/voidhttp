@@ -9,7 +9,7 @@ import { CodeModal } from "./CodeModal";
 import { ImportModal } from "./ImportModal";
 import { ExportModal } from "./ExportModal";
 import { KVEditor } from "./KVEditor";
-import { Ban, BookmarkPlus, Braces, Check, ChevronDown, ChevronRight, CircleAlert, CircleArrowDown, CircleCheck, CopyPlus, Ellipsis, ExternalLink, FileBadge, Folder, FolderPlus, HistoryIcon, Keyboard, LibraryBig, Network, Plus, Send, Settings2 as Gear, Trash2, TriangleAlert, Type, X, ico } from "./Icon";
+import { Ban, BookmarkPlus, Braces, Check, ChevronDown, ChevronRight, CircleAlert, CircleArrowDown, CircleCheck, CopyPlus, Ellipsis, ExternalLink, FileBadge, Folder, FolderPlus, Globe, HistoryIcon, Keyboard, LibraryBig, Network, Plus, Send, Settings2 as Gear, Trash2, TriangleAlert, Type, X, ico } from "./Icon";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useUpdates } from "../updates";
 import { DEV_BUILD } from "../build";
@@ -23,7 +23,7 @@ import { ago } from "../lib/time";
 import { RowMenu, openAtPointer, type MenuItem, type MenuState } from "./RowMenu";
 import { CodeArea } from "./CodeArea";
 import { formatVars, parseVars, type VarsFormat } from "../lib/varsFormat";
-import { GLOBALS_ID } from "../lib/vars";
+import { APP_GLOBALS_ID, GLOBALS_ID } from "../lib/vars";
 import { TAG_COLORS, envStyle, tagName, type TagColor } from "../lib/tags";
 import { systemFonts } from "../lib/fonts";
 import { DNS_PROVIDERS, checkHost, netSettings, useNetProblems, type NetCheck } from "../lib/net";
@@ -343,9 +343,14 @@ function SaveModal({ tabId, onClose }: { tabId: string; onClose: () => void }) {
   );
 }
 
-/** Environments + collection variables, edited on a local draft and committed on Save. */
+/**
+ * The project's globals, environments and collection variables, then (at the bottom: they are the ones overridden)
+ * the globals and environments every project shares. Edited on a local draft and committed on Save.
+ * Opened from Home, only the part for all projects.
+ */
 function VariablesModal({ onClose, select, addVar }: { onClose: () => void; select?: string; addVar?: string }) {
   const s = useStore.getState();
+  const home = s.view === "home" || !s.currentProjectId;
   const projectName = s.projects.find((p) => p.id === s.currentProjectId)?.name;
   // a variable added from the address bar lands in the draft, so Cancel drops it
   const withNew = (id: string, vars: KV[]) => (addVar && id === select ? [...vars, kv(addVar)] : vars);
@@ -356,19 +361,35 @@ function VariablesModal({ onClose, select, addVar }: { onClose: () => void; sele
     Object.fromEntries(s.collections.map((c) => [c.id, withNew(c.id, structuredClone(c.variables))])),
   );
   const [globals, setGlobals] = useState<KV[]>(() => withNew(GLOBALS_ID, structuredClone(s.globals)));
-  const [sel, setSel] = useState<string>(select ?? s.activeEnvironmentId ?? envs[0]?.id ?? s.collections[0]?.id ?? GLOBALS_ID);
+  const [appGlobals, setAppGlobals] = useState<KV[]>(() => withNew(APP_GLOBALS_ID, structuredClone(s.appGlobals)));
+  const [appEnvs, setAppEnvs] = useState<Environment[]>(() =>
+    structuredClone(s.appEnvironments).map((e) => ({ ...e, variables: withNew(e.id, e.variables) })),
+  );
+  const [sel, setSel] = useState<string>(() =>
+    home
+      ? select && (select === APP_GLOBALS_ID || appEnvs.some((e) => e.id === select))
+        ? select
+        : APP_GLOBALS_ID
+      : (select ?? s.activeEnvironmentId ?? envs[0]?.id ?? s.collections[0]?.id ?? GLOBALS_ID),
+  );
   const [format, setFormat] = useState<VarsFormat>(s.settings.variablesFormat ?? "table");
+  const wrap = useStore((st) => st.settings.wrapVariables ?? false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const env = envs.find((e) => e.id === sel);
-  const col = s.collections.find((c) => c.id === sel);
-  const glob = sel === GLOBALS_ID;
-  const rows = env ? env.variables : col ? (colVars[col.id] ?? []) : glob ? globals : [];
+  const appEnv = appEnvs.find((e) => e.id === sel);
+  const env = (!home && envs.find((e) => e.id === sel)) || appEnv;
+  const col = home ? undefined : s.collections.find((c) => c.id === sel);
+  const glob = !home && sel === GLOBALS_ID;
+  const appGlob = sel === APP_GLOBALS_ID;
+  const rows = env ? env.variables : col ? (colVars[col.id] ?? []) : glob ? globals : appGlob ? appGlobals : [];
+  /** the environment list `env` belongs to, and its setter */
+  const [list, setList] = appEnv ? [appEnvs, setAppEnvs] : [envs, setEnvs];
   const setRows = (v: KV[]) => {
-    if (env) setEnvs(envs.map((e) => (e.id === env.id ? { ...e, variables: v } : e)));
+    if (env) setList(list.map((e) => (e.id === env.id ? { ...e, variables: v } : e)));
     else if (col) setColVars({ ...colVars, [col.id]: v });
     else if (glob) setGlobals(v);
+    else if (appGlob) setAppGlobals(v);
   };
 
   // the text is written from the rows when the selection or the format changes, never while typing
@@ -394,29 +415,37 @@ function VariablesModal({ onClose, select, addVar }: { onClose: () => void; sele
     s.setSettings({ variablesFormat: f });
   };
 
-  const addEnv = () => {
-    const e: Environment = { id: uid(), name: `Environment ${envs.length + 1}`, variables: [] };
-    setEnvs([...envs, e]);
-    setSel(e.id);
-  };
-  const duplicateEnv = (id: string) => {
-    const i = envs.findIndex((e) => e.id === id);
-    const src = envs[i];
-    const copy: Environment = { id: uid(), name: `${src.name} copy`, color: src.color, variables: src.variables.map((v) => ({ ...v, id: uid() })) };
-    setEnvs([...envs.slice(0, i + 1), copy, ...envs.slice(i + 1)]);
-    setSel(copy.id);
-  };
-  const deleteEnv = (id: string) => {
-    const i = envs.findIndex((e) => e.id === id);
-    const rest = envs.filter((e) => e.id !== id);
-    setEnvs(rest);
-    if (sel === id) setSel(rest[Math.min(i, rest.length - 1)]?.id ?? s.collections[0]?.id ?? GLOBALS_ID);
-  };
+  // the same actions for the project's environments and for those every project shares
+  const envActions = (all: Environment[], setAll: (e: Environment[]) => void, fallback: string) => ({
+    add: () => {
+      const e: Environment = { id: uid(), name: `Environment ${envs.length + appEnvs.length + 1}`, variables: [] };
+      setAll([...all, e]);
+      setSel(e.id);
+    },
+    duplicate: (id: string) => {
+      const i = all.findIndex((e) => e.id === id);
+      const src = all[i];
+      const copy: Environment = { id: uid(), name: `${src.name} copy`, color: src.color, variables: src.variables.map((v) => ({ ...v, id: uid() })) };
+      setAll([...all.slice(0, i + 1), copy, ...all.slice(i + 1)]);
+      setSel(copy.id);
+    },
+    remove: (id: string) => {
+      const i = all.findIndex((e) => e.id === id);
+      const rest = all.filter((e) => e.id !== id);
+      setAll(rest);
+      if (sel === id) setSel(rest[Math.min(i, rest.length - 1)]?.id ?? fallback);
+    },
+  });
+  const own = envActions(envs, setEnvs, s.collections[0]?.id ?? GLOBALS_ID);
+  const shared = envActions(appEnvs, setAppEnvs, APP_GLOBALS_ID);
 
   const save = () => {
-    s.setEnvironments(envs);
-    if (globals !== s.globals) s.setGlobals(globals);
-    for (const c of s.collections) if (colVars[c.id] !== c.variables) s.updateCollection(c.id, { variables: colVars[c.id] });
+    if (!home) {
+      s.setEnvironments(envs);
+      if (globals !== s.globals) s.setGlobals(globals);
+      for (const c of s.collections) if (colVars[c.id] !== c.variables) s.updateCollection(c.id, { variables: colVars[c.id] });
+    }
+    if (appGlobals !== s.appGlobals || appEnvs !== s.appEnvironments) s.setAppVariables(appGlobals, appEnvs);
     onClose();
   };
 
@@ -430,8 +459,10 @@ function VariablesModal({ onClose, select, addVar }: { onClose: () => void; sele
             value={text}
             onChange={onText}
             json={format === "json"}
+            env={format === "env"}
             label={format === "json" ? "Variables as JSON" : "Variables as .env"}
             placeholder={format === "json" ? '{\n  "baseUrl": "https://api.example.com"\n}' : "baseUrl=https://api.example.com"}
+            wrap={wrap}
           />
         </div>
         {error && (
@@ -443,60 +474,110 @@ function VariablesModal({ onClose, select, addVar }: { onClose: () => void; sele
     );
 
   return (
-    <Shell title="Variables" sub={projectName} icon={<Braces {...ico} />} onClose={onClose} wide>
+    <Shell title="Variables" sub={home ? "All projects" : projectName} icon={<Braces {...ico} />} onClose={onClose} wide>
       <div className="sh-body">
         <div className="vars">
           <ul>
+            {!home && (
+              <>
+                <li className="scope">{projectName}</li>
+                <li>
+                  <button type="button" aria-current={glob} onClick={() => !error && setSel(GLOBALS_ID)}>
+                    Globals
+                  </button>
+                </li>
+                <li className="group">
+                  Environments
+                  <button type="button" className="icon-btn" title="Add environment" aria-label="Add environment" onClick={own.add}>
+                    <Plus {...ico} />
+                  </button>
+                </li>
+                {envs.map((e) => (
+                  <EnvItem
+                    key={e.id}
+                    env={e}
+                    current={sel === e.id}
+                    onSelect={() => !error && setSel(e.id)}
+                    onDuplicate={() => own.duplicate(e.id)}
+                    onDelete={() => own.remove(e.id)}
+                  />
+                ))}
+                {s.collections.length > 0 && <li className="group">Collection variables</li>}
+                {s.collections.map((c) => (
+                  <li key={c.id}>
+                    <button type="button" aria-current={sel === c.id} onClick={() => !error && setSel(c.id)}>
+                      {c.name}
+                    </button>
+                  </li>
+                ))}
+              </>
+            )}
+            {/* last: whatever a project sets overrides these */}
+            <li className="scope scope--app">
+              <Globe {...ico} />
+              All projects
+            </li>
             <li>
-              <button type="button" aria-current={glob} onClick={() => !error && setSel(GLOBALS_ID)}>
+              <button type="button" aria-current={appGlob} onClick={() => !error && setSel(APP_GLOBALS_ID)}>
                 Globals
               </button>
             </li>
             <li className="group">
               Environments
-              <button type="button" className="icon-btn" title="Add environment" aria-label="Add environment" onClick={addEnv}>
+              <button type="button" className="icon-btn" title="Add an environment for all projects" aria-label="Add an environment for all projects" onClick={shared.add}>
                 <Plus {...ico} />
               </button>
             </li>
-            {envs.map((e) => (
+            {appEnvs.map((e) => (
               <EnvItem
                 key={e.id}
                 env={e}
                 current={sel === e.id}
                 onSelect={() => !error && setSel(e.id)}
-                onDuplicate={() => duplicateEnv(e.id)}
-                onDelete={() => deleteEnv(e.id)}
+                onDuplicate={() => shared.duplicate(e.id)}
+                onDelete={() => shared.remove(e.id)}
               />
-            ))}
-            {s.collections.length > 0 && <li className="group">Collection variables</li>}
-            {s.collections.map((c) => (
-              <li key={c.id}>
-                <button type="button" aria-current={sel === c.id} onClick={() => !error && setSel(c.id)}>
-                  {c.name}
-                </button>
-              </li>
             ))}
           </ul>
           <div className="vars-body">
-            {(env || col || glob) && (
+            {(env || col || glob || appGlob) && (
               <>
                 {env ? (
-                  <div className="env-head">
-                    <input
-                      className="field"
-                      aria-label="Environment name"
-                      value={env.name}
-                      onChange={(ev) => setEnvs(envs.map((x) => (x.id === env.id ? { ...x, name: ev.target.value } : x)))}
-                    />
-                    <EnvColor value={env.color} onChange={(color) => setEnvs(envs.map((x) => (x.id === env.id ? { ...x, color } : x)))} />
-                  </div>
+                  <>
+                    <div className="env-head">
+                      <input
+                        className="field"
+                        aria-label="Environment name"
+                        value={env.name}
+                        onChange={(ev) => setList(list.map((x) => (x.id === env.id ? { ...x, name: ev.target.value } : x)))}
+                      />
+                      <EnvColor value={env.color} onChange={(color) => setList(list.map((x) => (x.id === env.id ? { ...x, color } : x)))} />
+                    </div>
+                    {appEnv && (
+                      <p className="muted">
+                        <span className="vars-scope">
+                          <Globe {...ico} />
+                          All projects
+                        </span>{" "}
+                        Every project can pick <b>{env.name || "it"}</b> in its environment picker. Used only while it is picked, like any environment.
+                      </p>
+                    )}
+                  </>
+                ) : appGlob ? (
+                  <p className="muted">
+                    <span className="vars-scope">
+                      <Globe {...ico} />
+                      All projects
+                    </span>{" "}
+                    Used by every request in every project. A project's globals, collection variables and environments override these.
+                  </p>
                 ) : col ? (
                   <p className="muted">
                     Used by requests saved in <b>{col.name}</b>. Environment values override these.
                   </p>
                 ) : (
                   <p className="muted">
-                    Used by every request in <b>{projectName}</b>. Collection variables and environments override these.
+                    Used by every request in <b>{projectName}</b>. Collection variables and environments override these; these override the globals for all projects.
                   </p>
                 )}
                 <div className="vars-tools">
@@ -509,6 +590,12 @@ function VariablesModal({ onClose, select, addVar }: { onClose: () => void; sele
                   </div>
                   {format === "json" && rows.some((r) => !r.enabled && r.key) && <span className="vars-hint">Disabled variables are kept, not shown</span>}
                   {format === "env" && <span className="vars-hint">Lines starting with # are disabled</span>}
+                  {format !== "table" && (
+                    <label className="vars-wrap">
+                      <input type="checkbox" className="xf-check" checked={wrap} onChange={(e) => s.setSettings({ wrapVariables: e.target.checked })} />
+                      Wrap lines
+                    </label>
+                  )}
                 </div>
                 {editor}
                 {glob && (
@@ -518,7 +605,7 @@ function VariablesModal({ onClose, select, addVar }: { onClose: () => void; sele
                 )}
               </>
             )}
-            {!env && !col && !glob && (
+            {!env && !col && !glob && !appGlob && (
               <div className="empty">
                 <strong>No environments yet</strong>
                 <span>Add one to store variables like {"{{baseUrl}}"}.</span>

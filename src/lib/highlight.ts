@@ -155,10 +155,19 @@ const line = (lead: string, body: string, cls = "l") => `<span class="${cls}">${
 
 /**
  * One `.l` block per line, leading indentation wrapped in `.ind` (indent guides),
- * tokens coloured for JSON (`true` or "json"), JavaScript ("js"), GraphQL ("graphql") or XML / HTML ("xml"). `mark` (1-based) flags one line, e.g. where a script failed.
+ * tokens coloured for JSON (`true` or "json"), JavaScript ("js"), GraphQL ("graphql"), XML / HTML ("xml") or .env ("env"). `mark` (1-based) flags one line, e.g. where a script failed.
  * Line numbers come from CSS counters.
  */
-export function highlightLines(src: string, lang: boolean | "json" | "js" | "graphql" | "xml", mark?: number): string {
+/** One .env line: `# …` a comment (a disabled variable), else the name, `=`, and the value; `export ` in front stays a keyword. */
+export function highlightEnv(line: string): string {
+  if (/^\s*#/.test(line)) return `<span class="j-com">${esc(line)}</span>`;
+  const m = /^(\s*)(export\s+)?([^=\s]+)(\s*=\s*)(.*)$/.exec(line);
+  if (!m) return esc(line);
+  const [, lead, exp, key, eq, value] = m;
+  return `${esc(lead)}${exp ? `<span class="j-kw">${esc(exp)}</span>` : ""}<span class="j-key">${esc(key)}</span><span class="j-p">${esc(eq)}</span>${value ? `<span class="j-str">${esc(value)}</span>` : ""}`;
+}
+
+export function highlightLines(src: string, lang: boolean | "json" | "js" | "graphql" | "xml" | "env", mark?: number): string {
   const cls = (i: number) => (i + 1 === mark ? "l err-line" : "l");
   if (lang === "js" || lang === "xml") {
     // indentation is plain text at the start of a line: peel it off the rendered line
@@ -176,7 +185,7 @@ export function highlightLines(src: string, lang: boolean | "json" | "js" | "gra
       const m = /^ +/.exec(text);
       const lead = m ? m[0] : "";
       const rest = text.slice(lead.length);
-      return line(lead, json ? highlightJson(rest) : lang === "graphql" ? highlightGraphql(rest) : esc(rest), cls(i));
+      return line(lead, json ? highlightJson(rest) : lang === "graphql" ? highlightGraphql(rest) : lang === "env" ? highlightEnv(rest) : esc(rest), cls(i));
     })
     .join("");
 }

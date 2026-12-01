@@ -1,6 +1,6 @@
 import "./ImportModal.css";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useStore } from "../store";
+import { envOf, useStore } from "../store";
 import type { Collection, Environment, TreeNode } from "../types";
 import { Select } from "./Select";
 import { Braces, Check, ChevronDown, ChevronRight, FileJson, FileUp, Folder, FolderOpen, Info, Search, TriangleAlert, X, ico } from "./Icon";
@@ -306,9 +306,9 @@ function FileTab({ busy, onPick }: { busy: boolean; onPick: (folder: boolean) =>
 
 function UrlTab({ busy, onFetch }: { busy: boolean; onFetch: (url: string) => void }) {
   const s = useStore.getState();
-  const env = s.environments.find((e) => e.id === s.activeEnvironmentId);
+  const env = envOf(s, s.activeEnvironmentId);
   const [url, setUrl] = useState("");
-  const resolved = resolve(url.trim(), buildScope(env?.variables));
+  const resolved = resolve(url.trim(), buildScope(s.appGlobals, s.globals, env?.variables));
   const go = () => resolved && !busy && onFetch(resolved);
   return (
     <>
