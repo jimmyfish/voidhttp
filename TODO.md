@@ -70,10 +70,6 @@ Paths in brackets point into the ApiArk repo.
 
 - [ ] **CLI runner.** `apiark run <collection> --env <name> --data users.csv --iterations N --delay ms --reporter junit|json|cli`, plus `import` and `export`. Needs the collection runner first. Ships as a Rust binary with an npm wrapper. [`apps/cli/`]
 
-## App and UI
-
-- [ ] **Customizable shortcuts.** Rebind and reset any action. Ours are fixed ("can't be changed yet"). [`stores/shortcuts-store.ts`: `setBinding`, `resetBinding`]
-
 ## Distribution
 
 - [ ] **Windows and Linux builds.** They ship `.exe`, `.msi`, `.AppImage`, `.deb`, `.rpm`. Our release workflow builds macOS only.
