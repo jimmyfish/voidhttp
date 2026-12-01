@@ -1,7 +1,8 @@
 /**
  * Insomnia: import of v4 exports (JSON or YAML, a flat list of resources) and v5 exports (a YAML tree, Insomnia 10
  * and later), and export as v5. The base environment holds collection variables; its sub environments are environments.
- * Scripts use `insomnia.*`, the same API as `pm.*`, so only the name changes. Folder auth is flattened onto requests.
+ * Scripts use `insomnia.*`, the same API as `pm.*`, so only the name changes. Folder auth, headers and
+ * scripts stay on the folder, and the requests inside inherit them (src/lib/inherit.ts).
  */
 import { stringify as toYaml } from "yaml";
 import type { Auth, AwsAuth, Collection, Environment, GqlDef, KV, MultipartField, OAuth2Auth, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";

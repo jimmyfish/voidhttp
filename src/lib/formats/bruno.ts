@@ -2,7 +2,8 @@
  * Bruno: import of a collection folder of `.bru` files (read by the Rust side, see `read_bruno_folder`) and of
  * Bruno's JSON export, and export as a new folder of `.bru` files. Both imports are read into the shape of Bruno's
  * JSON export first, then converted once. Scripts are rewritten between `bru` / `req` / `res` and `pm`; `assert`
- * lines become `pm.test` checks; folder and collection auth is flattened onto requests.
+ * lines become Assert tab rows (or `pm.test` checks when no row matches); folder and collection auth, headers and
+ * scripts stay where they are, and the requests below inherit them (src/lib/inherit.ts).
  */
 import type { Auth, AwsAuth, Collection, Environment, Inherited, KV, MultipartField, OAuth2Auth, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, paramsFromUrl, pathVarNames, pathVarsFromUrl, uid } from "../model";

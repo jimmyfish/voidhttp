@@ -200,12 +200,12 @@ Bring stuff in from a file (picker or just drag it onto the window), a URL, or p
 | Format | Import | Export |
 | --- | --- | --- |
 | voidHTTP export (`.voidhttp.json`): collections and environments, nothing lost | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> |
-| Postman Collection v2.0 / v2.1 and Postman environments | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> auth inheritance flattened; request scripts kept, folder and collection scripts dropped; GraphQL bodies become GraphQL requests | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> v2.1, environments written beside it |
+| Postman Collection v2.0 / v2.1 and Postman environments | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> folder and collection auth and scripts stay where they are, requests without auth of their own inherit them; GraphQL bodies become GraphQL requests | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> v2.1, environments written beside it |
 | OpenAPI 3.x and Swagger 2 (JSON or YAML) | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> folders from tags or paths, `{{baseUrl}}` from the first server, response examples, `$ref` into nearby files or URLs | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> OpenAPI 3.0.3 as YAML or JSON; folders become tags, saved examples become responses, environment addresses become servers |
 | HAR | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> you pick which captured calls become requests | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> each request with its latest saved example as the response |
-| Insomnia v4 (JSON or YAML) and v5 (YAML), environments included | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> base environment becomes collection variables, sub environments become environments; folder auth flattened; `insomnia.*` scripts read as `pm.*`; `{% response %}` tags become empty variables; gRPC and WebSocket requests come along | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> one v5 YAML file, environments as sub environments; gRPC and WebSocket go along, Socket.IO, Kafka, MQTT and Pub/Sub are left out |
-| Bruno: a collection folder of `.bru` files, or a Bruno JSON export | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> folder and collection auth flattened; scripts rewritten from `bru` to `pm`; `assert` lines become Assert tab rows (the few with no matching rule become `pm.test` checks); `docs` blocks dropped; secret environment values come in empty | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> a new folder: `bruno.json`, folders with `folder.bru`, one `.bru` per request, `environments/`; scripts rewritten from `pm` to `bru`; Assert tab rows as `assert` lines; HTTP and GraphQL only |
-| Hoppscotch collections and environments | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> `<<variable>>` becomes `{{variable}}`, `pw.*` scripts rewritten to `pm.*`, inherited auth flattened, saved responses become examples | |
+| Insomnia v4 (JSON or YAML) and v5 (YAML), environments included | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> base environment becomes collection variables, sub environments become environments; folder auth, headers and scripts stay on the folder for its requests to inherit; `insomnia.*` scripts read as `pm.*`; `{% response %}` tags become empty variables; gRPC and WebSocket requests come along | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> one v5 YAML file, environments as sub environments; gRPC and WebSocket go along, Socket.IO, Kafka, MQTT and Pub/Sub are left out |
+| Bruno: a collection folder of `.bru` files, or a Bruno JSON export | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> folder and collection auth, headers and scripts stay where they are, `auth: inherit` takes them; scripts rewritten from `bru` to `pm`; `assert` lines become Assert tab rows (the few with no matching rule become `pm.test` checks); a request's `docs` block becomes its description (folder and collection ones are dropped); secret environment values come in empty | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> a new folder: `bruno.json`, folders with `folder.bru`, one `.bru` per request, `environments/`; scripts rewritten from `pm` to `bru`; Assert tab rows as `assert` lines; HTTP and GraphQL only |
+| Hoppscotch collections and environments | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> `<<variable>>` becomes `{{variable}}`, `pw.*` scripts rewritten to `pm.*`, collection and folder auth and headers stay where they are for requests set to inherit, saved responses become examples | |
 | cURL and grpcurl commands, one or many | <img src="docs/assets/icons/check.svg" width="16" height="16" align="top" alt="" /> | |
 
 On export, choose which environments tag along (none, the active one, or all). Secrets get blanked unless you say keep them, and examples can be left out.
@@ -278,6 +278,8 @@ Every shortcut is also listed in **Settings › Shortcuts** (`⌘/Ctrl + /`). Th
 | `⌘/Ctrl + E` | Open or close the Variables dialog |
 | `Alt/⌥ + E` | Switch environment |
 | `⌘/Ctrl + \` | Show or hide the sidebar |
+| `⌘/Ctrl + K` | Response below or beside the request |
+| `F7` / `Shift + F7` | Next / previous change while comparing responses |
 | `⌘/Ctrl + +` / `-` / `0` | Zoom in / out / back to 100% |
 | `⌘/Ctrl + O` | Import |
 | `⌘/Ctrl + ,` | Settings |
@@ -342,7 +344,7 @@ The longer story is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## <img src="docs/assets/icons/lightbulb.svg" width="24" height="24" align="top" alt="" /> On the wishlist
 
-Not built yet, but on the radar: folder and collection scripts, `pm.sendRequest`, GraphQL autocomplete, Socket.IO long-polling, Kafka consumer groups and Schema Registry (Avro / Protobuf), AWS IAM for MSK, MQTT 5 enhanced auth and topic aliases, Pub/Sub streaming pull, schemas and Workload Identity Federation, gRPC-Web, and a collection runner.
+Not built yet, but on the radar: `pm.sendRequest`, GraphQL autocomplete, Socket.IO long-polling, Kafka consumer groups and Schema Registry (Avro / Protobuf), AWS IAM for MSK, MQTT 5 enhanced auth and topic aliases, Pub/Sub streaming pull, schemas and Workload Identity Federation, gRPC-Web, and a collection runner.
 
 Want one of these sooner? Open an issue and make some noise.
 

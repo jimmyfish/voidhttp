@@ -1,7 +1,7 @@
 # Graph Report - voidHTTP  (2026-12-01)
 
 ## Corpus Check
-- 172 files · ~500,741 words
+- 172 files · ~501,106 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 114 file(s) not represented in the graph (top: .css 90, .bru 13, (none) 7)
 - WARNING: 114 of 376 files seen (30%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
@@ -12,7 +12,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `54681586`
+- Built from commit: `1db9a6a7`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -203,9 +203,9 @@
 ## Import Cycles
 - 1-file cycle: `src-tauri/src/files.rs -> src-tauri/src/files.rs`
 - 1-file cycle: `src-tauri/src/store.rs -> src-tauri/src/store.rs`
-- 2-file cycle: `src-tauri/src/pubsub.rs -> src-tauri/src/pubsub/auth.rs -> src-tauri/src/pubsub.rs`
 - 2-file cycle: `src/components/GqlSubResponse.tsx -> src/components/ResponsePane.tsx -> src/components/GqlSubResponse.tsx`
 - 2-file cycle: `src/components/AuthEditor.tsx -> src/components/Inherit.tsx -> src/components/AuthEditor.tsx`
+- 2-file cycle: `src-tauri/src/pubsub.rs -> src-tauri/src/pubsub/auth.rs -> src-tauri/src/pubsub.rs`
 
 ## Hyperedges (group relationships)
 - **Build channel awareness (DEV tag, About build card, updates off in dev)** — _hallmark_preview_build_build_tag, _hallmark_preview_build_about_build_card, _hallmark_preview_build_dev_updates_disabled [EXTRACTED 1.00]
@@ -802,18 +802,18 @@ Nodes (3): b64url(), pkce_challenge_is_s256_of_verifier(), pkce_pair()
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `prepare()` connect `curl.ts` to `useStore`, `store.ts`, `grpc.ts`, `GqlPane.tsx`, `hoppscotch.ts`, `RequestPane.tsx`, `ImportModal.tsx`, `native.ts`, `Agent & Contribution Docs`?**
-  _High betweenness centrality (0.063) - this node is a cross-community bridge._
+- **Why does `Architecture` connect `Agent & Contribution Docs` to `Feature Docs (README)`, `Repo Doc Files`, `Changelog Releases`, `Quick Open Features Docs`?**
+  _High betweenness centrality (0.073) - this node is a cross-community bridge._
 - **What connects `voidHTTP App Icon`, `#root Mount Element`, `T` to the rest of the system?**
   _191 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `certs.rs` be split into smaller, more focused modules?**
   _Cohesion score 0.05218365061590145 - nodes in this community are weakly interconnected._
-- **Why does `Architecture` connect `Agent & Contribution Docs` to `Feature Docs (README)`, `Repo Doc Files`, `Changelog Releases`, `Quick Open Features Docs`?**
-  _High betweenness centrality (0.063) - this node is a cross-community bridge._
+- **Why does `prepare()` connect `curl.ts` to `useStore`, `store.ts`, `grpc.ts`, `GqlPane.tsx`, `hoppscotch.ts`, `RequestPane.tsx`, `ImportModal.tsx`, `native.ts`, `Agent & Contribution Docs`?**
+  _High betweenness centrality (0.073) - this node is a cross-community bridge._
 - **Should `store.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.026986506746626688 - nodes in this community are weakly interconnected._
 - **Why does `Sending an HTTP request` connect `Agent & Contribution Docs` to `curl.ts`?**
-  _High betweenness centrality (0.063) - this node is a cross-community bridge._
+  _High betweenness centrality (0.072) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
