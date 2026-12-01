@@ -467,16 +467,6 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
             {s === "settings" && n(ownSettings(req.options))}
           </button>
         ))}
-        <button
-          type="button"
-          className="icon-btn push"
-          title={subOp ? "Copy as cURL: only for queries and mutations" : "Copy as cURL"}
-          aria-label="Copy as cURL"
-          disabled={subOp}
-          onClick={copyCurl}
-        >
-          <CodeXml {...ico} />
-        </button>
       </nav>
 
       <div className="section">

@@ -289,9 +289,6 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
             {s === "auth" && n(authCount(levels, req.auth, req.method))}
           </button>
         ))}
-        <button type="button" className="icon-btn push" title="Copy as grpcurl" aria-label="Copy as grpcurl" onClick={copyGrpcurl}>
-          <CodeXml {...ico} />
-        </button>
       </nav>
 
       <div className="section">
