@@ -37,12 +37,11 @@ function RunCells({ h }: { h: HistoryEntry }) {
   );
 }
 
-/** The History pill at the top right of the response: a menu of this request's runs, or how to get some. */
-export function RunsButton({ tab }: { tab: Tab }) {
-  const { runs, current } = useRuns(tab);
-  const showRun = useStore((s) => s.showRun);
-  const [open, setOpen] = useState(false);
-  const grpc = tab.request.method === "GRPC";
+/**
+ * A menu hanging under (or above) its button, fixed to the viewport: positions it, focuses the checked
+ * or first item, and closes on outside click, Escape, Tab, resize, or scroll outside it.
+ */
+export function useAnchoredMenu(open: boolean, setOpen: (v: boolean) => void) {
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; right: number; maxHeight: number } | null>(null);
@@ -62,7 +61,7 @@ export function RunsButton({ tab }: { tab: Tab }) {
 
   useEffect(() => {
     if (!open) return;
-    const items = () => Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+    const items = () => Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
     (items().find((b) => b.getAttribute("aria-checked") === "true") ?? items()[0])?.focus();
     const close = () => setOpen(false);
     const onDown = (e: MouseEvent) => {
@@ -95,7 +94,20 @@ export function RunsButton({ tab }: { tab: Tab }) {
       window.removeEventListener("resize", close);
       window.removeEventListener("scroll", onScroll, true);
     };
+    // setOpen is a state setter: stable
   }, [open]);
+
+  const style: React.CSSProperties = { position: "fixed", top: pos?.top ?? 0, right: pos?.right ?? 0, maxHeight: pos?.maxHeight, visibility: pos ? "visible" : "hidden" };
+  return { btn, menu, style };
+}
+
+/** The History pill at the top right of the response: a menu of this request's runs, or how to get some. */
+export function RunsButton({ tab }: { tab: Tab }) {
+  const { runs, current } = useRuns(tab);
+  const showRun = useStore((s) => s.showRun);
+  const [open, setOpen] = useState(false);
+  const grpc = tab.request.method === "GRPC";
+  const { btn, menu, style } = useAnchoredMenu(open, setOpen);
 
   const pick = (id: string) => {
     setOpen(false);
@@ -122,7 +134,7 @@ export function RunsButton({ tab }: { tab: Tab }) {
           className="menu runs-menu"
           role="menu"
           aria-label="Runs of this request"
-          style={{ position: "fixed", top: pos?.top ?? 0, right: pos?.right ?? 0, maxHeight: pos?.maxHeight, visibility: pos ? "visible" : "hidden" }}
+          style={style}
           onMouseDown={(e) => e.stopPropagation()}
         >
           {runs.length === 0 ? (
@@ -147,9 +159,10 @@ export function RunsButton({ tab }: { tab: Tab }) {
 }
 
 /** The strip above a response that came from history: which run it is, step through runs, back to the newest. */
-export function RunBanner({ tab, hint }: { tab: Tab; hint: string }) {
+export function RunBanner({ tab, hint, compare = false }: { tab: Tab; hint: string; /** offer "Compare with previous run" */ compare?: boolean }) {
   const { runs, current } = useRuns(tab);
   const showRun = useStore((s) => s.showRun);
+  const setCompare = useStore((s) => s.setCompare);
   const at = tab.fromHistory!.at;
   const i = runs.findIndex((h) => h.id === current);
   if (i < 0)
@@ -183,6 +196,11 @@ export function RunBanner({ tab, hint }: { tab: Tab; hint: string }) {
           <ChevronRight {...ico} />
         </button>
       </span>
+      {compare && i < runs.length - 1 && !(tab.compare?.kind === "run" && tab.compare.id === runs[i + 1].id) && (
+        <button type="button" className="link" onClick={() => setCompare(tab.id, { kind: "run", id: runs[i + 1].id })}>
+          Compare with previous run
+        </button>
+      )}
       {i > 0 && (
         <button type="button" className="link" onClick={() => showRun(tab.id, runs[0].id)}>
           Back to latest

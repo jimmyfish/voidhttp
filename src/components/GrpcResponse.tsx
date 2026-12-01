@@ -7,9 +7,13 @@ import { useStore } from "../store";
 import { BodyViewer, ExampleBanner, PairsTable, useTabExample } from "./ResponseBody";
 import { LayoutSwitch } from "./LayoutSwitch";
 import { RunBanner, RunsButton } from "./Runs";
+import { canCompare, ComparePicker, CompareView, grpcSide } from "./ResponseDiff";
 import { ArrowDown, ArrowUp, BookmarkPlus, Copy, Trash2, ico } from "./Icon";
 
 type Sub = "body" | "metadata" | "trailers";
+
+/** Compare mode's tab names for a unary call. */
+const GRPC_LABELS = { body: "Message", groups: ["Metadata", "Trailers"] };
 
 const pretty = (json: string) => {
   try {
@@ -45,6 +49,9 @@ export function GrpcResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   const g = tab.grpc;
   // a new call starts on its messages; trailers do not exist yet
   useEffect(() => setSub("body"), [g?.callId]);
+  const bodyDropped = !!tab.fromHistory?.bodyDropped;
+  // an ended unary call as one side of a comparison
+  const side = useMemo(() => (g ? grpcSide(g, bodyDropped) : null), [g, bodyDropped]);
 
   const shell = (children: React.ReactNode) => (
     <section className="response" style={{ flexGrow: grow }} aria-label="Response">
@@ -94,9 +101,17 @@ export function GrpcResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       </>,
     );
 
+  if (tab.compare && side && canCompare(tab) && !tab.inflightId)
+    return shell(
+      <>
+        {tab.fromHistory && <RunBanner tab={tab} hint="Invoke to call it again" compare />}
+        <CompareView tab={tab} current={side} labels={GRPC_LABELS} meta={<StatusLine g={g} live={false} />} />
+      </>,
+    );
+
   return shell(
     <>
-      {tab.fromHistory && <RunBanner tab={tab} hint="Invoke to call it again" />}
+      {tab.fromHistory && <RunBanner tab={tab} hint="Invoke to call it again" compare={canCompare(tab)} />}
       {tab.example && <ExampleBanner example={example} />}
       <nav className="subtabs" aria-label="Response">
         <button type="button" className="subtab" aria-pressed={sub === "body"} onClick={() => setSub("body")}>
@@ -211,7 +226,12 @@ function UnaryBody({ tab, g }: { tab: Tab; g: GrpcResult }) {
       body={body}
       contentType="application/json"
       example={!!tab.example}
-      tools={<SaveExampleButton tab={tab} g={g} />}
+      tools={
+        <>
+          {canCompare(tab) && <ComparePicker tab={tab} />}
+          <SaveExampleButton tab={tab} g={g} />
+        </>
+      }
     />
   );
 }

@@ -250,6 +250,12 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
    an annotation of the tab, not part of its label */
 .subtab .n { margin-left: var(--space-2xs); color: var(--color-ok); font: 600 var(--text-sm) var(--font-mono); font-variant-numeric: tabular-nums; }
 .subtabs .push { margin-left: auto; }
+/* a narrow pane (small window, side by side): the row scrolls sideways instead of running into the next pane.
+   Nothing in it shrinks; the scrollbar stays hidden (trackpad / shift-wheel scroll it), focus rings sit inside. */
+.subtabs { min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.subtabs::-webkit-scrollbar { display: none; }
+.subtabs > * { flex-shrink: 0; }
+.subtabs .subtab:focus-visible { outline-offset: -2px; }
 
 .section { flex: 1; min-height: 0; overflow: auto; padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
 .modes { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }

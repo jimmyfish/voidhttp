@@ -190,6 +190,7 @@ Pick **Pub/Sub**, enter the project ID and a topic (or pick them from a list), a
 
 - **History** keeps the last 200 requests per project, each response stored on disk exactly as it arrived. Bodies over the size limit (1 MB by default) keep just status and headers.
 - **Runs:** flip between earlier responses of the same request right in the response pane.
+- **Compare:** put a response next to an earlier run or a saved example and see what changed, line by line (unified or side by side), with the changed words marked and the headers that differ listed. JSON key order can be ignored.
 - **Examples:** save a response (or a finished gRPC call, with metadata, messages and trailers) under a saved request. Tokens, cookies and personal data (email, phone, NIK, account numbers…) get spotted by name and masked in the saved copy, so you can share without leaking.
 
 ### <img src="docs/assets/icons/package.svg" width="20" height="20" align="top" alt="" /> Import and export

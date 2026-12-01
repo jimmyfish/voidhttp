@@ -863,6 +863,14 @@ export interface Tab {
   scripts?: ScriptRun;
   /** The response came from history, not from a send in this tab. Cleared by the next send. */
   fromHistory?: { at: number; bodyDropped: boolean; entryId?: string };
+  /** The response pane compares the shown response with this one. Kept across sends, so a fix can be watched. */
+  compare?: CompareRef;
+}
+
+/** What a response is compared with: an earlier run (a history entry id) or a saved example of the request. */
+export interface CompareRef {
+  kind: "run" | "example";
+  id: string;
 }
 
 export interface HistoryEntry {
@@ -915,6 +923,9 @@ export interface Settings {
   wrapVariables?: boolean;
   /** How static response bodies open: Pretty (default), Raw or Table; remembered between responses and launches. */
   responseView?: "pretty" | "raw" | "table";
+  /** Comparing responses: one column (default) or side by side, and whether JSON key order is ignored (default on). */
+  diffView?: "unified" | "split";
+  diffIgnoreKeyOrder?: boolean;
   /** Request descriptions show their first line only (default on); remembered app-wide. */
   descFolded?: boolean;
   /** The language Generate code opened with last. */

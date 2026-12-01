@@ -1,0 +1,113 @@
+/* ResponseDiff.tsx: comparing a response with an earlier run or a saved example (approved preview .hallmark/preview/diff.html). */
+
+/* the strip above a comparison: which response this one is compared with */
+.cmp-bar { gap: var(--space-xs); }
+.cmp-bar .runs-wrap { margin-left: 0; }
+.cmp-bar .runs-btn { min-height: 24px; background: var(--color-paper); }
+.cmp-bar .runs-btn:hover, .cmp-bar .runs-btn[aria-expanded="true"] { background: var(--color-paper-3); }
+.cmp-bar .rs { font: 600 var(--text-sm) var(--font-mono); font-variant-numeric: tabular-nums; }
+.cmp-bar .icon-btn { min-width: 24px; min-height: 24px; }
+
+/* change counts beside Body / Headers: same face as a tab count */
+.subtab .cmp-c { margin-left: var(--space-2xs); font: 600 var(--text-sm) var(--font-mono); font-variant-numeric: tabular-nums; }
+.cmp-add { color: var(--color-ok); }
+.cmp-del { color: var(--color-error); }
+.subtab .cmp-c.cmp-chg { color: var(--color-warn); }
+.subtab .cmp-c.cmp-same { color: var(--color-muted); font-weight: 400; font-family: var(--font-ui); }
+
+/* tools row while comparing */
+.cmp-opt { display: inline-flex; align-items: center; gap: var(--space-xs); margin-left: var(--space-sm); color: var(--color-ink-2); font-size: var(--text-sm); white-space: nowrap; cursor: pointer; }
+.cmp-step { display: inline-flex; gap: 2px; }
+.cmp-step .icon-btn { min-width: 24px; min-height: 24px; }
+
+/* the Compare menu: runs, then saved examples */
+.cmp-wrap { position: relative; display: inline-flex; }
+.cmp-menu { width: 300px; max-height: 360px; overflow-y: auto; }
+.cmp-menu .menu-sec { padding: var(--space-2xs) var(--space-sm) var(--space-3xs); color: var(--color-muted); font-size: var(--text-sm); font-weight: 600; }
+.cmp-menu > button { flex-shrink: 0; }
+.cmp-menu .rw { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cmp-menu .cmp-tag { flex-shrink: 0; padding: 0 var(--space-2xs); border: 1px solid var(--color-rule); border-radius: 4px; color: var(--color-muted); font: 500 var(--text-xs)/1.6 var(--font-ui); }
+.cmp-menu button:disabled { color: var(--color-muted); cursor: default; }
+.cmp-menu button:disabled:hover { background: none; }
+
+/* the diff itself: old no. | new no. | sign | text, unchanged runs folded */
+.cmp-body { display: block; overflow: auto; font: var(--text-code)/1.65 var(--font-mono); color: var(--color-ink); }
+.cmp-diff { padding: var(--space-xs) 0; min-width: 100%; }
+.cmp-row { display: grid; grid-template-columns: 40px 40px 20px minmax(0, 1fr); }
+.cmp-row .n { padding-right: var(--space-2xs); text-align: right; color: var(--color-gutter); font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
+.cmp-row .s { text-align: center; color: var(--color-muted); user-select: none; -webkit-user-select: none; }
+.cmp-row .t { padding-right: var(--space-md); white-space: pre-wrap; word-break: break-word; }
+.cmp-row.add { background: color-mix(in srgb, var(--color-ok) 11%, transparent); }
+.cmp-row.add .s { color: var(--color-ok); }
+.cmp-row.del { background: color-mix(in srgb, var(--color-error) 9%, transparent); }
+.cmp-row.del .s { color: var(--color-error); }
+/* the words that changed inside a changed line */
+.cmp-row.add mark { background: color-mix(in srgb, var(--color-ok) 26%, transparent); color: inherit; border-radius: 2px; }
+.cmp-row.del mark { background: color-mix(in srgb, var(--color-error) 22%, transparent); color: inherit; border-radius: 2px; }
+/* the change the arrows are on: an accent rule down its gutter */
+.cmp-row.cur { box-shadow: inset 2px 0 0 var(--color-accent); }
+
+.cmp-skip {
+  display: flex; align-items: center; gap: var(--space-xs); width: 100%; min-height: 26px; padding: 0 0 0 60px;
+  border: none; background: var(--color-paper-2); color: var(--color-muted); font: var(--text-sm) var(--font-ui); text-align: left;
+}
+.cmp-skip:hover { color: var(--color-ink); background: var(--color-paper-3); }
+.cmp-skip:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.cmp-skip .ico { width: 14px; height: 14px; }
+
+/* side by side: two halves, each with its own numbers; a missing line is a blank on its side */
+.cmp-split { padding: 0 0 var(--space-xs); }
+.cmp-split .cmp-head, .cmp-split .cmp-row { grid-template-columns: 40px 20px minmax(0, 1fr) 40px 20px minmax(0, 1fr); }
+.cmp-head {
+  position: sticky; top: 0; z-index: 1; display: grid; margin-bottom: var(--space-2xs);
+  border-bottom: 1px solid var(--color-rule); background: var(--color-paper); font: var(--text-sm) var(--font-ui); color: var(--color-muted);
+}
+.cmp-head span { grid-column: span 3; display: flex; gap: var(--space-xs); align-items: center; min-height: 30px; padding-left: var(--space-sm); }
+.cmp-head span + span { border-left: 1px solid var(--color-rule); }
+.cmp-head b { color: var(--color-ink); font-weight: 600; }
+.cmp-head .rs { font: 600 var(--text-sm) var(--font-mono); }
+.cmp-split .cmp-row { display: grid; }
+.cmp-split .cmp-row > .half { display: contents; }
+.cmp-split .cmp-row .t { border-right: 1px solid var(--color-rule); }
+.cmp-split .cmp-row .t:last-child { border-right: none; }
+.cmp-split .cmp-row .pad { background: var(--color-paper-2); }
+.cmp-split .cmp-row .add { background: color-mix(in srgb, var(--color-ok) 11%, transparent); }
+.cmp-split .cmp-row .del { background: color-mix(in srgb, var(--color-error) 9%, transparent); }
+.cmp-split .cmp-row .s.add { color: var(--color-ok); }
+.cmp-split .cmp-row .s.del { color: var(--color-error); }
+.cmp-split .cmp-row .t.add mark { background: color-mix(in srgb, var(--color-ok) 26%, transparent); color: inherit; border-radius: 2px; }
+.cmp-split .cmp-row .t.del mark { background: color-mix(in srgb, var(--color-error) 22%, transparent); color: inherit; border-radius: 2px; }
+.cmp-split .cmp-skip { padding-left: 60px; }
+
+/* headers compared: only the ones that differ, the rest one click away */
+.cmp-hdr-wrap { display: block; overflow: auto; }
+.cmp-hdr { table-layout: fixed; font-size: var(--text-sm); }
+.cmp-hdr th:first-child, .cmp-hdr td:first-child { width: 28px; padding-right: 0; text-align: center; }
+.cmp-hdr th:nth-child(2) { width: 30%; }
+.cmp-hdr td { font-family: var(--font-mono); font-size: var(--text-code); overflow-wrap: anywhere; vertical-align: top; }
+.cmp-hdr td.sg { font-weight: 600; }
+.cmp-hdr tr.add td.sg { color: var(--color-ok); }
+.cmp-hdr tr.del td.sg { color: var(--color-error); }
+.cmp-hdr tr.chg td.sg { color: var(--color-warn); }
+.cmp-hdr td.none { color: var(--color-muted); font-family: var(--font-ui); font-size: var(--text-sm); }
+.cmp-hdr tr.del td.was, .cmp-hdr tr.chg td.was { color: var(--color-ink-2); }
+.cmp-hdr tr.same td { color: var(--color-muted); }
+.cmp-hdr-more { padding: var(--space-xs); }
+.cmp-hdr-more .link { font-size: var(--text-sm); }
+
+/* nothing differs */
+.cmp-same-ico {
+  display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: var(--space-2xs);
+  border-radius: 50%; background: var(--color-paper-2); color: var(--color-muted);
+}
+.cmp-same-ico .ico { width: 22px; height: 22px; }
+
+/* the base pill's name: long example names shorten */
+.cmp-bar .cmp-pill-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-more { margin: 0; padding: var(--space-xs) var(--space-sm) 0 60px; color: var(--color-muted); font: var(--text-sm) var(--font-ui); }
+/* the older-run strip: Compare sits before Back to latest */
+.res-banner .link + .link { margin-left: var(--space-sm); }
+.cmp-menu > button[aria-checked="true"] { background: var(--color-paper-2); }
+.cmp-menu .rs { flex-shrink: 0; font: 600 var(--text-sm) var(--font-mono); font-variant-numeric: tabular-nums; }
+/* the app turns selection off; diff text stays copyable */
+.cmp-row .t { user-select: text; -webkit-user-select: text; }

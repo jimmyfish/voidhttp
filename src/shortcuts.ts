@@ -43,6 +43,8 @@ export const KEYS = {
   import: "⌘O",
   settings: "⌘,",
   closeWindow: "⇧⌘W",
+  nextChange: "F7",
+  prevChange: "⇧F7",
 } as const;
 
 export interface ShortcutRow {
@@ -71,6 +73,8 @@ export const SHORTCUT_GROUPS: { title: string; rows: ShortcutRow[] }[] = [
       { label: "Save as", keys: [KEYS.saveAs] },
       { label: "Go to URL", keys: [KEYS.focusUrl] },
       { label: "Filter response", keys: [KEYS.filter] },
+      { label: "Next change in a comparison", keys: [KEYS.nextChange] },
+      { label: "Previous change in a comparison", keys: [KEYS.prevChange] },
       { label: "Toggle comment in the editor", keys: [KEYS.comment] },
     ],
   },
@@ -267,7 +271,7 @@ export const act = {
 
 // ---------- the window-level handler ----------
 
-const isEditable = (t: EventTarget | null) =>
+export const isEditable = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
 
 /** Every app-wide shortcut. Editors and lists handle their own keys first (⌘/ in a JSON body, arrows in menus). */

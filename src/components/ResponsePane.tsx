@@ -18,6 +18,7 @@ import { PubsubResponsePane } from "./PubsubResponse";
 import { BodyViewer, ExampleBanner, PairsTable, useTabExample } from "./ResponseBody";
 import { LayoutSwitch } from "./LayoutSwitch";
 import { RunBanner, RunsButton } from "./Runs";
+import { canCompare, ComparePicker, CompareView, httpSide } from "./ResponseDiff";
 import { BookmarkPlus, CircleCheck, CircleX, Copy, Download, Trash2, TriangleAlert, ico } from "./Icon";
 import { saveResponseToFile } from "../lib/saveResponse";
 import { OPEN_SCRIPT, type OpenScript } from "../lib/script";
@@ -26,6 +27,9 @@ import { scriptChain, settingsRefOf } from "../lib/inherit";
 import { useLevels } from "./Inherit";
 import { gqlErrors, isGql, type GqlError } from "../lib/graphql";
 import { OPEN_GQL_LINE, type OpenGqlLine } from "./GqlPane";
+
+/** Compare mode's tab names for an HTTP or GraphQL response. */
+const HTTP_LABELS = { body: "Body", groups: ["Headers"] };
 
 export function ResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   if (isKafka(tab.request)) return <KafkaResponsePane tab={tab} grow={grow} />;
@@ -46,6 +50,9 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   const example = useTabExample(tab);
   const res = tab.response;
   const run = tab.scripts;
+  const bodyDropped = !!tab.fromHistory?.bodyDropped;
+  // this response as one side of a comparison
+  const side = useMemo(() => (res ? httpSide(res, bodyDropped) : null), [res, bodyDropped]);
   // GraphQL errors ride on 200 OK: counted beside the status, listed above the body
   const gql = isGql(tab.request);
   const errors = useMemo(() => (gql && res && res.bodyEncoding === "utf8" ? gqlErrors(res.body) : []), [gql, res]);
@@ -123,7 +130,7 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   const contentType = res.headers.find((h) => h.key.toLowerCase() === "content-type")?.value ?? "";
   const statusClass = res.status < 300 ? "ok" : res.status < 400 ? "redir" : "fail";
   const isImage = /^image\//i.test(contentType);
-  const dropped = !!tab.fromHistory?.bodyDropped;
+  const dropped = bodyDropped;
 
   const copyRaw = async () => {
     try {
@@ -144,15 +151,40 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       <BookmarkPlus {...ico} />
     </button>
   );
+  const compareBtn = canCompare(tab) && <ComparePicker tab={tab} />;
   const saveFile = (
     <button type="button" className="icon-btn" title="Save response to file" aria-label="Save response to file" onClick={() => void saveResponseToFile(res)}>
       <Download {...ico} />
     </button>
   );
 
+  const meta = (
+    <span className="meta">
+      <span className={statusClass}>
+        {res.status} {res.statusText}
+      </span>
+      {errors.length > 0 && (
+        <span className="gql-err">
+          {errors.length} {errors.length === 1 ? "error" : "errors"}
+        </span>
+      )}
+      <span className="dim">{res.elapsedMs} ms</span>
+      <span className="dim">{formatBytes(res.size)}</span>
+      <span className="dim">{res.httpVersion.replace(/^HTTP\/([23])\.0$/, "HTTP/$1")}</span>
+    </span>
+  );
+
+  if (tab.compare && side && canCompare(tab))
+    return shell(
+      <>
+        {tab.fromHistory && <RunBanner tab={tab} hint="Send to get a fresh response" compare />}
+        <CompareView tab={tab} current={side} labels={HTTP_LABELS} meta={meta} />
+      </>,
+    );
+
   return shell(
     <>
-      {tab.fromHistory && <RunBanner tab={tab} hint="Send to get a fresh response" />}
+      {tab.fromHistory && <RunBanner tab={tab} hint="Send to get a fresh response" compare={canCompare(tab)} />}
       {tab.example && <ExampleBanner example={example} />}
       <nav className="subtabs" aria-label="Response">
         <button type="button" className="subtab" aria-pressed={sub === "body"} onClick={() => setSub("body")}>
@@ -177,19 +209,7 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
             {!!run?.logs.length && <span className={`n${run.logs.some((l) => l.level === "error") ? " fail" : ""}`}>{run.logs.length}</span>}
           </button>
         )}
-        <span className="meta">
-          <span className={statusClass}>
-            {res.status} {res.statusText}
-          </span>
-          {errors.length > 0 && (
-            <span className="gql-err">
-              {errors.length} {errors.length === 1 ? "error" : "errors"}
-            </span>
-          )}
-          <span className="dim">{res.elapsedMs} ms</span>
-          <span className="dim">{formatBytes(res.size)}</span>
-          <span className="dim">{res.httpVersion.replace(/^HTTP\/([23])\.0$/, "HTTP/$1")}</span>
-        </span>
+        {meta}
         <RunsButton tab={tab} />
         <LayoutSwitch />
       </nav>
@@ -211,6 +231,7 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
         <>
           <div className="res-tools">
             <span className="push" />
+            {compareBtn}
             {saveExample}
             {saveFile}
             <button type="button" className="icon-btn" title="Copy response" aria-label="Copy response" onClick={copyRaw}>
@@ -228,7 +249,7 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       ) : (
         <>
           {errors.length > 0 && <GqlErrorList errors={errors} tabId={tab.id} canJump={!tab.example} />}
-          <BodyViewer tabId={tab.id} body={res.body} contentType={contentType} example={!!tab.example} tools={<>{saveExample}{saveFile}</>} />
+          <BodyViewer tabId={tab.id} body={res.body} contentType={contentType} example={!!tab.example} tools={<>{compareBtn}{saveExample}{saveFile}</>} />
         </>
       )}
     </>,

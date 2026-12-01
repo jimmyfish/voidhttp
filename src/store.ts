@@ -27,7 +27,7 @@ import type {
   WsResult,
   KafkaSeek,
 } from "./types";
-import type { OAuth2Auth, OAuth2Token } from "./types";
+import type { CompareRef, OAuth2Auth, OAuth2Token } from "./types";
 import {
   cloneNode,
   findNode,
@@ -242,6 +242,8 @@ interface State extends ProjectData {
   openHistory(entryId: string): Promise<void>;
   /** Show the stored response of a history entry in an existing tab (a run of the tab's request). */
   showRun(tabId: string, entryId: string): Promise<void>;
+  /** Compare the tab's response with an earlier run or an example; undefined stops comparing. */
+  setCompare(tabId: string, ref: CompareRef | undefined): void;
   /** The stored response of a history entry, or null. */
   historyResponse(entryId: string): Promise<HttpResponse | null>;
   deleteHistory(entryId: string): void;
@@ -2015,6 +2017,10 @@ export const useStore = create<State>((set, get) => {
               },
         ),
       }));
+    },
+
+    setCompare(tabId, ref) {
+      set((s) => ({ tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, compare: ref })) }));
     },
 
     deleteHistory(entryId) {
