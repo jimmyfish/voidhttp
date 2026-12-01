@@ -19,6 +19,7 @@ import { RunBanner, RunsButton } from "./Runs";
 import { BookmarkPlus, CircleCheck, CircleX, Copy, Download, Trash2, TriangleAlert, ico } from "./Icon";
 import { saveResponseToFile } from "../lib/saveResponse";
 import { OPEN_SCRIPT, type OpenScript } from "../lib/script";
+import { OPEN_ASSERT, type OpenAssert } from "../lib/assert";
 import { scriptChain, settingsRefOf } from "../lib/inherit";
 import { useLevels } from "./Inherit";
 import { gqlErrors, isGql, type GqlError } from "../lib/graphql";
@@ -47,7 +48,11 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   // Tests and Console show for a request with scripts, or after a send that ran some
   // (its own, or ones its collection or folders run around it)
   const levels = useLevels(tab);
-  const scripted = !!run || scriptChain(levels, tab.request.scripts, "pre").length > 0 || scriptChain(levels, tab.request.scripts, "post").length > 0;
+  const scripted =
+    !!run ||
+    !!tab.request.assertions?.some((a) => a.enabled) ||
+    scriptChain(levels, tab.request.scripts, "pre").length > 0 ||
+    scriptChain(levels, tab.request.scripts, "post").length > 0;
 
   const shell = (children: React.ReactNode, role?: string) => (
     <section className="response" style={{ flexGrow: grow }} aria-label="Response" role={role}>
@@ -186,7 +191,7 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       </nav>
 
       {sub === "tests" && scripted ? (
-        <TestsView run={run} tabId={tab.id} />
+        <TestsView run={run} tab={tab} />
       ) : sub === "console" && scripted ? (
         <ConsoleView run={run} tabId={tab.id} />
       ) : sub === "headers" ? (
@@ -296,15 +301,18 @@ function ScriptFail({ run, tabId }: { run: ScriptRun; tabId: string }) {
   );
 }
 
-function TestsView({ run, tabId }: { run?: ScriptRun; tabId: string }) {
+function TestsView({ run, tab }: { run?: ScriptRun; tab: Tab }) {
+  const tabId = tab.id;
   const [show, setShow] = useState<"all" | "passed" | "failed">("all");
   const tests = run?.tests ?? [];
   const passed = tests.filter((t) => t.passed).length;
   const rows = tests.filter((t) => show === "all" || (show === "passed") === t.passed);
+  // both kinds in one list: a chip says which each row is
+  const mixed = tests.some((t) => t.assert) && tests.some((t) => !t.assert);
   const fail = run?.failed?.src === "post" ? <ScriptFail run={run} tabId={tabId} /> : null;
   const off = useStore((s) => s.settings.runScripts === false);
   const openModal = useStore((s) => s.openModal);
-  if (!tests.length && off)
+  if (!tests.length && off && !tab.request.assertions?.some((x) => x.enabled))
     return (
       <div className="empty">
         <strong>Scripts are off</strong>
@@ -321,8 +329,11 @@ function TestsView({ run, tabId }: { run?: ScriptRun; tabId: string }) {
         <div className="empty">
           <strong>No tests ran</strong>
           <span>
-            Add <code>pm.test</code> to the post-response script to check the response on every send.
+            Add a check in the Assert tab, or <code>pm.test</code> to the post-response script, to check the response on every send.
           </span>
+          <button type="button" className="link" onClick={() => window.dispatchEvent(new CustomEvent<OpenAssert>(OPEN_ASSERT, { detail: { tabId } }))}>
+            Open the Assert tab
+          </button>
           <button type="button" className="link" onClick={() => openScript({ tabId, src: "post" })}>
             Open the post-response script
           </button>
@@ -350,21 +361,38 @@ function TestsView({ run, tabId }: { run?: ScriptRun; tabId: string }) {
       <div className="res-body">
         {fail}
         <div className="tests">
-          {rows.map((t, i) => (
-            <div key={i} className={`trow ${t.passed ? "pass" : "fail"}`}>
-              {t.passed ? <CircleCheck {...ico} /> : <CircleX {...ico} />}
-              <span className="name">{t.name}</span>
-              <span className="where">
-                {[t.from, t.skipped ? "skipped" : !t.passed && t.line ? `line ${t.line}` : ""].filter(Boolean).join(" · ")}
-              </span>
-              {!t.passed && t.error && <span className="why">{t.error}</span>}
-            </div>
-          ))}
+          {rows.map((t, i) => {
+            const row = t.assert ? (tab.request.assertions?.findIndex((a) => a.id === t.assert) ?? -1) + 1 : 0;
+            return (
+              <div key={i} className={`trow ${t.passed ? "pass" : "fail"}`}>
+                {t.passed ? <CircleCheck {...ico} /> : <CircleX {...ico} />}
+                <span className="name">
+                  {mixed && <span className="src">{t.assert ? "Assert" : "Script"}</span>}
+                  {t.assert ? withCode(t.name) : t.name}
+                </span>
+                <span className="where">
+                  {row > 0 ? (
+                    <button type="button" className="link" onClick={() => window.dispatchEvent(new CustomEvent<OpenAssert>(OPEN_ASSERT, { detail: { tabId } }))}>
+                      row {row}
+                    </button>
+                  ) : (
+                    [t.from, t.skipped ? "skipped" : !t.passed && t.line ? `line ${t.line}` : ""].filter(Boolean).join(" · ")
+                  )}
+                </span>
+                {!t.passed && t.error && <span className="why">{t.error}</span>}
+              </div>
+            );
+          })}
           {!rows.length && <p className="tests-none">No {show} tests.</p>}
         </div>
       </div>
     </>
   );
+}
+
+/** An assertion's name, its `backticked` parts as code. */
+function withCode(name: string) {
+  return name.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 }
 
 function ConsoleList({ run }: { run?: ScriptRun }) {

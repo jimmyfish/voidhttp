@@ -44,6 +44,7 @@ import {
 import { buildScope, fakeReady, type VarScope } from "./lib/vars";
 import { cancel, prepare, send } from "./lib/http";
 import { applyVarOps, runScript, withScriptRequest, type VarOp } from "./lib/script";
+import { checkAssertions } from "./lib/assert";
 import { levelsFor, scriptChain, settingsOf, tidyInherited, withInherited, type Level } from "./lib/inherit";
 import { cancelGrant, failureText, materialize, reopenGrant, runGrant, tokenKeyFor, tokenState, type OAuthFailure } from "./lib/auth";
 import { capEnvironments, capRows, type Source } from "./lib/formats/common";
@@ -937,6 +938,8 @@ export const useStore = create<State>((set, get) => {
       };
       const stillSending = () => projectOf(pid)?.tabs.find((t) => t.id === tabId)?.inflightId === inflightId;
       const run: ScriptRun = { tests: [], logs: [] };
+      // the Assert tab's rows: data, not script, so they run even with scripts off
+      const asserts = (tab.request.assertions ?? []).filter((a) => a.enabled);
 
       // scripts see what goes on the wire: a GraphQL request as its POST and JSON payload; history keeps the GraphQL request
       let toSend = gqlAsHttp(request);
@@ -971,7 +974,7 @@ export const useStore = create<State>((set, get) => {
         const response = await send(prepared, get().settings, inflightId);
         const entryId = uid();
         const kept = keepResponse(entryId, response, get().settings);
-        const ran = pre.length > 0 || post.length > 0;
+        const ran = pre.length > 0 || post.length > 0 || asserts.length > 0;
         applyToProject(pid, (d) => ({
           tabs: patchTab(d.tabs, tabId, (t) => ({ ...t, inflightId: undefined, response, error: undefined, fromHistory: undefined, scripts: ran ? run : undefined })),
           history: [
@@ -979,15 +982,23 @@ export const useStore = create<State>((set, get) => {
             ...d.history,
           ].slice(0, HISTORY_LIMIT),
         }));
-        if (post.length) {
+        if (post.length || asserts.length) {
           // every post-response script runs, even after one fails: the first failure is the one shown
           const done: ScriptRun = { tests: [], logs: [...run.logs] };
           for (const sc of post) {
             const out = await runScript("post", sc.code, { request: toSend, response, locals, ...scriptCtx() });
             saveVars(out.vars);
+            locals = { ...locals, ...out.locals };
             done.tests.push(...out.tests.map((t) => ({ ...t, ...(sc.from && { from: sc.from.name }) })));
             done.logs.push(...out.logs.map((l) => ({ ...l, src: "post" as const, ...(sc.from && { from: sc.from.name }) })));
             if (out.error && !done.failed) done.failed = { src: "post", ...out.error, ...(sc.from && { from: sc.from }) };
+          }
+          if (asserts.length) {
+            // after the scripts: an expected `{{value}}` reads what they just set
+            const d = projectOf(pid);
+            const scope = buildScope(d?.collections.find((c) => c.id === colId)?.variables, d?.environments.find((e) => e.id === envId)?.variables);
+            for (const [k, v] of Object.entries(locals)) scope.set(k, v);
+            done.tests.push(...checkAssertions(asserts, response, scope));
           }
           // only onto this send's response: a newer send replaced it
           applyToProject(pid, (d) => ({ tabs: patchTab(d.tabs, tabId, (t) => (t.response === response ? { ...t, scripts: done } : t)) }));

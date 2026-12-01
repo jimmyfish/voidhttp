@@ -35,8 +35,10 @@ import { defaultGql, gqlFromJson, gqlPayload, isGql } from "../lib/graphql";
 import { GqlQueryEditor, OPEN_GQL_LINE, type OpenGqlLine } from "./GqlPane";
 import { InheritedHeaders, ScriptOrder, authCount, useLevels } from "./Inherit";
 import { AuthEditor } from "./AuthEditor";
+import { AssertEditor } from "./AssertEditor";
+import { OPEN_ASSERT, type OpenAssert } from "../lib/assert";
 
-type Section = "params" | "headers" | "body" | "query" | "auth" | "scripts" | "settings";
+type Section = "params" | "headers" | "body" | "query" | "auth" | "scripts" | "assert" | "settings";
 
 export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
   const [picked, setSection] = useState<Section>(isGql(tab.request) ? "query" : tab.request.body.mode !== "none" ? "body" : "params");
@@ -140,11 +142,14 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
       setPhase(d.src);
     };
     const openQuery = (e: Event) => (e as CustomEvent<OpenGqlLine>).detail.tabId === tab.id && setSection("query");
+    const openAssert = (e: Event) => (e as CustomEvent<OpenAssert>).detail.tabId === tab.id && setSection("assert");
     window.addEventListener(OPEN_SCRIPT, open);
     window.addEventListener(OPEN_GQL_LINE, openQuery);
+    window.addEventListener(OPEN_ASSERT, openAssert);
     return () => {
       window.removeEventListener(OPEN_SCRIPT, open);
       window.removeEventListener(OPEN_GQL_LINE, openQuery);
+      window.removeEventListener(OPEN_ASSERT, openAssert);
     };
   }, [tab.id]);
 
@@ -402,7 +407,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
       <RequestTitle tab={tab} path={titlePath} missing={missing} />
 
       <nav className="subtabs" aria-label="Request">
-        {((gql ? ["query", "params", "headers", "auth", "scripts", "settings"] : ["params", "body", "headers", "auth", "scripts", "settings"]) as Section[]).map((s) => (
+        {((gql ? ["query", "params", "headers", "auth", "scripts", "assert", "settings"] : ["params", "body", "headers", "auth", "scripts", "assert", "settings"]) as Section[]).map((s) => (
           <button key={s} type="button" className="subtab" aria-pressed={section === s} onClick={() => setSection(s)}>
             {s[0].toUpperCase() + s.slice(1)}
             {s === "params" && n(enabledParams)}
@@ -410,6 +415,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
             {s === "headers" && n(enabledHeaders)}
             {s === "auth" && n(authCount(levels, req.auth, req.method))}
             {s === "scripts" && n(Number(hasScript(req.scripts?.pre)) + Number(hasScript(req.scripts?.post)))}
+            {s === "assert" && n(req.assertions?.filter((a) => a.enabled).length ?? 0)}
             {s === "settings" && n(ownSettings(req.options))}
           </button>
         ))}
@@ -452,6 +458,13 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
           {section === "query" && <GqlQueryEditor tab={tab} />}
           {section === "auth" && authEditor}
           {section === "settings" && <RequestSettings options={req.options} onChange={(options) => set({ options })} />}
+          {section === "assert" && (
+            <AssertEditor
+              rows={req.assertions ?? []}
+              onChange={(assertions) => set({ assertions: assertions.length ? assertions : undefined })}
+              results={tab.response ? tab.scripts?.tests : undefined}
+            />
+          )}
           {section === "scripts" && (
             <ScriptsEditor
               scripts={req.scripts ?? {}}

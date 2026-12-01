@@ -136,6 +136,8 @@ export interface RequestDef {
   gql?: GqlDef;
   /** Postman-style JavaScript run around an HTTP send: `pre` before it, `post` once the response arrives. */
   scripts?: RequestScripts;
+  /** HTTP and GraphQL: checks on the response written as data (the Assert tab), run after the post-response script. */
+  assertions?: Assertion[];
   /** Free text about the request, shown under its title; `code` in backticks shows as code. */
   description?: string;
   /** HTTP and GraphQL: Settings › Requests overridden for this request; a missing field follows the app. */
@@ -151,6 +153,39 @@ export interface RequestOptions {
 export interface RequestScripts {
   pre?: string;
   post?: string;
+}
+
+/** What an assertion reads from the response. */
+export type AssertTarget = "status" | "statusText" | "time" | "size" | "header" | "body";
+
+/** How an assertion compares what it read with `value`. */
+export type AssertRule =
+  | "eq"
+  | "neq"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte"
+  | "in"
+  | "notIn"
+  | "contains"
+  | "notContains"
+  | "exists"
+  | "notExists"
+  | "type"
+  | "length"
+  | "matches";
+
+/** One row of the Assert tab: a check on the response with no script, e.g. `body $.id matches ^cus_`. */
+export interface Assertion {
+  id: string;
+  enabled: boolean;
+  target: AssertTarget;
+  /** the header name for `header`; a JSONPath for `body` (empty = the whole body); unused otherwise */
+  path: string;
+  rule: AssertRule;
+  /** what to compare with: JSON (`200`, `"ok"`, `[1, 2]`) or plain text; `{{variables}}` resolve at send */
+  value: string;
 }
 
 /** One line of a script's console: console.* output, a variable it changed ("var"), or the error that stopped it. */
@@ -174,6 +209,10 @@ export interface ScriptTest {
   line?: number;
   /** set when a collection's or folder's script ran the test: its name */
   from?: string;
+  /** set when a row of the Assert tab ran the check: that row's id */
+  assert?: string;
+  /** an assertion's view of what the response had, e.g. `"EUR"` or `184 ms` */
+  actual?: string;
 }
 
 /** What the scripts of the last send left: tests, console lines, and the error that stopped one of them. */

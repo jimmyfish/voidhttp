@@ -38,7 +38,7 @@ Paths in brackets point into the ApiArk repo.
 
 ## Testing and scripts
 
-- [ ] **Declarative assertions.** An `assert:` block per request, no script needed: `status`, `statusText`, `responseTime`, `sizeBytes`, body paths, with `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`, `contains`, `notContains`, `exists`, `type`, `length`, `matches`. [`src-tauri/src/scripting/assertions.rs`]
+- [x] **Declarative assertions.** An `assert:` block per request, no script needed: `status`, `statusText`, `responseTime`, `sizeBytes`, body paths, with `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`, `contains`, `notContains`, `exists`, `type`, `length`, `matches`. [`src-tauri/src/scripting/assertions.rs`]
 - [ ] **Globals.** They keep `ark.globals.set`. Ours warns and drops `pm.globals.set`. [`scripting/engine.rs`]
 - [ ] **Collection runner.** Already on our wishlist. Theirs has:
   - [ ] run a whole collection or folder in order

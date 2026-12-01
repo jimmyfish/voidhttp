@@ -7,6 +7,7 @@
  * - Scripts: collection, folders, then the request's own, for pre-request and for post-response alike.
  * Kafka, MQTT and Pub/Sub have auth of their own kind and headers that mean something else: they take nothing.
  */
+import { assertionsAsScript } from "./assert";
 import type { Auth, Collection, FolderNode, Inherited, KV, RequestDef, ScriptLevel, SettingsRef, TreeNode } from "../types";
 
 /** One level a request sits under: its collection first, then each folder down to its own. */
@@ -182,9 +183,10 @@ export function tidyInherited(v: Inherited, isCollection: boolean): Inherited {
 /**
  * The collection with every request carrying what it inherits, and nothing left on the collection or its folders:
  * for formats with no place for folder settings, so each request still sends the same. A level's scripts join the
- * request's own, in the order they run, each under a comment naming where it came from.
+ * request's own, in the order they run, each under a comment naming where it came from. Assert tab rows become
+ * `pm.test` lines at the end of the post-response script, unless `keepAssertions` (a format with asserts of its own).
  */
-export function flattenInherited(c: Collection): Collection {
+export function flattenInherited(c: Collection, opts?: { keepAssertions?: boolean }): Collection {
   const walk = (nodes: TreeNode[], levels: Level[]): TreeNode[] =>
     nodes.map((n): TreeNode => {
       if (n.type === "folder") {
@@ -199,8 +201,11 @@ export function flattenInherited(c: Collection): Collection {
         return list.map((x) => (x.from ? `// from ${x.from.folderId ? "folder" : "collection"} “${x.from.name}”\n${x.code}` : x.code)).join("\n\n");
       };
       const pre = joined("pre");
-      const post = joined("post");
-      return { ...n, ...req, scripts: pre || post ? { ...(pre && { pre }), ...(post && { post }) } : undefined };
+      const checks = opts?.keepAssertions ? "" : assertionsAsScript(n.assertions);
+      const post = [joined("post"), checks].filter(Boolean).join("\n\n");
+      const out = { ...n, ...req, scripts: pre || post ? { ...(pre && { pre }), ...(post && { post }) } : undefined };
+      if (checks) delete out.assertions;
+      return out;
     });
   const { auth: _a, headers: _h, scripts: _s, ...rest } = c;
   return { ...rest, children: walk(c.children, [collectionLevel(c)]) };

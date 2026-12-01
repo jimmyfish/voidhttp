@@ -10,6 +10,8 @@ import { isGql } from "../graphql";
 import { AUTH_NAME, blankOAuth2, DEFAULT_CALLBACK, withDefaults } from "../auth";
 import { AuthLoss, callbackNote, dropFilePaths, loopbackCallback, descriptionOf, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
 import { assertToPmTest, bruToPm, pmToBru, RewriteTally } from "./scripts";
+import { assertionAsPmTest, newAssertion, normalPath, pathAsJs } from "../assert";
+import type { Assertion, AssertRule } from "../../types";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const arr = (v: unknown): Any[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
@@ -324,6 +326,8 @@ interface Ctx {
   tags: Record<string, string>;
   vars: KV[];
   asserts: number;
+  /** assert lines with no Assert tab row to match: kept as pm.test checks */
+  assertScripts: number;
   docs: number;
   reqVars: number;
   folderScripts: number;
@@ -492,12 +496,22 @@ function convertRequest(it: BrItem, ctx: Ctx): RequestNode | null {
     return rw.code;
   };
   const asserts = arr(r.assertions).filter((a) => str(a.name));
-  ctx.asserts += asserts.length;
+  // each assert line becomes an Assert tab row; one with no row to match stays a pm.test check
+  const rows: Assertion[] = [];
+  const unmatched: Any[] = [];
+  for (const a of asserts) {
+    const row = assertFromBruno(str(a.name), str(a.value), a.enabled !== false);
+    if (row) rows.push(row);
+    else unmatched.push(a);
+  }
+  if (rows.length) req.assertions = rows;
+  ctx.asserts += rows.length;
+  ctx.assertScripts += unmatched.length;
   // a request's docs block is its description
   const description = descriptionOf(r.docs);
   if (description) req.description = description;
   const pre = [preVars, code(r.script?.req)].filter((s) => s.trim()).join("\n\n");
-  const post = [postVars, code(r.script?.res), code(r.tests), asserts.map((a) => assertToPmTest(str(a.name), str(a.value), a.enabled !== false)).join("\n")]
+  const post = [postVars, code(r.script?.res), code(r.tests), unmatched.map((a) => assertToPmTest(str(a.name), str(a.value), a.enabled !== false)).join("\n")]
     .filter((s) => s.trim())
     .join("\n\n");
   if (pre || post) {
@@ -565,6 +579,7 @@ function brunoPlan(p: {
     tags: {},
     vars: kvRows(p.root?.request?.vars?.req),
     asserts: 0,
+    assertScripts: 0,
     docs: 0,
     reqVars: 0,
     folderScripts: 0,
@@ -604,7 +619,12 @@ function brunoPlan(p: {
   notes.push(...ctx.loss.notes(), ...callbackNote(ctx.callbacks));
   if (ctx.other) notes.push({ level: "warn", text: `${plural(ctx.other, "gRPC or WebSocket request")} ${ctx.other === 1 ? "is" : "are"} left out. voidHTTP reads only HTTP and GraphQL requests from Bruno.` });
   if (p.skipped) notes.push({ level: "warn", text: `${plural(p.skipped, "`.bru` file")} with no request ${p.skipped === 1 ? "is" : "are"} skipped.` });
-  if (ctx.asserts) notes.push({ level: "info", text: `${plural(ctx.asserts, "`assert` line")} ${ctx.asserts === 1 ? "becomes a `pm.test` check" : "become `pm.test` checks"} in the post-response script.` });
+  if (ctx.asserts) notes.push({ level: "info", text: `${plural(ctx.asserts, "`assert` line")} ${ctx.asserts === 1 ? "becomes a row" : "become rows"} in the Assert tab.` });
+  if (ctx.assertScripts)
+    notes.push({
+      level: "info",
+      text: `${plural(ctx.assertScripts, "`assert` line")} with no Assert tab rule ${ctx.assertScripts === 1 ? "becomes a `pm.test` check" : "become `pm.test` checks"} in the post-response script.`,
+    });
   if (ctx.reqVars) notes.push({ level: "info", text: `${plural(ctx.reqVars, "request variable")} ${ctx.reqVars === 1 ? "becomes a `pm.variables.set` line" : "become `pm.variables.set` lines"} in the scripts.` });
   if (secrets) notes.push({ level: "info", text: `${plural(secrets, "secret variable")} come${secrets === 1 ? "s" : ""} in empty. Bruno keeps their values outside the folder.` });
   if (ctx.folderVars) notes.push({ level: "info", text: `Variables on ${plural(ctx.folderVars, "folder")} become collection variables.` });
@@ -716,6 +736,75 @@ function bruAuth(a: Auth): { mode: string; block?: string; lost?: string } {
   }
 }
 
+// ---------- Bruno assert lines and Assert tab rows ----------
+
+/** Bruno's check words that have an Assert tab rule of the same meaning. */
+const BRU_RULE: Record<string, AssertRule> = {
+  eq: "eq",
+  neq: "neq",
+  gt: "gt",
+  gte: "gte",
+  lt: "lt",
+  lte: "lte",
+  in: "in",
+  notIn: "notIn",
+  contains: "contains",
+  notContains: "notContains",
+  length: "length",
+  matches: "matches",
+};
+const BRU_TYPE: Record<string, string> = { isString: "string", isNumber: "number", isBoolean: "boolean", isArray: "array", isJson: "object" };
+
+/** One assert line (`res.body.id: isDefined`) as an Assert tab row; null when the tab has no row for it. */
+export function assertFromBruno(subject: string, value: string, enabled: boolean): Assertion | null {
+  const subj = subject.trim();
+  const m = /^\s*(\w+)\s*(.*)$/s.exec(value);
+  if (!m) return null;
+  const [, op, arg] = m;
+  let rule: AssertRule;
+  let val = arg.trim();
+  if (BRU_RULE[op]) rule = BRU_RULE[op];
+  else if (op === "isDefined" || op === "isUndefined") [rule, val] = [op === "isDefined" ? "exists" : "notExists", ""];
+  else if (op === "isNull") [rule, val] = ["eq", "null"];
+  else if (BRU_TYPE[op]) [rule, val] = ["type", BRU_TYPE[op]];
+  else return null;
+  let row: Assertion;
+  const header = /^res\.headers(?:\.([\w-]+)|\[(["'])(.+)\2\])$/.exec(subj);
+  if (subj === "res.status") row = newAssertion("status", rule, val);
+  else if (subj === "res.responseTime") row = newAssertion("time", rule, val);
+  else if (header) row = newAssertion("header", rule, val, header[1] ?? header[3]);
+  else if (subj === "res.body") row = newAssertion("body", rule, val);
+  else if (/^res\.body[.[]/.test(subj)) {
+    const path = `$${subj.slice("res.body".length)}`;
+    if (pathAsJs(path) === null) return null;
+    row = newAssertion("body", rule, val, path);
+  } else return null;
+  return { ...row, enabled };
+}
+
+/** One Assert tab row as an assert line; null where Bruno has no such check (status text, body size, JSONPath filters). */
+function assertToBruno(a: Assertion): BruEntry | null {
+  let key: string;
+  if (a.target === "status") key = "res.status";
+  else if (a.target === "time") key = "res.responseTime";
+  else if (a.target === "header" && /^[\w-]+$/.test(a.path.trim())) key = `res.headers.${a.path.trim().toLowerCase()}`;
+  else if (a.target === "body") {
+    const js = pathAsJs(a.path);
+    if (js === null) return null;
+    key = `res.body${normalPath(a.path) === "$" ? "" : js.replace(/\?\.\[/g, "[").replace(/\?\./g, ".")}`;
+  } else return null;
+  const t = a.value.trim();
+  const value =
+    a.rule === "exists"
+      ? "isDefined"
+      : a.rule === "notExists"
+        ? "isUndefined"
+        : a.rule === "type"
+          ? ({ string: "isString", number: "isNumber", boolean: "isBoolean", array: "isArray", object: "isJson", null: "isNull" } as Record<string, string>)[t.toLowerCase()]
+          : `${a.rule} ${t}`;
+  return value ? { key, value, enabled: a.enabled } : null;
+}
+
 /** One request as a `.bru` file. */
 export function requestToBru(r: RequestNode, seq: number): string {
   const gql = isGql(r);
@@ -747,7 +836,13 @@ export function requestToBru(r: RequestNode, seq: number): string {
   else if (b.mode === "multipart") blocks.push(dictBlock("body:multipart-form", b.multipart.map((f) => ({ key: f.key, value: f.kind === "file" ? `@file(${f.value})` : f.value, enabled: f.enabled }))));
   else if (b.mode === "binary" && b.file?.path) blocks.push(dictBlock("body:file", [{ key: "file", value: `@file(${b.file.path}) @contentType(${b.file.type || "application/octet-stream"})`, enabled: true }]));
   if (r.scripts?.pre?.trim()) blocks.push(textBlock("script:pre-request", pmToBru(r.scripts.pre).code));
-  if (r.scripts?.post?.trim()) blocks.push(textBlock("script:post-response", pmToBru(r.scripts.post).code));
+  // Assert tab rows: Bruno assert lines where Bruno has the check, pm.test lines after the script where it has not
+  const asserts = (r.assertions ?? []).map((a) => ({ a, line: assertToBruno(a) }));
+  const extra = asserts.filter((x) => !x.line).map((x) => assertionAsPmTest(x.a));
+  const post = [r.scripts?.post?.trim() ? r.scripts.post : "", extra.length ? `// from the Assert tab\n${extra.join("\n")}` : ""].filter(Boolean).join("\n\n");
+  if (post) blocks.push(textBlock("script:post-response", pmToBru(post).code));
+  const lines = asserts.flatMap((x) => (x.line ? [x.line] : []));
+  if (lines.length) blocks.push(dictBlock("assert", lines));
   const docs = [r.description, auth.lost].filter(Boolean).join("\n\n");
   if (docs) blocks.push(textBlock("docs", docs));
   return blocks.join("\n\n") + "\n";

@@ -1,0 +1,20 @@
+/* AssertEditor.tsx: the Assert tab, the kv table with a target, rule and last-send column. */
+.as-table .as-target { width: 150px; }
+.as-table .as-rule { width: 150px; }
+.as-table .as-last-cell { width: 26%; }
+.as-table .select-wrap .field { width: 100%; font-family: var(--font-ui); }
+.as-table .unit-field { display: flex; }
+.as-table .unit-field .field { width: 100%; text-align: left; }
+.as-table .as-value { display: block; }
+/* a target with no path (status, time, size) or a rule with no value (exists): an empty cell, not a disabled field */
+.as-none { display: block; min-height: var(--control); }
+.as-table .as-pick { color: var(--color-placeholder); }
+.as-table tr.off .select-wrap .field { color: var(--color-muted); }
+
+/* last send: what the response actually had, beside what was expected */
+.as-last { display: flex; align-items: center; gap: var(--space-2xs); min-width: 0; font: var(--text-code) var(--font-mono); color: var(--color-ink-2); }
+.as-last span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-last .ico { width: 14px; height: 14px; flex-shrink: 0; }
+.as-last.is-ok .ico { color: var(--color-ok); }
+.as-last.is-fail .ico, .as-last.is-fail span { color: var(--color-error); }
+.as-last.as-skip { font-family: var(--font-ui); font-size: var(--text-sm); color: var(--color-muted); }

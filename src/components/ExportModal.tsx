@@ -149,7 +149,8 @@ export function ExportModal({ collectionId, onClose }: { collectionId: string; o
       const base = { ...collection, children: strip(collection.children) };
       const kept = keep ? { collection: base, environments: chosenEnvs } : blankValues(base, chosenEnvs, s.environments.map((e) => e.variables)) /* every environment: any of them may link a secret-named variable to a collection value */;
       // only voidHTTP's own file keeps folder and collection settings as such; the rest get them on each request
-      const safe = format === "void" ? kept : { ...kept, collection: flattenInherited(kept.collection) };
+      // Bruno has assert lines of its own: the Assert tab's rows go there rather than into the script
+      const safe = format === "void" ? kept : { ...kept, collection: flattenInherited(kept.collection, { keepAssertions: format === "bruno" }) };
       const written: string[] = [baseName(path)];
       let extra = "";
       if (format === "void") {

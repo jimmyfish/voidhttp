@@ -2,6 +2,7 @@
  * voidHTTP's own export: collections and environments exactly as stored, so nothing is lost
  * (gRPC calls, saved examples, environment colours). Ids are made fresh on import.
  */
+import { saneAssertions } from "../assert";
 import type { Auth, Collection, Environment, GqlDef, GrpcDef, GrpcResult, Inherited, KafkaDef, KV, MqttDef, MqttSub, MultipartField, OAuth2Grant, PubsubDef, RequestNode, RequestOptions, RequestScripts, SioDef, TreeNode, WsDef } from "../../types";
 import { defaultSio } from "../sio";
 import { defaultKafka } from "../kafka";
@@ -320,6 +321,7 @@ function sane(n: Any): TreeNode | null {
     pubsub: sanePubsub(n.pubsub),
     gql: saneGql(n.gql),
     scripts: saneScripts(n.scripts),
+    assertions: saneAssertions(n.assertions),
     description: typeof n.description === "string" && n.description.trim() ? n.description : undefined,
     options: saneOptions(n.options),
     examples: Array.isArray(n.examples)
