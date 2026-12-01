@@ -1,8 +1,8 @@
 import "./GqlPane.css";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useStore } from "../store";
-import type { GqlDef, Tab } from "../types";
+import { subscribing, useStore } from "../store";
+import type { GqlDef, GqlSubDef, Tab } from "../types";
 import { CodeArea } from "./CodeArea";
 import { Check, ChevronDown, ChevronRight, Network, RefreshCw, Search, ShieldOff, WandSparkles, WrapText, ico, icoLg } from "./Icon";
 import {
@@ -25,10 +25,14 @@ import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { resolve } from "../lib/vars";
 import { baseName, readTextFile } from "../lib/files";
 import { ago } from "../lib/time";
+import { subProtocol, wsAddress } from "../lib/gqlSub";
 
 /** Fired by a GraphQL error's "Line n" link: the request pane opens Query and puts the caret on that line. */
 export const OPEN_GQL_LINE = "voidhttp:gql-line";
 export type OpenGqlLine = { tabId: string; line: number };
+/** Open a request tab's section from the response side, e.g. Settings or Auth after a refused subscription. */
+export const OPEN_GQL_SECTION = "voidhttp:gql-section";
+export type OpenGqlSection = { tabId: string; section: "settings" | "auth" };
 
 /**
  * The Query tab of a GraphQL request: the document on the left with its operation picker and Beautify,
@@ -45,8 +49,11 @@ export function GqlQueryEditor({ tab }: { tab: Tab }) {
   const set = (patch: Partial<GqlDef>) => update(tab.id, { gql: { ...def, ...patch } });
   const ops = useMemo(() => gqlOperations(def.query), [def.query]);
   const picked = pickedOperation(def, ops);
-  // the first error's line in the document, while its response is on screen
-  const errLine = useMemo(() => (tab.response ? gqlErrors(tab.response.body).find((e) => e.line)?.line : undefined), [tab.response]);
+  // the first error's line in the document, while its response (or a refused subscription) is on screen
+  const errLine = useMemo(
+    () => (tab.response ? gqlErrors(tab.response.body) : (tab.ws?.gql?.errors ?? [])).find((e) => e.line)?.line,
+    [tab.response, tab.ws?.gql?.errors],
+  );
 
   useEffect(() => {
     const go = (e: Event) => {
@@ -97,7 +104,7 @@ export function GqlQueryEditor({ tab }: { tab: Tab }) {
       <div className="gql-col" ref={queryCol}>
         <div className="gql-head">
           <span className="lbl">Operation</span>
-          <OperationPicker ops={ops} picked={picked} onPick={(operation) => set({ operation })} />
+          <OperationPicker ops={ops} picked={picked} locked={subscribing(tab)} onPick={(operation) => set({ operation })} />
         </div>
         <CodeArea
           value={def.query}
@@ -157,7 +164,11 @@ export function GqlQueryEditor({ tab }: { tab: Tab }) {
 /** Variables may hold {{name}} outside strings: check the JSON with those as numbers, the way they would not break it. */
 const resolveForCheck = (text: string) => stripJsonComments(text).replace(/\{\{[^{}]*\}\}/g, "0");
 
-function OperationPicker({ ops, picked, onPick }: { ops: ReturnType<typeof gqlOperations>; picked?: ReturnType<typeof gqlOperations>[number]; onPick: (name: string) => void }) {
+type Op = ReturnType<typeof gqlOperations>[number];
+/** The button an operation runs with: a subscription goes over a WebSocket. */
+const via = (o: Op) => (o.kind === "subscription" ? "Subscribe" : "Send");
+
+function OperationPicker({ ops, picked, locked, onPick }: { ops: Op[]; picked?: Op; locked?: boolean; onPick: (name: string) => void }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -183,13 +194,15 @@ function OperationPicker({ ops, picked, onPick }: { ops: ReturnType<typeof gqlOp
   const face = (
     <>
       <span className="kind">{picked.kind}</span>
-      {picked.name || <span className="anon">anonymous</span>}
+      {picked.name ? <span className="name">{picked.name}</span> : <span className="anon">anonymous</span>}
     </>
   );
+  // a long name ends in "…": the whole one is the tooltip
+  const full = `${picked.kind} ${picked.name || "(anonymous)"}`;
   if (ops.length < 2)
     return (
       <div className="op-wrap">
-        <button type="button" className="op-btn" disabled title="The document holds one operation">
+        <button type="button" className="op-btn" disabled title={`${full} · the document holds one operation`}>
           {face}
         </button>
       </div>
@@ -219,20 +232,22 @@ function OperationPicker({ ops, picked, onPick }: { ops: ReturnType<typeof gqlOp
         className="op-btn"
         aria-haspopup="menu"
         aria-expanded={open}
-        title="The operation Send runs"
+        disabled={locked}
+        title={locked ? "Unsubscribe to pick another operation" : `${full} · the operation ${via(picked)} runs`}
         onClick={() => setOpen(!open)}
       >
         {face}
-        <ChevronDown {...ico} />
+        {!locked && <ChevronDown {...ico} />}
       </button>
       {open && (
-        <div className="menu op-menu" role="menu" aria-label="Operation to send" ref={menu} onKeyDown={onKey}>
+        <div className="menu op-menu" role="menu" aria-label="Operation to run" ref={menu} onKeyDown={onKey}>
           {named.map((o) => (
             <button
               key={`${o.name}:${o.line}`}
               type="button"
               role="menuitemradio"
               aria-checked={o === picked}
+              title={o.name}
               onClick={() => {
                 onPick(o.name);
                 close();
@@ -241,12 +256,141 @@ function OperationPicker({ ops, picked, onPick }: { ops: ReturnType<typeof gqlOp
               {o === picked ? <Check {...ico} /> : <span className="tick-gap" />}
               <span className="kind">{o.kind}</span>
               <span className="name">{o.name}</span>
+              <span className="via">{via(o)}</span>
             </button>
           ))}
           {named.length < ops.length && <div className="op-note">Anonymous operations can’t be picked: name them to send one.</div>}
         </div>
       )}
     </div>
+  );
+}
+
+// ---------- subscriptions ----------
+
+/**
+ * The Settings tab's Subscriptions group, while the picked operation is a subscription: the protocol, where
+ * subscriptions live, keep-alive and connection_init's payload. Headers and Auth go on the upgrade request.
+ */
+export function GqlSubSettings({ tab }: { tab: Tab }) {
+  const update = useStore((s) => s.updateRequest);
+  const notify = useStore((s) => s.notify);
+  const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
+  const def = tab.request.gql ?? defaultGql();
+  const sub = def.sub ?? {};
+  const put = (patch: Partial<GqlSubDef>) => {
+    const next: GqlSubDef = { ...sub, ...patch };
+    for (const k of Object.keys(next) as (keyof GqlSubDef)[]) if (next[k] === undefined || next[k] === "" || next[k] === 0) delete next[k];
+    const { sub: _, ...rest } = def;
+    update(tab.id, { gql: Object.keys(next).length ? { ...rest, sub: next } : rest });
+  };
+  const protocol = subProtocol(def);
+  const beautify = () => {
+    try {
+      JSON.parse(resolveForCheck(sub.payload ?? ""));
+      put({ payload: formatJsonc(sub.payload ?? "") });
+    } catch (e) {
+      notify(`Invalid JSON: ${(e as Error).message}`);
+    }
+  };
+  return (
+    <>
+      <h3 className="gsub-h">Subscriptions</h3>
+      <div className="set-list req-settings">
+        <div className="set-item">
+          <div className="set-text">
+            <span className="set-label">Protocol</span>
+            <span className="desc">
+              <b>graphql-ws</b> is the current one (subprotocol <code>graphql-transport-ws</code>). Pick <b>Legacy</b> for Apollo&rsquo;s old{" "}
+              <code>subscriptions-transport-ws</code> servers.
+            </span>
+          </div>
+          <div className="set-ctl">
+            <div className="seg" role="group" aria-label="Protocol">
+              <button type="button" aria-pressed={protocol === "graphql-ws"} onClick={() => put({ protocol: undefined })}>
+                graphql-ws
+              </button>
+              <button type="button" aria-pressed={protocol === "legacy"} onClick={() => put({ protocol: "legacy" })}>
+                Legacy
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="set-item">
+          <div className="set-text">
+            <label className="set-label" htmlFor="gs-url">
+              Subscription URL
+            </label>
+            <span className="desc">
+              Empty: the request URL with <code>ws://</code> or <code>wss://</code>. Set it when subscriptions live on another host or path.
+            </span>
+          </div>
+          <div className="set-ctl">
+            <input
+              id="gs-url"
+              className="field gsub-url"
+              spellCheck={false}
+              placeholder={wsAddress(tab.request.url) || "wss://api.example.com/graphql"}
+              value={sub.url ?? ""}
+              onChange={(e) => put({ url: e.target.value })}
+            />
+          </div>
+        </div>
+        <div className="set-item">
+          <div className="set-text">
+            <label className="set-label" htmlFor="gs-ping">
+              Keep-alive ping
+            </label>
+            <span className="desc">
+              {protocol === "legacy" ? (
+                "Seconds between WebSocket pings while subscribed; 0 sends none."
+              ) : (
+                <>
+                  Seconds between <code>ping</code> messages while subscribed; 0 sends none. The server&rsquo;s pings are always answered.
+                </>
+              )}
+            </span>
+          </div>
+          <div className="set-ctl">
+            <span className="unit-field">
+              <input
+                id="gs-ping"
+                className="field"
+                type="number"
+                min={0}
+                step={1}
+                value={sub.pingSec ?? 0}
+                onChange={(e) => put({ pingSec: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+              />
+              <span className="unit">s</span>
+            </span>
+          </div>
+        </div>
+        <div className="set-item gsub-payload">
+          <div className="set-text">
+            <span className="set-label">Connection payload</span>
+            <span className="desc">
+              JSON sent in <code>connection_init</code>. Many servers read auth here instead of from headers. <code>{"{{variables}}"}</code> work. Headers and Auth
+              still go on the upgrade request.
+            </span>
+          </div>
+          <CodeArea
+            value={sub.payload ?? ""}
+            json
+            label="Connection payload"
+            wrap={wrap}
+            onChange={(payload) => put({ payload })}
+            placeholder={'{\n  "authorization": "Bearer {{accessToken}}"\n}'}
+            tools={
+              <button type="button" className="btn btn--quiet" onClick={beautify}>
+                <WandSparkles {...ico} />
+                Beautify
+              </button>
+            }
+          />
+        </div>
+      </div>
+    </>
   );
 }
 

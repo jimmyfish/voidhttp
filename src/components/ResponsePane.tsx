@@ -2,7 +2,9 @@ import "./ResponsePane.css";
 import { useMemo, useState } from "react";
 import type { ScriptRun, Tab } from "../types";
 import { formatBytes } from "../lib/model";
-import { useStore } from "../store";
+import { subscribing, useStore } from "../store";
+import { isGqlSub } from "../lib/gqlSub";
+import { GqlSubResponsePane } from "./GqlSubResponse";
 import { isGrpc } from "../lib/grpc";
 import { GrpcResponsePane } from "./GrpcResponse";
 import { WsResponsePane } from "./WsResponse";
@@ -30,6 +32,8 @@ export function ResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   if (isMqtt(tab.request)) return <MqttResponsePane tab={tab} grow={grow} />;
   if (isPubsub(tab.request)) return <PubsubResponsePane tab={tab} grow={grow} />;
   if (isSocket(tab.request)) return <WsResponsePane tab={tab} grow={grow} />;
+  // a GraphQL subscription (or one still open after the picked operation changed) streams like a socket
+  if (isGqlSub(tab.request) || subscribing(tab)) return <GqlSubResponsePane tab={tab} grow={grow} />;
   return isGrpc(tab.request) ? <GrpcResponsePane tab={tab} grow={grow} /> : <HttpResponsePane tab={tab} grow={grow} />;
 }
 
@@ -234,7 +238,7 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
 /** At most this many GraphQL errors listed above the body; the body has them all. */
 const MAX_GQL_ERRORS = 5;
 
-function GqlErrorList({ errors, tabId, canJump }: { errors: GqlError[]; tabId: string; canJump: boolean }) {
+export function GqlErrorList({ errors, tabId, canJump }: { errors: GqlError[]; tabId: string; canJump: boolean }) {
   const jump = (line: number) => window.dispatchEvent(new CustomEvent<OpenGqlLine>(OPEN_GQL_LINE, { detail: { tabId, line } }));
   return (
     <div className="gql-errors" role="list" aria-label="GraphQL errors">
@@ -264,7 +268,7 @@ function GqlErrorList({ errors, tabId, canJump }: { errors: GqlError[]; tabId: s
 const openScript = (detail: OpenScript) => window.dispatchEvent(new CustomEvent(OPEN_SCRIPT, { detail }));
 
 /** The error that stopped a script, with a way back to it. */
-function ScriptFail({ run, tabId }: { run: ScriptRun; tabId: string }) {
+export function ScriptFail({ run, tabId }: { run: ScriptRun; tabId: string }) {
   const sendTab = useStore((s) => s.sendTab);
   const openSettings = useStore((s) => s.openSettings);
   const f = run.failed;
@@ -395,7 +399,7 @@ function withCode(name: string) {
   return name.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 }
 
-function ConsoleList({ run }: { run?: ScriptRun }) {
+export function ConsoleList({ run }: { run?: ScriptRun }) {
   const logs = run?.logs ?? [];
   if (!logs.length) return <p className="tests-none">Nothing logged. <code>console.log</code> output and variable changes show here.</p>;
   return (

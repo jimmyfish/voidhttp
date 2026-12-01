@@ -237,6 +237,20 @@ export interface GqlDef {
   variables: string;
   /** which named operation Send runs when the document holds several */
   operation?: string;
+  /** how a subscription operation goes out: over a WebSocket, not HTTP */
+  sub?: GqlSubDef;
+}
+
+/** A GraphQL subscription's WebSocket settings; every field left out takes its default. */
+export interface GqlSubDef {
+  /** "graphql-ws" speaks graphql-transport-ws (the graphql-ws library); "legacy" Apollo's subscriptions-transport-ws */
+  protocol?: "graphql-ws" | "legacy";
+  /** where subscriptions live; empty takes the request URL with ws:// or wss:// */
+  url?: string;
+  /** seconds between keep-alive pings while subscribed; 0 or absent sends none */
+  pingSec?: number;
+  /** JSON for connection_init's payload; `{{name}}` resolves; empty sends none */
+  payload?: string;
 }
 
 export interface SioDef {
@@ -543,6 +557,23 @@ export interface WsResult {
   mqtt?: MqttSession;
   /** Pub/Sub: the project, topic and subscription being read */
   pubsub?: PubsubSession;
+  /** GraphQL subscription: the protocol and how the operation went */
+  gql?: GqlSubSession;
+}
+
+/** A GraphQL subscription over a WebSocket, beside its raw messages. */
+export interface GqlSubSession {
+  protocol: "graphql-ws" | "legacy";
+  /** the operation's name; empty for an anonymous one */
+  operation: string;
+  /** ms after the socket opened that connection_ack came */
+  ackMs?: number;
+  /** the server ended the subscription with complete */
+  completed?: boolean;
+  /** the server answered subscribe (or connection_init) with error */
+  errors?: { message: string; path?: string; code?: string; line?: number }[];
+  /** no connection_ack within this many ms */
+  ackTimeoutMs?: number;
 }
 
 export interface MqttMsgProps {

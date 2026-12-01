@@ -7,7 +7,16 @@ import { useStore } from "../store";
  * An HTTP or GraphQL request's own timeout, redirects and TLS check. Each row shows what this request uses;
  * changing it makes it the request's own (a dot by the name, Reset beside it), the rest follow Settings › Requests.
  */
-export function RequestSettings({ options, onChange }: { options: RequestOptions | undefined; onChange: (o: RequestOptions | undefined) => void }) {
+export function RequestSettings({
+  options,
+  subscription,
+  onChange,
+}: {
+  options: RequestOptions | undefined;
+  /** a GraphQL subscription: a WebSocket upgrade, which follows no redirects and waits for connection_ack, not a response */
+  subscription?: boolean;
+  onChange: (o: RequestOptions | undefined) => void;
+}) {
   const app = useStore((s) => s.settings);
   const openModal = useStore((s) => s.openModal);
   const own = options ?? {};
@@ -37,7 +46,14 @@ export function RequestSettings({ options, onChange }: { options: RequestOptions
               Timeout
             </label>
             <span className="desc">
-              {own.timeoutMs !== undefined ? `App setting: ${app.timeoutMs} ms.` : "Uses the app setting."} How long to wait for the whole response.
+              {own.timeoutMs !== undefined ? `App setting: ${app.timeoutMs} ms.` : "Uses the app setting."}{" "}
+              {subscription ? (
+                <>
+                  How long to wait for the handshake, then for <code>connection_ack</code>.
+                </>
+              ) : (
+                "How long to wait for the whole response."
+              )}
             </span>
           </div>
           <div className="set-ctl">
@@ -61,7 +77,7 @@ export function RequestSettings({ options, onChange }: { options: RequestOptions
             </span>
           </div>
         </div>
-        <div className={`set-item${own.followRedirects !== undefined ? " is-own" : ""}`}>
+        {!subscription && <div className={`set-item${own.followRedirects !== undefined ? " is-own" : ""}`}>
           <div className="set-text">
             <label className="set-label" htmlFor="rs-redirects">
               Follow redirects
@@ -81,7 +97,7 @@ export function RequestSettings({ options, onChange }: { options: RequestOptions
               onChange={(e) => put({ followRedirects: e.target.checked })}
             />
           </div>
-        </div>
+        </div>}
         <div className={`set-item${own.insecure !== undefined ? " is-own" : ""}`}>
           <div className="set-text">
             <label className="set-label" htmlFor="rs-insecure">

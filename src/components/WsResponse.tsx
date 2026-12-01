@@ -13,16 +13,16 @@ import { ArrowDown, ArrowUp, Check, ChevronDown, Clock, Copy, CornerDownLeft, Li
 type Sub = "messages" | "handshake";
 type Show = "all" | "in" | "out";
 
-const seconds = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(2)}s` : ms < 100_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`);
+export const seconds = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(2)}s` : ms < 100_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`);
 /** 96 ms · 4.2 s · 5m 02s · 1h 03m */
-function duration(ms: number): string {
+export function duration(ms: number): string {
   if (ms < 1000) return `${ms} ms`;
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
   const s = Math.floor(ms / 1000);
   if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
   return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
 }
-const pretty = (text: string): string | null => {
+export const pretty = (text: string): string | null => {
   const t = text.trimStart();
   if (!t.startsWith("{") && !t.startsWith("[")) return null;
   try {
@@ -465,7 +465,7 @@ function CloseRow({ close, sio, onReconnect }: { close: WsClose; sio?: boolean; 
 }
 
 /** The upgrade request and the server's answer, header by header. */
-function Handshake({ w }: { w: WsResult }) {
+export function Handshake({ w }: { w: WsResult }) {
   const hs = w.handshake!;
   const ok = hs.status === 101;
   const target = (() => {
@@ -547,7 +547,7 @@ function Pair({ k, v }: { k: string; v: string }) {
 }
 
 /** The server answered the upgrade with plain HTTP: its status and body stand in for the stream. */
-function Refused({ tab, w, onHandshake }: { tab: Tab; w: WsResult; onHandshake: () => void }) {
+export function Refused({ tab, w, onHandshake }: { tab: Tab; w: WsResult; onHandshake: () => void }) {
   const hs = w.handshake!;
   const auth = hs.status === 401 || hs.status === 403;
   return (

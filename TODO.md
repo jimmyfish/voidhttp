@@ -34,7 +34,7 @@ Paths in brackets point into the ApiArk repo.
 ## Protocols
 
 - [ ] **Server-Sent Events (SSE).** Connect to a `text/event-stream` endpoint, stream events with type, data and id. [`src-tauri/src/sse/client.rs`, `components/sse/sse-view.tsx`]
-- [ ] **GraphQL subscriptions** over `graphql-ws`. Already on our wishlist. [`hooks/use-graphql-subscription.ts`]
+- [x] **GraphQL subscriptions** over `graphql-ws`, plus Apollo's legacy `subscriptions-transport-ws`. [`hooks/use-graphql-subscription.ts`]
 
 ## Testing and scripts
 

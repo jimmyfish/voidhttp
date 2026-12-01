@@ -913,6 +913,8 @@ fieldset.ro { display: contents; }
 .ws-fail strong .ico { color: var(--color-error); }
 .ws-fail .msg { font: var(--text-sm) var(--font-mono); color: var(--color-error); }
 .ws-fail .acts { display: flex; align-items: center; gap: var(--space-md); margin-top: var(--space-2xs); font-size: var(--text-sm); }
+/* a failure with no toolbar row above it: the gap the toolbar would have given it */
+.res-body:has(> .ws-fail) { margin-top: var(--space-sm); }
 
 /* ---------- Socket.IO (approved preview: .hallmark/preview/socketio.html) ---------- */
 /* request line: the server URL, then the namespace, like gRPC's server then method */

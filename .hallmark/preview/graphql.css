@@ -32,7 +32,7 @@
 .op-btn[disabled] { border-color: transparent; background: none; padding-left: 0; }
 .op-menu { left: 0; right: auto; min-width: 240px; }
 .op-menu button { font: var(--text-sm) var(--font-mono); }
-.op-menu button .kind { width: 9ch; color: var(--j-bool); }
+.op-menu button .kind { width: 12ch; color: var(--j-bool); }
 .op-menu button .name { flex: 1; font-weight: 600; }
 .op-menu button .ico { color: var(--color-ok); }
 .op-menu button .tick-gap { width: 16px; flex-shrink: 0; }

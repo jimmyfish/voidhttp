@@ -23,6 +23,7 @@ import type {
   TreeNode,
   WorkspaceV2,
   WsClose,
+  WsMessage,
   WsResult,
   KafkaSeek,
 } from "./types";
@@ -63,6 +64,7 @@ import {
 } from "./lib/grpc";
 import { connectWs, isWs, prepareWs, wsClose, wsMessageText, wsSend, type WsEvent } from "./lib/ws";
 import { gqlAsHttp } from "./lib/graphql";
+import { gqlSubDriver, isGqlSub, prepareGqlSub, type GqlSubDriver } from "./lib/gqlSub";
 import { connectSio, isSio, isSocket, maskAuth, prepareSio, sioClose, sioEmit, sioEmitOf, type PreparedSio, type SioEvent } from "./lib/sio";
 import { connectKafka, defaultKafka, isKafka, kafkaClose, kafkaPause, kafkaProduce, kafkaRefresh, kafkaSeek, prepareKafka, produceOf, type KafkaEvent } from "./lib/kafka";
 import { connectMqtt, defaultMqtt, isMqtt, mqttClose, mqttPublish, mqttSubscriptions, prepareMqtt, publishOf, subsOf, type MqttEvent } from "./lib/mqtt";
@@ -363,7 +365,17 @@ const loadingRun = new Map<string, string>();
 /** Sends whose pre-request script is still running (by inflight id): nothing is on the wire yet. */
 const inScript = new Set<string>();
 
+/** Live GraphQL subscriptions by connection id: Unsubscribe and closing the tab go through the protocol, not just the socket. */
+const gqlSubs = new Map<string, GqlSubDriver>();
+/** Subscriptions past Send but without a socket yet (scripts, sign-in): Cancel just drops them. */
+const subStarting = new Set<string>();
+
+/** A tab whose GraphQL subscription is connecting or open (its pre-request scripts are done). */
+export const subscribing = (t: Pick<Tab, "inflightId" | "ws">) => !!t.inflightId && !!t.ws?.gql && t.ws.connId === t.inflightId;
+
 function stopInflight(t: Tab) {
+  const sub = t.inflightId ? gqlSubs.get(t.inflightId) : undefined;
+  if (sub) return sub.stop();
   if (t.inflightId)
     (isGrpc(t.request) ? grpcCancel : isWs(t.request) ? wsClose : isSio(t.request) ? sioClose : isKafka(t.request) ? kafkaClose : isMqtt(t.request) ? mqttClose : isPubsub(t.request) ? pubsubClose : cancel)(t.inflightId).catch(
       () => undefined,
@@ -427,6 +439,128 @@ export const useStore = create<State>((set, get) => {
   const projectOf = (pid: string | null): ProjectData | undefined => {
     const s = get();
     return !pid || s.currentProjectId === pid ? liveData(s) : s.stash[pid];
+  };
+
+  /**
+   * A GraphQL subscription, once sendTab has run the pre-request scripts: the WebSocket engine carries it and
+   * gqlSubDriver speaks the protocol. Every frame lands in the tab's message list, batched like openSocket's;
+   * the session (ack, completion, errors) beside it. One history entry when it ends.
+   */
+  const subscribeGql = async (o: { tabId: string; pid: string | null; connId: string; request: RequestDef; wire: RequestDef; scope: VarScope; run: ScriptRun; ref?: string }) => {
+    const { tabId, pid, connId, request, ref } = o;
+    // from here on Cancel goes through the driver, or (before it exists) finds no inflight id
+    const started = () => subStarting.delete(connId);
+    const still = () => projectOf(pid)?.tabs.find((t) => t.id === tabId)?.inflightId === connId;
+    const logs = o.run.logs.length ? o.run : undefined;
+    let prepared: ReturnType<typeof prepareGqlSub>;
+    try {
+      const authorized = await get().authorize(tabId, o.wire, { scope: o.scope });
+      if (!still()) return void started();
+      prepared = prepareGqlSub(authorized, request.gql ?? { query: "", variables: "" }, o.scope, get().settings);
+    } catch (e) {
+      started();
+      applyToProject(pid, (d) => ({ tabs: patchTab(d.tabs, tabId, (t) => (t.inflightId === connId ? { ...t, inflightId: undefined, scripts: logs } : t)) }));
+      return get().notify((e as Error).message);
+    }
+    const fresh: WsResult = { connId, startedAt: Date.now(), url: prepared.ws.url, messages: [], gql: { protocol: prepared.protocol, operation: prepared.operation } };
+    applyToProject(pid, (d) => ({
+      tabs: patchTab(d.tabs, tabId, (t) => ({ ...t, error: undefined, response: undefined, grpc: undefined, fromHistory: undefined, scripts: logs, ws: fresh })),
+    }));
+
+    let queue: WsEvent[] = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let latest = fresh;
+    let finished = false;
+    const record = (entry: Omit<HistoryEntry, "id" | "at" | "request">, kept?: (id: string) => HistoryEntry["kept"]) => {
+      const id = uid();
+      applyToProject(pid, (d) => ({ history: [{ id, at: Date.now(), request, ref, ...entry, kept: kept?.(id) }, ...d.history].slice(0, HISTORY_LIMIT) }));
+    };
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      gqlSubs.delete(connId);
+      const size = latest.messages.reduce((n, m) => n + (m.dir === "in" ? m.size : 0), 0);
+      const hs = latest.handshake;
+      record({ status: hs?.status, elapsedMs: latest.close?.elapsedMs ?? hs?.elapsedMs, size }, (id) => keepWs(id, latest, get().settings));
+    };
+    const patchWs = (fn: (w: WsResult) => WsResult, end = false) =>
+      applyToProject(pid, (d) => ({
+        tabs: patchTab(d.tabs, tabId, (t) => {
+          if (t.ws?.connId !== connId) return t;
+          latest = fn(t.ws);
+          return end ? { ...t, ws: latest, inflightId: undefined } : { ...t, ws: latest };
+        }),
+      }));
+    const flush = () => {
+      timer = undefined;
+      const batch = queue;
+      queue = [];
+      if (!batch.length) return;
+      let ended = false;
+      patchWs((prev) => {
+        const w: WsResult = { ...prev };
+        const incoming: WsMessage[] = [];
+        for (const e of batch) {
+          if (e.type === "open" || e.type === "refused") {
+            const { type, ...hs } = e;
+            w.handshake = hs;
+            if (type === "refused") {
+              w.refused = true;
+              ended = true;
+            }
+          } else if (e.type === "message") {
+            const { type: _, ...m } = e;
+            incoming.push(m);
+          } else {
+            w.close = { code: e.code, reason: e.reason, by: e.by, elapsedMs: e.elapsedMs };
+            ended = true;
+          }
+        }
+        if (incoming.length) {
+          const all = [...w.messages, ...incoming];
+          const over = Math.max(0, all.length - WS_MESSAGE_LIMIT);
+          w.messages = over ? all.slice(over) : all;
+          if (over) w.dropped = (w.dropped ?? 0) + over;
+        }
+        return w;
+      }, ended);
+      if (ended) finish();
+    };
+    const driver = gqlSubDriver(prepared, {
+      send: (text) => wsSend(connId, text),
+      close: () => wsClose(connId),
+      // what the protocol learned lands at once, ahead of the batched messages
+      onSession: (patch) => patchWs((w) => ({ ...w, gql: { ...w.gql!, ...patch } })),
+    });
+    gqlSubs.set(connId, driver);
+    started();
+    const onEvent = (e: WsEvent) => {
+      driver.onEvent(e);
+      queue.push(e);
+      if (e.type === "close" || e.type === "refused") {
+        clearTimeout(timer);
+        flush();
+      } else if (!timer) timer = setTimeout(flush, 16);
+    };
+
+    try {
+      await connectWs(connId, prepared.ws, onEvent);
+      setTimeout(() => {
+        flush();
+        if (!finished) onEvent({ type: "close", code: 1006, reason: "The connection ended without a close", by: "lost", elapsedMs: Date.now() - fresh.startedAt });
+      }, 1500);
+    } catch (e) {
+      clearTimeout(timer);
+      flush();
+      gqlSubs.delete(connId);
+      if (finished) return;
+      finished = true;
+      const error = String(e);
+      applyToProject(pid, (d) => ({
+        tabs: patchTab(d.tabs, tabId, (t) => (t.ws?.connId === connId ? { ...t, inflightId: undefined, ws: undefined, error } : t)),
+      }));
+      if (error !== "Connection cancelled") record({});
+    }
   };
 
   return {
@@ -912,9 +1046,11 @@ export const useStore = create<State>((set, get) => {
       // ⌘Enter on a WebSocket or Socket.IO tab: Connect, or send (emit) once it is open
       if (tab && (isSocket(tab.request) || isKafka(tab.request) || isMqtt(tab.request) || isPubsub(tab.request))) return tab.inflightId ? get().sendSocketMessage(tabId) : get().openSocket(tabId);
       if (!tab || tab.inflightId || tab.example) return;
+      const subscription = isGqlSub(tab.request);
       // the response lands in this project even if another one is open by the time it arrives
       const pid = get().currentProjectId;
       const inflightId = uid();
+      if (subscription) subStarting.add(inflightId);
       loadingRun.delete(tabId);
       set((s) => ({ tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, inflightId, error: undefined, scripts: undefined })) }));
       const levels = levelsFor(get().collections, tab.savedRef);
@@ -957,11 +1093,12 @@ export const useStore = create<State>((set, get) => {
       for (const sc of pre) {
         // pm.variables set by an earlier script in the chain are there for the next one
         const out = await runScript("pre", sc.code, { request: toSend, locals, ...scriptCtx() });
-        if (!stillSending()) return void inScript.delete(inflightId); // cancelled while the script ran: its variable changes are dropped too
+        if (!stillSending()) return void (inScript.delete(inflightId), subStarting.delete(inflightId)); // cancelled while the script ran: its variable changes are dropped too
         saveVars(out.vars);
         run.logs.push(...out.logs.map((l) => ({ ...l, src: "pre" as const, ...(sc.from && { from: sc.from.name }) })));
         if (out.error) {
           inScript.delete(inflightId);
+          subStarting.delete(inflightId);
           // nothing goes on the wire: the error stands in for the response
           run.failed = { src: "pre", ...out.error, ...(sc.from && { from: sc.from }) };
           applyToProject(pid, (d) => ({
@@ -979,6 +1116,8 @@ export const useStore = create<State>((set, get) => {
         const scope = buildScope(d?.globals, d?.collections.find((c) => c.id === colId)?.variables, d?.environments.find((e) => e.id === envId)?.variables);
         for (const [k, v] of Object.entries(locals)) scope.set(k, v);
         await fakeReady(toSend, scope);
+        // a subscription goes out over a WebSocket from here: no response, so no post-response scripts or assertions
+        if (subscription) return await subscribeGql({ tabId, pid, connId: inflightId, request, wire: toSend, scope, run, ref });
         const prepared = prepare(await get().authorize(tabId, toSend, { scope }), scope);
         const response = await send(prepared, get().settings, inflightId);
         const entryId = uid();
@@ -1013,6 +1152,7 @@ export const useStore = create<State>((set, get) => {
           applyToProject(pid, (d) => ({ tabs: patchTab(d.tabs, tabId, (t) => (t.response === response ? { ...t, scripts: done } : t)) }));
         }
       } catch (e) {
+        subStarting.delete(inflightId);
         const error = String(e);
         applyToProject(pid, (d) => ({
           tabs: patchTab(d.tabs, tabId, (t) => ({
@@ -1035,8 +1175,10 @@ export const useStore = create<State>((set, get) => {
       const tab = get().tabs.find((t) => t.id === tabId);
       if (!tab) return;
       // a pre-request script has no request to cancel yet: the send just stops waiting for it
-      if (tab.inflightId && inScript.has(tab.inflightId)) {
+      // a subscription still signing in (OAuth) has no socket yet either
+      if (tab.inflightId && (inScript.has(tab.inflightId) || subStarting.has(tab.inflightId))) {
         inScript.delete(tab.inflightId);
+        subStarting.delete(tab.inflightId);
         set((s) => ({ tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, inflightId: undefined })) }));
         return;
       }
@@ -1812,7 +1954,7 @@ export const useStore = create<State>((set, get) => {
       // a gRPC entry keeps its call (messages, status, metadata) in the same file
       const grpc = isGrpc(entry.request) ? (response as unknown as GrpcResult) : undefined;
       // a WebSocket or Socket.IO entry keeps its session (handshake, messages, close) the same way
-      const ws = isSocket(entry.request) || isKafka(entry.request) || isMqtt(entry.request) || isPubsub(entry.request) ? (response as unknown as WsResult) : undefined;
+      const ws = isSocket(entry.request) || isKafka(entry.request) || isMqtt(entry.request) || isPubsub(entry.request) || isGqlSub(entry.request) ? (response as unknown as WsResult) : undefined;
       // the tab may have been sent (or closed) while the file was read
       applyToProject(pid, (d) => ({
         tabs: patchTab(d.tabs, tabId, (t) =>
@@ -1840,7 +1982,7 @@ export const useStore = create<State>((set, get) => {
       if (!response) return get().notify("The saved response is missing");
       const fromHistory = { at: entry.at, bodyDropped: entry.kept === "meta", entryId };
       const grpc = isGrpc(entry.request) ? (response as unknown as GrpcResult) : undefined;
-      const ws = isSocket(entry.request) || isKafka(entry.request) || isMqtt(entry.request) || isPubsub(entry.request) ? (response as unknown as WsResult) : undefined;
+      const ws = isSocket(entry.request) || isKafka(entry.request) || isMqtt(entry.request) || isPubsub(entry.request) || isGqlSub(entry.request) ? (response as unknown as WsResult) : undefined;
       applyToProject(pid, (d) => ({
         tabs: patchTab(d.tabs, tabId, (t) =>
           t.inflightId

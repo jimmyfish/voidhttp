@@ -465,7 +465,14 @@ export function scrubRequest<T extends RequestDef>(r: T): T {
       multipart: blankSecretKv(r.body.multipart),
     },
     // GraphQL variables are a JSON body of their own
-    ...(r.gql && { gql: { ...r.gql, variables: blankSecretJson(r.gql.variables) } }),
+    ...(r.gql && {
+      gql: {
+        ...r.gql,
+        variables: blankSecretJson(r.gql.variables),
+        // a subscription's connection payload often carries the token
+        ...(r.gql.sub?.payload && { sub: { ...r.gql.sub, payload: blankSecretJson(r.gql.sub.payload) } }),
+      },
+    }),
   };
 }
 
@@ -712,6 +719,7 @@ export function secretVarNames(c: Collection, ...layers: KV[][]): Set<string> {
     for (const el of secretXmlElements(r.body.raw)) take(el.inner);
     blankSecretJson(r.body.raw, take);
     if (r.gql) blankSecretJson(r.gql.variables, take);
+    if (r.gql?.sub?.payload) blankSecretJson(r.gql.sub.payload, take);
   }
   // a credential variable may be built from other variables: those hold the credential too
   const values = new Map<string, string[]>();

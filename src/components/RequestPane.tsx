@@ -2,7 +2,7 @@ import "./RequestPane.css";
 import { RequestTitle } from "./RequestTitle";
 import { RequestSettings, ownSettings } from "./RequestSettings";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useStore } from "../store";
+import { subscribing, useStore } from "../store";
 import type { BodyMode, RequestDef, RequestScripts, Tab } from "../types";
 import { capRequest } from "../lib/formats/common";
 import { findNode, paramsFromUrl, pathTo, pathVarsFromUrl, urlWithParams } from "../lib/model";
@@ -17,7 +17,7 @@ import { BinaryBody } from "./BinaryBody";
 import { CodeArea } from "./CodeArea";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { KEYS } from "../shortcuts";
-import { ChevronDown, CircleCheck, CodeXml, Copy, FileCode, LoaderCircle, SendHorizontal, SlidersHorizontal, WandSparkles, WrapText, ico, icoLg } from "./Icon";
+import { ChevronDown, CircleCheck, CircleStop, CodeXml, Copy, FileCode, LoaderCircle, Radio, SendHorizontal, SlidersHorizontal, WandSparkles, WrapText, ico, icoLg } from "./Icon";
 import { OPEN_SCRIPT, SNIPPETS, hasScript, type OpenScript } from "../lib/script";
 import { defaultGrpc, isGrpc, looksLikeGrpcurl, parseGrpcurl } from "../lib/grpc";
 import { GrpcRequestPane } from "./GrpcPane";
@@ -32,7 +32,8 @@ import { defaultMqtt, isMqtt } from "../lib/mqtt";
 import { PubsubRequestPane } from "./PubsubPane";
 import { defaultPubsub, isPubsub } from "../lib/pubsub";
 import { defaultGql, gqlFromJson, gqlPayload, isGql } from "../lib/graphql";
-import { GqlQueryEditor, OPEN_GQL_LINE, type OpenGqlLine } from "./GqlPane";
+import { GqlQueryEditor, GqlSubSettings, OPEN_GQL_LINE, OPEN_GQL_SECTION, type OpenGqlLine, type OpenGqlSection } from "./GqlPane";
+import { isGqlSub } from "../lib/gqlSub";
 import { InheritedHeaders, ScriptOrder, authCount, useLevels } from "./Inherit";
 import { AuthEditor } from "./AuthEditor";
 import { AssertEditor } from "./AssertEditor";
@@ -57,8 +58,11 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
 
   const req = tab.request;
   const gql = isGql(req);
-  // GraphQL's Query takes Body's place, both ways when the method changes
-  const section: Section = gql ? (picked === "body" ? "query" : picked) : picked === "query" ? "body" : picked;
+  // a subscription goes over a WebSocket: Subscribe instead of Send; `live` once its socket is connecting or open
+  const subOp = gql && isGqlSub(req);
+  const live = subscribing(tab);
+  // GraphQL's Query takes Body's place, both ways when the method changes; a subscription has no Assert
+  const section: Section = gql ? (picked === "body" || (picked === "assert" && subOp) ? "query" : picked) : picked === "query" ? "body" : picked;
   const set = (patch: Parameters<typeof update>[1]) => update(tab.id, patch);
   const scope = scopeFor(tab.id);
   const missing = unresolved(req.url, scope);
@@ -156,8 +160,14 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
     const openAssert = (e: Event) => (e as CustomEvent<OpenAssert>).detail.tabId === tab.id && setSection("assert");
     window.addEventListener(OPEN_SCRIPT, open);
     window.addEventListener(OPEN_GQL_LINE, openQuery);
+    const openSection = (e: Event) => {
+      const d = (e as CustomEvent<OpenGqlSection>).detail;
+      if (d.tabId === tab.id) setSection(d.section);
+    };
     window.addEventListener(OPEN_ASSERT, openAssert);
+    window.addEventListener(OPEN_GQL_SECTION, openSection);
     return () => {
+      window.removeEventListener(OPEN_GQL_SECTION, openSection);
       window.removeEventListener(OPEN_SCRIPT, open);
       window.removeEventListener(OPEN_GQL_LINE, openQuery);
       window.removeEventListener(OPEN_ASSERT, openAssert);
@@ -290,11 +300,12 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
           if (!ex) loading ? st.cancelTab(tab.id) : st.sendTab(tab.id);
         }}
       >
-        <div className="url-field">
+        <div className={`url-field${live ? " is-live" : ""}`}>
           <MethodMenu
             value={req.method}
-            disabled={!!ex}
+            disabled={!!ex || live}
             className={`method-pick m-${req.method}`}
+            title={live ? "Unsubscribe to change the method" : undefined}
             onPick={pickMethod}
           >
             {req.method}
@@ -305,7 +316,8 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
             aria-label="URL"
             spellCheck={false}
             autoFocus={!ex}
-            readOnly={!!ex}
+            readOnly={!!ex || live}
+            title={live ? "Unsubscribe to change the URL" : undefined}
             placeholder="https://api.example.com/users or {{baseUrl}}/users"
             value={req.url}
             onChange={(e) => set({ url: e.target.value, params: paramsFromUrl(e.target.value, req.params), pathVars: pathVarsFromUrl(e.target.value, req.pathVars) })}
@@ -333,6 +345,17 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
         {ex ? (
           <button type="button" className="btn" onClick={removeExample}>
             Delete
+          </button>
+        ) : live || (subOp && loading) ? (
+          // Cancel while the scripts run or the socket opens, Unsubscribe once the server acknowledged
+          <button type="submit" className="btn ws-disconnect" aria-busy={tab.ws?.gql?.ackMs === undefined || undefined}>
+            <CircleStop {...ico} />
+            {tab.ws?.gql?.ackMs !== undefined ? "Unsubscribe" : "Cancel"}
+          </button>
+        ) : subOp ? (
+          <button type="submit" className="btn btn--primary ws-connect" title={`Subscribe  ${KEYS.send}`}>
+            <Radio {...ico} />
+            Subscribe
           </button>
         ) : loading ? (
           // the slot keeps Send's width, so Save never moves while a request is out
@@ -419,7 +442,15 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
 
       <nav className="subtabs" aria-label="Request">
         {((gql ? ["query", "params", "headers", "auth", "scripts", "assert", "settings"] : ["params", "body", "headers", "auth", "scripts", "assert", "settings"]) as Section[]).map((s) => (
-          <button key={s} type="button" className="subtab" aria-pressed={section === s} onClick={() => setSection(s)}>
+          <button
+            key={s}
+            type="button"
+            className={`subtab${s === "assert" && subOp ? " gsub-off" : ""}`}
+            aria-pressed={section === s}
+            aria-disabled={(s === "assert" && subOp) || undefined}
+            title={s === "assert" && subOp ? "Assertions check one response. A subscription has a stream of events, so they don't run here." : undefined}
+            onClick={() => !(s === "assert" && subOp) && setSection(s)}
+          >
             {s[0].toUpperCase() + s.slice(1)}
             {s === "params" && n(enabledParams)}
             {s === "body" && n(req.body.mode !== "none" ? 1 : 0)}
@@ -430,7 +461,14 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
             {s === "settings" && n(ownSettings(req.options))}
           </button>
         ))}
-        <button type="button" className="icon-btn push" title="Generate code" aria-label="Generate code" onClick={() => st.openModal({ kind: "code", tabId: tab.id })}>
+        <button
+          type="button"
+          className="icon-btn push"
+          title={subOp ? "Generate code: only for queries and mutations" : "Generate code"}
+          aria-label="Generate code"
+          disabled={subOp}
+          onClick={() => st.openModal({ kind: "code", tabId: tab.id })}
+        >
           <CodeXml {...ico} />
         </button>
       </nav>
@@ -468,7 +506,8 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
           {section === "body" && <BodyEditor tab={tab} />}
           {section === "query" && <GqlQueryEditor tab={tab} />}
           {section === "auth" && authEditor}
-          {section === "settings" && <RequestSettings options={req.options} onChange={(options) => set({ options })} />}
+          {section === "settings" && <RequestSettings options={req.options} subscription={subOp} onChange={(options) => set({ options })} />}
+          {section === "settings" && subOp && <GqlSubSettings tab={tab} />}
           {section === "assert" && (
             <AssertEditor
               rows={req.assertions ?? []}

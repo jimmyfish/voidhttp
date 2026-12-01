@@ -24,6 +24,7 @@ export {
   CircleCheck,
   CircleAlert,
   CircleX,
+  CircleStop,
   CircleDashed,
   CircleDot,
   Check,
@@ -103,6 +104,7 @@ export {
   X,
   ZoomIn,
   ZoomOut,
+  Radio,
 } from "lucide-react";
 
 import { createLucideIcon } from "lucide-react";

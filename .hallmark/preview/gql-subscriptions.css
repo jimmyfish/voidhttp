@@ -1,0 +1,42 @@
+/* Hallmark · GraphQL subscriptions (graphql-ws) · preview of the rules that port into GqlPane.css / WsResponse.css
+ * reuses as is: graphql.css (op picker, gql-errors, .meta .gql-err), websocket.css (Subscribe/Unsubscribe = .ws-connect /
+ * .ws-disconnect, locked URL, .smsg-sys, .ws-fail, handshake), socketio.css (.ev chip for the message type), app.css (set-list, stream rows). */
+
+/* op menu: which button the operation runs with, quiet at the row's end */
+.op-menu button .via { margin-left: var(--space-sm); color: var(--color-muted); font: var(--text-xs) var(--font-body); }
+
+/* Assert on a subscription: visible, greyed, reason in the tooltip */
+.subtab.gsub-off { color: var(--color-muted); opacity: .55; cursor: default; }
+
+/* Settings: the Subscriptions group under the request rows */
+.gsub-h { margin: var(--space-md) 0 var(--space-xs); font-size: var(--text-sm); font-weight: 600; color: var(--color-ink); }
+.gsub-url { width: 320px; font-family: var(--font-mono); font-size: var(--text-code); }
+/* the payload row stacks: text on top, a short JSON editor under it at full width */
+.set-item.gsub-payload { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
+.set-item.gsub-payload .editor { min-height: 96px; }
+
+/* stream: protocol messages (init/ack/ping/pong/subscribe) read quieter than events, and carry no event number */
+.smsg.proto .p { color: var(--color-muted); }
+.smsg.proto .ev { font-weight: 500; color: var(--color-ink-2); }
+/* a `next` with errors: red arrow, and the same "n errors" pill as the response meta */
+.smsg.has-err .ico { color: var(--color-error); }
+.smsg .gql-err { display: inline-flex; align-items: center; margin-right: var(--space-xs); padding: 0 7px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-error) 12%, transparent); color: var(--color-error); font: 600 var(--text-xs)/1.6 var(--font-body); }
+
+/* end row: a refused subscription */
+.smsg-end .fail { flex-shrink: 0; font: 600 var(--text-sm) var(--font-mono); color: var(--color-error); }
+
+/* op menu: "subscription" is 12 characters; 9ch let it run into the name (src already has 12ch, plus the gap) */
+.op-menu button .kind { width: 12ch; flex-shrink: 0; }
+
+/* a result with no toolbar row (failed / refused): the box gets the gap the toolbar would have given it */
+.res-body:has(> .ws-fail) { margin-top: var(--space-sm); }
+
+/* long operation names: the picker stops at half the query column, the menu at 480px; the name ends in "…"
+ * and the full name is the tooltip. Kind, check and Send/Subscribe never shrink. */
+.op-wrap { min-width: 0; }
+.op-btn { max-width: min(100%, 420px); }
+.op-btn .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-btn .kind, .op-btn .ico { flex-shrink: 0; }
+.op-menu { max-width: min(480px, calc(100vw - 2 * var(--space-md))); }
+.op-menu button .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-menu button .via, .op-menu button .ico, .op-menu button .tick-gap { flex-shrink: 0; }

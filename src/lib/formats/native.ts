@@ -3,7 +3,7 @@
  * (gRPC calls, saved examples, environment colours). Ids are made fresh on import.
  */
 import { saneAssertions } from "../assert";
-import type { Auth, Collection, Environment, GqlDef, GrpcDef, GrpcResult, Inherited, KafkaDef, KV, MqttDef, MqttSub, MultipartField, OAuth2Grant, PubsubDef, RequestNode, RequestOptions, RequestScripts, SioDef, TreeNode, WsDef } from "../../types";
+import type { Auth, Collection, Environment, GqlDef, GqlSubDef, GrpcDef, GrpcResult, Inherited, KafkaDef, KV, MqttDef, MqttSub, MultipartField, OAuth2Grant, PubsubDef, RequestNode, RequestOptions, RequestScripts, SioDef, TreeNode, WsDef } from "../../types";
 import { defaultSio } from "../sio";
 import { defaultKafka } from "../kafka";
 import { defaultMqtt } from "../mqtt";
@@ -116,7 +116,20 @@ function saneGql(v: Any): GqlDef | undefined {
     query: typeof v.query === "string" ? v.query : "",
     variables: typeof v.variables === "string" ? v.variables : "",
     ...(typeof v.operation === "string" && v.operation && { operation: v.operation }),
+    ...(saneGqlSub(v.sub) && { sub: saneGqlSub(v.sub) }),
   };
+}
+
+/** A subscription's WebSocket settings; undefined when nothing in them is usable. */
+function saneGqlSub(v: Any): GqlSubDef | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const out: GqlSubDef = {
+    ...(v.protocol === "legacy" && { protocol: "legacy" as const }),
+    ...(typeof v.url === "string" && v.url.trim() && { url: v.url }),
+    ...(typeof v.pingSec === "number" && v.pingSec > 0 && { pingSec: Math.floor(v.pingSec) }),
+    ...(typeof v.payload === "string" && v.payload.trim() && { payload: v.payload }),
+  };
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** Kafka settings with every field of the type the app expects. */

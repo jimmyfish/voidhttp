@@ -115,7 +115,9 @@ Under the hood it's just an HTTP POST of `{ query, operationName, variables }`, 
 
 - **Docs panel:** fetches the schema by introspection (using your headers and auth) and lets you browse types, fields, arguments, enums and deprecations, with search. Server has introspection off? Load an introspection JSON file instead. Schemas are cached per endpoint for the session.
 - **Errors that hide behind `200 OK`** get counted next to the status and listed above the body, with path, `extensions.code`, and a link to the line in your query.
-- Not yet: subscriptions and schema-aware autocomplete.
+- **Subscriptions:** pick a `subscription` operation and Send becomes **Subscribe**. It opens a WebSocket (the request URL as `ws://` or `wss://`, or a Subscription URL of its own) and speaks `graphql-ws`, or Apollo's older `subscriptions-transport-ws` if you pick Legacy. Events stream in as rows showing their `data`, with an error count on any that carry errors. **All messages** shows the protocol traffic too (`connection_init`, `subscribe`, `ping`/`pong`). Headers and auth go on the upgrade request. A **Connection payload** in Settings goes in `connection_init`, for servers that read auth there. Pre-request scripts run before Subscribe; assertions don't apply to a stream.
+- When the server says no, you see where: a refused upgrade, a `4401` close before `connection_ack` (with links to Settings and Auth), or GraphQL errors for the subscription itself, with a link to the line in your query.
+- Not yet: schema-aware autocomplete.
 
 ### <img src="docs/assets/icons/network.svg" width="20" height="20" align="top" alt="" /> gRPC
 
@@ -338,7 +340,7 @@ The longer story is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## <img src="docs/assets/icons/lightbulb.svg" width="24" height="24" align="top" alt="" /> On the wishlist
 
-Not built yet, but on the radar: folder and collection scripts, `pm.sendRequest`, GraphQL subscriptions and autocomplete, Socket.IO long-polling, Kafka consumer groups and Schema Registry (Avro / Protobuf), AWS IAM for MSK, MQTT 5 enhanced auth and topic aliases, Pub/Sub streaming pull, schemas and Workload Identity Federation, gRPC-Web, and a collection runner.
+Not built yet, but on the radar: folder and collection scripts, `pm.sendRequest`, GraphQL autocomplete, Socket.IO long-polling, Kafka consumer groups and Schema Registry (Avro / Protobuf), AWS IAM for MSK, MQTT 5 enhanced auth and topic aliases, Pub/Sub streaming pull, schemas and Workload Identity Federation, gRPC-Web, and a collection runner.
 
 Want one of these sooner? Open an issue and make some noise.
 
