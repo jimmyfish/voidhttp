@@ -422,10 +422,12 @@ body.tree-dragging, body.tree-dragging * { cursor: grabbing !important; user-sel
 .code-edit { flex: 1; min-height: 0; overflow: auto; }
 .code-edit-grid { display: grid; min-height: 100%; }
 .code-edit-grid > * { grid-area: 1 / 1; }
-.code-edit .code { flex: none; overflow: visible; border: none; border-radius: 0; background: transparent; }
+/* the layer under never takes a click: its lines are positioned (.code .l, for the gutter number), so without
+   this and the textarea's own position they would paint over the textarea and swallow every click on the text */
+.code-edit .code { flex: none; overflow: visible; border: none; border-radius: 0; background: transparent; pointer-events: none; }
 .code-edit .code .l { white-space: pre; word-break: normal; }
 .code-input {
-  margin: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: transparent;
+  position: relative; margin: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: transparent;
   color: transparent; caret-color: var(--color-ink); tab-size: 2; white-space: pre;
   font: var(--text-code)/1.65 var(--font-mono); padding: var(--space-xs) var(--space-md) var(--space-xs) 52px;
 }

@@ -470,10 +470,10 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
         <button
           type="button"
           className="icon-btn push"
-          title={subOp ? "Generate code: only for queries and mutations" : "Generate code"}
-          aria-label="Generate code"
+          title={subOp ? "Copy as cURL: only for queries and mutations" : "Copy as cURL"}
+          aria-label="Copy as cURL"
           disabled={subOp}
-          onClick={() => st.openModal({ kind: "code", tabId: tab.id })}
+          onClick={copyCurl}
         >
           <CodeXml {...ico} />
         </button>
