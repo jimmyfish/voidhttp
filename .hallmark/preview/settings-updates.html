@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>voidHTTP settings updates</title>
+<meta name="description" content="Settings > Updates (approved 2026-12-02): the update as a pipeline like the Timing waterfall. Only Check shows until a check finds a new version, then Check, Download, Verify, Install, Restart.">
+<link rel="stylesheet" href="../../src/styles.css">
+<link rel="stylesheet" href="../../src/components/Modals.css">
+<link rel="stylesheet" href="../../src/components/BuildTag.css">
+<link rel="stylesheet" href="../../src/components/SettingsModal.css">
+<link rel="stylesheet" href="../../src/components/UpdatesPane.css">
+<link rel="stylesheet" href="./preview.css">
+<link rel="stylesheet" href="./settings-updates.css">
+</head>
+<body>
+<!-- icons: Lucide v0.460.0 (ISC), inlined from lucide-static -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-type" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></symbol>
+  <symbol id="i-file-badge" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22h6a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M5 17a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M7 16.5 8 22l-3-1-3 1 1-5.5"/></g></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
+  <symbol id="i-circle-arrow-down" viewBox="0 0 24 24"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 8v8" /><path d="m8 12 4 4 4-4" /></svg></symbol>
+  <symbol id="i-refresh-cw" viewBox="0 0 24 24"><svg class="lucide lucide-refresh-cw" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></symbol>
+  <symbol id="i-loader-circle" viewBox="0 0 24 24"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg></symbol>
+  <symbol id="i-external-link" viewBox="0 0 24 24"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></svg></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><svg class="lucide lucide-chevron-down" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m6 9 6 6 6-6" /></symbol>
+  <symbol id="i-circle-check" viewBox="0 0 24 24"><svg class="lucide lucide-circle-check" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <path d="m9 12 2 2 4-4" /></symbol>
+  <symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-bug" viewBox="0 0 24 24"><svg class="lucide lucide-bug" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m8 2 1.88 1.88" /> <path d="M14.12 3.88 16 2" /> <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1" /> <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6" /> <path d="M12 20v-9" /> <path d="M6.53 9C4.6 8.8 3 7.1 3 5" /> <path d="M6 13H2" /> <path d="M3 21c0-2.1 1.7-3.9 3.8-4" /> <path d="M20.97 5c0 2.1-1.6 3.8-3.5 4" /> <path d="M22 13h-4" /> <path d="M17.2 17c2.1.1 3.8 1.9 3.8 4" /></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><svg class="lucide lucide-x" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><svg class="lucide lucide-copy" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-shield-check" viewBox="0 0 24 24"><svg class="lucide lucide-shield-check" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><svg class="lucide lucide-arrow-right" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M5 12h14" /> <path d="m12 5 7 7-7 7" /></symbol>
+</svg>
+
+
+<header class="pv-bar">
+  <strong>voidHTTP preview · settings › updates</strong>
+  <nav class="pv-screens" aria-label="Screens">
+    <a class="btn btn--quiet" href="./about.html" style="min-height:var(--control)">← About</a>
+  </nav>
+  <label for="pv-state">State</label>
+  <select class="field" id="pv-state">
+    <option value="idle">Not checked yet</option>
+    <option value="checking">Checking</option>
+    <option value="current" selected>Up to date</option>
+    <option value="available">Update available</option>
+    <option value="long">Long changelog</option>
+    <option value="downloading">Downloading</option>
+    <option value="installing">Installing</option>
+    <option value="ready">Ready to restart</option>
+    <option value="error">Check failed</option>
+    <option value="installfail">Install failed (signature)</option>
+    <option value="dev">Dev build</option>
+  </select>
+  <div class="pv-theme" role="group" aria-label="Theme">
+    <button type="button" data-theme-set="light" aria-pressed="true">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<div class="pv-stage">
+  <div class="backdrop" id="stage"></div>
+</div>
+
+<script>
+(() => {
+  // mirrors src/components/UpdatesPane.tsx: same steps per state, same classes
+  const $ = (id) => document.getElementById(id);
+  const icon = (id, cls = "ico") => `<svg aria-hidden="true" class="${cls}"><use href="#i-${id}"/></svg>`;
+  const ICON_SRC = "../../src-tauri/icons/128x128@2x.png";
+  const CUR = "0.1.10", NEXT = "0.1.11", DEV = "v0.1.10-7-g1d7af3a+";
+  const NOTES = ["Sidebar multi-select: ⌘-click, ⇧-click, ⌘A", "About redesigned as a request tab", "Settings › Updates as a pipeline", "Assertions tab for HTTP and GraphQL", "Globals per project", "Generate code: cURL, fetch, Go, Python and more", "Binary request bodies", "Request descriptions", "Fix: ⌘W closed the window on an empty tab bar", "Fix: OpenAPI $ref to a sibling file"];
+  const ERR = "error sending request for url (https://github.com/jimmyfish/voidhttp/releases/latest/download/latest.json): operation timed out";
+  const st = { state: "current", notesOpen: false, auto: true };
+
+  const ext = (l) => `<button type="button" class="upd-link">${l}${icon("external-link")}</button>`;
+  const btn = (l, ic, primary, dis) => `<button type="button" class="btn${primary ? " btn--primary" : ""}"${dis ? " disabled" : ""}>${ic ? icon(ic) : ""}${l}</button>`;
+  const notes = () => {
+    const list = st.state === "long" ? NOTES : NOTES.slice(0, 3);
+    const more = list.length > 3;
+    const shown = st.notesOpen || !more ? list : list.slice(0, 3);
+    return `<div class="rel-notes"${st.notesOpen ? " data-open" : ""}><ul class="upd-notes">${shown.map((n) => `<li>${n}</li>`).join("")}</ul>${more ? `<button type="button" class="upd-link rel-notes-more" data-notes aria-expanded="${st.notesOpen}">${st.notesOpen ? "Show less" : `Show all ${list.length} changes`}${icon("chevron-down")}</button>` : ""}</div>`;
+  };
+  const badge = `<span class="build-tag">${icon("bug")}DEV</span>`;
+  const STEPS = ["Check", "Download", "Verify", "Install", "Restart"];
+  const S = (kind, value, p) => ({ kind, value, p });
+  const skip = S("skip", "—");
+  const step = (s, i) => {
+    const n = s.kind === "done" ? icon("check") : s.kind === "fail" ? icon("x") : i + 1;
+    const cls = s.kind === "ind" ? "run ind" : s.kind;
+    return `<div class="supd-step ${cls}"><span class="n">${n}</span><span class="l">${STEPS[i]}</span><span class="tr"><i${s.p !== undefined ? ` style="--p:${s.p}"` : ""}></i></span><span class="v">${s.value}</span></div>`;
+  };
+  const arrow = (to) => `${CUR}${icon("arrow-right")}<span class="to">${to}</span>`;
+
+  function pane() {
+    const s = st.state, dev = s === "dev";
+    const M = {
+      idle: [CUR, "Not checked yet", [S("next", "not sent")], "", "voidHTTP checks when it opens, or check now.", btn("Check now", "refresh-cw")],
+      checking: [CUR, "Checking GitHub…", [S("ind", "pending")], "", "Asking GitHub for the latest release…", btn("Checking…", "refresh-cw", false, true)],
+      current: [CUR, "The latest version", [S("done", "304")], "", `You're on the latest version.<span class="sub">Checked 2 minutes ago</span>`, btn("Check again", "refresh-cw")],
+      available: [arrow(NEXT), "Released 2 Dec 2026", [S("done", "200"), S("next", "ready"), S("skip", "signature"), skip, skip], "notes", `<strong>${NEXT}</strong> is ready to download.`, btn("Install update", "circle-arrow-down", true)],
+      downloading: [arrow(NEXT), "Downloading · you can keep working", [S("done", "200"), S("run", "12.4 / 29.6 MB", 0.42), S("skip", "signature"), skip, skip], "", "42% · it finishes on its own.", ""],
+      installing: [arrow(NEXT), "Installing…", [S("done", "200"), S("done", "29.6 MB"), S("ind", "signature"), S("next", "—"), skip], "", "Downloaded. Checking the signature, then replacing the app.", ""],
+      ready: [arrow(NEXT), "Installed · restart to finish", [S("done", "200"), S("done", "29.6 MB"), S("done", "signed"), S("done", NEXT), S("next", "your call")], "", "Restart to finish. Your tabs come back.", btn("Restart now", "refresh-cw", true)],
+      error: [CUR, "Couldn't check for updates", [S("fail", "timed out")], "", `<span class="sub">${ERR}</span>`, btn("Try again")],
+      installfail: [arrow(NEXT), `Couldn't install ${NEXT}`, [S("done", "200"), S("done", "29.6 MB"), S("fail", "bad signature"), skip, skip], "", `${CUR} is unchanged.<span class="sub">signature verification failed</span>`, btn("Try again")],
+      dev: [DEV, "Dev build · updates are off", [S("off", "off in dev")], "facts", "An update would replace this build, so updates stay off.", ""],
+    };
+    const [title, sub, steps, extra, foot, action] = M[s === "long" ? "available" : s];
+    const extraHtml = extra === "notes" ? notes() : extra === "facts"
+      ? `<dl class="supd-facts"><dt>Ahead</dt><dd>7 commits after v${CUR}</dd><dt>Branch</dt><dd>v0.1.11</dd><dt>Commit</dt><dd>1d7af3a <span class="muted">+ uncommitted changes</span></dd><dt>Started</dt><dd>2 Dec 2026, 09:14</dd></dl>` : "";
+    const rows = `<div class="set-list">
+      <div class="set-item"${dev ? ' aria-disabled="true"' : ""}><div class="set-text"><label for="set-auto">Check automatically</label><span class="desc">${dev ? "Off in dev builds, so an update never replaces this build" : "Look for a new version when voidHTTP opens"}</span></div>
+        <div class="set-ctl"><input id="set-auto" class="switch" type="checkbox" role="switch" data-auto${!dev && st.auto ? " checked" : ""}${dev ? " disabled" : ""}></div></div>
+      <div class="set-item"><div class="set-text"><span class="set-label">${dev ? "Release build" : "Release notes"}</span><span class="desc">${dev ? "The signed build from GitHub, which updates itself" : "What changed in each version"}</span></div>
+        <div class="set-ctl">${ext(dev ? "Get the release" : "Open on GitHub")}</div></div></div>`;
+    return `<div class="supd-pipe" aria-live="polite">
+      <div class="supd-head"><img src="${ICON_SRC}" alt=""><div class="t"><strong>${title}</strong><span>${sub}</span></div>${dev ? badge : ""}</div>
+      <div class="supd-steps">${steps.map(step).join("")}</div>${extraHtml}
+      <div class="supd-foot"><p>${foot}</p>${action}</div></div>${rows}`;
+  }
+
+  const NAV = [["type", "Appearance"], ["send", "Requests"], ["network", "Network"], ["file-badge", "Certificates"], ["keyboard", "Shortcuts"], ["circle-arrow-down", "Updates"]];
+  function render() {
+    $("stage").innerHTML = `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="Settings">
+      <h3>Settings</h3>
+      <div class="vars settings">
+        <ul>${NAV.map(([ic, l]) => `<li><button type="button" aria-current="${l === "Updates"}">${icon(ic)}${l}</button></li>`).join("")}</ul>
+        <div class="set-pane"><h4>Updates</h4>${pane()}</div>
+      </div>
+      <footer><button type="button" class="btn btn--primary">Done</button></footer>
+    </div>`;
+    location.hash = `${st.state}/${document.documentElement.dataset.theme}`;
+  }
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (t.closest("[data-notes]")) { st.notesOpen = !st.notesOpen; render(); return; }
+    if (t.closest("[data-auto]")) { st.auto = !st.auto; render(); return; }
+    const th = t.closest("[data-theme-set]");
+    if (th) {
+      document.documentElement.dataset.theme = th.dataset.themeSet;
+      document.querySelectorAll("[data-theme-set]").forEach((x) => x.setAttribute("aria-pressed", String(x === th)));
+      render();
+    }
+  });
+  $("pv-state").addEventListener("change", (e) => { st.state = e.target.value; st.notesOpen = false; render(); });
+
+  // deep link: settings-updates.html#downloading/dark
+  const [hs, ht] = location.hash.slice(1).split("/");
+  if (hs && $("pv-state").querySelector(`option[value="${hs}"]`)) { st.state = hs; $("pv-state").value = hs; }
+  document.documentElement.dataset.theme = ht === "dark" ? "dark" : "light";
+  document.querySelectorAll("[data-theme-set]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.themeSet === document.documentElement.dataset.theme)));
+  render();
+})();
+</script>
+</body>
+</html>

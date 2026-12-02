@@ -1,18 +1,13 @@
 import "./SettingsModal.css";
-import { useEffect, useState, type ReactNode } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { useEffect, useState } from "react";
 import { Shell } from "./Shell";
 import { Select } from "./Select";
 import { useStore, type SettingsSection } from "../store";
 import type { NetSettings } from "../types";
-import { CircleArrowDown, CircleCheck, ExternalLink, FileBadge, Keyboard, Network, Send, Settings2 as Gear, TriangleAlert, Type, ico } from "./Icon";
-import { useUpdates } from "../updates";
-import { DEV_BUILD } from "../build";
-import { BuildBadge } from "./BuildTag";
+import { CircleArrowDown, CircleCheck, FileBadge, Keyboard, Network, Send, Settings2 as Gear, TriangleAlert, Type, ico } from "./Icon";
 import { CertificatesPane } from "./CertificatesPane";
 import { ShortcutsPane } from "./ShortcutsPane";
-import { RELEASES_URL } from "../lib/updater";
-import { ago } from "../lib/time";
+import { UpdatesPane } from "./UpdatesPane";
 import { systemFonts } from "../lib/fonts";
 import { DNS_PROVIDERS, checkHost, netSettings, useNetProblems, type NetCheck } from "../lib/net";
 import { BUILTIN, DEFAULT_SCHEME, FAMILIES, SCHEMES, schemeSwatch, type BuiltinId } from "../lib/themes";
@@ -550,164 +545,6 @@ function NetworkPane() {
             {check.hint && <span className="net-hint">{check.hint}</span>}
           </div>
         )}
-      </div>
-    </div>
-  );
-}
-
-/** Settings > Updates in a dev build: where it comes from, and the updater switched off so it never replaces this build. */
-function DevUpdatesPane({ version }: { version: string }) {
-  const b = DEV_BUILD!;
-  const where = [b.describe, b.branch && `on branch ${b.branch}`].filter(Boolean).join(" ");
-  return (
-    <div className="set-pane">
-      <h4>Updates</h4>
-      <div className="set-list">
-        <div className="set-item">
-          <div className="set-text">
-            <span className="set-label">
-              voidHTTP {version}
-              <BuildBadge />
-            </span>
-            <span className="desc">{where ? `${where} · ` : ""}updates are off in dev builds</span>
-          </div>
-          <div className="set-ctl">
-            <button type="button" className="upd-link" onClick={() => void openUrl(`${RELEASES_URL}/latest`)}>
-              Get the release
-              <ExternalLink {...ico} />
-            </button>
-          </div>
-        </div>
-        <div className="set-item" aria-disabled="true">
-          <div className="set-text">
-            <label htmlFor="set-auto-update">Check automatically</label>
-            <span className="desc">Off in dev builds, so an update never replaces this build</span>
-          </div>
-          <div className="set-ctl">
-            <input id="set-auto-update" className="switch" type="checkbox" role="switch" checked={false} disabled readOnly />
-          </div>
-        </div>
-        <div className="set-item">
-          <div className="set-text">
-            <span className="set-label">Release notes</span>
-            <span className="desc">What changed in each version</span>
-          </div>
-          <div className="set-ctl">
-            <button type="button" className="upd-link" onClick={() => void openUrl(RELEASES_URL)}>
-              Open on GitHub
-              <ExternalLink {...ico} />
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Settings > Updates: the running version and what the updater knows, plus the launch check switch. */
-function UpdatesPane() {
-  const auto = useStore((s) => s.settings.autoUpdateCheck !== false);
-  const setSettings = useStore((s) => s.setSettings);
-  const u = useUpdates();
-  if (DEV_BUILD) return <DevUpdatesPane version={u.version} />;
-  const st = u.state;
-  const pct = st.kind === "downloading" && st.total ? Math.floor((st.received / st.total) * 100) : undefined;
-
-  let status: ReactNode;
-  let action: ReactNode = (
-    <button type="button" className="btn" disabled={st.kind === "checking"} onClick={() => void u.check()}>
-      {st.kind === "checking" ? "Checking…" : "Check for updates"}
-    </button>
-  );
-  if (st.kind === "checking") status = "Checking…";
-  else if (st.kind === "current")
-    status = (
-      <span className="set-status ok">
-        <CircleCheck {...ico} />
-        Up to date{u.checkedAt ? ` · checked ${ago(u.checkedAt)}` : ""}
-      </span>
-    );
-  else if (st.kind === "available") {
-    status = (
-      <span className="set-status new">
-        <CircleArrowDown {...ico} />
-        {st.version} is available
-      </span>
-    );
-    action = (
-      <button type="button" className="btn btn--primary" onClick={() => void u.install()}>
-        Install update
-      </button>
-    );
-  } else if (st.kind === "downloading" || st.kind === "installing") {
-    status = st.kind === "installing" ? `Installing ${st.version}…` : `Downloading ${st.version}${pct !== undefined ? ` · ${pct}%` : "…"}`;
-    action = null;
-  } else if (st.kind === "ready") {
-    status = (
-      <span className="set-status ok">
-        <CircleCheck {...ico} />
-        {st.version} is installed · restart to finish
-      </span>
-    );
-    action = (
-      <button type="button" className="btn btn--primary" onClick={() => void u.restart()}>
-        Restart now
-      </button>
-    );
-  } else if (st.kind === "error") {
-    status = (
-      <span className="set-status bad" title={st.message}>
-        <TriangleAlert {...ico} />
-        {u.failed === "install" ? `Couldn't install ${u.target ?? "the update"}` : "Couldn't check for updates"}
-      </span>
-    );
-    if (u.failed === "install")
-      action = (
-        <button type="button" className="btn" onClick={() => void u.install()}>
-          Try again
-        </button>
-      );
-  } else status = "Not checked yet";
-
-  return (
-    <div className="set-pane">
-      <h4>Updates</h4>
-      <div className="set-list">
-        <div className="set-item">
-          <div className="set-text">
-            <span className="set-label">voidHTTP {u.version}</span>
-            <span className="desc">{status}</span>
-          </div>
-          <div className="set-ctl">{action}</div>
-        </div>
-        <div className="set-item">
-          <div className="set-text">
-            <label htmlFor="set-auto-update">Check automatically</label>
-            <span className="desc">Look for a new version when voidHTTP opens</span>
-          </div>
-          <div className="set-ctl">
-            <input
-              id="set-auto-update"
-              className="switch"
-              type="checkbox"
-              role="switch"
-              checked={auto}
-              onChange={(e) => setSettings({ autoUpdateCheck: e.target.checked ? undefined : false })}
-            />
-          </div>
-        </div>
-        <div className="set-item">
-          <div className="set-text">
-            <span className="set-label">Release notes</span>
-            <span className="desc">What changed in each version</span>
-          </div>
-          <div className="set-ctl">
-            <button type="button" className="upd-link" onClick={() => void openUrl(RELEASES_URL)}>
-              Open on GitHub
-              <ExternalLink {...ico} />
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );

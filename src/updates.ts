@@ -13,6 +13,10 @@ interface Updates {
   failed?: "check" | "install";
   /** the version an install was for, kept for the error copy */
   target?: string;
+  /** where a failed install stopped: while downloading, or after (verifying the signature and replacing the app) */
+  failedAt?: "download" | "install";
+  /** the download's size in bytes, kept once it is known so Settings > Updates can show it after the download */
+  size?: number;
   popover: boolean;
   setPopover(open: boolean): void;
   /** quiet: a failed check (offline, GitHub down) leaves no error behind; used for the launch check */
@@ -57,9 +61,12 @@ export const useUpdates = create<Updates>((set, get) => ({
       if (get().state.kind !== "available") return;
     }
     const target = (get().state as { version?: string }).version ?? get().target;
-    set({ target, failed: undefined });
+    set({ target, failed: undefined, failedAt: undefined, size: undefined });
     let step = -1;
+    let stage: "download" | "install" = "download";
     const result = await installUpdate((p) => {
+      if (p.kind === "installing") stage = "install";
+      if (p.kind === "downloading" && p.total && get().size !== p.total) set({ size: p.total });
       // one store write per whole percent, not one per network chunk
       if (p.kind === "downloading" && p.total) {
         const pct = Math.floor((p.received / p.total) * 100);
@@ -68,7 +75,7 @@ export const useUpdates = create<Updates>((set, get) => ({
       }
       set({ state: p });
     });
-    set({ state: result, failed: result.kind === "error" ? "install" : undefined });
+    set({ state: result, failed: result.kind === "error" ? "install" : undefined, failedAt: result.kind === "error" ? stage : undefined });
   },
 
   restart() {

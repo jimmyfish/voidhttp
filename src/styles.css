@@ -821,6 +821,15 @@ fieldset.ro { display: contents; }
   border-radius: var(--radius-control); background: var(--color-paper-2); font-size: var(--text-sm); line-height: 1.5;
 }
 .upd-notes li + li { margin-top: var(--space-3xs); }
+/* release notes in About and Settings > Updates (ReleaseNotes.tsx): the first 3 changes, the rest behind "Show all";
+ * expanded, the list scrolls inside a fixed height so a long changelog never pushes the dialog off the window */
+.rel-notes { display: grid; gap: var(--space-2xs); }
+.rel-notes .upd-notes { max-height: none; overflow: visible; margin: 0; }
+.rel-notes[data-open] .upd-notes { max-height: 184px; overflow: auto; overscroll-behavior: contain; }
+.rel-notes-more { justify-self: start; margin-left: 2px; }
+.rel-notes-more .ico { transition: transform var(--dur-short) var(--ease-out); }
+.rel-notes[data-open] .rel-notes-more .ico { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .rel-notes-more .ico { transition: none; } }
 .upd-err {
   margin: 0; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-control); background: var(--color-paper-2);
   color: var(--color-error); font: var(--text-sm) / 1.45 var(--font-mono); overflow-wrap: anywhere;
@@ -1070,21 +1079,17 @@ fieldset.ro { display: contents; }
 .smsg-sys.warn .ico { color: var(--color-warn); }
 .set-item .set-text .desc code { font: var(--text-code) var(--font-mono); color: var(--color-ink-2); }
 
-/* About voidHTTP (approved 2026-11-16, preview .hallmark/preview/about.html): replaces the native macOS About panel.
- * Updates and the licence are drawn as requests. */
+/* About voidHTTP (approved 2026-11-16, redesigned 2026-12-02, preview .hallmark/preview/about.html): replaces the native
+ * macOS About panel. The dialog is a request tab, GET voidhttp://about; its own rules live in AboutModal.css. */
 .about {
-  position: relative; width: 420px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: hidden auto; overscroll-behavior: contain;
+  position: relative; width: 560px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: hidden auto; overscroll-behavior: contain;
   border-radius: var(--radius-card); background: var(--color-paper); border: 1px solid var(--color-rule);
   box-shadow: 0 24px 64px var(--color-shadow); -webkit-user-select: text; user-select: text;
 }
-@keyframes about-settle {
-  from { transform: translateY(8px) scale(0.9); opacity: 0; }
-  to { transform: none; opacity: 1; }
-}
 @keyframes about-ripple {
   0% { transform: scale(0.9); opacity: 0; }
-  15% { opacity: 0.15; }
-  100% { transform: scale(2.6); opacity: 0; }
+  15% { opacity: 0.18; }
+  100% { transform: scale(2.2); opacity: 0; }
 }
 .about-upd-row .btn { flex-shrink: 0; gap: 6px; height: 28px; min-height: 28px; padding: 0 10px; font-size: var(--text-sm); white-space: nowrap; }
 .about-upd-row .btn .ico { width: 14px; height: 14px; }

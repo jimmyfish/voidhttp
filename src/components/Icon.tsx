@@ -3,6 +3,7 @@ import "./Icon.css";
 export {
   ArrowDown,
   ArrowLeftToLine,
+  ArrowRight,
   ArrowRightToLine,
   ArrowDownWideNarrow,
   ArrowUp,

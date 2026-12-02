@@ -7,7 +7,6 @@
 <meta name="description" content="Design preview of the build channel tag: dev and local builds of voidHTTP say what they are; official releases show nothing new.">
 <link rel="stylesheet" href="../../src/styles.css">
 <link rel="stylesheet" href="./preview.css">
-<link rel="stylesheet" href="./about.css">
 <link rel="stylesheet" href="./updates.css">
 <link rel="stylesheet" href="./build.css">
 <style>/* preview only: keep the bar above the modal backdrop so Reopen and Light/Dark stay clickable */ .pv-bar { position: relative; z-index: calc(var(--z-modal) + 1); }</style>
@@ -116,7 +115,7 @@
   </nav>
   <nav class="pv-screens" aria-label="Screen">
     <button type="button" data-sf-set="strip">Title strip</button>
-    <button type="button" data-sf-set="about">About</button>
+    <a class="btn btn--quiet" href="./about.html#dev/light" style="min-height:var(--control)">About ↗</a>
     <button type="button" data-sf-set="settings">Settings › Updates</button>
   </nav>
   <div class="pv-theme" role="group" aria-label="Theme">
@@ -306,57 +305,6 @@
 
 
 <!-- ===== About voidHTTP (under design) ===== -->
-
-<!-- ===== About: dev / local show the build instead of the update card; release is unchanged ===== -->
-<div class="backdrop" data-sf="about" hidden>
-  <div class="about" role="dialog" aria-modal="true" aria-labelledby="about-name">
-    <button type="button" class="icon-btn about-close" aria-label="Close"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button>
-    <header class="about-hero">
-      <div class="about-orbit ping" aria-hidden="true"><i></i><i></i><i></i><img src="../../src-tauri/icons/128x128@2x.png" alt=""></div>
-      <h2 class="about-name" id="about-name">void<span>HTTP</span></h2>
-      <p class="about-tag">Antisocial by design. Speaks API, avoids people.</p>
-      <div class="about-verline" data-ch="dev"><span class="build-tag"><svg aria-hidden="true" class="ico"><use href="#i-bug"/></svg>DEV</span><button type="button" class="about-ver" title="Copy version" data-copy="v0.1.6-12-g8b686a8+">v0.1.6-12-g8b686a8+<svg aria-hidden="true" class="ico"><use href="#i-copy"/></svg></button></div>
-      <button type="button" class="about-ver" data-ch="release" title="Copy version" data-copy="v0.1.6">v0.1.6<svg aria-hidden="true" class="ico"><use href="#i-copy"/></svg></button>
-    </header>
-    <div class="about-body">
-      <div class="about-res" aria-label="Build" data-ch="dev">
-        <div class="about-res-line"><span class="m">GET</span><span class="url">/build</span><span class="status">200 OK</span></div>
-        <dl>
-          <dt>Channel</dt><dd>dev</dd>
-          <dt>Version</dt><dd>v0.1.6-12-g8b686a8+ <span class="muted">· 12 commits after v0.1.6</span></dd>
-          <dt>Branch</dt><dd>v0.1.7</dd>
-          <dt>Commit</dt><dd>8b686a8 <span class="muted">+ uncommitted changes</span></dd>
-          <dt>Built</dt><dd>Dev server started 16 Nov 2026, 14:02</dd>
-          <dt>Updates</dt><dd class="warn">off in dev builds</dd>
-        </dl>
-      </div>
-      <div class="about-res about-upd" data-ch="release" aria-label="Updates">
-        <div class="about-res-line"><span class="m">GET</span><span class="url">/releases/latest</span><span class="status redir">304 Not Modified</span></div>
-        <div class="about-upd-body">
-          <div class="about-upd-row">
-            <p class="about-upd-text">You're on the latest version.<span class="sub">Checked 2 minutes ago</span></p>
-            <button type="button" class="btn"><svg aria-hidden="true" class="ico"><use href="#i-refresh-cw"/></svg>Check again</button>
-          </div>
-        </div>
-      </div>
-      <div class="about-res" aria-label="License">
-        <div class="about-res-line"><span class="m">GET</span><span class="url">/license</span><span class="status">200 OK</span></div>
-        <dl>
-          <dt>License</dt><dd>Apache-2.0 + Commons Clause</dd>
-          <dt>Allow</dt><dd>use, modify, fork, redistribute</dd>
-          <dt>Deny</dt><dd class="deny">selling it, paid hosting or support</dd>
-          <dt>Keep</dt><dd>NOTICE and a link back here</dd>
-        </dl>
-      </div>
-      <nav class="about-links" aria-label="Links">
-        <button type="button" class="btn btn--quiet"><svg aria-hidden="true" class="ico"><use href="#i-github"/></svg>GitHub</button>
-        <button type="button" class="btn btn--quiet"><svg aria-hidden="true" class="ico"><use href="#i-scale"/></svg>Full license</button>
-        <button type="button" class="btn btn--quiet"><svg aria-hidden="true" class="ico"><use href="#i-circle-dot"/></svg>Report an issue</button>
-      </nav>
-      <p class="about-foot">© 2026 Fish &amp; Lovely OSS Community</p>
-    </div>
-  </div>
-</div>
 
 <!-- ===== Settings > Updates ===== -->
 <div class="backdrop" data-sf="settings" hidden>
@@ -594,7 +542,7 @@
     const st = { ch: "dev", sf: "strip" };
     const [h1, h2] = location.hash.slice(1).split("/");
     if (["dev", "release"].includes(h1)) st.ch = h1;
-    if (["strip", "about", "settings"].includes(h2)) st.sf = h2;
+    if (["strip", "settings"].includes(h2)) st.sf = h2;
     const render = () => {
       document.querySelectorAll("[data-ch]").forEach((el) => { el.hidden = el.dataset.ch !== st.ch; });
       document.querySelectorAll("[data-sf]").forEach((el) => { el.hidden = el.dataset.sf !== st.sf; });
@@ -605,7 +553,7 @@
     document.querySelectorAll("[data-ch-set]").forEach((b) => b.addEventListener("click", () => { st.ch = b.dataset.chSet; render(); }));
     document.querySelectorAll("[data-sf-set]").forEach((b) => b.addEventListener("click", () => { st.sf = b.dataset.sfSet; render(); }));
     // the strip pill opens About, like it will in the app
-    document.querySelectorAll(".app-strip .build-tag").forEach((b) => b.addEventListener("click", () => { st.sf = "about"; render(); }));
+    document.querySelectorAll(".app-strip .build-tag").forEach((b) => b.addEventListener("click", () => { location.href = "./about.html#dev/light"; }));
     document.querySelectorAll(".backdrop").forEach((d) => d.addEventListener("mousedown", (e) => { if (e.target === d) { st.sf = "strip"; render(); } }));
     document.querySelectorAll(".about-close, .dialog footer .btn").forEach((b) => b.addEventListener("click", () => { st.sf = "strip"; render(); }));
     document.querySelectorAll("[data-copy]").forEach((ver) => ver.addEventListener("click", () => {
