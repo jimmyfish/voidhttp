@@ -72,7 +72,7 @@ export function WsRequestPane({ tab, grow, lookup, missing, path, saveControls, 
             title={busy ? "Disconnect to change the URL" : undefined}
             placeholder="wss://echo.example.com/ws or {{wsUrl}}"
             value={req.url}
-            onChange={(e) => update(tab.id, { url: e.target.value, params: paramsFromUrl(e.target.value, req.params) })}
+            onChange={(v) => update(tab.id, { url: v, params: paramsFromUrl(v, req.params) })}
             onPaste={(e) => {
               const text = e.clipboardData.getData("text");
               if (ex || busy || !looksLikeCurl(text)) return;
@@ -100,7 +100,7 @@ export function WsRequestPane({ tab, grow, lookup, missing, path, saveControls, 
         {saveControls}
       </form>
 
-      <RequestTitle tab={tab} path={path} missing={missing} />
+      <RequestTitle tab={tab} path={path} missing={missing} lookup={lookup} />
 
       <nav className="subtabs" aria-label="Request">
         {tabs.map(([s, label, count]) => (

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>voidHTTP Address Bar</title>
+<meta name="description" content="Design preview: address bar tokens with left and right padding.">
+<link rel="stylesheet" href="./app.css">
+<link rel="stylesheet" href="./urlinput.css">
+</head>
+<body>
+<main class="ue-page">
+  <div class="ue-head">
+    <h1>Address bar tokens</h1>
+    <div class="push">
+      <div class="ue-pad" role="group" aria-label="Padding">
+        <button type="button" class="btn" data-pad="3px">3px</button>
+        <button type="button" class="btn" data-pad="4px">4px</button>
+        <button type="button" class="btn" data-pad="6px">6px</button>
+      </div>
+      <div class="ue-pad" role="group" aria-label="Gap">
+        <button type="button" class="btn" data-gap="1px">gap 1</button>
+        <button type="button" class="btn" data-gap="2px">gap 2</button>
+        <button type="button" class="btn" data-gap="3px">gap 3</button>
+      </div>
+      <button type="button" class="btn" id="theme">Dark</button>
+    </div>
+  </div>
+
+  <div class="ue-row ue-before">
+    <span>Now (no side padding)</span>
+    <div class="url-field"><span class="ue-method">GET</span><div class="url-edit" data-url="{{BASE_URL}}/api/v1/orders/:orderId/cancel?force=true"></div></div>
+  </div>
+
+  <div class="ue-row">
+    <span>Proposed: type here, caret and selection are the browser's own</span>
+    <div class="url-field"><span class="ue-method">GET</span><div class="url-edit" data-url="{{BASE_URL}}/api/v1/orders/:orderId/cancel?force=true" data-placeholder="Enter a URL"></div></div>
+  </div>
+
+  <div class="ue-row">
+    <span>Proposed: missing variable and missing path value</span>
+    <div class="url-field"><span class="ue-method">GET</span><div class="url-edit" data-url="{{HOST}}/users/:userId/orders/:orderId" data-missing="HOST userId"></div></div>
+  </div>
+</main>
+
+<script>
+// same tokenizer as src/components/UrlInput.tsx
+const TOKEN = /(\{\{([^{}]*)\}\})|\/(:([A-Za-z_][\w-]*))|([?&=])/g;
+function tokenize(v) {
+  const out = []; let last = 0, query = false;
+  const text = (s) => s && out.push({ t: "text", s });
+  for (const m of v.matchAll(TOKEN)) {
+    text(v.slice(last, m.index)); last = m.index + m[0].length;
+    if (m[1] && m[2].trim()) out.push({ t: "var", s: m[1], name: m[2].trim() });
+    else if (m[1]) text(m[1]);
+    else if (m[3]) { text("/"); out.push(query ? { t: "text", s: m[3] } : { t: "path", s: m[3], name: m[4] }); }
+    else { if (m[5] === "?") query = true; out.push(query ? { t: "q", s: m[5] } : { t: "text", s: m[5] }); }
+  }
+  text(v.slice(last));
+  return out;
+}
+
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+function html(v, missing) {
+  return tokenize(v).map((k) => {
+    const miss = missing.includes(k.name) ? " is-missing" : "";
+    if (k.t === "var") return `<span class="tok-var${miss}"><i>{{</i>${esc(k.s.slice(2, -2))}<i>}}</i></span>`;
+    if (k.t === "path") return `<span class="tok-path${miss}">${esc(k.s)}</span>`;
+    if (k.t === "q") return `<span class="tok-q">${esc(k.s)}</span>`;
+    return esc(k.s);
+  }).join("");
+}
+
+// caret as a character offset into textContent, so a re-render can put it back
+function getCaret(el) {
+  const sel = getSelection();
+  if (!sel.rangeCount || !el.contains(sel.anchorNode)) return null;
+  const r = sel.getRangeAt(0), pre = document.createRange();
+  pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
+  const start = pre.toString().length;
+  return [start, start + r.toString().length];
+}
+function at(el, n) {
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walk.nextNode())) {
+    if (n <= node.length) return [node, n];
+    n -= node.length;
+  }
+  return [el, el.childNodes.length];
+}
+function setCaret(el, [a, b]) {
+  const r = document.createRange();
+  r.setStart(...at(el, a)); r.setEnd(...at(el, b));
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+}
+
+document.querySelectorAll(".url-edit").forEach((el) => {
+  const missing = (el.dataset.missing || "").split(" ").filter(Boolean);
+  const render = (v) => { const c = getCaret(el); el.innerHTML = html(v, missing); if (c) setCaret(el, c); };
+  render(el.dataset.url);
+  if (el.closest(".ue-before")) return;
+  el.contentEditable = "plaintext-only";
+  el.spellcheck = false;
+  let composing = false;
+  el.addEventListener("compositionstart", () => (composing = true));
+  el.addEventListener("compositionend", () => { composing = false; render(el.textContent); });
+  el.addEventListener("input", () => { if (!composing) render(el.textContent); });
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+  el.addEventListener("paste", (e) => {
+    e.preventDefault();
+    document.execCommand("insertText", false, e.clipboardData.getData("text/plain").replace(/\s*\n\s*/g, ""));
+  });
+});
+
+const setPad = (p) => {
+  document.documentElement.style.setProperty("--tok-pad", p);
+  document.querySelectorAll("[data-pad]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.pad === p));
+};
+document.querySelectorAll("[data-pad]").forEach((b) => b.addEventListener("click", () => setPad(b.dataset.pad)));
+setPad("4px");
+
+const setGap = (g) => {
+  document.documentElement.style.setProperty("--tok-gap", g);
+  document.querySelectorAll("[data-gap]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.gap === g));
+};
+document.querySelectorAll("[data-gap]").forEach((b) => b.addEventListener("click", () => setGap(b.dataset.gap)));
+setGap("3px");
+
+document.getElementById("theme").addEventListener("click", (e) => {
+  const dark = document.documentElement.dataset.theme !== "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  e.target.textContent = dark ? "Light" : "Dark";
+});
+</script>
+</body>
+</html>

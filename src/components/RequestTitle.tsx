@@ -3,13 +3,27 @@ import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "rea
 import type { RequestTab } from "../types";
 import { useStore } from "../store";
 import { TitleName } from "./InlineRename";
+import type { VarInfo } from "./UrlInput";
 
 /**
  * A request pane's title row (name, where it lives, unresolved variables) and its description under it.
  * The description is free text saved with the request: "Add description" / "Edit description" after the path,
  * or a click on the text, edits it in place; it folds to one line, and the fold is remembered app-wide.
  */
-export function RequestTitle({ tab, path, missing, children }: { tab: RequestTab; path: string; missing: string[]; children?: ReactNode }) {
+export function RequestTitle({
+  tab,
+  path,
+  missing,
+  lookup,
+  children,
+}: {
+  tab: RequestTab;
+  path: string;
+  missing: string[];
+  /** the address bar's lookup: an unresolved name links to where it can be added */
+  lookup: (name: string) => VarInfo;
+  children?: ReactNode;
+}) {
   const update = useStore((s) => s.updateRequest);
   const [editing, setEditing] = useState(false);
   /** the text when editing began, for Esc */
@@ -44,7 +58,26 @@ export function RequestTitle({ tab, path, missing, children }: { tab: RequestTab
             {editing ? "Done" : text ? "Edit description" : "Add description"}
           </button>
         )}
-        {missing.length > 0 && <span className="hint">Unresolved: {missing.map((m) => `{{${m}}}`).join(", ")}</span>}
+        {missing.length > 0 && (
+          <span className="hint">
+            Unresolved:{" "}
+            {missing.map((m, i) => {
+              const info = lookup(m);
+              return (
+                <Fragment key={m}>
+                  {i > 0 && ", "}
+                  {info.kind === "missing" ? (
+                    <button type="button" className="link" title={info.addLabel} onClick={info.onAdd}>
+                      {m}
+                    </button>
+                  ) : (
+                    m
+                  )}
+                </Fragment>
+              );
+            })}
+          </span>
+        )}
         {children}
       </div>
       {editing ? (

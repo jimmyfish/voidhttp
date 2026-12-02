@@ -209,18 +209,6 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 }
 .url-field select:focus-visible { outline: none; text-decoration: underline; }
 .url-field input { flex: 1; min-width: 0; height: 100%; border: none; background: transparent; padding: 0 var(--space-sm) 0 var(--space-2xs); font: var(--text-md) var(--font-ui); color: var(--color-ink); outline: none; }
-/* Address bar tokens (UrlInput): a painted layer behind an input whose own text is transparent.
-   Both share font and padding so glyphs line up. Tokens may only grow vertically (padding-block on
-   an inline box): horizontal padding, borders or shadow spread would shift the text off the caret
-   or paint over the neighbouring glyphs. */
-.url-input { position: relative; flex: 1; min-width: 0; align-self: stretch; display: flex; }
-.url-hl {
-  position: absolute; inset: 0; display: flex; align-items: center; pointer-events: none; overflow: hidden;
-  padding: 0 var(--space-sm) 0 var(--space-2xs); font: var(--text-md) var(--font-ui); color: var(--color-ink); white-space: pre;
-}
-.url-field .url-input input { position: relative; color: transparent; caret-color: var(--color-ink); }
-.url-field .url-input input::placeholder { color: var(--color-placeholder); }
-.url-field .url-input input::selection { color: transparent; background: color-mix(in srgb, var(--color-focus) 28%, transparent); }
 .url-tip {
   position: absolute; top: calc(100% + 6px); z-index: 20; display: grid; gap: 2px; min-width: 200px; max-width: 360px;
   padding: var(--space-xs) var(--space-sm); border: 1px solid var(--color-edge-soft); border-radius: var(--radius-control);
@@ -886,8 +874,7 @@ fieldset.ro { display: contents; }
 .ws-disconnect { color: var(--color-error); border-color: color-mix(in srgb, var(--color-error) 55%, transparent); background: transparent; font-weight: 600; }
 .ws-disconnect:hover { background: color-mix(in srgb, var(--color-error) 7%, transparent); }
 /* the URL is locked while connected; edits wait for the next Connect */
-.url-field.is-live .url-input input { caret-color: transparent; }
-.url-field.is-live .url-hl { opacity: 0.75; }
+.url-field.is-live .url-edit { caret-color: transparent; opacity: 0.75; }
 
 .msg-head .seg { margin-left: var(--space-2xs); }
 .ws-settings .set-text .desc code { font: var(--text-code) var(--font-mono); color: var(--color-ink-2); }

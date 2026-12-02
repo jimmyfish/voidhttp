@@ -74,7 +74,7 @@ export function SioRequestPane({ tab, grow, lookup, missing, path, saveControls,
             title={busy ? "Disconnect to change the URL" : undefined}
             placeholder="https://example.com or {{socketUrl}}"
             value={req.url}
-            onChange={(e) => update(tab.id, { url: e.target.value, params: paramsFromUrl(e.target.value, req.params) })}
+            onChange={(v) => update(tab.id, { url: v, params: paramsFromUrl(v, req.params) })}
             onPaste={(e) => {
               const text = e.clipboardData.getData("text");
               if (lock || !looksLikeCurl(text)) return;
@@ -114,7 +114,7 @@ export function SioRequestPane({ tab, grow, lookup, missing, path, saveControls,
         {saveControls}
       </form>
 
-      <RequestTitle tab={tab} path={path} missing={missing} />
+      <RequestTitle tab={tab} path={path} missing={missing} lookup={lookup} />
 
       <nav className="subtabs" aria-label="Request">
         {tabs.map(([s, label, count]) => (

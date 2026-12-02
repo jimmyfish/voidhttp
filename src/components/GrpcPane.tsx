@@ -189,7 +189,7 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
             readOnly={!!ex}
             placeholder="host:port or {{grpcHost}}"
             value={req.url}
-            onChange={(e) => update(tab.id, { url: e.target.value })}
+            onChange={(v) => update(tab.id, { url: v })}
             onPaste={(e) => {
               if (ex) return;
               const text = e.clipboardData.getData("text");
@@ -257,7 +257,7 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
         {saveControls}
       </form>
 
-      <RequestTitle tab={tab} path={path} missing={missing}>
+      <RequestTitle tab={tab} path={path} missing={missing} lookup={lookup}>
         {def.service && def.method && (
           <span className="rpc-full">
             {def.service}/{def.method}

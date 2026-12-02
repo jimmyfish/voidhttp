@@ -78,9 +78,9 @@
     "semantic_hash": ""
   },
   "src/components/RequestPane.tsx": {
-    "mtime": 1796194601.7766755,
-    "seen": 1796194667.457139,
-    "ast_hash": "cdb6957259a90f08bacf446c4f7d86bd",
+    "mtime": 1796197964.5494778,
+    "seen": 1796197985.8244328,
+    "ast_hash": "4552aa99eaf4be72da4b97b3f5ab0c0a",
     "semantic_hash": ""
   },
   "src/components/ResponsePane.tsx": {
@@ -390,9 +390,9 @@
     "semantic_hash": ""
   },
   "src/components/UrlInput.tsx": {
-    "mtime": 1795694663.2801342,
-    "seen": 1795964696.603766,
-    "ast_hash": "2f62654231b0edd8e9a5a7686d02f63a",
+    "mtime": 1796198237.999191,
+    "seen": 1796198240.599374,
+    "ast_hash": "09b19425a49dc64c9bff23fb7515e0f0",
     "semantic_hash": ""
   },
   ".hallmark/preview/grpc.html": {
@@ -414,9 +414,9 @@
     "semantic_hash": ""
   },
   "src/components/GrpcPane.tsx": {
-    "mtime": 1796194418.2970667,
-    "seen": 1796194425.238104,
-    "ast_hash": "b65b581a3fcb2040b428cbd70282159b",
+    "mtime": 1796197964.1330934,
+    "seen": 1796197985.824418,
+    "ast_hash": "6c5db015503d515afa82f386121875ec",
     "semantic_hash": ""
   },
   "src/components/GrpcResponse.tsx": {
@@ -600,9 +600,9 @@
     "semantic_hash": ""
   },
   "src/components/WsPane.tsx": {
-    "mtime": 1796194407.6423943,
-    "seen": 1796194416.982721,
-    "ast_hash": "e94134c0344ac3ab2c48200bad3cc21f",
+    "mtime": 1796197964.8188508,
+    "seen": 1796197985.824447,
+    "ast_hash": "1ed7b6fd6e792968750068dc63794d6a",
     "semantic_hash": ""
   },
   "src/components/WsResponse.tsx": {
@@ -672,9 +672,9 @@
     "semantic_hash": ""
   },
   "src/components/SioPane.tsx": {
-    "mtime": 1796194407.642663,
-    "seen": 1796194416.982718,
-    "ast_hash": "a8777e2e3781352cad7f6d7b23e03dcc",
+    "mtime": 1796197964.6489174,
+    "seen": 1796197985.8244429,
+    "ast_hash": "095853402caff2f29ee49e1291a9a1b0",
     "semantic_hash": ""
   },
   "CONTRIBUTING.md": {
@@ -996,9 +996,9 @@
     "semantic_hash": "16beee77b1e07f8914d48d90a14fe1a0"
   },
   "src/shortcuts.ts": {
-    "mtime": 1796196981.1465826,
-    "seen": 1796197030.831604,
-    "ast_hash": "9a7598883a55eb8826ccbbce0f1fbe56",
+    "mtime": 1796197983.144406,
+    "seen": 1796197985.824495,
+    "ast_hash": "d732935a08195475de3e3c912c71b788",
     "semantic_hash": ""
   },
   ".hallmark/preview/shortcuts.html": {
@@ -1056,9 +1056,9 @@
     "semantic_hash": "a16fd4f9156a83470710d785c52154d9"
   },
   "src/components/KafkaPane.tsx": {
-    "mtime": 1796194436.3368158,
-    "seen": 1796194466.586988,
-    "ast_hash": "f678ea2f14e2fc7f194607ee3d8d7a92",
+    "mtime": 1796197964.3445852,
+    "seen": 1796197985.824426,
+    "ast_hash": "819aff05f6835db7642cd461ab1e4d7a",
     "semantic_hash": ""
   },
   "src/components/KafkaResponse.tsx": {
@@ -1110,9 +1110,9 @@
     "semantic_hash": "c0063f6d67f281720b3b6797b4c5f9d5"
   },
   "src/components/MqttPane.tsx": {
-    "mtime": 1796194449.6966746,
-    "seen": 1796194466.586992,
-    "ast_hash": "19f80d1d01cfc66cfb003f2fb4b68973",
+    "mtime": 1796197964.23987,
+    "seen": 1796197985.824429,
+    "ast_hash": "89ec7085c34158042da8c617268db247",
     "semantic_hash": ""
   },
   "src/components/MqttResponse.tsx": {
@@ -1146,9 +1146,9 @@
     "semantic_hash": ""
   },
   "src/components/PubsubPane.tsx": {
-    "mtime": 1796194433.724994,
-    "seen": 1796194466.586994,
-    "ast_hash": "10ae0b47ffa09dc93b8a9ec4d8349575",
+    "mtime": 1796197964.449787,
+    "seen": 1796197985.8244312,
+    "ast_hash": "9077b4561f1d14c7a88395a9d047bfbe",
     "semantic_hash": ""
   },
   "src-tauri/src/pubsub.rs": {
@@ -1833,6 +1833,12 @@
     "mtime": 1796196645.7735913,
     "seen": 1796197030.8316329,
     "ast_hash": "f4fba1297c4fef47a40d0370f68d74a4",
+    "semantic_hash": ""
+  },
+  ".hallmark/preview/urlinput.html": {
+    "mtime": 1796198004.1333728,
+    "seen": 1796198006.828427,
+    "ast_hash": "53eb82186d86a53aed369c24de0d0ec6",
     "semantic_hash": ""
   }
 }

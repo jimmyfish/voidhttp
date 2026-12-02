@@ -77,7 +77,7 @@ export function KafkaRequestPane({ tab, grow, lookup, missing, path, saveControl
             title={busy ? "Disconnect to change the brokers" : "Bootstrap brokers, host:port, separated by commas"}
             placeholder="broker-1:9092, broker-2:9092 or {{kafkaBrokers}}"
             value={req.url}
-            onChange={(e) => update(tab.id, { url: e.target.value })}
+            onChange={(v) => update(tab.id, { url: v })}
           />
           <span className="gf-sep" aria-hidden="true" />
           <label className="ns-seg" title={busy ? "Disconnect to change the topic" : undefined}>
@@ -113,7 +113,7 @@ export function KafkaRequestPane({ tab, grow, lookup, missing, path, saveControl
         {saveControls}
       </form>
 
-      <RequestTitle tab={tab} path={path} missing={missing} />
+      <RequestTitle tab={tab} path={path} missing={missing} lookup={lookup} />
 
       <nav className="subtabs" aria-label="Request">
         {tabs.map(([s, label, count]) => (

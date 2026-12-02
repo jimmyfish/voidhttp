@@ -79,7 +79,7 @@ export function MqttRequestPane({ tab, grow, lookup, missing, path, saveControls
             title={busy ? "Disconnect to change the broker" : "mqtt:// TCP · mqtts:// TCP + TLS · ws:// WebSocket · wss:// WebSocket + TLS"}
             placeholder="mqtt://broker.example.com:1883 or {{mqttBroker}}"
             value={req.url}
-            onChange={(e) => update(tab.id, { url: e.target.value })}
+            onChange={(v) => update(tab.id, { url: v })}
           />
           <SchemeChip url={req.url} version={def.version} tab={tab} />
         </div>
@@ -98,7 +98,7 @@ export function MqttRequestPane({ tab, grow, lookup, missing, path, saveControls
         {saveControls}
       </form>
 
-      <RequestTitle tab={tab} path={path} missing={missing} />
+      <RequestTitle tab={tab} path={path} missing={missing} lookup={lookup} />
 
       <nav className="subtabs" aria-label="Request">
         {tabs.map(([s, label, badge]) => (

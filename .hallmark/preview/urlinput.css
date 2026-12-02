@@ -1,0 +1,30 @@
+/* UrlInput preview: the address bar as a single-line contenteditable, so tokens can take real
+ * horizontal padding (the shipped version paints a copy behind a transparent <input> and cannot).
+ * Ports to src/components/UrlInput.css. Reuses app.css: .url-field, .tok-var, .tok-path, .tok-q. */
+.ue-page { max-width: 880px; margin: 0 auto; padding: var(--space-lg) var(--space-md); display: grid; gap: var(--space-lg); }
+.ue-head { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+.ue-head h1 { margin: 0; font: 600 var(--text-lg) var(--font-ui); color: var(--color-ink); }
+.ue-head .push { margin-left: auto; display: flex; gap: var(--space-2xs); }
+.ue-row { display: grid; gap: var(--space-2xs); }
+.ue-row > span { font: var(--text-sm) var(--font-ui); color: var(--color-muted); }
+.ue-row .url-field { background: var(--color-paper-3); }
+.ue-method { padding: 0 var(--space-xs) 0 var(--space-sm); font: 700 var(--text-md) var(--font-body); color: var(--m-get); }
+
+/* the editable line: same font and padding as the shipped input */
+.url-edit {
+  flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden;
+  padding: 0 var(--space-sm) 0 var(--space-2xs); font: var(--text-md) var(--font-ui); color: var(--color-ink);
+  white-space: pre; outline: none; caret-color: var(--color-ink); scrollbar-width: none;
+}
+.url-edit::-webkit-scrollbar { display: none; }
+.url-edit:empty::before { content: attr(data-placeholder); color: var(--color-placeholder); }
+.url-edit ::selection { background: color-mix(in srgb, var(--color-focus) 28%, transparent); }
+
+/* the change: real left/right padding inside the pill */
+.url-edit .tok-var, .url-edit .tok-path { padding-inline: var(--tok-pad, 4px); margin-inline: var(--tok-gap, 3px); border-radius: 4px; }
+
+/* "before" row: the shipped look, for comparison */
+.ue-before .tok-var, .ue-before .tok-path { padding-inline: 0; margin-inline: 0; border-radius: 3px; }
+
+.ue-pad { display: flex; gap: var(--space-2xs); }
+.ue-pad .btn[aria-pressed="true"] { background: var(--color-accent-soft); color: var(--color-accent); }

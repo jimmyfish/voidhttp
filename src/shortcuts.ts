@@ -153,10 +153,11 @@ function zoomBy(delta: number | null) {
 // ---------- actions (keys and ⇧⌘P run the same ones) ----------
 
 const focusField = (selector: string) => {
-  const el = document.querySelector<HTMLInputElement>(selector);
+  const el = document.querySelector<HTMLElement>(selector);
   if (!el) return false;
   el.focus();
-  el.select();
+  if (el instanceof HTMLInputElement) el.select();
+  else getSelection()?.selectAllChildren(el); // the address bar is a contenteditable line
   return true;
 };
 
@@ -184,7 +185,7 @@ export const act = {
     if (t && !t.example) s.openModal({ kind: "save", tabId: t.id });
   },
   focusUrl() {
-    focusField(".work .url-input input");
+    focusField(".work .url-edit");
   },
   newTab() {
     useStore.getState().newTab();

@@ -1,6 +1,18 @@
 /* UrlInput.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
-.url-hl-in { display: inline-block; }
-.tok-var, .tok-path { padding-block: 2px; border-radius: 3px; background: var(--tok-bg); }
+/* Address bar (UrlInput): a single-line contenteditable, so tokens can take real padding and space
+   around them. Font and padding match the old <input>. */
+.url-input { position: relative; flex: 1; min-width: 0; align-self: stretch; display: flex; }
+.url-edit {
+  flex: 1; min-width: 0; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden;
+  padding: 0 var(--space-sm) 0 var(--space-2xs); font: var(--text-md) var(--font-ui); color: var(--color-ink);
+  white-space: pre; outline: none; caret-color: var(--color-ink); cursor: text; scrollbar-width: none;
+  user-select: text; -webkit-user-select: text; /* body is none; an editable line must be selectable */
+}
+.url-edit::-webkit-scrollbar { display: none; }
+.url-edit:empty::before { content: attr(data-placeholder); color: var(--color-placeholder); pointer-events: none; }
+.url-edit ::selection { background: color-mix(in srgb, var(--color-focus) 28%, transparent); }
+/* the pill: 4px padding inside, 3px space to the text either side (owner pick, 2026-12-02) */
+.tok-var, .tok-path { padding: 2px 4px; margin-inline: 3px; border-radius: 4px; background: var(--tok-bg); }
 .tok-var { color: var(--color-link); --tok-bg: color-mix(in srgb, var(--color-link) 12%, transparent); }
 .tok-var i { font-style: normal; opacity: 0.55; }
 .tok-var.is-missing {

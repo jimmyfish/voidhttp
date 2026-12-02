@@ -1,5 +1,5 @@
 import "./UrlInput.css";
-import { Fragment, useLayoutEffect, useRef, useState, type InputHTMLAttributes } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 
 /** What the address bar knows about one {{variable}}. */
 export type VarInfo =
@@ -37,39 +37,281 @@ export function tokenizeUrl(v: string): Tok[] {
   return out;
 }
 
-type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "value"> & {
+type Props = {
   value: string;
+  onChange: (value: string) => void;
   lookup: (name: string) => VarInfo;
   /** Path variables with values (HTTP); without it a :name is shown as sent as typed. */
   pathLookup?: (name: string) => PathInfo;
+  /** Runs before the default plain-text paste; call preventDefault to take the paste over. */
+  onPaste?: (e: ClipboardEvent<HTMLDivElement>) => void;
+  placeholder?: string;
+  readOnly?: boolean;
+  autoFocus?: boolean;
+  title?: string;
+  spellCheck?: boolean;
+  "aria-label"?: string;
 };
 
-/**
- * The URL input with {{variables}} and :path variables coloured.
- * The input's own text is transparent; a painted copy sits behind it with the same font and
- * padding, so typing, caret, selection and paste all stay the browser's. Tokens may only grow
- * vertically: horizontal padding, borders or shadow spread would shift text off the caret or
- * paint over the neighbouring glyphs.
- */
-export function UrlInput({ value, lookup, pathLookup, ...input }: Props) {
-  const wrap = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const layer = useRef<HTMLSpanElement>(null);
-  const [tip, setTip] = useState<{ i: number; left: number } | null>(null);
-  const toks = tokenizeUrl(value);
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-  const follow = () => {
-    if (layer.current && field.current) layer.current.style.transform = `translateX(${-field.current.scrollLeft}px)`;
+/** The line's markup. Its textContent is always exactly the value. */
+function markup(toks: Tok[], lookup: Props["lookup"], pathLookup: Props["pathLookup"]) {
+  return toks
+    .map((k, i) => {
+      if (k.t === "var") {
+        const cls = lookup(k.name).kind === "missing" ? "tok-var is-missing" : "tok-var";
+        return `<span data-i="${i}" class="${cls}"><i>{{</i>${esc(k.s.slice(2, -2))}<i>}}</i></span>`;
+      }
+      if (k.t === "path") {
+        const cls = pathLookup && !pathLookup(k.name).value ? "tok-path is-missing" : "tok-path";
+        return `<span data-i="${i}" class="${cls}">${esc(k.s)}</span>`;
+      }
+      if (k.t === "q") return `<span class="tok-q">${esc(k.s)}</span>`;
+      return esc(k.s);
+    })
+    .join("");
+}
+
+type Caret = [number, number];
+
+/** The selection as character offsets into the line's text, or null when it is elsewhere. */
+function getCaret(el: HTMLElement): Caret | null {
+  const sel = getSelection();
+  if (!sel?.rangeCount || !el.contains(sel.anchorNode)) return null;
+  const r = sel.getRangeAt(0);
+  const pre = document.createRange();
+  pre.selectNodeContents(el);
+  pre.setEnd(r.startContainer, r.startOffset);
+  const start = pre.toString().length;
+  return [start, start + r.toString().length];
+}
+
+const inTok = (n: Node) => !!n.parentElement?.closest(".tok-var, .tok-path");
+
+/** The DOM point for offset n. On a token's edge it picks the plain-text side, so typing lands outside the pill. */
+function pointAt(el: HTMLElement, n: number): [Node, number] {
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node: Text | null;
+  while ((node = walk.nextNode() as Text | null)) {
+    if (n < node.length) return [node, n];
+    if (n === node.length) {
+      const next = walk.nextNode() as Text | null;
+      if (next && inTok(node) && !inTok(next)) return [next, 0];
+      return [node, n];
+    }
+    n -= node.length;
+  }
+  return [el, el.childNodes.length];
+}
+
+function setCaret(el: HTMLElement, [a, b]: Caret) {
+  const r = document.createRange();
+  r.setStart(...pointAt(el, a));
+  r.setEnd(...pointAt(el, b));
+  const sel = getSelection();
+  sel?.removeAllRanges();
+  sel?.addRange(r);
+}
+
+/** Character offset of a DOM point inside the line. */
+function offsetOf(el: HTMLElement, node: Node, off: number) {
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  r.setEnd(node, off);
+  return r.toString().length;
+}
+
+// one character back or forward, keeping a surrogate pair (emoji) whole
+const lo = (c: number) => c >= 0xdc00 && c <= 0xdfff;
+const stepBack = (v: string, n: number) => (n >= 2 && lo(v.charCodeAt(n - 1)) ? 2 : n >= 1 ? 1 : 0);
+const stepFwd = (v: string, n: number) => (n < v.length - 1 && lo(v.charCodeAt(n + 1)) ? 2 : n < v.length ? 1 : 0);
+
+// deletes the line does itself, by character offset: the pill's padding and gap are not characters
+const DELETES = new Set([
+  "deleteContentBackward",
+  "deleteContentForward",
+  "deleteWordBackward",
+  "deleteWordForward",
+  "deleteSoftLineBackward",
+  "deleteSoftLineForward",
+  "deleteHardLineBackward",
+  "deleteHardLineForward",
+]);
+
+type Entry = { v: string; c: Caret };
+
+/**
+ * The URL field with {{variables}} and :path variables shown as padded pills.
+ * A single-line contenteditable (plaintext-only): the browser does typing, caret, selection and IME;
+ * every input re-tokenizes the text and rewrites the markup, putting the caret back by character offset.
+ * Rewriting the markup clears the browser's undo stack, so undo and redo are kept here.
+ */
+export function UrlInput({ value, onChange, lookup, pathLookup, onPaste, placeholder, readOnly, autoFocus, title, spellCheck, ...aria }: Props) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLDivElement>(null);
+  const [tip, setTip] = useState<{ i: number; left: number } | null>(null);
+  const [, bump] = useReducer((x: number) => x + 1, 0);
+  const toks = tokenizeUrl(value);
+  const html = markup(toks, lookup, pathLookup);
+
+  // what the DOM holds, and whether the browser has edited it since
+  const shown = useRef<string | null>(null);
+  const dirty = useRef(false);
+  const composing = useRef(false);
+  // undo: the value we last emitted, the value last rendered, and the two stacks
+  const own = useRef<string | null>(null);
+  const lastValue = useRef(value);
+  const hist = useRef<{ past: Entry[]; future: Entry[]; at: number; kind: string | null }>({ past: [], future: [], at: 0, kind: null });
+  const before = useRef<Entry | null>(null);
+  const caretNext = useRef<Caret | null>(null);
+
+  useLayoutEffect(() => {
+    const el = line.current!;
+    if (value !== lastValue.current && value !== own.current) hist.current = { past: [], future: [], at: 0, kind: null };
+    lastValue.current = value;
+    own.current = null;
+    if (composing.current || (!dirty.current && shown.current === html)) return;
+    const focused = document.activeElement === el;
+    const c = caretNext.current ?? (focused ? getCaret(el) : null);
+    el.innerHTML = html;
+    shown.current = html;
+    dirty.current = false;
+    caretNext.current = null;
+    if (focused && c) setCaret(el, [Math.min(c[0], value.length), Math.min(c[1], value.length)]);
+  });
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    const el = line.current!;
+    el.focus();
+    setCaret(el, [value.length, value.length]);
+  }, []); // on mount only, like the input attribute
+
+  const emit = (v: string) => {
+    if (v !== value) {
+      own.current = v;
+      onChange(v);
+    }
+    bump();
   };
-  useLayoutEffect(follow);
+
+  const travel = (from: "past" | "future") => {
+    const h = hist.current;
+    const e = h[from].pop();
+    if (!e) return;
+    h[from === "past" ? "future" : "past"].push({ v: value, c: getCaret(line.current!) ?? [value.length, value.length] });
+    h.kind = null;
+    caretNext.current = e.c;
+    dirty.current = true;
+    emit(e.v);
+  };
+
+  /** One undo step per typing or deleting burst (kind); a paste, cut or word delete is its own step. */
+  const record = (prev: Entry, kind: string | null) => {
+    const h = hist.current;
+    if (!(kind && kind === h.kind && Date.now() - h.at < 600)) h.past.push(prev);
+    if (h.past.length > 200) h.past.shift();
+    h.future = [];
+    h.kind = kind;
+    h.at = Date.now();
+  };
+
+  const onBeforeInput = (e: InputEvent) => {
+    const el = line.current!;
+    if (e.inputType === "historyUndo" || e.inputType === "historyRedo") {
+      e.preventDefault();
+      travel(e.inputType === "historyUndo" ? "past" : "future");
+      return;
+    }
+    const c = getCaret(el) ?? ([value.length, value.length] as Caret);
+    if (DELETES.has(e.inputType) && !composing.current) {
+      let [a, b] = c;
+      if (a === b) {
+        if (e.inputType === "deleteContentBackward") a -= stepBack(value, a);
+        else if (e.inputType === "deleteContentForward") b += stepFwd(value, b);
+        else {
+          // word and line deletes: the browser's own reach, read back as offsets
+          const r = e.getTargetRanges()[0];
+          if (!r) return;
+          a = offsetOf(el, r.startContainer, r.startOffset);
+          b = offsetOf(el, r.endContainer, r.endOffset);
+        }
+      }
+      e.preventDefault();
+      if (a === b) return;
+      record({ v: value, c }, e.inputType === "deleteContentBackward" || e.inputType === "deleteContentForward" ? "del" : null);
+      setTip(null);
+      caretNext.current = [a, a];
+      dirty.current = true;
+      emit(value.slice(0, a) + value.slice(b));
+      return;
+    }
+    before.current = { v: value, c };
+  };
+
+  const onInput = (e: React.FormEvent<HTMLDivElement>) => {
+    dirty.current = true;
+    if (composing.current) return;
+    setTip(null);
+    const text = line.current!.textContent ?? "";
+    const typing = (e.nativeEvent as InputEvent).inputType === "insertText";
+    if (before.current && text !== value) record(before.current, typing ? "type" : null);
+    before.current = null;
+    emit(text);
+  };
+
+  /** ← and → move one character, so the pill's padding and gap never take a key press of their own. */
+  const arrow = (e: KeyboardEvent<HTMLDivElement>) => {
+    const el = line.current!;
+    const sel = getSelection();
+    if (!sel?.anchorNode || !sel.focusNode || !el.contains(sel.focusNode)) return;
+    e.preventDefault();
+    const anchor = offsetOf(el, sel.anchorNode, sel.anchorOffset);
+    const focus = offsetOf(el, sel.focusNode, sel.focusOffset);
+    const left = e.key === "ArrowLeft";
+    if (!e.shiftKey && anchor !== focus) {
+      const n = left ? Math.min(anchor, focus) : Math.max(anchor, focus);
+      return setCaret(el, [n, n]);
+    }
+    const to = left ? focus - stepBack(value, focus) : focus + stepFwd(value, focus);
+    if (!e.shiftKey) return setCaret(el, [to, to]);
+    sel.setBaseAndExtent(...pointAt(el, anchor), ...pointAt(el, to));
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter") {
+      // one line: Enter submits the surrounding form, as it did in an <input>
+      e.preventDefault();
+      if (!e.nativeEvent.isComposing) line.current!.closest("form")?.requestSubmit();
+      return;
+    }
+    const mod = e.metaKey || e.ctrlKey;
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !mod && !e.altKey && !e.nativeEvent.isComposing) return arrow(e);
+    const k = e.key.toLowerCase();
+    if (readOnly || !mod || e.altKey) return;
+    if (k === "z" || k === "y") {
+      e.preventDefault();
+      travel(k === "z" && !e.shiftKey ? "past" : "future");
+    }
+  };
+
+  const paste = (e: ClipboardEvent<HTMLDivElement>) => {
+    onPaste?.(e);
+    if (e.defaultPrevented || readOnly) return;
+    e.preventDefault();
+    // a URL is one line: pasted line breaks (and the spaces around them) are dropped
+    const text = e.clipboardData.getData("text/plain").replace(/\s*[\r\n]+\s*/g, "");
+    document.execCommand("insertText", false, text);
+  };
 
   const hover = (e: React.MouseEvent) => {
-    const spans = layer.current?.querySelectorAll<HTMLElement>("[data-i]") ?? [];
+    const spans = line.current?.querySelectorAll<HTMLElement>("[data-i]") ?? [];
     const hit = [...spans].find((x) => {
       const r = x.getBoundingClientRect();
       return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top - 4 && e.clientY <= r.bottom + 4;
     });
-    if (field.current) field.current.style.cursor = hit ? "help" : "";
+    if (line.current) line.current.style.cursor = hit ? "help" : "";
     if (!hit) {
       if (!(e.target as HTMLElement).closest(".url-tip")) setTip(null);
       return;
@@ -81,47 +323,64 @@ export function UrlInput({ value, lookup, pathLookup, ...input }: Props) {
     setTip({ i, left: Math.max(0, Math.min(hit.getBoundingClientRect().left - w.left, w.width - 260)) });
   };
 
-  const shown = tip && toks[tip.i];
+  // body is user-select: none, so a click elsewhere leaves the selection (and WebKit's caret and
+  // keystrokes) in the line; let go of it on any press outside, as an <input> would
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const el = line.current;
+      if (!el || el.contains(e.target as Node)) return;
+      const sel = getSelection();
+      const held = document.activeElement === el || (!!sel?.anchorNode && el.contains(sel.anchorNode));
+      if (!held) return;
+      el.blur();
+      sel?.removeAllRanges();
+    };
+    document.addEventListener("pointerdown", down, true);
+    return () => document.removeEventListener("pointerdown", down, true);
+  }, []);
+
+  // React has no typed onBeforeInput for InputEvent.inputType; attach it natively
+  useEffect(() => {
+    const el = line.current!;
+    const h = (e: Event) => onBeforeInput(e as InputEvent);
+    el.addEventListener("beforeinput", h);
+    return () => el.removeEventListener("beforeinput", h);
+  });
+
+  const shownTok = tip && toks[tip.i];
   return (
     <div className="url-input" ref={wrap} onMouseMove={hover} onMouseLeave={() => setTip(null)}>
-      <div className="url-hl" aria-hidden="true">
-        <span className="url-hl-in" ref={layer}>
-          {toks.map((k, i) =>
-            k.t === "var" ? (
-              <span key={i} data-i={i} className={lookup(k.name).kind === "missing" ? "tok-var is-missing" : "tok-var"}>
-                <i>{"{{"}</i>
-                {k.s.slice(2, -2)}
-                <i>{"}}"}</i>
-              </span>
-            ) : k.t === "path" ? (
-              <span key={i} data-i={i} className={pathLookup && !pathLookup(k.name).value ? "tok-path is-missing" : "tok-path"}>
-                {k.s}
-              </span>
-            ) : k.t === "q" ? (
-              <span key={i} className="tok-q">
-                {k.s}
-              </span>
-            ) : (
-              <Fragment key={i}>{k.s}</Fragment>
-            ),
-          )}{" "}
-        </span>
-      </div>
-      <input
-        {...input}
-        ref={field}
-        value={value}
-        onScroll={follow}
-        onSelect={follow}
-        onKeyUp={follow}
-        onInput={() => setTip(null)}
+      <div
+        ref={line}
+        className="url-edit"
+        role="textbox"
+        aria-multiline="false"
+        aria-readonly={readOnly || undefined}
+        aria-placeholder={placeholder}
+        data-placeholder={placeholder}
+        title={title}
+        tabIndex={0}
+        contentEditable={readOnly ? "false" : "plaintext-only"}
+        suppressContentEditableWarning
+        spellCheck={spellCheck}
+        autoCorrect="off"
+        autoCapitalize="off"
+        onInput={onInput}
+        onKeyDown={onKeyDown}
+        onPaste={paste}
+        onCompositionStart={() => (composing.current = true)}
+        onCompositionEnd={(e) => {
+          composing.current = false;
+          onInput(e as unknown as React.FormEvent<HTMLDivElement>);
+        }}
+        {...aria}
       />
-      {shown && (shown.t === "var" || shown.t === "path") && (
+      {shownTok && (shownTok.t === "var" || shownTok.t === "path") && (
         <div className="url-tip" style={{ left: tip.left }}>
-          {shown.t === "path" ? (
-            <PathTip s={shown.s} info={pathLookup?.(shown.name)} />
+          {shownTok.t === "path" ? (
+            <PathTip s={shownTok.s} info={pathLookup?.(shownTok.name)} />
           ) : (
-            <VarTip name={shown.name} info={lookup(shown.name)} />
+            <VarTip name={shownTok.name} info={lookup(shownTok.name)} />
           )}
         </div>
       )}

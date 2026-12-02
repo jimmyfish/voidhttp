@@ -68,7 +68,7 @@ export function PubsubRequestPane({ tab, grow, lookup, missing, path, saveContro
               title={busy ? "Disconnect to change the project" : "The Google Cloud project ID"}
               placeholder="Project ID, e.g. acme-staging, or {{gcpProject}}"
               value={req.url}
-              onChange={(e) => update(tab.id, { url: e.target.value })}
+              onChange={(v) => update(tab.id, { url: v })}
             />
             {!lock && <ProjectPicker tab={tab} def={def} onPick={(url) => update(tab.id, { url })} />}
           </div>
@@ -99,7 +99,7 @@ export function PubsubRequestPane({ tab, grow, lookup, missing, path, saveContro
         {saveControls}
       </form>
 
-      <RequestTitle tab={tab} path={path} missing={missing} />
+      <RequestTitle tab={tab} path={path} missing={missing} lookup={lookup} />
 
       <nav className="subtabs" aria-label="Request">
         {tabs.map(([s, label, count]) => (

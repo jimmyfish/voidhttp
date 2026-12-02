@@ -40,3 +40,6 @@
   font: inherit; font-size: var(--text-sm); line-height: 1.6;
 }
 .desc-input::placeholder { color: var(--color-muted); }
+
+/* unresolved {{names}}: each a link to the environment editor, in the hint's own red and mono */
+.req-title .hint .link { color: inherit; font: inherit; }

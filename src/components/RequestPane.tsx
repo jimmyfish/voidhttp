@@ -240,7 +240,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
             title={live ? "Unsubscribe to change the URL" : undefined}
             placeholder="https://api.example.com/users or {{baseUrl}}/users"
             value={req.url}
-            onChange={(e) => set({ url: e.target.value, params: paramsFromUrl(e.target.value, req.params), pathVars: pathVarsFromUrl(e.target.value, req.pathVars) })}
+            onChange={(v) => set({ url: v, params: paramsFromUrl(v, req.params), pathVars: pathVarsFromUrl(v, req.pathVars) })}
             onPaste={(e) => {
               const text = e.clipboardData.getData("text");
               if (!ex && looksLikeGrpcurl(text)) {
@@ -273,7 +273,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
         {saveControls}
       </form>
 
-      <RequestTitle tab={tab} path={titlePath} missing={missing} />
+      <RequestTitle tab={tab} path={titlePath} missing={missing} lookup={lookup} />
 
       <nav className="subtabs" aria-label="Request">
         {sections.map((s) => (
