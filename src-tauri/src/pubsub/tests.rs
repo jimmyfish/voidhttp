@@ -87,7 +87,7 @@ fn jwt_refuses_a_broken_key() {
     let mut sa = test_sa();
     sa.private_key = "-----BEGIN PRIVATE KEY-----\nbm90IGEga2V5\n-----END PRIVATE KEY-----\n".into();
     let e = auth::jwt(&sa, auth::SCOPE, 0).unwrap_err();
-    assert!(e.contains("can't be used"), "{e}");
+    assert!(e.contains("not an RSA private key"), "{e}");
 }
 
 // ---------- credentials files ----------
@@ -148,8 +148,8 @@ fn gcloud_ini_project_is_read_from_core_only() {
 #[test]
 fn tilde_expands_to_home() {
     let home = std::env::var("HOME").unwrap();
-    assert_eq!(auth::expand("~/keys/k.json"), std::path::PathBuf::from(format!("{home}/keys/k.json")));
-    assert_eq!(auth::expand("/abs/k.json"), std::path::PathBuf::from("/abs/k.json"));
+    assert_eq!(crate::util::expand("~/keys/k.json"), std::path::PathBuf::from(format!("{home}/keys/k.json")));
+    assert_eq!(crate::util::expand("/abs/k.json"), std::path::PathBuf::from("/abs/k.json"));
 }
 
 #[test]

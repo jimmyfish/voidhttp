@@ -2,6 +2,7 @@ import "./TabsBar.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import { methodLabel } from "../lib/model";
+import { tabName } from "../lib/tabs";
 import type { Tab } from "../types";
 import { KEYS } from "../shortcuts";
 import { EnvMenu } from "./EnvMenu";
@@ -172,49 +173,52 @@ export function TabsBar() {
     window.addEventListener("mouseup", up);
   };
 
-  const renderTab = (t: Tab) => (
-    <div
-      key={t.id}
-      className={menu?.id === t.id ? "tab menu-open" : "tab"}
-      aria-current={t.id === activeTabId ? "page" : undefined}
-      onMouseDown={(e) => startDrag(e, t)}
-      // middle-click closes a normal tab; a pinned one ignores it, so it can't go by accident
-      onAuxClick={(e) => e.button === 1 && !t.pinned && s.closeTab(t.id)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        setMenu({ id: t.id, x: e.clientX, y: e.clientY });
-      }}
-    >
-      <button
-        type="button"
-        className="tab-main"
-        ref={menu?.id === t.id ? menuAnchor : undefined}
-        // the name can end in "…": the tooltip carries it in full
-        title={t.request.url ? `${t.request.name}\n${t.request.url}` : t.request.name}
-        onClick={() => s.setActiveTab(t.id)}
+  const renderTab = (t: Tab) => {
+    const name = tabName(t);
+    return (
+      <div
+        key={t.id}
+        className={menu?.id === t.id ? "tab menu-open" : "tab"}
+        aria-current={t.id === activeTabId ? "page" : undefined}
+        onMouseDown={(e) => startDrag(e, t)}
+        // middle-click closes a normal tab; a pinned one ignores it, so it can't go by accident
+        onAuxClick={(e) => e.button === 1 && !t.pinned && s.closeTab(t.id)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenu({ id: t.id, x: e.clientX, y: e.clientY });
+        }}
       >
-        {/* a collection's or folder's settings: its icon where a request shows its method */}
-        {t.settings ? (
-          t.settings.folderId ? <Folder {...ico} className="ico tab-kind" /> : <Layers {...ico} className="ico tab-kind" />
-        ) : t.example ? (
-          <Bookmark {...ico} className="ico ex-ico" />
+        <button
+          type="button"
+          className="tab-main"
+          ref={menu?.id === t.id ? menuAnchor : undefined}
+          // the name can end in "…": the tooltip carries it in full
+          title={t.kind === "request" && t.request.url ? `${name}\n${t.request.url}` : name}
+          onClick={() => s.setActiveTab(t.id)}
+        >
+          {/* a collection's or folder's settings: its icon where a request shows its method */}
+          {t.kind === "settings" ? (
+            t.settings.folderId ? <Folder {...ico} className="ico tab-kind" /> : <Layers {...ico} className="ico tab-kind" />
+          ) : t.example ? (
+            <Bookmark {...ico} className="ico ex-ico" />
+          ) : (
+            <span className={`m m-${t.request.method}`}>{methodLabel(t.request.method)}</span>
+          )}
+          <span className="name">{name}</span>
+          {t.dirty && (t.kind === "settings" || t.savedRef) && <span className="dirty" role="img" aria-label="Unsaved changes" />}
+        </button>
+        {t.pinned ? (
+          <button type="button" className="icon-btn unpin" title="Pinned · click to unpin" aria-label={`Unpin ${name}`} onClick={() => s.pinTab(t.id, false)}>
+            <Pin {...ico} />
+          </button>
         ) : (
-          <span className={`m m-${t.request.method}`}>{methodLabel(t.request.method)}</span>
+          <button type="button" className="icon-btn close" aria-label={`Close ${name}`} onClick={() => s.closeTab(t.id)}>
+            <X {...ico} />
+          </button>
         )}
-        <span className="name">{t.request.name}</span>
-        {t.dirty && (t.savedRef || t.settings) && <span className="dirty" role="img" aria-label="Unsaved changes" />}
-      </button>
-      {t.pinned ? (
-        <button type="button" className="icon-btn unpin" title="Pinned · click to unpin" aria-label={`Unpin ${t.request.name}`} onClick={() => s.pinTab(t.id, false)}>
-          <Pin {...ico} />
-        </button>
-      ) : (
-        <button type="button" className="icon-btn close" aria-label={`Close ${t.request.name}`} onClick={() => s.closeTab(t.id)}>
-          <X {...ico} />
-        </button>
-      )}
-    </div>
-  );
+      </div>
+    );
+  };
   const menuTab = menu && tabs.find((t) => t.id === menu.id);
 
   return (
@@ -248,7 +252,7 @@ export function TabsBar() {
         </button>
       </div>
       {menu && menuTab && (
-        <RowMenu anchor={menuAnchor} at={{ x: menu.x, y: menu.y }} label={`Tab ${menuTab.request.name}`} items={menuItems(menuTab)} onClose={() => setMenu(null)} />
+        <RowMenu anchor={menuAnchor} at={{ x: menu.x, y: menu.y }} label={`Tab ${tabName(menuTab)}`} items={menuItems(menuTab)} onClose={() => setMenu(null)} />
       )}
 
       <EnvMenu

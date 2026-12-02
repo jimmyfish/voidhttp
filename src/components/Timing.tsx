@@ -1,6 +1,7 @@
 import "./Timing.css";
 import { useCallback, useState } from "react";
 import type { HttpResponse, Timing, TimingPhase } from "../types";
+import { fmtMs } from "../lib/time";
 import { useDismiss } from "./useDismiss";
 import { CornerDownRight, RefreshCw, ico } from "./Icon";
 
@@ -41,14 +42,6 @@ const HINT: Record<TimingPhase["name"], string> = {
 };
 
 const CONNECTION: TimingPhase["name"][] = ["dns", "tcp", "tls"];
-
-/** 0.4 ms, 8.1 ms, 142 ms, 1.2 s, 30 s */
-export function fmtMs(ms: number): string {
-  if (ms >= 10_000) return `${Math.round(ms / 1000)} s`;
-  if (ms >= 1000) return `${(ms / 1000).toFixed(1)} s`;
-  if (ms < 10) return `${ms.toFixed(1)} ms`;
-  return `${Math.round(ms)} ms`;
-}
 
 function Row({ p, total }: { p: TimingPhase; total: number }) {
   const span = Math.max(total, 0.001);

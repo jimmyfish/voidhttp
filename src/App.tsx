@@ -297,12 +297,12 @@ export default function App() {
             {!sideHidden && <Sidebar view={view} onResizeStart={startSideResize} />}
             <main className="work">
               <TabsBar />
-              {tab?.settings && (
+              {tab?.kind === "settings" && (
                 <div className="work-body">
                   <InheritPane key={tab.id} tab={tab} />
                 </div>
               )}
-              {tab && !tab.settings && (
+              {tab?.kind === "request" && (
                 <div
                   className={`work-body${sideSplit ? " split" : ""}`}
                   ref={bodyRef}

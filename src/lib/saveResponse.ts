@@ -2,8 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { HttpResponse } from "../types";
-import { useStore } from "../store";
 import { baseName } from "./files";
+
+/** What the save needs from the app's toast: the caller passes the store's, so this file stays off the store. */
+export interface SaveToast {
+  notify(msg: string, action?: { label: string; run: () => void; icon?: "undo" | "reveal" }): void;
+  /** hides the toast, e.g. before Finder takes the focus */
+  clear(): void;
+}
 
 /** The usual extension for a Content-Type; anything unknown is saved as .bin. */
 const EXT: [RegExp, string][] = [
@@ -70,21 +76,20 @@ export function responseFileName(res: HttpResponse): string {
 }
 
 /** Save panel, then the body as it came (not the Pretty view). A toast offers Show in Finder. */
-export async function saveResponseToFile(res: HttpResponse): Promise<void> {
-  const st = useStore.getState();
+export async function saveResponseToFile(res: HttpResponse, toast: SaveToast): Promise<void> {
   const path = await save({ defaultPath: responseFileName(res), canCreateDirectories: true });
   if (!path) return;
   try {
-    await invoke("write_response_file", { path, body: res.body, base64: res.bodyEncoding === "base64" });
-    st.notify(`Saved ${baseName(path)}`, {
+    await invoke("write_response_file", { path, body: res.body, encoding: res.bodyEncoding });
+    toast.notify(`Saved ${baseName(path)}`, {
       label: "Show in Finder",
       icon: "reveal",
       run: () => {
-        useStore.setState({ toast: null, toastAction: null });
-        revealItemInDir(path).catch((e) => useStore.getState().notify(`Couldn't open Finder: ${e}`));
+        toast.clear();
+        revealItemInDir(path).catch((e) => toast.notify(`Couldn't open Finder: ${e}`));
       },
     });
   } catch (e) {
-    st.notify(`Couldn't save the response: ${e}`);
+    toast.notify(`Couldn't save the response: ${e}`);
   }
 }

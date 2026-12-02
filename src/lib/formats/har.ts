@@ -5,9 +5,9 @@
 import type { Collection, Example, HttpResponse, KV, MultipartField, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, paramsFromUrl, toRequestDef, uid } from "../model";
 import { applyMasks, findSensitive } from "../mask";
-import { prepare } from "../http";
+import { toWire } from "../http";
 import type { VarScope } from "../vars";
-import { requestsOf, type Any, type ImportPlan, type Note } from "./common";
+import { requestsOf, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
 
 export interface HarRow {
   id: string;
@@ -275,6 +275,12 @@ export function harPlan(file: HarFile, picked: Set<string>, name: string, opts: 
   return { format: "har", label: file.label, detail: file.detail, collections: [collection], environments: [], notes };
 }
 
+export const harFormat: ImportFormat = {
+  id: "har",
+  sniff: (doc) => Array.isArray(doc.log?.entries),
+  read: (doc) => ({ kind: "har", har: readHar(doc) }),
+};
+
 // ---------- export ----------
 
 const harHeaders = (rows: { key: string; value: string }[]) => rows.map((h) => ({ name: h.key, value: h.value }));
@@ -286,7 +292,7 @@ export function exportHar(c: Collection, scope: VarScope, version: string): { te
       skipped++;
       return [];
     }
-    const p = prepare(n, scope);
+    const p = toWire(n, scope);
     const ex = n.examples?.slice().sort((a, b) => b.savedAt - a.savedAt)[0];
     let queryString: { name: string; value: string }[] = [];
     try {

@@ -11,7 +11,8 @@ import { defaultPubsub } from "../pubsub";
 import { cloneNode, uid } from "../model";
 import { newRequest } from "../model";
 import { blankAuth, blankJwt, blankOAuth2, GRANT_NAME, JWT_ALGS } from "../auth";
-import { dropFilePaths, requestsOf, type Any, type ImportPlan } from "./common";
+import { dropFilePaths, requestsOf, type Any, type ImportFormat, type ImportPlan } from "./common";
+import { plural } from "../text";
 
 export const NATIVE_VERSION = 1;
 
@@ -399,8 +400,14 @@ export function importNative(doc: Any): ImportPlan {
   const n = collections.reduce((m, c) => m + requestsOf(c.children).length, 0);
   const parts = [
     collections.length === 1 ? collections[0].name : `${collections.length} collections`,
-    `${n} request${n === 1 ? "" : "s"}`,
-    environments.length && `${environments.length} environment${environments.length === 1 ? "" : "s"}`,
+    plural(n, "request"),
+    environments.length && plural(environments.length, "environment"),
   ].filter(Boolean);
   return { format: "voidhttp", label: "voidHTTP", detail: parts.join(" · "), collections, environments, notes: files.notes };
 }
+
+export const nativeFormat: ImportFormat = {
+  id: "voidhttp",
+  sniff: (doc) => !!doc.voidhttp,
+  read: (doc) => ({ kind: "plan", plan: importNative(doc) }),
+};

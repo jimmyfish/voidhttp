@@ -3,7 +3,8 @@ import type { Collection, RequestNode } from "../../types";
 import { newRequest, uid } from "../model";
 import { parseCurl } from "../curl";
 import { parseGrpcurl } from "../grpc";
-import type { ImportPlan, Note } from "./common";
+import { dropFilePaths, type ImportFormat, type ImportPlan, type Note } from "./common";
+import { plural } from "../text";
 
 const START = /^\s*(curl|grpcurl)(\.exe)?\s/i;
 
@@ -60,14 +61,27 @@ export function importCommands(text: string): ImportPlan {
       children.push({ type: "request", ...newRequest({ ...p, name: nameOf(p.url) }) });
     }
   }
-  if (bad) notes.push({ level: "warn", text: `${bad} command${bad === 1 ? "" : "s"} could not be read and ${bad === 1 ? "is" : "are"} left out.` });
+  if (bad) notes.push({ level: "warn", text: `${plural(bad, "command")} could not be read and ${bad === 1 ? "is" : "are"} left out.` });
   const collection: Collection = { id: uid(), name: "Pasted requests", children, variables: [] };
   return {
     format: "commands",
     label: "Commands",
-    detail: `${children.length} request${children.length === 1 ? "" : "s"}`,
+    detail: plural(children.length, "request"),
     collections: [collection],
     environments: [],
     notes,
   };
 }
+
+export const commandsFormat: ImportFormat = {
+  id: "commands",
+  byText: true,
+  sniff: (text: string) => START.test(text),
+  read: (_, src) => {
+    const plan = importCommands(src.text);
+    // pasted commands are read by the person; a file or URL is not, so its `-F field=@path` files are dropped
+    if (!src.path && !src.url) return { kind: "plan", plan };
+    const files = dropFilePaths(plan.collections);
+    return { kind: "plan", plan: { ...plan, collections: files.collections, notes: [...files.notes, ...plan.notes] } };
+  },
+};

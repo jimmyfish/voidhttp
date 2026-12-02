@@ -1,6 +1,6 @@
 import "./ResponseBody.css";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Example, Tab } from "../types";
+import type { Example, RequestTab } from "../types";
 import { findNode, formatBytes } from "../lib/model";
 import { highlightLines } from "../lib/highlight";
 import { compile, query } from "../lib/jsonpath";
@@ -41,7 +41,7 @@ export const when = (ts: number) =>
   `${new Date(ts).toDateString() === new Date().toDateString() ? "Today" : new Date(ts).toLocaleDateString([], { day: "numeric", month: "short" })}, ${new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
 
 /** The saved example an example tab shows, read from its collection (for when it was saved and what was masked). */
-export function useTabExample(tab: Tab): Example | undefined {
+export function useTabExample(tab: RequestTab): Example | undefined {
   return useStore((s) => {
     const ref = tab.example;
     const col = ref && s.collections.find((c) => c.id === ref.collectionId);

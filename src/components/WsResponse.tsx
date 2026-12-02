@@ -1,35 +1,20 @@
 import "./WsResponse.css";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { SioSession, Tab, WsClose, WsMessage, WsResult } from "../types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { SioSession, RequestTab, WsClose, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
-import { highlightLines } from "../lib/highlight";
+import { highlightLines, prettyJson } from "../lib/highlight";
+import { duration, seconds } from "../lib/time";
 import { CLOSE_NAMES, closeOk, hexDump, hexPreview } from "../lib/ws";
-import { argsPreview, refusedHint } from "../lib/sio";
+import { argsPreview } from "../lib/sio";
 import { useStore } from "../store";
 import { RunBanner, RunsButton } from "./Runs";
+import { FailBox, Handshake, Idle, Pending, Refused, ResponseShell } from "./StreamKit";
+import { useStickToBottom, useTicker } from "./useStream";
 import { ArrowDown, ArrowUp, Check, ChevronDown, Clock, Copy, CornerDownLeft, ListFilter, Plug, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
 
 type Sub = "messages" | "handshake";
 type Show = "all" | "in" | "out";
 
-export const seconds = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(2)}s` : ms < 100_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`);
-/** 96 ms · 4.2 s · 5m 02s · 1h 03m */
-export function duration(ms: number): string {
-  if (ms < 1000) return `${ms} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
-  const s = Math.floor(ms / 1000);
-  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
-  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
-}
-export const pretty = (text: string): string | null => {
-  const t = text.trimStart();
-  if (!t.startsWith("{") && !t.startsWith("[")) return null;
-  try {
-    return JSON.stringify(JSON.parse(text), null, 2);
-  } catch {
-    return null;
-  }
-};
 const closeLabel = (c: Pick<WsClose, "code">) => `${c.code} ${CLOSE_NAMES[c.code] ?? ""}`.trim();
 
 /** Socket.IO's disconnect reasons, as the status line says them. */
@@ -45,34 +30,22 @@ const SIO_ENDS: Record<string, string> = {
 const sioOk = (c: WsClose) => c.reason === "io client disconnect";
 
 /** The response side of a WebSocket tab: the live message list, and the handshake. */
-export function WsResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
+export function WsResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const [sub, setSub] = useState<Sub>("messages");
   const w = tab.ws;
   // a new connection starts on its messages
   useEffect(() => setSub("messages"), [w?.connId]);
 
-  const shell = (children: React.ReactNode) => (
-    <section className="response" style={{ flexGrow: grow }} aria-label="Response">
-      {children}
-    </section>
-  );
-
   if (tab.error)
-    return shell(
-      <>
-        <div className="error-box" role="alert">
-          <strong>Could not connect</strong>
-          <span className="msg">{tab.error}</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <FailBox title="Could not connect" msg={tab.error} />
+      </ResponseShell>
     );
   if (!w)
-    return shell(
-      <>
-        <div className="res-head">
-          <RunsButton tab={tab} />
-        </div>
-        <div className="empty">
+    return (
+      <ResponseShell grow={grow}>
+        <Idle tab={tab}>
           <Plug {...icoLg} />
           <strong>Not connected</strong>
           <span>
@@ -80,23 +53,20 @@ export function WsResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
               ? "Connect opens the socket and joins the namespace. Events show up here as they come and go."
               : "Connect opens the socket. Messages show up here as they come and go."}
           </span>
-        </div>
-      </>,
+        </Idle>
+      </ResponseShell>
     );
   if (!w.handshake)
-    return shell(
-      <>
-        <div className="empty" role="status">
-          <div className="spinner" />
-          <span>Connecting…</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <Pending label="Connecting…" />
+      </ResponseShell>
     );
 
   const live = !!tab.inflightId;
   const count = (w.dropped ?? 0) + w.messages.length;
-  return shell(
-    <>
+  return (
+    <ResponseShell grow={grow}>
       {tab.fromHistory && <RunBanner tab={tab} hint="Connect to open it again" />}
       <nav className="subtabs" aria-label="Response">
         <button type="button" className="subtab" aria-pressed={sub === "messages"} onClick={() => setSub("messages")}>
@@ -117,18 +87,13 @@ export function WsResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       ) : (
         <MessageList tab={tab} w={w} live={live} />
       )}
-    </>,
+    </ResponseShell>
   );
 }
 
 function StatusLine({ w, live }: { w: WsResult; live: boolean }) {
-  const [, tick] = useState(0);
   // the time open counts up while connected
-  useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, [live]);
+  useTicker(1000, live);
   const hs = w.handshake!;
   const count = (w.dropped ?? 0) + w.messages.length;
   const size = w.messages.reduce((n, m) => n + m.size, 0);
@@ -180,22 +145,17 @@ function StatusLine({ w, live }: { w: WsResult; live: boolean }) {
 }
 
 /** Messages, newest last; click one to read it in full. */
-function MessageList({ tab, w, live }: { tab: Tab; w: WsResult; live: boolean }) {
+function MessageList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boolean }) {
   const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearSocketMessages);
   const reconnect = useStore((s) => s.openSocket);
   const [show, setShow] = useState<Show>("all");
   const [open, setOpen] = useState<Set<number>>(() => new Set());
-  const listRef = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
   const base = w.dropped ?? 0;
   const hs = w.handshake!;
 
   // follow new messages while the list is scrolled to the bottom
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [w.messages.length, w.close]);
+  const stick = useStickToBottom([w.messages.length, w.close]);
 
   const sio = w.sio;
   const [only, setOnly] = useState<Set<string> | null>(null);
@@ -204,13 +164,8 @@ function MessageList({ tab, w, live }: { tab: Tab; w: WsResult; live: boolean })
   const shown = all.filter(keep);
   const rows: Row[] = sio ? threadAcks(shown, w, live) : shown.map((x) => ({ ...x, slot: "msg" }));
   const waiting = rows.some((r) => r.slot === "wait");
-  const [, tick] = useState(0);
   // the ack wait counts up
-  useEffect(() => {
-    if (!waiting) return;
-    const t = setInterval(() => tick((x) => x + 1), 200);
-    return () => clearInterval(t);
-  }, [waiting]);
+  useTicker(200, waiting);
 
   const copyAll = async () => {
     try {
@@ -284,14 +239,7 @@ function MessageList({ tab, w, live }: { tab: Tab; w: WsResult; live: boolean })
         </button>
       </div>
       <div className="res-body">
-        <div
-          className="stream"
-          ref={listRef}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-          }}
-        >
+        <div className="stream" {...stick}>
           {!sio ? (
             <div className="smsg-sys ok">
               <Plug {...ico} />
@@ -360,7 +308,7 @@ function MessageRow({ n, m, open, onToggle }: { n: number; m: WsMessage; open: b
       const v = Array.isArray(args) && args.length === 1 ? args[0] : args;
       return typeof v === "string" ? { text: v } : { html: highlightLines(JSON.stringify(v, null, 2) ?? "", true) };
     }
-    const p = pretty(m.data);
+    const p = prettyJson(m.data);
     return p ? { html: highlightLines(p, true) } : { text: m.data };
   }, [open, binary, sio, m.data]);
   const ack = m.kind === "ack";
@@ -451,114 +399,6 @@ function CloseRow({ close, sio, onReconnect }: { close: WsClose; sio?: boolean; 
           Reconnect
         </button>
       )}
-    </div>
-  );
-}
-
-/** The upgrade request and the server's answer, header by header. */
-export function Handshake({ w }: { w: WsResult }) {
-  const hs = w.handshake!;
-  const ok = hs.status === 101;
-  const target = (() => {
-    try {
-      const u = new URL(w.url);
-      return `${u.pathname}${u.search}`;
-    } catch {
-      return w.url;
-    }
-  })();
-  const sio = w.sio;
-  return (
-    <div className="res-body">
-      <div className="hs">
-        {sio?.engine && (
-          <div>
-            <h4>Engine.IO open</h4>
-            <dl>
-              <Pair k="sid" v={sio.engine.sid} />
-              <Pair k="upgrades" v={JSON.stringify(sio.engine.upgrades)} />
-              <Pair k="pingInterval" v={String(sio.engine.pingInterval)} />
-              <Pair k="pingTimeout" v={String(sio.engine.pingTimeout)} />
-              {sio.engine.maxPayload !== undefined && <Pair k="maxPayload" v={String(sio.engine.maxPayload)} />}
-            </dl>
-          </div>
-        )}
-        {sio && !w.refused && (
-          <div>
-            <h4>
-              Namespace {sio.namespace}{" "}
-              {sio.error ? <span className="fail">refused</span> : sio.joinedMs !== undefined ? <span className="ok">joined</span> : null}
-            </h4>
-            <dl>
-              {sio.sid && <Pair k="sid" v={sio.sid} />}
-              <Pair k="auth sent" v={sio.eio === 3 ? "none (Socket.IO 2)" : (sio.auth ?? "none")} />
-              {sio.error && <Pair k="error" v={sio.error.message} />}
-            </dl>
-          </div>
-        )}
-        <div>
-          <h4>{sio ? "Upgrade request" : "Request"}</h4>
-          <dl>
-            <dt>GET</dt>
-            <dd>{target} HTTP/1.1</dd>
-            {hs.requestHeaders.map((h, i) => (
-              <Pair key={i} k={h.key} v={h.value} />
-            ))}
-          </dl>
-        </div>
-        <div>
-          <h4>
-            Response{" "}
-            <span className={ok ? "ok" : "fail"}>
-              {hs.status} {hs.statusText}
-            </span>
-          </h4>
-          {hs.responseHeaders.length === 0 ? (
-            <p className="muted">No headers</p>
-          ) : (
-            <dl>
-              {hs.responseHeaders.map((h, i) => (
-                <Pair key={i} k={h.key} v={h.value} />
-              ))}
-            </dl>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Pair({ k, v }: { k: string; v: string }) {
-  return (
-    <>
-      <dt>{k}</dt>
-      <dd>{v}</dd>
-    </>
-  );
-}
-
-/** The server answered the upgrade with plain HTTP: its status and body stand in for the stream. */
-export function Refused({ tab, w, onHandshake }: { tab: Tab; w: WsResult; onHandshake: () => void }) {
-  const hs = w.handshake!;
-  const auth = hs.status === 401 || hs.status === 403;
-  return (
-    <div className="res-body">
-      <div className="ws-fail" role="alert">
-        <strong>
-          <TriangleAlert {...ico} />
-          {w.sio ? "The server refused the WebSocket upgrade" : "The server refused the upgrade"}
-        </strong>
-        <span className="msg">
-          HTTP {hs.status} {hs.statusText} · expected 101 Switching Protocols
-        </span>
-        {hs.body && <span className="msg ws-fail-body">{hs.body}</span>}
-        <div className="acts">
-          {auth && !tab.example ? <span className="muted">Check the Auth tab.</span> : w.sio && <span className="muted">{refusedHint(hs.body)}</span>}
-          <button type="button" className="link" onClick={onHandshake}>
-            See handshake
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

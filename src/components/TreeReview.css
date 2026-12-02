@@ -1,0 +1,19 @@
+/* TreeReview.tsx: its own rules, moved out of ImportModal.css in their original order. */
+.xf-cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-lg); align-items: start; }
+/* the tree that will be created, ticked by default */
+.xf-pick { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--color-rule); border-radius: 10px; }
+.xf-pick-head { display: flex; align-items: center; gap: var(--space-xs); min-height: 40px; padding: 0 var(--space-sm) 0 var(--space-md); border-bottom: 1px solid var(--color-rule); font-weight: 600; }
+.xf-pick-head .link { margin-left: auto; font-size: var(--text-sm); font-weight: 400; }
+.xf-tree { max-height: 340px; overflow: auto; padding: var(--space-2xs); }
+.dialog .xf-tree label.row { display: flex; gap: var(--space-xs); margin: 0; padding: 0 var(--space-xs) 0 calc(var(--indent, 0px) + var(--space-xs)); color: var(--color-ink); font-size: var(--text-md); cursor: pointer; }
+.xf-tree .row .count { margin-left: auto; padding-right: var(--space-2xs); }
+.xf-tree .row.off .name, .xf-tree .row.off .m { opacity: 0.5; }
+.xf-tree .from { margin-left: auto; color: var(--color-muted); font: var(--text-xs) var(--font-mono); }
+/* what changes on the way in: said before import, not discovered after */
+.xf-report { margin-top: var(--space-sm); }
+.xf-report ul { display: grid; gap: var(--space-xs); margin: 0; padding: 0; list-style: none; }
+.xf-report li { display: flex; align-items: flex-start; gap: var(--space-xs); color: var(--color-ink-2); font-size: var(--text-sm); }
+.xf-tree .row > .row-main { padding-left: 0; }
+.xf-tree .row.collection { font-weight: 600; }
+.xf-tree .row.off .name, .xf-tree .row.off .m, .xf-tree .row.off .folder { opacity: 0.5; }
+.xf-empty { padding: var(--space-sm); }

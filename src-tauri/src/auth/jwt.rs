@@ -4,6 +4,8 @@ use ring::{hmac, rand::SystemRandom, signature};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
+use crate::util::b64url;
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JwtArgs {
@@ -26,10 +28,6 @@ pub struct JwtArgs {
     pub claims: bool,
     #[serde(default)]
     pub expires_in: u64,
-}
-
-fn b64url(b: &[u8]) -> String {
-    base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, b)
 }
 
 fn object(text: &str, what: &str) -> Result<Map<String, Value>, String> {
@@ -87,7 +85,13 @@ fn sign_input(a: &JwtArgs, alg: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         };
         return Ok(hmac::sign(&hmac::Key::new(h, &secret), input).as_ref().to_vec());
     }
-    let (der, label) = key_der(&a.key_file)?;
+    pem_sign(alg, &key_pem(&a.key_file)?, input)
+}
+
+/// The signature over `input` with the PEM private key `pem`, for the key-based algorithms. The one
+/// place a PEM key is read and signed with: Pub/Sub's service account assertion comes here too.
+pub(crate) fn pem_sign(alg: &str, pem: &str, input: &[u8]) -> Result<Vec<u8>, String> {
+    let (der, label) = pem_der(pem)?;
     let rng = SystemRandom::new();
     let rsa = |pad: &'static dyn signature::RsaEncoding| -> Result<Vec<u8>, String> {
         let pair = if label == "RSA PRIVATE KEY" { signature::RsaKeyPair::from_der(&der) } else { signature::RsaKeyPair::from_pkcs8(&der) }
@@ -120,16 +124,16 @@ fn sign_input(a: &JwtArgs, alg: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     }
 }
 
-/// The DER and the PEM label ("PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY") of a key file.
-fn key_der(path: &str) -> Result<(Vec<u8>, String), String> {
+/// The text of a key file.
+fn key_pem(path: &str) -> Result<String, String> {
     if path.trim().is_empty() {
         return Err("Choose the private key file for the JWT".into());
     }
-    let full = crate::pubsub::auth::expand(path.trim());
-    let pem = std::fs::read_to_string(&full).map_err(|e| format!("Cannot read the key file {}: {e}", full.display()))?;
-    pem_der(&pem)
+    let full = crate::util::expand(path);
+    std::fs::read_to_string(&full).map_err(|e| format!("Cannot read the key file {}: {e}", full.display()))
 }
 
+/// The DER and the PEM label ("PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY") of a PEM key.
 fn pem_der(pem: &str) -> Result<(Vec<u8>, String), String> {
     let begin = pem.find("-----BEGIN ").ok_or("The key file is not PEM (no -----BEGIN line)")?;
     let rest = &pem[begin + 11..];
@@ -145,10 +149,15 @@ fn pem_der(pem: &str) -> Result<(Vec<u8>, String), String> {
     Ok((der, label))
 }
 
+/// Reads the key file and signs off the main thread: RSA signing takes milliseconds.
 #[tauri::command]
-pub fn auth_jwt_sign(jwt: JwtArgs) -> Result<String, String> {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
-    sign(&jwt, now)
+pub async fn auth_jwt_sign(jwt: JwtArgs) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+        sign(&jwt, now)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

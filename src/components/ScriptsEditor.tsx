@@ -1,0 +1,149 @@
+import "./ScriptsEditor.css";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { envOf, useStore } from "../store";
+import type { RequestScripts } from "../types";
+import { SNIPPETS, hasScript } from "../lib/script";
+import { CodeArea } from "./CodeArea";
+import { ChevronDown, FileCode, ico, icoLg } from "./Icon";
+
+const SCRIPT_TEXT = {
+  pre: {
+    label: "Pre-request script",
+    empty: "No pre-request script",
+    what: (
+      <>
+        Runs before Send. Change the request with <code>pm.request</code>, or set values with <code>pm.environment.set</code>.
+      </>
+    ),
+  },
+  post: {
+    label: "Post-response script",
+    empty: "No post-response script",
+    what: (
+      <>
+        Runs after the response arrives. Check it with <code>pm.test</code>, or save values with <code>pm.environment.set</code>.
+      </>
+    ),
+  },
+};
+
+/** Pre-request and post-response scripts of a request, or of a collection or folder (run around each request in it). */
+export function ScriptsEditor({
+  scripts,
+  onChange,
+  phase,
+  setPhase,
+  mark,
+  order,
+  hint,
+}: {
+  scripts: RequestScripts;
+  onChange: (s: RequestScripts) => void;
+  phase: "pre" | "post";
+  setPhase: (p: "pre" | "post") => void;
+  /** a line to mark as the one the last run failed on */
+  mark?: number;
+  /** above the editor: the order the levels' scripts run in */
+  order?: ReactNode;
+  /** in place of the line under the editor */
+  hint?: ReactNode;
+}) {
+  const runScripts = useStore((s) => s.settings.runScripts !== false);
+  const envName = useStore((s) => envOf(s, s.activeEnvironmentId)?.name);
+  const openModal = useStore((s) => s.openModal);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const code = scripts[phase] ?? "";
+  const set = (v: string) => onChange({ ...scripts, [phase]: v });
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", close);
+    };
+  }, [open]);
+
+  const insert = (snippet: string) => {
+    set(code.trim() ? `${code.replace(/\s*$/, "")}\n\n${snippet}\n` : `${snippet}\n`);
+    setOpen(false);
+  };
+  const groups = SNIPPETS.map((g) => ({ ...g, items: g.items.filter((i) => !i.only || i.only === phase) })).filter((g) => g.items.length);
+  const t = SCRIPT_TEXT[phase];
+
+  return (
+    <>
+      <div className="script-head">
+        <div className="seg" role="group" aria-label="When it runs">
+          {(["pre", "post"] as const).map((p) => (
+            <button key={p} type="button" aria-pressed={phase === p} onClick={() => setPhase(p)}>
+              {p === "pre" ? "Pre-request" : "Post-response"}
+              {hasScript(scripts[p]) && <span className="has" role="img" aria-label="has a script" />}
+            </button>
+          ))}
+        </div>
+        <div className="snip-wrap push" ref={ref}>
+          <button type="button" className="btn btn--quiet" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+            Snippets
+            <ChevronDown {...ico} />
+          </button>
+          {open && (
+            <div className="menu snip-menu" role="menu" aria-label="Snippets">
+              {groups.map((g, i) => (
+                <div key={g.group} role="group" aria-label={g.group}>
+                  {i > 0 && <hr />}
+                  <div className="grp">{g.group}</div>
+                  {g.items.map((s) => (
+                    <button key={s.label} type="button" role="menuitem" onClick={() => insert(s.code)}>
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      {order}
+      <CodeArea
+        value={code}
+        js
+        mark={mark}
+        label={t.label}
+        onChange={set}
+        empty={
+          <>
+            <FileCode {...icoLg} />
+            <strong>{t.empty}</strong>
+            <span>{t.what}</span>
+            <span>Start from Snippets, or type here.</span>
+          </>
+        }
+      />
+      {runScripts ? (
+        hint ?? <span className="script-hint">
+          {phase === "pre" ? (
+            <>
+              Runs before Send. Changes to <code>pm.request</code> go on the wire; <code>pm.environment.set</code>{" "}
+              {envName ? <>writes to {envName}.</> : <>needs an environment.</>}
+            </>
+          ) : (
+            "Runs after the response arrives. Results show in the Tests and Console tabs."
+          )}
+        </span>
+      ) : (
+        <span className="script-hint">
+          Scripts are off.{" "}
+          <button type="button" className="link" onClick={() => openModal({ kind: "settings", section: "requests" })}>
+            Turn them on in Settings
+          </button>
+        </span>
+      )}
+    </>
+  );
+}

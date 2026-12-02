@@ -45,7 +45,7 @@ fn ext_of(p: &Path) -> Option<String> {
 #[tauri::command]
 pub async fn body_file_info(path: String) -> BodyFileInfo {
     let p = Path::new(&path);
-    let mime = mime_guess::from_path(p).first_or_octet_stream().essence_str().to_string();
+    let mime = crate::http::mime_of(p);
     let dir_exists = match p.parent() {
         Some(d) if !d.as_os_str().is_empty() => tokio::fs::metadata(d).await.is_ok_and(|m| m.is_dir()),
         _ => false,

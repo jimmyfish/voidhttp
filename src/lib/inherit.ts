@@ -8,6 +8,7 @@
  * Kafka, MQTT and Pub/Sub have auth of their own kind and headers that mean something else: they take nothing.
  */
 import { assertionsAsScript } from "./assert";
+import { kindOf } from "./kinds";
 import type { Auth, Collection, FolderNode, Inherited, KV, RequestDef, ScriptLevel, SettingsRef, TreeNode } from "../types";
 
 /** One level a request sits under: its collection first, then each folder down to its own. */
@@ -19,17 +20,22 @@ export interface Level extends Inherited {
   name: string;
 }
 
-const NOT_INHERITING = new Set(["KAFKA", "MQTT", "PUBSUB"]);
-
 /** Whether a request of this method takes auth and headers from above. */
-export const inherits = (method: string) => !NOT_INHERITING.has(method);
+export const inherits = (method: string) => kindOf(method).inherits;
 
 /** Methods whose connection can only carry auth as a header or param. */
-export const headerOnly = (method: string) => method === "GRPC" || method === "WS" || method === "SIO";
-const ENGINE_ONLY = new Set<Auth["type"]>(["digest", "ntlm", "awsv4"]);
+export const headerOnly = (method: string) => kindOf(method).headerOnly;
+/** Auth types only the HTTP engine applies (Digest, NTLM, AWS Signature): every other type becomes a header or param. */
+export const ENGINE_ONLY: ReadonlySet<Auth["type"]> = new Set<Auth["type"]>(["digest", "ntlm", "awsv4"]);
+
+/**
+ * Whether a request of this method can send this auth type. Digest, NTLM and AWS Signature are HTTP (and GraphQL) only.
+ * Types that become a header or query param are all that gRPC, WebSocket and Socket.IO can send: every type but ENGINE_ONLY.
+ */
+export const sendsAuth = (method: string, type: Auth["type"]) => !headerOnly(method) || !ENGINE_ONLY.has(type);
 
 /** Whether the request's scripts (and so the ones above) run around its send: HTTP and GraphQL. */
-export const runsScripts = (method: string) => inherits(method) && method !== "GRPC" && method !== "WS" && method !== "SIO";
+export const runsScripts = (method: string) => kindOf(method).runsScripts;
 
 /** The folders from the collection root down to the one holding `id` (empty at the root), or null when `id` is not there. */
 export function foldersTo(nodes: TreeNode[], id: string, trail: FolderNode[] = []): FolderNode[] | null {
@@ -72,6 +78,12 @@ export function resolveAuth(levels: Level[], own: Auth): { auth: Exclude<Auth, {
   }
   return { auth: { type: "none" } };
 }
+
+/** 1 when the request sends auth, its own or inherited: the count beside the Auth tab. */
+export const authCount = (levels: Level[], auth: Auth, method?: string) => {
+  const t = resolveAuth(levels, auth).auth.type;
+  return t !== "none" && (!method || sendsAuth(method, t)) ? 1 : 0;
+};
 
 const live = (rows: KV[] | undefined) => (rows ?? []).filter((h) => h.enabled && h.key.trim());
 const nameOf = (h: KV) => h.key.trim().toLowerCase();
@@ -148,9 +160,11 @@ export function scriptChain(levels: Level[], own: RequestDef["scripts"], phase: 
   return out;
 }
 
+/** Where a level's settings open: its collection, and its folder when it is one (a folder's id is the level's `id`). */
+export const settingsRefOfLevel = (l: Level): SettingsRef => ({ collectionId: l.collectionId, ...(l.kind === "folder" && { folderId: l.id }) });
+
 /** Where a script level's settings open: its collection, and its folder when it is one. */
-export const settingsRefOf = (l: ScriptLevel | Level): SettingsRef =>
-  "kind" in l ? { collectionId: l.collectionId, ...(l.kind === "folder" && { folderId: l.id }) } : { collectionId: l.collectionId, ...(l.folderId && { folderId: l.folderId }) };
+export const settingsRefOfScript = (l: ScriptLevel): SettingsRef => ({ collectionId: l.collectionId, ...(l.folderId && { folderId: l.folderId }) });
 
 /** The settings a collection or folder holds now, as a settings tab edits them. */
 export function settingsOf(collections: Collection[], ref: SettingsRef): (Inherited & { name: string }) | undefined {

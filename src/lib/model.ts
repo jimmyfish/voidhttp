@@ -1,4 +1,4 @@
-import type { Collection, FolderNode, HistoryEntry, KV, RequestDef, Tab, TreeNode } from "../types";
+import type { Collection, FolderNode, HistoryEntry, KV, RequestDef, RequestTab, TreeNode } from "../types";
 
 export const uid = (): string =>
   crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -277,7 +277,7 @@ const runKey = (r: RequestDef) =>
  * The earlier runs of a tab's request that can be shown again (a response was kept), newest first.
  * An entry made from a saved request matches that request only; older entries and unsaved tabs match on method and address.
  */
-export function runsOf(history: HistoryEntry[], tab: Tab): HistoryEntry[] {
+export function runsOf(history: HistoryEntry[], tab: RequestTab): HistoryEntry[] {
   if (tab.example) return [];
   const node = tab.savedRef?.nodeId;
   const key = runKey(tab.request);

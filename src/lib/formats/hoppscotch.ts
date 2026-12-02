@@ -3,24 +3,19 @@
  * `<<variable>>` references become `{{variable}}`; `pw.*` scripts are rewritten to `pm.*`; collection and folder
  * auth and headers stay where they are, and requests set to inherit take them (src/lib/inherit.ts).
  */
-import type { Auth, Collection, Environment, Example, Inherited, JwtAlg, KV, MultipartField, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
-import { kv, newRequest, paramsFromUrl, parseQuery, pathVarsFromUrl, uid, urlWithParams } from "../model";
-import { blankJwt, blankOAuth2, DEFAULT_CALLBACK, JWT_ALGS, jwtUsesSecret } from "../auth";
-import { AuthLoss, dropFilePaths, descriptionOf, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
-import { pwToPm, RewriteTally } from "./scripts";
+import type { Auth, Collection, Environment, Example, Inherited, KV, MultipartField, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
+import { kv, newRequest, pathVarsFromUrl, uid } from "../model";
+import { blankJwt, blankOAuth2, DEFAULT_CALLBACK } from "../auth";
+import { plural } from "../text";
+import { arr, dropFilePaths, descriptionOf, grantOf, ImportTally, jwtAlgOf, requestsOf, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
+import { collectionLevel, exampleFrom, mergeQuery, reqVarLines, rewriter, scriptsOf, scriptTag } from "./build";
+import { pwToPm } from "./scripts";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const arr = (v: unknown): Any[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
-
-interface Ctx {
-  vars: number;
-  tally: RewriteTally;
-  scripts: number;
-  reqVars: number;
-  auth: Map<string, number>;
-  loss: AuthLoss;
-  binary: number;
-  tags: Record<string, string>;
+class Ctx extends ImportTally {
+  /** `<<name>>` references rewritten */
+  vars = 0;
+  /** binary bodies, which come without their file */
+  binary = 0;
 }
 
 /** `<<name>>` as `{{name}}`. */
@@ -45,13 +40,11 @@ const GRANTS: Record<string, OAuth2Grant> = {
 /** Hoppscotch's OAuth 2.0: `grantTypeInfo` in newer exports, a PKCE authorization code in older ones. The token stays behind. */
 function oauth2Of(a: Any, ctx: Ctx): Auth {
   const g: Any = a.grantTypeInfo && typeof a.grantTypeInfo === "object" ? a.grantTypeInfo : undefined;
-  const type = str(g?.grantType) || "AUTHORIZATION_CODE";
-  const grant = GRANTS[type] ?? "authorization_code";
-  if (!GRANTS[type]) ctx.loss.add(`OAuth 2.0 grant \`${type}\` becomes Authorization code.`);
+  const grant = grantOf(str(g?.grantType), GRANTS, ctx);
   const query = /query/i.test(str(a.addTo));
   // Hoppscotch's sign-in comes back to its own page; voidHTTP listens on this computer
   if (grant === "authorization_code" || grant === "implicit")
-    ctx.loss.add(`An OAuth 2.0 sign-in comes back to \`${DEFAULT_CALLBACK}\` instead of Hoppscotch's page. Allow it at the provider.`);
+    ctx.lose(`An OAuth 2.0 sign-in comes back to \`${DEFAULT_CALLBACK}\` instead of Hoppscotch's page. Allow it at the provider.`);
   if (!g)
     // older exports: authorization code with PKCE, no secret
     return { ...blankOAuth2(), authUrl: v(a.authURL, ctx), tokenUrl: v(a.accessTokenURL, ctx), clientId: v(a.clientID, ctx), scope: v(a.scope, ctx), in: query ? "query" : "header" };
@@ -75,17 +68,13 @@ function oauth2Of(a: Any, ctx: Ctx): Auth {
 }
 
 function jwtOf(a: Any, ctx: Ctx): Auth {
-  const alg = str(a.algorithm) || "HS256";
-  const known = (JWT_ALGS as readonly string[]).includes(alg);
-  if (!known) ctx.loss.add(`JWT algorithm \`${alg}\` is not supported and becomes HS256.`);
-  if (!jwtUsesSecret(alg) && str(a.privateKey).trim())
-    ctx.loss.add("A JWT private key is left out: voidHTTP reads the key from a PEM file. Choose the file in the auth before sending.");
+  const alg = jwtAlgOf(str(a.algorithm) || "HS256", str(a.privateKey), ctx);
   const query = /query/i.test(str(a.addTo));
   const key = str(a.paramName) || "token";
-  if (query && key !== "token") ctx.loss.add(`A JWT sent as the \`${key}\` query param goes as \`token\`.`);
+  if (query && key !== "token") ctx.lose(`A JWT sent as the \`${key}\` query param goes as \`token\`.`);
   return {
     ...blankJwt(),
-    alg: known ? (alg as JwtAlg) : "HS256",
+    alg,
     secret: v(a.secret, ctx),
     secretBase64: a.isSecretBase64Encoded === true,
     header: v(a.jwtHeaders, ctx),
@@ -127,7 +116,7 @@ function convertAuth(a: Any, ctx: Ctx): Auth | undefined {
         in: /query/i.test(str(a.addTo)) ? "query" : "header",
       };
     default:
-      ctx.auth.set(type, (ctx.auth.get(type) ?? 0) + 1);
+      ctx.skipAuth(type);
       return { type: "none" };
   }
 }
@@ -172,29 +161,16 @@ function examplesOf(responses: unknown, req: RequestNode, ctx: Ctx): Example[] {
   if (!responses || typeof responses !== "object") return [];
   return Object.values(responses as Record<string, Any>)
     .filter((r) => r && typeof r === "object")
-    .map((r): Example => {
-      const body = str(r.body);
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { type, examples, ...plain } = req;
-      return {
-        id: uid(),
+    .map((r) =>
+      exampleFrom(req, {
         name: str(r.name) || `${r.code ?? ""} ${r.status ?? ""}`.trim() || "Example",
-        savedAt: Date.now(),
-        request: structuredClone(plain),
-        response: {
-          status: Number(r.code ?? 0) || 0,
-          statusText: str(r.status),
-          httpVersion: "HTTP/1.1",
-          url: req.url,
-          headers: arr(r.headers).map((h) => ({ key: v(h.key, ctx), value: v(h.value, ctx) })),
-          body,
-          bodyEncoding: "utf8",
-          size: new TextEncoder().encode(body).length,
-          elapsedMs: 0,
-        },
-        masked: [],
-      };
-    });
+        status: Number(r.code ?? 0) || 0,
+        statusText: str(r.status),
+        headers: arr(r.headers).map((h) => ({ key: v(h.key, ctx), value: v(h.value, ctx) })),
+        body: str(r.body),
+        elapsedMs: 0,
+      }),
+    );
 }
 
 function convertRequest(r: Any, ctx: Ctx): RequestNode {
@@ -212,33 +188,21 @@ function convertRequestOnly(r: Any, ctx: Ctx): RequestNode {
     req.gql = { query: v(r.query, ctx), variables: v(r.variables, ctx) };
     return { type: "request", ...req };
   }
-  const params = rows(r.params, ctx);
-  let url = v(r.endpoint, ctx);
-  const on = params.filter((p) => p.enabled);
-  if (on.length) url = urlWithParams(url, [...parseQuery(url).map((p) => kv(p.key, p.value)), ...on]);
+  const { url, params } = mergeQuery(v(r.endpoint, ctx), rows(r.params, ctx));
   const body = convertBody(r.body, ctx);
   const req = newRequest({ name: str(r.name) || "Request", method: str(r.method).toUpperCase() || "GET", url, headers, auth, body });
-  req.params = [...paramsFromUrl(url, []), ...params.filter((p) => !p.enabled)];
+  req.params = params;
   const pathVars = pathVarsFromUrl(url);
   if (pathVars) req.pathVars = pathVars;
   // request variables: voidHTTP has none, so they are set by the pre-request script
   const reqVars = rows(r.requestVariables, ctx).filter((x) => x.key);
   ctx.reqVars += reqVars.length;
-  const varLines = reqVars.map((x) => `${x.enabled ? "" : "// "}pm.variables.set(${JSON.stringify(x.key)}, ${JSON.stringify(x.value)});`).join("\n");
-  const code = (s: unknown) => {
-    const t = str(s);
-    if (!t.trim()) return "";
-    const rw = pwToPm(t);
-    ctx.tally.add(rw);
-    return rw.code;
-  };
-  const pre = [varLines, code(r.preRequestScript)].filter((s) => s.trim()).join("\n\n");
-  const post = code(r.testScript);
-  if (pre || post) {
-    req.scripts = { ...(pre && { pre }), ...(post && { post }) };
-    ctx.scripts += Number(!!pre) + Number(!!post);
-    ctx.tags[req.id] = "script";
-  } else if (body.mode === "multipart") ctx.tags[req.id] = "multipart";
+  const code = rewriter(pwToPm, ctx);
+  const pre = [reqVarLines(reqVars), code(str(r.preRequestScript))].filter((s) => s.trim()).join("\n\n");
+  const post = code(str(r.testScript));
+  const scripts = ctx.countScripts(scriptsOf(pre, post));
+  if (scripts) req.scripts = scripts;
+  ctx.tag(req.id, scriptTag(pre, post) || (body.mode === "multipart" ? "multipart" : ""));
   const node: RequestNode = { type: "request", ...req };
   const examples = examplesOf(r.responses, node, ctx);
   return examples.length ? { ...node, examples } : node;
@@ -260,45 +224,35 @@ function convertFolder(c: Any, ctx: Ctx, depth: number): TreeNode[] {
   ];
 }
 
-const newCtx = (): Ctx => ({ vars: 0, tally: new RewriteTally(), scripts: 0, reqVars: 0, auth: new Map(), loss: new AuthLoss(), binary: 0, tags: {} });
-
 /** A collection's own variables (newer exports): the initial value, a secret one empty. */
-function varsOf(list: unknown, ctx: Ctx): { vars: KV[]; secrets: number } {
-  let secrets = 0;
-  const vars = arr(list)
+function varsOf(list: unknown, ctx: Ctx): KV[] {
+  return arr(list)
     .filter((x) => str(x.key))
     .map((x) => {
-      if (x.secret) secrets++;
+      if (x.secret) ctx.secrets++;
       return kv(str(x.key), x.secret ? "" : v(x.initialValue ?? x.value ?? x.currentValue, ctx), true);
     });
-  return { vars, secrets };
 }
 
+const SECRETS_WHY = "Hoppscotch does not export their values.";
+
 export function importHoppscotch(doc: Any): ImportPlan {
-  const ctx = newCtx();
-  let secrets = 0;
+  const ctx = new Ctx();
   const list = Array.isArray(doc) ? arr(doc) : [doc];
   const collections: Collection[] = list.map((c) => {
-    const own = varsOf(c.variables, ctx);
-    secrets += own.secrets;
-    const level = levelOf(c, ctx);
-    // "None" on the collection is the same as none set
-    if (level.auth?.type === "none") delete level.auth;
+    const variables = varsOf(c.variables, ctx);
+    const level = collectionLevel(levelOf(c, ctx));
     const children = convertFolder(c, ctx, 0);
-    return { id: uid(), name: str(c.name) || "Hoppscotch collection", ...level, children, variables: own.vars };
+    return { id: uid(), name: str(c.name) || "Hoppscotch collection", ...level, children, variables };
   });
   const files = dropFilePaths(collections);
   const notes: Note[] = [];
-  const rewritten = ctx.tally.note("pw");
+  const rewritten = ctx.rewrites.note("pw");
   if (rewritten) notes.push({ level: "warn", text: rewritten });
-  notes.push(...files.notes);
-  if (ctx.scripts) notes.push({ level: "warn", text: `${plural(ctx.scripts, "request script")} kept. They run on every send: read them first, or turn scripts off in Settings › Requests.` });
-  for (const [type, n] of ctx.auth) notes.push({ level: "warn", text: `\`${type}\` auth on ${plural(n, "item")} is left out.` });
-  notes.push(...ctx.loss.notes());
+  notes.push(...files.notes, ...ctx.scriptNotes(["folder", "folders"]), ...ctx.authNotes());
   if (ctx.binary) notes.push({ level: "warn", text: `${plural(ctx.binary, "binary body", "binary bodies")} came in without ${ctx.binary === 1 ? "its file" : "their files"}: Hoppscotch exports don't carry them. Choose the file in Body before sending.` });
   if (ctx.vars) notes.push({ level: "info", text: "`<<variable>>` references become `{{variable}}`." });
-  if (ctx.reqVars) notes.push({ level: "info", text: `${plural(ctx.reqVars, "request variable")} ${ctx.reqVars === 1 ? "becomes a `pm.variables.set` line" : "become `pm.variables.set` lines"} in the pre-request script.` });
-  if (secrets) notes.push({ level: "info", text: `${plural(secrets, "secret variable")} come${secrets === 1 ? "s" : ""} in empty. Hoppscotch does not export their values.` });
+  notes.push(...ctx.varNotes("the pre-request script", SECRETS_WHY));
   const n = files.collections.reduce((m, c) => m + requestsOf(c.children).length, 0);
   return {
     format: "hoppscotch",
@@ -312,16 +266,11 @@ export function importHoppscotch(doc: Any): ImportPlan {
 }
 
 export function importHoppscotchEnv(doc: Any): ImportPlan {
-  const ctx = newCtx();
-  let secrets = 0;
-  const environments: Environment[] = (Array.isArray(doc) ? arr(doc) : [doc]).map((e) => {
-    const own = varsOf(e.variables, ctx);
-    secrets += own.secrets;
-    return { id: uid(), name: str(e.name) || "Environment", variables: own.vars };
-  });
+  const ctx = new Ctx();
+  const environments: Environment[] = (Array.isArray(doc) ? arr(doc) : [doc]).map((e) => ({ id: uid(), name: str(e.name) || "Environment", variables: varsOf(e.variables, ctx) }));
   const notes: Note[] = [];
   if (ctx.vars) notes.push({ level: "info", text: "`<<variable>>` references become `{{variable}}`." });
-  if (secrets) notes.push({ level: "info", text: `${plural(secrets, "secret variable")} come${secrets === 1 ? "s" : ""} in empty. Hoppscotch does not export their values.` });
+  notes.push(...ctx.varNotes("the pre-request script", SECRETS_WHY));
   return {
     format: "hoppscotch-env",
     label: "Hoppscotch environment",
@@ -331,3 +280,28 @@ export function importHoppscotchEnv(doc: Any): ImportPlan {
     notes,
   };
 }
+
+// ---------- detection ----------
+
+/** Hoppscotch exports one collection or environment, or a list of them. */
+const listOf = (doc: Any): Any[] => (Array.isArray(doc) ? doc : [doc]);
+
+/** Collections: folders and requests. */
+export const hoppscotchFormat: ImportFormat = {
+  id: "hoppscotch",
+  sniff: (doc) => {
+    const list = listOf(doc);
+    return list.length > 0 && list.every((x) => x && typeof x === "object" && (Array.isArray(x.requests) || Array.isArray(x.folders)));
+  },
+  read: (doc) => ({ kind: "plan", plan: importHoppscotch(doc) }),
+};
+
+/** Environments: a name and variables. Loose enough to match other files, so it is tried last. */
+export const hoppscotchEnvFormat: ImportFormat = {
+  id: "hoppscotch-env",
+  sniff: (doc) => {
+    const list = listOf(doc);
+    return list.length > 0 && list.every((x) => x && typeof x === "object" && typeof x.name === "string" && Array.isArray(x.variables));
+  },
+  read: (doc) => ({ kind: "plan", plan: importHoppscotchEnv(doc) }),
+};

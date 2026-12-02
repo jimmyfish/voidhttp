@@ -22,10 +22,6 @@ export interface ScriptOutput {
   error: { name: string; message: string; line?: number } | null;
 }
 
-/** Asks the request pane of `tabId` to show one of its scripts (the response pane's "Open script"). */
-export const OPEN_SCRIPT = "voidhttp:open-script";
-export type OpenScript = { tabId: string; src: "pre" | "post" };
-
 export const hasScript = (s: string | undefined) => !!s && s.trim().length > 0;
 
 /** How much of a response body a post-response script gets, in characters. */

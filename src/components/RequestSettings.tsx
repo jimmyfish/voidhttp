@@ -1,5 +1,5 @@
 import "./RequestSettings.css";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { RequestOptions } from "../types";
 import { useStore } from "../store";
 
@@ -28,7 +28,13 @@ export function RequestSettings({
 
   const timeout = own.timeoutMs ?? app.timeoutMs;
   const [draft, setDraft] = useState(String(timeout));
-  useEffect(() => setDraft(String(timeout)), [timeout]);
+  // the field follows the timeout whenever it changes (Reset, Settings, a valid entry); adjusted during render,
+  // not in an effect, so it never paints a stale value first
+  const [shown, setShown] = useState(timeout);
+  if (shown !== timeout) {
+    setShown(timeout);
+    setDraft(String(timeout));
+  }
 
   const reset = (k: keyof RequestOptions) => (
     <button type="button" className="btn btn--quiet" onClick={() => put({ [k]: undefined })}>

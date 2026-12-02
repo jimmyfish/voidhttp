@@ -1,0 +1,26 @@
+/* SettingsModal.tsx: its own rules, moved out of Modals.css in their original order. */
+.set-font { width: 180px; }
+.set-size { width: 76px; }
+/* colour scheme picker: the scheme's background with four of its hues, beside the dropdown */
+.set-scheme { width: 200px; }
+.set-sample { display: grid; gap: var(--space-2xs); padding: var(--space-sm) var(--space-md); background: var(--color-paper-3); border-radius: 0 0 9px 9px; }
+.set-sample-ui { color: var(--color-ink); }
+.set-sample-ui .muted { color: var(--color-muted); margin-left: var(--space-xs); }
+.set-sample .m { margin-right: var(--space-2xs); }
+.set-reset { font-size: var(--text-sm); }
+.set-status { display: inline-flex; align-items: center; gap: 6px; }
+.set-status .ico { width: 14px; height: 14px; }
+.set-status.ok { color: var(--color-ok); }
+.set-status.new { color: var(--color-link); font-weight: 600; }
+.set-status.bad { color: var(--color-error); }
+.set-wide { width: 260px; font-family: var(--font-mono); font-size: var(--text-code); }
+.net-test { display: flex; gap: var(--space-xs); }
+.net-result {
+  display: grid; gap: var(--space-3xs); padding: var(--space-xs) var(--space-md) var(--space-sm);
+  border-top: 1px solid var(--color-rule); font-size: var(--text-sm); -webkit-user-select: text; user-select: text;
+}
+.net-result .set-status { font-weight: 600; }
+.net-steps { display: grid; grid-template-columns: max-content 1fr; gap: 2px var(--space-sm); margin: 0; font: var(--text-sm) / 1.5 var(--font-mono); }
+.net-step { display: contents; }
+.net-steps dd.bad { color: var(--color-error); }
+.net-hint { color: var(--color-muted); }

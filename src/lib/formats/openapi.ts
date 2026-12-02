@@ -6,7 +6,7 @@
 import type { Auth, Collection, Example, KV, MultipartField, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, pathVarNames, pathVarsFromUrl, toRequestDef, uid, urlWithParams } from "../model";
 import { blankOAuth2 } from "../auth";
-import { parseDoc, descriptionOf, requestsOf, str, type Any, type ImportPlan, type Note, type Source } from "./common";
+import { parseDoc, descriptionOf, requestsOf, str, type Any, type ImportFormat, type ImportPlan, type Note, type Source } from "./common";
 
 export interface OpenApiOptions {
   folders: "tags" | "paths";
@@ -600,3 +600,9 @@ export function buildOpenApi(spec: LoadedSpec, opts: OpenApiOptions): ImportPlan
 
 /** How many response examples a build found (for the option row). */
 export const exampleCount = (plan: ImportPlan) => plan.collections.reduce((n, c) => n + requestsOf(c.children).reduce((m, r) => m + (r.examples?.length ?? 0), 0), 0);
+
+const readSpec: ImportFormat["read"] = async (doc, src, load) => ({ kind: "openapi", spec: await loadOpenApi(doc, src, load) });
+
+export const openApiFormat: ImportFormat = { id: "openapi", sniff: (doc) => typeof doc.openapi === "string", read: readSpec };
+
+export const swaggerFormat: ImportFormat = { id: "swagger", sniff: (doc) => !!doc.swagger, read: readSpec };

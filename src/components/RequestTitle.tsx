@@ -1,6 +1,6 @@
 import "./RequestTitle.css";
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { Tab } from "../types";
+import type { RequestTab } from "../types";
 import { useStore } from "../store";
 import { TitleName } from "./InlineRename";
 
@@ -9,7 +9,7 @@ import { TitleName } from "./InlineRename";
  * The description is free text saved with the request: "Add description" / "Edit description" after the path,
  * or a click on the text, edits it in place; it folds to one line, and the fold is remembered app-wide.
  */
-export function RequestTitle({ tab, path, missing, children }: { tab: Tab; path: string; missing: string[]; children?: ReactNode }) {
+export function RequestTitle({ tab, path, missing, children }: { tab: RequestTab; path: string; missing: string[]; children?: ReactNode }) {
   const update = useStore((s) => s.updateRequest);
   const [editing, setEditing] = useState(false);
   /** the text when editing began, for Esc */

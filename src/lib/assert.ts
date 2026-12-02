@@ -8,16 +8,17 @@ import { compile, JsonPathError, query } from "./jsonpath";
 import { formatBytes, uid } from "./model";
 import { resolve, type VarScope } from "./vars";
 
-export const TARGETS: { id: AssertTarget; label: string }[] = [
+// AssertTarget and AssertRule (src/types/scripts.ts) are these ids: the menus and the types share one list
+export const TARGETS = [
   { id: "status", label: "Status code" },
   { id: "statusText", label: "Status text" },
   { id: "time", label: "Response time" },
   { id: "size", label: "Body size" },
   { id: "header", label: "Header" },
   { id: "body", label: "Body" },
-];
+] as const;
 
-export const RULES: { id: AssertRule; label: string }[] = [
+export const RULES = [
   { id: "eq", label: "equals" },
   { id: "neq", label: "does not equal" },
   { id: "gt", label: "greater than" },
@@ -33,7 +34,7 @@ export const RULES: { id: AssertRule; label: string }[] = [
   { id: "type", label: "is type" },
   { id: "length", label: "has length" },
   { id: "matches", label: "matches" },
-];
+] as const;
 
 /** The types `is type` knows, as JSON names them. */
 export const TYPES = ["string", "number", "boolean", "null", "array", "object"] as const;
@@ -383,7 +384,3 @@ export function assertionsAsScript(rows: Assertion[] | undefined): string {
   if (!rows?.length) return "";
   return `// from the Assert tab\n${rows.map(assertionAsPmTest).join("\n")}`;
 }
-
-/** Asks the request pane of `tabId` to show its Assert tab (a Tests row's "row n"). */
-export const OPEN_ASSERT = "voidhttp:open-assert";
-export type OpenAssert = { tabId: string };

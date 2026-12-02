@@ -1,22 +1,24 @@
 import type { Prepared } from "./http";
 import type { RequestOptions } from "../types";
-import { toCurl } from "./curl";
+import { ntlmUser, toCurl } from "./curl";
 import { baseName } from "./files";
+import { shellQuote as q } from "./shell";
 
 /**
  * A prepared request (variables, auth and inherited settings applied) as code that sends the same thing:
  * cURL, HTTPie, JavaScript fetch, Python requests or Go net/http. What a language can't do (Digest in fetch,
  * a TLS switch in fetch) becomes a comment line, never a silent difference.
  */
-export type CodeLang = "curl" | "httpie" | "fetch" | "python" | "go";
-
-export const CODE_LANGS: { id: CodeLang; label: string }[] = [
+export const CODE_LANGS = [
   { id: "curl", label: "cURL" },
   { id: "httpie", label: "HTTPie" },
   { id: "fetch", label: "JavaScript · fetch" },
   { id: "python", label: "Python · requests" },
   { id: "go", label: "Go · net/http" },
-];
+] as const;
+
+// Settings.codeLang reads its type from here too, so a new language is added in one place
+export type CodeLang = (typeof CODE_LANGS)[number]["id"];
 
 type Opts = Required<RequestOptions>;
 type KV = { key: string; value: string };
@@ -55,7 +57,6 @@ function jsonOf(p: Prepared): { value: unknown } | undefined {
   }
 }
 const secs = (ms: number) => String(Math.round(ms / 100) / 10);
-const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const str = (s: string) => JSON.stringify(s);
 /** What the engine applies itself that a language can't: one line saying so. */
 const authNote = (p: Prepared, can: ("digest" | "ntlm" | "awsv4")[], lang: string) => {
@@ -81,7 +82,7 @@ function httpie(p: Prepared, o: Opts): string {
   if (a?.type === "digest") head.push("-A digest", `-a ${q(`${a.username}:${a.password}`)}`);
   if (a?.type === "ntlm") {
     notes.push("NTLM needs the httpie-ntlm plugin: pip install httpie-ntlm");
-    head.push("-A ntlm", `-a ${q(`${a.domain ? `${a.domain}\\` : ""}${a.username}:${a.password}`)}`);
+    head.push("-A ntlm", `-a ${q(`${ntlmUser(a)}:${a.password}`)}`);
   }
   const note = authNote(p, ["digest", "ntlm"], "HTTPie");
   if (note) notes.push(note);
@@ -161,7 +162,7 @@ function python(p: Prepared, o: Opts): string {
   }
   if (a?.type === "ntlm") {
     imports.push("from requests_ntlm import HttpNtlmAuth  # pip install requests_ntlm");
-    args.push(`auth=HttpNtlmAuth(${str(`${a.domain ? `${a.domain}\\` : ""}${a.username}`)}, ${str(a.password)})`);
+    args.push(`auth=HttpNtlmAuth(${str(ntlmUser(a))}, ${str(a.password)})`);
   }
   if (a?.type === "awsv4") {
     imports.push("from requests_aws4auth import AWS4Auth  # pip install requests-aws4auth");

@@ -3,6 +3,7 @@
  * another name), Bruno's `bru` / `req` / `res`, and Hoppscotch's `pw.*`. Common calls are mapped; a line that still
  * calls the other API afterwards has no match, and is commented out so the rest of the script runs.
  */
+import { plural } from "../text";
 
 /** Not part of a longer name and not a member of something else (`x.pm`, `npm.`). */
 const AT = "(?<![\\w$.])";
@@ -167,8 +168,6 @@ export const pwToPm = (code: string) => rewrite(code, PW_TO_PM, new RegExp(AT + 
 
 // ---------- the report ----------
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 /** Sums rewrites of many scripts for one note. */
 export class RewriteTally {
   scripts = 0;
@@ -192,77 +191,4 @@ export class RewriteTally {
     const calls = [...this.calls].slice(0, 3).map((c) => `\`${c}\``).join(", ");
     return `${head} ${plural(this.unmatched, "line")} ${this.unmatched === 1 ? "has" : "have"} no match (${calls}) and ${this.unmatched === 1 ? "is" : "are"} commented out.`;
   }
-}
-
-// ---------- Bruno assert lines as pm.test checks ----------
-
-/** The value side of an assert (`eq 200`, `contains "ok"`, `isDefined`) as JavaScript. */
-function assertValue(v: string): string {
-  const t = v.trim();
-  if (!t) return '""';
-  if (/^(-?\d+(\.\d+)?|true|false|null|undefined)$/.test(t) || /^["'`[{]/.test(t)) return t;
-  const ref = /^\{\{([^{}]+)\}\}$/.exec(t);
-  if (ref) return `pm.variables.get(${JSON.stringify(ref[1].trim())})`;
-  return JSON.stringify(t);
-}
-
-/** The left side (`res.status`, `res.body.items.length`, `res.headers.content-type`) as voidHTTP script. */
-function assertSubject(s: string): string {
-  const t = s.trim();
-  const header = /^res\.headers\.(.+)$/.exec(t);
-  if (header && !/^\w+\(/.test(header[1])) return `pm.response.headers.get(${JSON.stringify(header[1].replace(/^\[["']|["']\]$/g, ""))})`;
-  return bruToPm(t).code;
-}
-
-const CHECK: Record<string, (v: string) => string> = {
-  eq: (v) => `.to.eql(${v})`,
-  neq: (v) => `.to.not.eql(${v})`,
-  gt: (v) => `.to.be.above(${v})`,
-  gte: (v) => `.to.be.at.least(${v})`,
-  lt: (v) => `.to.be.below(${v})`,
-  lte: (v) => `.to.be.at.most(${v})`,
-  in: (v) => `.to.be.oneOf(${v})`,
-  notIn: (v) => `.to.not.be.oneOf(${v})`,
-  contains: (v) => `.to.include(${v})`,
-  notContains: (v) => `.to.not.include(${v})`,
-  length: (v) => `.to.have.lengthOf(${v})`,
-  matches: (v) => `.to.match(new RegExp(${v}))`,
-  notMatches: (v) => `.to.not.match(new RegExp(${v}))`,
-  isEmpty: () => ".to.be.empty",
-  isNotEmpty: () => ".to.not.be.empty",
-  isNull: () => ".to.be.null",
-  isUndefined: () => ".to.be.undefined",
-  isDefined: () => ".to.not.be.undefined",
-  isTruthy: () => ".to.be.ok",
-  isFalsy: () => ".to.not.be.ok",
-  isJson: () => '.to.be.an("object")',
-  isNumber: () => '.to.be.a("number")',
-  isString: () => '.to.be.a("string")',
-  isBoolean: () => '.to.be.a("boolean")',
-  isArray: () => '.to.be.an("array")',
-};
-
-/** One Bruno assert line (`res.status: eq 200`) as a `pm.test` check; a disabled one comes in commented out. */
-export function assertToPmTest(subject: string, value: string, enabled: boolean): string {
-  const m = /^\s*(\w+)\s*(.*)$/s.exec(value);
-  const op = m?.[1] ?? "eq";
-  let arg = m?.[2] ?? "";
-  let check = CHECK[op];
-  // `between 1, 10`, `startsWith x`, `endsWith x`; anything unknown is read as `eq <value>`
-  const subj = assertSubject(subject);
-  let body: string;
-  if (op === "between") {
-    const [lo, hi] = arg.split(",").map((x) => assertValue(x));
-    body = `pm.expect(${subj}).to.be.within(${lo}, ${hi ?? lo})`;
-  } else if (op === "startsWith" || op === "endsWith") {
-    body = `pm.expect(String(${subj}).${op}(${assertValue(arg)})).to.be.true`;
-  } else {
-    if (!check) {
-      check = CHECK.eq;
-      arg = value;
-    }
-    body = `pm.expect(${subj})${check(assertValue(arg))}`;
-  }
-  const line = `pm.test(${JSON.stringify(`${subject.trim()}: ${value.trim()}`)}, () => ${body});`;
-  return enabled ? line : `// ${line}`;
 }

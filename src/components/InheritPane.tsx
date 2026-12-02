@@ -1,15 +1,14 @@
 import "./InheritPane.css";
 import { useMemo, useState } from "react";
 import { useStore } from "../store";
-import type { Auth, Tab } from "../types";
+import type { Auth, SettingsTab } from "../types";
 import { countRequests, findNode, pathTo } from "../lib/model";
-import { levelsAbove } from "../lib/inherit";
+import { authCount, levelsAbove } from "../lib/inherit";
 import { hasScript } from "../lib/script";
 import { KEYS } from "../shortcuts";
-import { KVEditor } from "./KVEditor";
-import { ScriptsEditor } from "./RequestPane";
+import { ScriptsEditor } from "./ScriptsEditor";
 import { AuthEditor } from "./AuthEditor";
-import { InheritedHeaders, ScriptOrder, authCount } from "./Inherit";
+import { HeadersSection, ScriptOrder } from "./Inherit";
 import { CircleCheck, Folder, Layers, ico } from "./Icon";
 
 type Section = "auth" | "headers" | "scripts";
@@ -18,12 +17,12 @@ type Section = "auth" | "headers" | "scripts";
  * A collection's or folder's settings in a tab: the auth, headers and scripts every request inside it inherits.
  * Edits stay in the tab (its draft) until Save, like a request's.
  */
-export function InheritPane({ tab }: { tab: Tab }) {
+export function InheritPane({ tab }: { tab: SettingsTab }) {
   const collections = useStore((s) => s.collections);
   const runScripts = useStore((s) => s.settings.runScripts !== false);
   const st = useStore.getState(); // actions only
-  const ref = tab.settings!;
-  const draft = tab.draft ?? {};
+  const ref = tab.settings;
+  const draft = tab.draft;
   const isCol = !ref.folderId;
   const [section, setSection] = useState<Section>("auth");
   const [phase, setPhase] = useState<"pre" | "post">(hasScript(draft.scripts?.pre) || !hasScript(draft.scripts?.post) ? "pre" : "post");
@@ -87,10 +86,7 @@ export function InheritPane({ tab }: { tab: Tab }) {
           </div>
         )}
         {section === "headers" && (
-          <>
-            <KVEditor rows={headers} nameLabel="Header" addLabel="Add a header" onChange={(headers) => set({ headers })} />
-            <InheritedHeaders levels={levels} own={headers} />
-          </>
+          <HeadersSection rows={headers} levels={levels} onChange={(headers) => set({ headers })} />
         )}
         {section === "scripts" && (
           <ScriptsEditor

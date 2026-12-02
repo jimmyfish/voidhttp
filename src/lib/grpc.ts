@@ -2,9 +2,10 @@ import { useSyncExternalStore } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { GrpcDef, GrpcEnd, GrpcMessage, GrpcStream, KV, RequestDef, Settings } from "../types";
 import { resolve, type VarScope, resolveWithin } from "./vars";
-import { prepare } from "./http";
+import { toWire } from "./http";
 import { stripJsonComments } from "./jsonc";
 import { shellWords } from "./curl";
+import { shellQuote as q } from "./shell";
 import { kv } from "./model";
 
 export const isGrpc = (r: { method: string }) => r.method === "GRPC";
@@ -74,7 +75,7 @@ export function prepareGrpc(req: RequestDef, scope: VarScope, settings: Settings
   const auth = req.auth.type === "apikey" ? { ...req.auth, in: "header" as const } : req.auth;
   // a preview (with a budget) shares one allowance between the metadata and the message
   const shared = budget === undefined ? undefined : { left: budget };
-  const p = prepare({ ...req, auth, body: { ...req.body, mode: "none" } }, scope, budget);
+  const p = toWire({ ...req, auth, body: { ...req.body, mode: "none" } }, scope, budget);
   if (shared) shared.left = budget! - JSON.stringify(p).length;
   return {
     target: { address: p.url.trim(), tls: def.tls, insecure: settings.insecure, metadata: p.headers },
@@ -146,8 +147,6 @@ export const grpcEndSending = (id: string) => invoke<void>("grpc_end", { id });
 export const grpcCancel = (id: string) => invoke<void>("grpc_cancel", { id });
 
 // ---------- Copy as grpcurl ----------
-
-const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
 export function toGrpcurl(call: PreparedCall): string {
   const parts = ["grpcurl"];

@@ -1,12 +1,15 @@
 import "./KafkaResponse.css";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { KafkaCluster, KafkaSeek, KafkaSession, Tab, WsMessage, WsResult } from "../types";
+import { useEffect, useMemo, useState } from "react";
+import type { KafkaCluster, KafkaSeek, KafkaSession, RequestTab, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { highlightLines } from "../lib/highlight";
+import { duration, seconds } from "../lib/time";
 import { hexDump, hexPreview } from "../lib/ws";
 import { b64ToHex, recordTime, seekLabel } from "../lib/kafka";
 import { useStore } from "../store";
 import { RunBanner, RunsButton } from "./Runs";
+import { FailBox, Idle, Pending, ResponseShell } from "./StreamKit";
+import { useStickToBottom, useTicker } from "./useStream";
 import { useDismiss } from "./useDismiss";
 import {
   ArrowDown,
@@ -31,15 +34,6 @@ import {
 type Sub = "messages" | "topic";
 type Show = "all" | "in" | "out";
 
-const seconds = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(2)}s` : ms < 100_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`);
-/** 96 ms · 4.2 s · 5m 02s · 1h 03m */
-function duration(ms: number): string {
-  if (ms < 1000) return `${ms} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
-  const s = Math.floor(ms / 1000);
-  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
-  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
-}
 const num = (n: number) => n.toLocaleString("en-US").replace(/,/g, " ");
 const ACKS: Record<number, string> = { 0: "none", 1: "leader", [-1]: "all" };
 
@@ -53,56 +47,41 @@ const FAILED: Record<string, string> = {
 };
 
 /** The response side of a Kafka tab: records read and produced, and the topic's partitions. */
-export function KafkaResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
+export function KafkaResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const [sub, setSub] = useState<Sub>("messages");
   const w = tab.ws;
   // a new connection starts on its records
   useEffect(() => setSub("messages"), [w?.connId]);
 
-  const shell = (children: React.ReactNode) => (
-    <section className="response" style={{ flexGrow: grow }} aria-label="Response">
-      {children}
-    </section>
-  );
-
   if (tab.error)
-    return shell(
-      <>
-        <div className="error-box" role="alert">
-          <strong>Could not connect</strong>
-          <span className="msg">{tab.error}</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <FailBox title="Could not connect" msg={tab.error} />
+      </ResponseShell>
     );
   if (!w?.kafka)
-    return shell(
-      <>
-        <div className="res-head">
-          <RunsButton tab={tab} />
-        </div>
-        <div className="empty">
+    return (
+      <ResponseShell grow={grow}>
+        <Idle tab={tab}>
           <Plug {...icoLg} />
           <strong>Not connected</strong>
           <span>Connect reads the topic. Records you read and records you produce show up here.</span>
           <span className="why">voidHTTP reads without a consumer group and never commits offsets, so your services keep every record.</span>
-        </div>
-      </>,
+        </Idle>
+      </ResponseShell>
     );
   const k = w.kafka;
   const live = !!tab.inflightId;
   if (!k.cluster && !k.failed)
-    return shell(
-      <>
-        <div className="empty" role="status">
-          <div className="spinner" />
-          <span>Connecting to the cluster…</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <Pending label="Connecting to the cluster…" />
+      </ResponseShell>
     );
 
   const count = (w.dropped ?? 0) + w.messages.filter((m) => m.kind === "record").length;
-  return shell(
-    <>
+  return (
+    <ResponseShell grow={grow}>
       {tab.fromHistory && <RunBanner tab={tab} hint="Connect to read it again" />}
       <nav className="subtabs" aria-label="Response">
         <button type="button" className="subtab" aria-pressed={sub === "messages"} onClick={() => setSub("messages")}>
@@ -121,18 +100,13 @@ export function KafkaResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       ) : (
         <RecordList tab={tab} w={w} k={k} live={live} />
       )}
-    </>,
+    </ResponseShell>
   );
 }
 
 function StatusLine({ w, k, live }: { w: WsResult; k: KafkaSession; live: boolean }) {
-  const [, tick] = useState(0);
   // the time connected counts up
-  useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, [live]);
+  useTicker(1000, live);
   const size = w.messages.reduce((n, m) => n + (m.kind === "record" ? m.size : 0), 0);
   if (k.failed)
     return (
@@ -187,7 +161,7 @@ function thread(shown: { m: WsMessage; n: number }[], all: { m: WsMessage; n: nu
 const keyText = (m: WsMessage) => (m.key === undefined ? null : m.keyBin ? b64ToHex(m.key, 24) : m.key);
 const valueText = (m: WsMessage) => (m.valueNull ? null : m.valueBin ? hexPreview(m.data) : m.data);
 
-function RecordList({ tab, w, k, live }: { tab: Tab; w: WsResult; k: KafkaSession; live: boolean }) {
+function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: KafkaSession; live: boolean }) {
   const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearSocketMessages);
   const pause = useStore((s) => s.pauseKafka);
@@ -196,16 +170,11 @@ function RecordList({ tab, w, k, live }: { tab: Tab; w: WsResult; k: KafkaSessio
   const [only, setOnly] = useState<Set<number> | null>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Set<number>>(() => new Set());
-  const listRef = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
   const base = w.dropped ?? 0;
   const cluster = k.cluster!;
 
   // follow new records while the list is scrolled to the bottom
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [w.messages.length, w.close]);
+  const stick = useStickToBottom([w.messages.length, w.close]);
 
   const all = useMemo(() => w.messages.map((m, i) => ({ m, n: base + i + 1 })), [w.messages, base]);
   const q = query.trim().toLowerCase();
@@ -286,14 +255,7 @@ function RecordList({ tab, w, k, live }: { tab: Tab; w: WsResult; k: KafkaSessio
         </button>
       </div>
       <div className="res-body">
-        <div
-          className="stream"
-          ref={listRef}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-          }}
-        >
+        <div className="stream" {...stick}>
           <div className="smsg-sys ok">
             <Plug {...ico} />
             <span className="t">{seconds(0)}</span>
@@ -483,7 +445,7 @@ function AckRow({ n, m }: { n: number; m: WsMessage }) {
 // ---------- toolbar menus ----------
 
 /** Where reading starts: latest, earliest, the last 100, a time, or one partition at an offset. */
-function SeekMenu({ tab, k, disabled }: { tab: Tab; k: KafkaSession; disabled: boolean }) {
+function SeekMenu({ tab, k, disabled }: { tab: RequestTab; k: KafkaSession; disabled: boolean }) {
   const seek = useStore((s) => s.seekKafka);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<null | "time" | "offset">(null);
@@ -627,7 +589,7 @@ function PartitionFilter({ partitions, only, onChange }: { partitions: number[];
 
 // ---------- topic ----------
 
-function TopicView({ tab, cluster, live }: { tab: Tab; cluster: KafkaCluster; live: boolean }) {
+function TopicView({ tab, cluster, live }: { tab: RequestTab; cluster: KafkaCluster; live: boolean }) {
   const refresh = useStore((s) => s.refreshKafka);
   const host = (id: number) => cluster.brokers.find((b) => b.id === id);
   const replication = Math.max(0, ...cluster.partitions.map((p) => p.replicas.length));

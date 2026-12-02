@@ -13,6 +13,7 @@ mod script;
 mod store;
 mod sio;
 mod timing;
+mod util;
 mod ws;
 
 #[cfg(target_os = "macos")]

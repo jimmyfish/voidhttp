@@ -4,6 +4,7 @@ import { useStore } from "../store";
 import { FileUp } from "./Icon";
 import { sourceFromPath } from "../lib/files";
 import { dropTargetAt, type DropTarget } from "../lib/dropTarget";
+import { READS } from "../lib/formats";
 
 /**
  * A file dragged over the window shows where it will go; dropping it opens Import with that file, unless it is
@@ -65,7 +66,7 @@ export function DropImport() {
     <div className="xf-dropover" aria-hidden="true">
       <FileUp size={40} strokeWidth={1.5} className="ico" />
       <strong>Drop to import{project ? ` into ${project}` : ""}</strong>
-      <span>Postman · OpenAPI / Swagger · HAR · Insomnia · Bruno · Hoppscotch · voidHTTP</span>
+      <span>{READS.map((r) => r.name).join(" · ")}</span>
     </div>
   );
 }

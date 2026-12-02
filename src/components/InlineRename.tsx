@@ -2,7 +2,7 @@ import "./InlineRename.css";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import { findNode } from "../lib/model";
-import type { Tab } from "../types";
+import type { RequestTab } from "../types";
 
 /**
  * In-place rename: Enter or leaving the field saves, Escape cancels.
@@ -41,7 +41,7 @@ export function RenameField({ initial, onDone, className = "row-rename" }: { ini
 }
 
 /** Renames whatever the tab shows: its example, its saved request (tree and tab together), or just the unsaved tab. */
-function renameTab(tab: Tab, name: string) {
+function renameTab(tab: RequestTab, name: string) {
   const s = useStore.getState();
   if (tab.example) return s.renameExample(tab.example, name);
   const ref = tab.savedRef;
@@ -51,7 +51,7 @@ function renameTab(tab: Tab, name: string) {
 }
 
 /** The request's name in the pane's title row: click it to rename in place. */
-export function TitleName({ tab }: { tab: Tab }) {
+export function TitleName({ tab }: { tab: RequestTab }) {
   const [editing, setEditing] = useState(false);
   const name = tab.request.name;
   if (editing) return <RenameField className="title-rename" initial={name} onDone={(v) => (setEditing(false), v !== null && renameTab(tab, v))} />;

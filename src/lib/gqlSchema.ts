@@ -41,12 +41,12 @@ export function useGqlSchema(key: string): GqlSchemaState | undefined {
 
 export async function fetchGqlSchema(req: RequestDef, scope: VarScope, settings: Settings): Promise<GqlSchemaState> {
   const probe: RequestDef = { ...req, gql: { query: INTROSPECTION_QUERY, variables: "" } };
-  const prepared = prepare(probe, scope);
+  const prepared = prepare(probe, scope, settings);
   const key = gqlSchemaKey(prepared.url);
   put(key, { ...schemas.get(key), loading: true, error: undefined, refused: undefined });
   let next: GqlSchemaState;
   try {
-    const res = await send(prepared, settings);
+    const res = await send(prepared);
     if (res.bodyEncoding !== "utf8") throw new Error(`HTTP ${res.status}: not a JSON answer`);
     try {
       next = { schema: parseIntrospection(res.body), loadedAt: Date.now(), from: "server" };

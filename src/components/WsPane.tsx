@@ -1,45 +1,32 @@
 import "./WsPane.css";
 import { RequestTitle } from "./RequestTitle";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useStore } from "../store";
-import type { Tab, WsDef } from "../types";
+import type { RequestTab, WsDef } from "../types";
 import { defaultWs } from "../lib/ws";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { looksLikeCurl, parseCurl } from "../lib/curl";
 import { paramsFromUrl, urlWithParams } from "../lib/model";
 import { MethodMenu } from "./MethodMenu";
-import { UrlInput, type VarInfo } from "./UrlInput";
+import { UrlInput } from "./UrlInput";
 import { KVEditor } from "./KVEditor";
-import { InheritedHeaders, authCount, useLevels } from "./Inherit";
+import { HeadersSection } from "./Inherit";
+import { authCount } from "../lib/inherit";
+import type { InheritProps, PaneProps, SwitchProps } from "./paneProps";
 import { CodeArea } from "./CodeArea";
 import { Plug, Send, Unplug, WandSparkles, WrapText, ico } from "./Icon";
 
 type Section = "message" | "params" | "headers" | "auth" | "settings";
 
-interface Props {
-  tab: Tab;
-  grow: number;
-  lookup: (name: string) => VarInfo;
-  /** {{vars}} in the URL with no value */
-  missing: string[];
-  /** where the request lives, for the title row */
-  path: string;
-  /** Save and its state, shared with HTTP requests */
-  saveControls: ReactNode;
-  authEditor: ReactNode;
-  /** switch the tab to another method (HTTP or gRPC) */
-  onKind: (method: string) => void;
-}
+type Props = PaneProps & SwitchProps & InheritProps;
 
 /** The request side of a WebSocket tab: URL, Connect / Disconnect, the next message, handshake headers and settings. */
-export function WsRequestPane({ tab, grow, lookup, missing, path, saveControls, authEditor, onKind }: Props) {
+export function WsRequestPane({ tab, grow, lookup, missing, path, saveControls, authEditor, levels, onKind }: Props) {
   const [section, setSection] = useState<Section>("message");
   const update = useStore((s) => s.updateRequest);
   const st = useStore.getState(); // actions only
 
   const req = tab.request;
-  // the collection and folders it takes auth and headers from
-  const levels = useLevels(tab);
   const def: WsDef = req.ws ?? defaultWs();
   const setDef = (patch: Partial<WsDef>) => update(tab.id, { ws: { ...def, ...patch } });
   const ex = tab.example;
@@ -135,14 +122,17 @@ export function WsRequestPane({ tab, grow, lookup, missing, path, saveControls, 
             />
           )}
           {section === "headers" && (
-            <>
-              <KVEditor rows={req.headers} nameLabel="Header" addLabel="Add a header" onChange={(headers) => update(tab.id, { headers })} />
-              <InheritedHeaders levels={levels} own={req.headers} />
-              <p className="kv-note">
-                Sent with the upgrade request. <code>Host</code>, <code>Connection</code>, <code>Upgrade</code> and the{" "}
-                <code>Sec-WebSocket-Key</code> / <code>-Version</code> pair are set by the handshake.
-              </p>
-            </>
+            <HeadersSection
+              rows={req.headers}
+              levels={levels}
+              onChange={(headers) => update(tab.id, { headers })}
+              note={
+                <>
+                  Sent with the upgrade request. <code>Host</code>, <code>Connection</code>, <code>Upgrade</code> and the{" "}
+                  <code>Sec-WebSocket-Key</code> / <code>-Version</code> pair are set by the handshake.
+                </>
+              }
+            />
           )}
           {section === "auth" && authEditor}
           {section === "settings" && <SettingsEditor def={def} onChange={setDef} />}
@@ -154,7 +144,7 @@ export function WsRequestPane({ tab, grow, lookup, missing, path, saveControls, 
 
 // ---------- message ----------
 
-function MessageEditor({ tab, open }: { tab: Tab; open: boolean }) {
+function MessageEditor({ tab, open }: { tab: RequestTab; open: boolean }) {
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);

@@ -1,6 +1,7 @@
 import "./CodeArea.css";
 import { useMemo, type KeyboardEvent, type ReactNode } from "react";
 import { highlightLines } from "../lib/highlight";
+import { closerEdit, newlineEdit, type IndentEdit, type IndentLang } from "../lib/indent";
 import { toggleLineComments } from "../lib/jsonc";
 
 interface Props {
@@ -42,7 +43,37 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
     [value, json, js, graphql, xml, env, mark],
   );
 
+  const lang: IndentLang = js ? "js" : graphql ? "graphql" : xml ? "xml" : json ? "json" : "plain";
+
+  /** Replace through insertText so the edit stays on the native undo stack (⌘Z). */
+  const apply = (el: HTMLTextAreaElement, edit: IndentEdit) => {
+    el.setSelectionRange(edit.from, edit.to);
+    if (!document.execCommand("insertText", false, edit.text)) {
+      onChange(value.slice(0, edit.from) + edit.text + value.slice(edit.to));
+      requestAnimationFrame(() => el.setSelectionRange(edit.caret, edit.caret));
+      return;
+    }
+    el.setSelectionRange(edit.caret, edit.caret);
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    const plainKey = !e.metaKey && !e.ctrlKey && !e.altKey;
+    if (plainKey && e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      const el = e.currentTarget;
+      apply(el, newlineEdit(value, el.selectionStart, el.selectionEnd, lang));
+      return;
+    }
+    if (plainKey && e.key.length === 1) {
+      const el = e.currentTarget;
+      const edit = closerEdit(value, el.selectionStart, el.selectionEnd, e.key, lang);
+      if (edit) {
+        e.preventDefault();
+        apply(el, edit);
+        return;
+      }
+    }
     if ((json || js || graphql || env) && (e.metaKey || e.ctrlKey) && !e.altKey && (e.key === "/" || e.code === "Slash")) {
       e.preventDefault();
       const el = e.currentTarget;

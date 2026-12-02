@@ -1,24 +1,24 @@
 import "./RequestPane.css";
 import { RequestTitle } from "./RequestTitle";
 import { RequestSettings, ownSettings } from "./RequestSettings";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { subscribing, useStore } from "../store";
-import type { BodyMode, RequestDef, RequestScripts, Tab } from "../types";
+import { useEffect, useMemo, useState } from "react";
+import { subscribing, useScope, useStore } from "../store";
+import type { RequestSection, ScriptPhase } from "../store/paneUi";
+import type { BodyMode, RequestDef, RequestTab } from "../types";
 import { capRequest } from "../lib/formats/common";
 import { findNode, paramsFromUrl, pathTo, pathVarsFromUrl, urlWithParams } from "../lib/model";
-import { DYNAMIC, fakeReady, resolve, unresolved } from "../lib/vars";
+import { DYNAMIC, resolve, sourceOf, unresolved } from "../lib/vars";
 import { isSecretKey } from "../lib/mask";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput, type PathInfo, type VarInfo } from "./UrlInput";
-import { effectiveOptions, prepare } from "../lib/http";
-import { looksLikeCurl, parseCurl, toCurl } from "../lib/curl";
+import { looksLikeCurl, parseCurl } from "../lib/curl";
 import { KVEditor, PathVarsEditor } from "./KVEditor";
 import { BinaryBody } from "./BinaryBody";
 import { CodeArea } from "./CodeArea";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { KEYS } from "../shortcuts";
-import { ChevronDown, CircleCheck, CircleStop, CodeXml, Copy, FileCode, LoaderCircle, Radio, SendHorizontal, SlidersHorizontal, WandSparkles, WrapText, ico, icoLg } from "./Icon";
-import { OPEN_SCRIPT, SNIPPETS, hasScript, type OpenScript } from "../lib/script";
+import { CircleCheck, WandSparkles, WrapText, ico } from "./Icon";
+import { hasScript } from "../lib/script";
 import { defaultGrpc, isGrpc, looksLikeGrpcurl, parseGrpcurl } from "../lib/grpc";
 import { GrpcRequestPane } from "./GrpcPane";
 import { WsRequestPane } from "./WsPane";
@@ -32,41 +32,51 @@ import { defaultMqtt, isMqtt } from "../lib/mqtt";
 import { PubsubRequestPane } from "./PubsubPane";
 import { defaultPubsub, isPubsub } from "../lib/pubsub";
 import { defaultGql, gqlFromJson, gqlPayload, isGql } from "../lib/graphql";
-import { GqlQueryEditor, GqlSubSettings, OPEN_GQL_LINE, OPEN_GQL_SECTION, type OpenGqlLine, type OpenGqlSection } from "./GqlPane";
+import { GqlQueryEditor, GqlSubSettings } from "./GqlPane";
 import { isGqlSub } from "../lib/gqlSub";
-import { InheritedHeaders, ScriptOrder, authCount, useLevels } from "./Inherit";
+import { HeadersSection, ScriptOrder, useLevels } from "./Inherit";
+import { authCount } from "../lib/inherit";
 import { AuthEditor } from "./AuthEditor";
 import { AssertEditor } from "./AssertEditor";
+import { ScriptsEditor } from "./ScriptsEditor";
+import { SendButton } from "./SendButton";
 import { GLOBALS_ID } from "../lib/vars";
-import { OPEN_ASSERT, type OpenAssert } from "../lib/assert";
 
-type Section = "params" | "headers" | "body" | "query" | "auth" | "scripts" | "assert" | "settings";
+/** One tab of the section bar: its label, the count beside it, and when it can't be opened, why (its tooltip). */
+interface SectionTab {
+  id: RequestSection;
+  label: string;
+  count: number;
+  disabled?: string;
+}
 
-export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
-  const [picked, setSection] = useState<Section>(isGql(tab.request) ? "query" : tab.request.body.mode !== "none" ? "body" : "params");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [phase, setPhase] = useState<"pre" | "post">(hasScript(tab.request.scripts?.pre) || !hasScript(tab.request.scripts?.post) ? "pre" : "post");
-  const menuRef = useRef<HTMLDivElement>(null);
+export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
+  // the section and script open: in the store, so the response side can switch them (src/store/paneUi.ts);
+  // until something picks one, the defaults this tab had when the pane mounted
+  const [initial] = useState(() => ({
+    section: (isGql(tab.request) ? "query" : tab.request.body.mode !== "none" ? "body" : "params") as RequestSection,
+    phase: (hasScript(tab.request.scripts?.pre) || !hasScript(tab.request.scripts?.post) ? "pre" : "post") as ScriptPhase,
+  }));
+  const ui = useStore((s) => s.paneUi[tab.id]);
+  const picked = ui?.section ?? initial.section;
+  const phase = ui?.phase ?? initial.phase;
   const update = useStore((s) => s.updateRequest);
-  const scopeFor = useStore((s) => s.scopeFor);
-  // re-render when variables change so the unresolved hint and the address bar stay correct
-  const activeEnvId = useStore((s) => s.activeEnvironmentId);
-  const environments = useStore((s) => s.environments);
-  const globals = useStore((s) => s.globals);
-  const appGlobals = useStore((s) => s.appGlobals);
-  const appEnvironments = useStore((s) => s.appEnvironments);
+  // re-renders when variables change so the unresolved hint and the address bar stay correct; `varCol` is the
+  // collection they come from (an example tab has no savedRef: the collection that holds the example)
+  const { scope, layers, env, col: varCol } = useScope(tab.id);
   const collections = useStore((s) => s.collections);
   const st = useStore.getState(); // actions only
+  const setSection = (s: RequestSection) => st.openSection(tab.id, s);
+  const setPhase = (p: ScriptPhase) => st.openSection(tab.id, "scripts", { phase: p });
+  // a pane mounted again (another tab, then back) starts on its defaults, as before the section lived in the store
+  useEffect(() => () => useStore.getState().forgetPane(tab.id), [tab.id]);
 
   const req = tab.request;
   const gql = isGql(req);
-  // a subscription goes over a WebSocket: Subscribe instead of Send; `live` once its socket is connecting or open
+  // a subscription goes over a WebSocket; `live` once its socket is connecting or open
   const subOp = gql && isGqlSub(req);
   const live = subscribing(tab);
-  // GraphQL's Query takes Body's place, both ways when the method changes; a subscription has no Assert
-  const section: Section = gql ? (picked === "body" || (picked === "assert" && subOp) ? "query" : picked) : picked === "query" ? "body" : picked;
   const set = (patch: Parameters<typeof update>[1]) => update(tab.id, patch);
-  const scope = scopeFor(tab.id);
   const missing = unresolved(req.url, scope);
   const loading = !!tab.inflightId;
   // an example is a saved record: shown read-only, never sent
@@ -79,27 +89,13 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
   const exCol = ex && collections.find((c) => c.id === ex.collectionId);
   const exNode = exCol ? findNode(exCol.children, ex.nodeId) : undefined;
   const exPath = exCol && exNode ? [exCol.name, ...(pathTo(exCol.children, ex.nodeId) ?? []), exNode.name].join(" / ") : "Request deleted";
-  // the collection and folders it inherits auth, headers and scripts from
+  // the collection and folders it inherits auth, headers and scripts from; computed here once for every pane
   const levels = useLevels(tab);
   const inherit = { levels, self: "this request", saved };
   const authEditor = <AuthEditor auth={req.auth} onChange={(auth) => set({ auth })} inherit={inherit} tabId={tab.id} method={req.method} />;
 
-  // where a {{name}} in the address bar gets its value; the environment overrides the collection, the collection the
-  // project's globals, those the globals every project shares
-  const env = environments.find((e) => e.id === activeEnvId) ?? appEnvironments.find((e) => e.id === activeEnvId);
-  // an example tab has no savedRef: its variables come from the collection that holds the example
-  const varCol = col || exCol || undefined;
   // once per name per render: the address bar asks for every {{token}}, and a URL may repeat one many times
   const looked = new Map<string, VarInfo>();
-  const byName = (vars: { enabled: boolean; key: string; value: string }[] | undefined) => {
-    const m = new Map<string, { enabled: boolean; key: string; value: string }>();
-    for (const v of vars ?? []) if (v.enabled && !m.has(v.key)) m.set(v.key, v);
-    return m;
-  };
-  let envVars: ReturnType<typeof byName> | undefined;
-  let colVars: ReturnType<typeof byName> | undefined;
-  let globVars: ReturnType<typeof byName> | undefined;
-  let appVars: ReturnType<typeof byName> | undefined;
   const lookup = (name: string): VarInfo => {
     const known = looked.get(name);
     if (known) return known;
@@ -108,20 +104,15 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
     return info;
   };
   const lookupOnce = (name: string): VarInfo => {
-    envVars ??= byName(env?.variables);
-    colVars ??= byName(varCol?.variables);
-    globVars ??= byName(globals);
-    appVars ??= byName(appGlobals);
-    const hit = envVars.get(name);
-    const colHit = colVars.get(name);
-    const globHit = globVars.get(name);
-    const v = hit ?? colHit ?? globHit ?? appVars.get(name);
+    // where a {{name}} in the address bar gets its value; the environment overrides the collection, the collection the
+    // project's globals, those the globals every project shares
+    const hit = sourceOf(name, layers);
     // a tooltip shows the value: a small budget keeps a variable that grows on expansion cheap
-    if (v)
+    if (hit)
       return {
         kind: "value",
-        value: resolve(v.value, scope, 0, 1 << 12),
-        source: hit ? env!.name : colHit ? `Collection · ${varCol?.name}` : globHit ? "Globals" : "Globals · All projects",
+        value: resolve(hit.v.value, scope, 0, 1 << 12),
+        source: hit.layer.source,
         secret: isSecretKey(name),
       };
     if (DYNAMIC.includes(name)) return { kind: "dynamic" };
@@ -142,58 +133,6 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
     onSet: () => setSection("params"),
   });
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", close);
-    };
-  }, [menuOpen]);
-
-  useEffect(() => {
-    const open = (e: Event) => {
-      const d = (e as CustomEvent<OpenScript>).detail;
-      if (d.tabId !== tab.id) return;
-      setSection("scripts");
-      setPhase(d.src);
-    };
-    const openQuery = (e: Event) => (e as CustomEvent<OpenGqlLine>).detail.tabId === tab.id && setSection("query");
-    const openAssert = (e: Event) => (e as CustomEvent<OpenAssert>).detail.tabId === tab.id && setSection("assert");
-    window.addEventListener(OPEN_SCRIPT, open);
-    window.addEventListener(OPEN_GQL_LINE, openQuery);
-    const openSection = (e: Event) => {
-      const d = (e as CustomEvent<OpenGqlSection>).detail;
-      if (d.tabId === tab.id) setSection(d.section);
-    };
-    window.addEventListener(OPEN_ASSERT, openAssert);
-    window.addEventListener(OPEN_GQL_SECTION, openSection);
-    return () => {
-      window.removeEventListener(OPEN_GQL_SECTION, openSection);
-      window.removeEventListener(OPEN_SCRIPT, open);
-      window.removeEventListener(OPEN_GQL_LINE, openQuery);
-      window.removeEventListener(OPEN_ASSERT, openAssert);
-    };
-  }, [tab.id]);
-
-  const copyCurl = async () => {
-    setMenuOpen(false);
-    try {
-      const scope = scopeFor(tab.id);
-      const sent = st.effectiveRequest(tab.id, req);
-      await fakeReady(sent, scope);
-      // a token already in hand goes in; Copy never starts a sign-in
-      const p = prepare(await st.authorize(tab.id, sent, { scope, fetch: false }), scope);
-      await navigator.clipboard.writeText(toCurl(p, effectiveOptions(p.options, useStore.getState().settings)));
-      st.notify("cURL copied to clipboard");
-    } catch (e) {
-      st.notify(`Copy failed: ${e}`);
-    }
-  };
   const removeExample = () =>
     ex &&
     st.openModal({
@@ -243,59 +182,34 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
                 ? set({ method: "PUBSUB", pubsub: req.pubsub ?? defaultPubsub(), body: { ...req.body, mode: req.body.mode === "text" ? "text" : "json" } })
                 : set({ method: m });
 
-  if (isGrpc(req))
-    return (
-      <GrpcRequestPane
-        tab={tab}
-        grow={grow}
-        lookup={lookup}
-        missing={missing}
-        path={titlePath}
-        saveControls={saveControls}
-        authEditor={authEditor}
-      />
-    );
-
-  if (isWs(req))
-    return (
-      <WsRequestPane
-        tab={tab}
-        grow={grow}
-        lookup={lookup}
-        missing={missing}
-        path={titlePath}
-        saveControls={saveControls}
-        authEditor={authEditor}
-        onKind={pickMethod}
-      />
-    );
-
-  if (isMqtt(req))
-    return <MqttRequestPane tab={tab} grow={grow} lookup={lookup} missing={missing} path={titlePath} saveControls={saveControls} onKind={pickMethod} />;
-
-  if (isPubsub(req))
-    return <PubsubRequestPane tab={tab} grow={grow} lookup={lookup} missing={missing} path={titlePath} saveControls={saveControls} onKind={pickMethod} />;
-
-  if (isKafka(req))
-    return <KafkaRequestPane tab={tab} grow={grow} lookup={lookup} missing={missing} path={titlePath} saveControls={saveControls} onKind={pickMethod} />;
-
-  if (isSio(req))
-    return (
-      <SioRequestPane
-        tab={tab}
-        grow={grow}
-        lookup={lookup}
-        missing={missing}
-        path={titlePath}
-        saveControls={saveControls}
-        authEditor={authEditor}
-        onKind={pickMethod}
-      />
-    );
+  // what every protocol's pane gets; the ones that inherit auth and headers also get the editor and the levels
+  const pane = { tab, grow, lookup, missing, path: titlePath, saveControls };
+  if (isGrpc(req)) return <GrpcRequestPane {...pane} authEditor={authEditor} levels={levels} />;
+  if (isWs(req)) return <WsRequestPane {...pane} authEditor={authEditor} levels={levels} onKind={pickMethod} />;
+  if (isMqtt(req)) return <MqttRequestPane {...pane} onKind={pickMethod} />;
+  if (isPubsub(req)) return <PubsubRequestPane {...pane} onKind={pickMethod} />;
+  if (isKafka(req)) return <KafkaRequestPane {...pane} onKind={pickMethod} />;
+  if (isSio(req)) return <SioRequestPane {...pane} authEditor={authEditor} levels={levels} onKind={pickMethod} />;
 
   const n = (count: number) => (count ? <span className="n">{count}</span> : null);
-  const enabledParams = req.params.filter((p) => p.enabled && p.key).length + pathRows.filter((p) => p.value).length;
-  const enabledHeaders = req.headers.filter((h) => h.enabled && h.key).length;
+  // GraphQL's Query takes Body's place; a subscription has no Assert (greyed, the reason in its tooltip)
+  const sections: SectionTab[] = [
+    ...(gql ? [{ id: "query" as const, label: "Query", count: 0 }] : []),
+    { id: "params", label: "Params", count: req.params.filter((p) => p.enabled && p.key).length + pathRows.filter((p) => p.value).length },
+    ...(gql ? [] : [{ id: "body" as const, label: "Body", count: req.body.mode !== "none" ? 1 : 0 }]),
+    { id: "headers", label: "Headers", count: req.headers.filter((h) => h.enabled && h.key).length },
+    { id: "auth", label: "Auth", count: authCount(levels, req.auth, req.method) },
+    { id: "scripts", label: "Scripts", count: Number(hasScript(req.scripts?.pre)) + Number(hasScript(req.scripts?.post)) },
+    {
+      id: "assert",
+      label: "Assert",
+      count: req.assertions?.filter((a) => a.enabled).length ?? 0,
+      disabled: subOp ? "Assertions check one response. A subscription has a stream of events, so they don't run here." : undefined,
+    },
+    { id: "settings", label: "Settings", count: ownSettings(req.options) },
+  ];
+  // a section this kind has no tab for (Body after switching to GraphQL, Query after leaving it) falls back to its stand-in
+  const section: RequestSection = sections.some((x) => x.id === picked && !x.disabled) ? picked : gql ? "query" : "body";
 
   return (
     <div className="req-pane" style={{ flexGrow: grow }}>
@@ -352,93 +266,8 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
           <button type="button" className="btn" onClick={removeExample}>
             Delete
           </button>
-        ) : live || (subOp && loading) ? (
-          // Cancel while the scripts run or the socket opens, Unsubscribe once the server acknowledged
-          <button type="submit" className="btn ws-disconnect" aria-busy={tab.ws?.gql?.ackMs === undefined || undefined}>
-            <CircleStop {...ico} />
-            {tab.ws?.gql?.ackMs !== undefined ? "Unsubscribe" : "Cancel"}
-          </button>
-        ) : subOp ? (
-          <button type="submit" className="btn btn--primary ws-connect" title={`Subscribe  ${KEYS.send}`}>
-            <Radio {...ico} />
-            Subscribe
-          </button>
-        ) : loading ? (
-          // the slot keeps Send's width, so Save never moves while a request is out
-          <div className="send-slot">
-            <button type="submit" className="btn btn--danger btn--send btn--cancel" aria-busy="true" title={`Cancel  ${KEYS.cancel}`}>
-              <LoaderCircle {...ico} className="ico send-spin" />
-              <span>Cancel</span>
-              <span className="send-kbd" aria-hidden="true">
-                {KEYS.cancel}
-              </span>
-            </button>
-          </div>
         ) : (
-          <div className="send-slot">
-            <div className="joined send-group" ref={menuRef}>
-              {/* the label and its shortcut inside the button, as ypacapy's Run */}
-              <button type="submit" className="btn btn--primary btn--send" title={`Send  ${KEYS.send}`}>
-                <span>Send</span>
-                <span className="send-kbd" aria-hidden="true">
-                  {KEYS.send}
-                </span>
-              </button>
-              <button
-                type="button"
-                className="btn btn--primary joined-tail"
-                aria-label="More send options"
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen(!menuOpen)}
-              >
-                <ChevronDown {...ico} />
-              </button>
-              {menuOpen && (
-                <div className="menu" role="menu" aria-label="Send options">
-                  {(hasScript(req.scripts?.pre) || hasScript(req.scripts?.post)) && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        st.sendTab(tab.id, { skipScripts: true });
-                      }}
-                    >
-                      <SendHorizontal {...ico} />
-                      Send without scripts
-                    </button>
-                  )}
-                  <button type="button" role="menuitem" onClick={copyCurl}>
-                    <Copy {...ico} />
-                    Copy as cURL
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      st.openModal({ kind: "code", tabId: tab.id });
-                    }}
-                  >
-                    <CodeXml {...ico} />
-                    Generate code…
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setSection("settings");
-                    }}
-                  >
-                    <SlidersHorizontal {...ico} />
-                    Request settings
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
+          <SendButton tab={tab} onSettings={() => setSection("settings")} />
         )}
 
         {saveControls}
@@ -447,24 +276,18 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
       <RequestTitle tab={tab} path={titlePath} missing={missing} />
 
       <nav className="subtabs" aria-label="Request">
-        {((gql ? ["query", "params", "headers", "auth", "scripts", "assert", "settings"] : ["params", "body", "headers", "auth", "scripts", "assert", "settings"]) as Section[]).map((s) => (
+        {sections.map((s) => (
           <button
-            key={s}
+            key={s.id}
             type="button"
-            className={`subtab${s === "assert" && subOp ? " gsub-off" : ""}`}
-            aria-pressed={section === s}
-            aria-disabled={(s === "assert" && subOp) || undefined}
-            title={s === "assert" && subOp ? "Assertions check one response. A subscription has a stream of events, so they don't run here." : undefined}
-            onClick={() => !(s === "assert" && subOp) && setSection(s)}
+            className={`subtab${s.disabled ? " gsub-off" : ""}`}
+            aria-pressed={section === s.id}
+            aria-disabled={!!s.disabled || undefined}
+            title={s.disabled}
+            onClick={() => !s.disabled && setSection(s.id)}
           >
-            {s[0].toUpperCase() + s.slice(1)}
-            {s === "params" && n(enabledParams)}
-            {s === "body" && n(req.body.mode !== "none" ? 1 : 0)}
-            {s === "headers" && n(enabledHeaders)}
-            {s === "auth" && n(authCount(levels, req.auth, req.method))}
-            {s === "scripts" && n(Number(hasScript(req.scripts?.pre)) + Number(hasScript(req.scripts?.post)))}
-            {s === "assert" && n(req.assertions?.filter((a) => a.enabled).length ?? 0)}
-            {s === "settings" && n(ownSettings(req.options))}
+            {s.label}
+            {n(s.count)}
           </button>
         ))}
       </nav>
@@ -493,12 +316,7 @@ export function RequestPane({ tab, grow }: { tab: Tab; grow: number }) {
               </p>
             </>
           )}
-          {section === "headers" && (
-            <>
-              <KVEditor rows={req.headers} nameLabel="Header" addLabel="Add a header" onChange={(headers) => set({ headers })} />
-              <InheritedHeaders levels={levels} own={req.headers} />
-            </>
-          )}
+          {section === "headers" && <HeadersSection rows={req.headers} levels={levels} onChange={(headers) => set({ headers })} />}
           {section === "body" && <BodyEditor tab={tab} />}
           {section === "query" && <GqlQueryEditor tab={tab} />}
           {section === "auth" && authEditor}
@@ -538,7 +356,7 @@ const BODY_MODES: { mode: BodyMode; label: string }[] = [
   { mode: "binary", label: "binary" },
 ];
 
-function BodyEditor({ tab }: { tab: Tab }) {
+function BodyEditor({ tab }: { tab: RequestTab }) {
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -605,148 +423,6 @@ function BodyEditor({ tab }: { tab: Tab }) {
         />
       )}
       {body.mode === "none" && <p className="muted">This request has no body.</p>}
-    </>
-  );
-}
-
-const SCRIPT_TEXT = {
-  pre: {
-    label: "Pre-request script",
-    empty: "No pre-request script",
-    what: (
-      <>
-        Runs before Send. Change the request with <code>pm.request</code>, or set values with <code>pm.environment.set</code>.
-      </>
-    ),
-  },
-  post: {
-    label: "Post-response script",
-    empty: "No post-response script",
-    what: (
-      <>
-        Runs after the response arrives. Check it with <code>pm.test</code>, or save values with <code>pm.environment.set</code>.
-      </>
-    ),
-  },
-};
-
-/** Pre-request and post-response scripts of a request, or of a collection or folder (run around each request in it). */
-export function ScriptsEditor({
-  scripts,
-  onChange,
-  phase,
-  setPhase,
-  mark,
-  order,
-  hint,
-}: {
-  scripts: RequestScripts;
-  onChange: (s: RequestScripts) => void;
-  phase: "pre" | "post";
-  setPhase: (p: "pre" | "post") => void;
-  /** a line to mark as the one the last run failed on */
-  mark?: number;
-  /** above the editor: the order the levels' scripts run in */
-  order?: ReactNode;
-  /** in place of the line under the editor */
-  hint?: ReactNode;
-}) {
-  const runScripts = useStore((s) => s.settings.runScripts !== false);
-  const envName = useStore((s) => (s.environments.find((e) => e.id === s.activeEnvironmentId) ?? s.appEnvironments.find((e) => e.id === s.activeEnvironmentId))?.name);
-  const openModal = useStore((s) => s.openModal);
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const code = scripts[phase] ?? "";
-  const set = (v: string) => onChange({ ...scripts, [phase]: v });
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", close);
-    };
-  }, [open]);
-
-  const insert = (snippet: string) => {
-    set(code.trim() ? `${code.replace(/\s*$/, "")}\n\n${snippet}\n` : `${snippet}\n`);
-    setOpen(false);
-  };
-  const groups = SNIPPETS.map((g) => ({ ...g, items: g.items.filter((i) => !i.only || i.only === phase) })).filter((g) => g.items.length);
-  const t = SCRIPT_TEXT[phase];
-
-  return (
-    <>
-      <div className="script-head">
-        <div className="seg" role="group" aria-label="When it runs">
-          {(["pre", "post"] as const).map((p) => (
-            <button key={p} type="button" aria-pressed={phase === p} onClick={() => setPhase(p)}>
-              {p === "pre" ? "Pre-request" : "Post-response"}
-              {hasScript(scripts[p]) && <span className="has" role="img" aria-label="has a script" />}
-            </button>
-          ))}
-        </div>
-        <div className="snip-wrap push" ref={ref}>
-          <button type="button" className="btn btn--quiet" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-            Snippets
-            <ChevronDown {...ico} />
-          </button>
-          {open && (
-            <div className="menu snip-menu" role="menu" aria-label="Snippets">
-              {groups.map((g, i) => (
-                <div key={g.group} role="group" aria-label={g.group}>
-                  {i > 0 && <hr />}
-                  <div className="grp">{g.group}</div>
-                  {g.items.map((s) => (
-                    <button key={s.label} type="button" role="menuitem" onClick={() => insert(s.code)}>
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-      {order}
-      <CodeArea
-        value={code}
-        js
-        mark={mark}
-        label={t.label}
-        onChange={set}
-        empty={
-          <>
-            <FileCode {...icoLg} />
-            <strong>{t.empty}</strong>
-            <span>{t.what}</span>
-            <span>Start from Snippets, or type here.</span>
-          </>
-        }
-      />
-      {runScripts ? (
-        hint ?? <span className="script-hint">
-          {phase === "pre" ? (
-            <>
-              Runs before Send. Changes to <code>pm.request</code> go on the wire; <code>pm.environment.set</code>{" "}
-              {envName ? <>writes to {envName}.</> : <>needs an environment.</>}
-            </>
-          ) : (
-            "Runs after the response arrives. Results show in the Tests and Console tabs."
-          )}
-        </span>
-      ) : (
-        <span className="script-hint">
-          Scripts are off.{" "}
-          <button type="button" className="link" onClick={() => openModal({ kind: "settings", section: "requests" })}>
-            Turn them on in Settings
-          </button>
-        </span>
-      )}
     </>
   );
 }

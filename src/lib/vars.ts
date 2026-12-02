@@ -1,4 +1,4 @@
-import type { KV } from "../types";
+import type { Collection, Environment, KV } from "../types";
 import { uid } from "./model";
 import { FAKE_NAMES } from "./fakeNames";
 
@@ -19,6 +19,58 @@ export function buildScope(...layers: (KV[] | undefined)[]): VarScope {
     for (const v of layer ?? []) if (v.enabled && v.key) scope.set(v.key, v.value);
   }
   return scope;
+}
+
+/** Where a request's variables come from: the project's own and the ones every project shares. */
+export interface VarSources {
+  appGlobals: KV[];
+  appEnvironments: Environment[];
+  globals: KV[];
+  environments: Environment[];
+  collections: Collection[];
+}
+
+/** The environment `id` names: one of the project's own, or one every project shares. */
+export const envOf = (src: Pick<VarSources, "environments" | "appEnvironments">, id: string | null | undefined): Environment | undefined =>
+  id ? (src.environments.find((e) => e.id === id) ?? src.appEnvironments.find((e) => e.id === id)) : undefined;
+
+/** One layer of variables, named as the address bar's tooltip says where a value came from. */
+export interface VarLayer {
+  source: string;
+  vars: KV[] | undefined;
+}
+
+/** A tab's variables: the collection and environment they come from, the layers lowest first, and the scope they make. */
+export interface VarContext {
+  col?: Collection;
+  env?: Environment;
+  layers: VarLayer[];
+  scope: VarScope;
+}
+
+/**
+ * The variables of collection `colId` under environment `envId`, lowest first: the globals every project shares,
+ * the project's globals, the collection's, the environment's. Each overrides the ones before it.
+ */
+export function varContext(src: VarSources, colId: string | undefined, envId: string | null | undefined): VarContext {
+  const col = colId ? src.collections.find((c) => c.id === colId) : undefined;
+  const env = envOf(src, envId);
+  const layers: VarLayer[] = [
+    { source: "Globals · All projects", vars: src.appGlobals },
+    { source: "Globals", vars: src.globals },
+    { source: `Collection · ${col?.name}`, vars: col?.variables },
+    { source: env?.name ?? "", vars: env?.variables },
+  ];
+  return { col, env, layers, scope: buildScope(...layers.map((l) => l.vars)) };
+}
+
+/** The layer that gives `name` its value (the last one that has it on) and its row there; the row is the first with that name. */
+export function sourceOf(name: string, layers: VarLayer[]): { layer: VarLayer; v: KV } | undefined {
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const v = layers[i].vars?.find((x) => x.enabled && x.key === name);
+    if (v) return { layer: layers[i], v };
+  }
+  return undefined;
 }
 
 export const DYNAMIC: readonly string[] = ["$guid", "$randomUUID", "$timestamp", "$isoTimestamp", "$randomInt", ...FAKE_NAMES];
@@ -100,6 +152,9 @@ export function resolveWithin(input: string, scope: VarScope, budget: Budget, de
   });
   return out === input ? out : resolveWithin(out, scope, budget, depth + 1);
 }
+
+/** A value that is only a variable reference carries no secret. */
+export const isVarRef = (v: string) => /^\s*\{\{[^}]+\}\}\s*$/.test(v);
 
 export function unresolved(input: string, scope: VarScope): string[] {
   const missing = new Set<string>();

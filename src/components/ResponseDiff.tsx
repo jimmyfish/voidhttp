@@ -1,24 +1,17 @@
 import "./ResponseDiff.css";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { Collection, CompareRef, Example, GrpcResult, HistoryEntry, HttpResponse, Tab } from "../types";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { CompareRef, GrpcResult, RequestTab } from "../types";
 import { subscribing, useStore } from "../store";
-import { findNode, formatBytes } from "../lib/model";
+import { formatBytes } from "../lib/model";
 import { isGrpc } from "../lib/grpc";
-import { isSocket } from "../lib/sio";
-import { isKafka } from "../lib/kafka";
-import { isMqtt } from "../lib/mqtt";
-import { isPubsub } from "../lib/pubsub";
-import { isGqlSub } from "../lib/gqlSub";
-import { alignKeys, blocks, diffLines, diffPairs, tokens, wordMarks, type Block, type DiffOp, type PairDiff } from "../lib/diff";
+import { isStreaming } from "../lib/kinds";
+import { blocks, diffPairs, tokens, wordMarks, type Block, type DiffOp, type PairDiff } from "../lib/diff";
+import { bodyDiff, examplesOf, exampleSide, exampleStatus, grpcSide, httpSide, runOk, statusOk, type Side } from "../lib/compare";
 import { isEditable, KEYS } from "../shortcuts";
-import { RunsButton, useAnchoredMenu, useRuns } from "./Runs";
+import { RunBanner, RunsButton, useAnchoredMenu, useRuns } from "./Runs";
 import { when } from "./ResponseBody";
 import { Bookmark, ChevronDown, ChevronUp, ChevronsUpDown, Equal, GitCompareArrows, HistoryIcon, X, ico } from "./Icon";
 
-type Pair = { key: string; value: string };
-
-/** Bodies longer than this are compared whole (same or not), not line by line. */
-const LINE_DIFF_LIMIT = 512 * 1024;
 /** At most this many diff rows are drawn; the rest is summed up in one line. */
 const MAX_ROWS = 4000;
 
@@ -26,89 +19,58 @@ const MAX_ROWS = 4000;
  * Only static responses compare: HTTP, GraphQL (not subscriptions) and ended unary gRPC calls.
  * Anything live (streams, sockets, Kafka, MQTT, Pub/Sub) does not, and neither does an example tab.
  */
-export function canCompare(tab: Tab): boolean {
+export function canCompare(tab: RequestTab): boolean {
   const r = tab.request;
-  if (tab.example || tab.settings) return false;
-  if (isSocket(r) || isKafka(r) || isMqtt(r) || isPubsub(r) || isGqlSub(r) || subscribing(tab)) return false;
+  if (tab.example) return false;
+  if (isStreaming(r) || subscribing(tab)) return false;
   if (isGrpc(r)) return tab.grpc?.stream === "unary" && !!tab.grpc.end;
   return true;
 }
 
-/** One side of a comparison, read from an HTTP response or an ended unary gRPC call. */
-export interface Side {
-  status: number;
-  statusText: string;
-  ok: boolean;
-  elapsedMs?: number;
-  size?: number;
-  contentType: string;
-  /** undefined: the body was over the history limit and was not kept */
-  body?: string;
-  binary: boolean;
-  /** HTTP: [headers]; gRPC: [metadata, trailers] */
-  groups: Pair[][];
+/**
+ * A static response's pane, or the comparison with the picked run or example in its place.
+ * No `side` (nothing to compare yet) keeps the response; the history banner offers Compare either way.
+ */
+export function Comparable({
+  tab,
+  side,
+  labels,
+  meta,
+  hint,
+  children,
+}: {
+  tab: RequestTab;
+  side: Side | null;
+  labels: { body: string; groups: string[] };
+  /** the status line of the shown response, for the comparison's tab row */
+  meta: ReactNode;
+  /** the history banner's hint, e.g. "Send to get a fresh response" */
+  hint: string;
+  children: ReactNode;
+}) {
+  const can = canCompare(tab);
+  if (tab.compare && side && can)
+    return (
+      <>
+        {tab.fromHistory && <RunBanner tab={tab} hint={hint} compare />}
+        <CompareView tab={tab} current={side} labels={labels} meta={meta} />
+      </>
+    );
+  return (
+    <>
+      {tab.fromHistory && <RunBanner tab={tab} hint={hint} compare={can} />}
+      {children}
+    </>
+  );
 }
 
-export function httpSide(res: HttpResponse, dropped = false): Side {
-  return {
-    status: res.status,
-    statusText: res.statusText,
-    ok: res.status < 400,
-    elapsedMs: res.elapsedMs,
-    size: res.size,
-    contentType: res.headers.find((h) => h.key.toLowerCase() === "content-type")?.value ?? "",
-    body: dropped ? undefined : res.body,
-    binary: res.bodyEncoding === "base64",
-    groups: [res.headers],
-  };
+/** The Compare button in a body's tools, while the tab's response can compare. */
+export function CompareButton({ tab }: { tab: RequestTab }) {
+  return canCompare(tab) ? <ComparePicker tab={tab} /> : null;
 }
-
-/** A unary call's reply, or its error status as JSON (as the pane shows it); null for a stream or a call still running. */
-export function grpcSide(g: GrpcResult, dropped = false): Side | null {
-  const end = g.end;
-  if (!end || g.stream !== "unary") return null;
-  const reply = [...g.messages].reverse().find((m) => m.dir === "in");
-  let details: unknown;
-  try {
-    details = end.details ? JSON.parse(end.details) : undefined;
-  } catch {
-    details = end.details;
-  }
-  const body =
-    end.code !== 0
-      ? JSON.stringify({ code: end.code, status: end.status, message: end.message, ...(details !== undefined && { details }) })
-      : reply
-        ? reply.json
-        : dropped
-          ? undefined
-          : "";
-  return {
-    status: end.code,
-    statusText: end.status,
-    ok: end.code === 0,
-    elapsedMs: end.elapsedMs,
-    size: g.messages.filter((m) => m.dir === "in").reduce((n, m) => n + m.size, 0),
-    contentType: "application/json",
-    body,
-    binary: false,
-    groups: [g.headers, end.trailers],
-  };
-}
-
-/** The saved examples of the tab's request. */
-function examplesOf(collections: Collection[], tab: Tab): Example[] {
-  const ref = tab.savedRef;
-  const col = ref && collections.find((c) => c.id === ref.collectionId);
-  const node = col && findNode(col.children, ref.nodeId);
-  return node?.type === "request" ? (node.examples ?? []) : [];
-}
-
-const exampleSide = (ex: Example): Side | null => (ex.grpc ? grpcSide(ex.grpc) : ex.response ? httpSide(ex.response) : null);
-const exampleStatus = (ex: Example) => (ex.grpc ? ex.grpc.end?.code : ex.response?.status);
-const runOk = (h: HistoryEntry) => h.status !== undefined && (isGrpc(h.request) ? h.status === 0 : h.status < 400);
 
 /** What the tab compares with: its name, and the response once loaded (null: gone or unreadable). */
-function useBase(tab: Tab, ref: CompareRef): { label: string; long: string; side?: Side | null } {
+function useBase(tab: RequestTab, ref: CompareRef): { label: string; long: string; side?: Side | null } {
   const entry = useStore((s) => (ref.kind === "run" ? s.history.find((h) => h.id === ref.id) : undefined));
   const example = useStore((s) => (ref.kind === "example" ? examplesOf(s.collections, tab).find((e) => e.id === ref.id) : undefined));
   const historyResponse = useStore((s) => s.historyResponse);
@@ -137,7 +99,7 @@ function useBase(tab: Tab, ref: CompareRef): { label: string; long: string; side
 }
 
 /** The Compare button in the body tools, or the pill in the comparison strip: a menu of runs and examples. */
-export function ComparePicker({ tab, pill }: { tab: Tab; pill?: { label: string; status?: number; ok: boolean; example: boolean } }) {
+export function ComparePicker({ tab, pill }: { tab: RequestTab; pill?: { label: string; status?: number; ok: boolean; example: boolean } }) {
   const { runs, current } = useRuns(tab);
   const examples = useStore((s) => examplesOf(s.collections, tab));
   const setCompare = useStore((s) => s.setCompare);
@@ -211,7 +173,7 @@ export function ComparePicker({ tab, pill }: { tab: Tab; pill?: { label: string;
               )}
               {examples.map((ex) => {
                 const st = exampleStatus(ex);
-                const ok = st !== undefined && (ex.grpc ? st === 0 : st < 400);
+                const ok = st !== undefined && statusOk(st, !!ex.grpc);
                 return (
                   <button key={ex.id} type="button" role="menuitemradio" aria-checked={on?.kind === "example" && on.id === ex.id} onClick={() => pick({ kind: "example", id: ex.id })}>
                     <Bookmark {...ico} />
@@ -228,39 +190,6 @@ export function ComparePicker({ tab, pill }: { tab: Tab; pill?: { label: string;
   );
 }
 
-type BodyDiff =
-  | { kind: "wait" }
-  | { kind: "gone" }
-  | { kind: "dropped"; base: boolean }
-  | { kind: "whole"; same: boolean; binary: boolean }
-  | { kind: "lines"; ops: DiffOp[]; json: boolean; add: number; del: number };
-
-const parseJson = (body: string, contentType: string): { value: unknown } | null => {
-  if (!/json/i.test(contentType) && !/^\s*[[{]/.test(body)) return null;
-  try {
-    return { value: JSON.parse(body) };
-  } catch {
-    return null;
-  }
-};
-
-function bodyDiff(base: Side | null | undefined, cur: Side, ignoreOrder: boolean): BodyDiff {
-  if (base === undefined) return { kind: "wait" };
-  if (base === null) return { kind: "gone" };
-  if (base.body === undefined || cur.body === undefined) return { kind: "dropped", base: base.body === undefined };
-  if (base.binary || cur.binary) return { kind: "whole", same: base.binary === cur.binary && base.body === cur.body, binary: true };
-  if (base.body.length > LINE_DIFF_LIMIT || cur.body.length > LINE_DIFF_LIMIT) return { kind: "whole", same: base.body === cur.body, binary: false };
-  const a = parseJson(base.body, base.contentType);
-  const b = parseJson(cur.body, cur.contentType);
-  const json = !!a && !!b;
-  const lines = (s: string) => s.replace(/\r\n?/g, "\n").split("\n");
-  const ops =
-    a && b
-      ? diffLines(JSON.stringify(ignoreOrder ? alignKeys(a.value, b.value) : a.value, null, 2).split("\n"), JSON.stringify(b.value, null, 2).split("\n"))
-      : diffLines(base.body ? lines(base.body) : [], cur.body ? lines(cur.body) : []);
-  return { kind: "lines", ops, json, add: ops.filter((o) => o.t === "+").length, del: ops.filter((o) => o.t === "-").length };
-}
-
 /**
  * The response pane while comparing: which response this one is compared with, then Body (or Message) and the
  * header groups as tabs whose counts are changes, a unified or side-by-side line diff, and the headers that differ.
@@ -271,7 +200,7 @@ export function CompareView({
   labels,
   meta,
 }: {
-  tab: Tab;
+  tab: RequestTab;
   current: Side;
   /** the body tab's name and each header group's, e.g. Body + [Headers], Message + [Metadata, Trailers] */
   labels: { body: string; groups: string[] };

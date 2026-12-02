@@ -1,8 +1,10 @@
 import type { Prepared } from "./http";
 import type { Auth, KV, MultipartField, RequestBody, RequestDef, RequestOptions } from "../types";
 import { kv, paramsFromUrl } from "./model";
+import { shellQuote as q } from "./shell";
 
-const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+/** NTLM's user as curl, HTTPie and requests_ntlm take it: `DOMAIN\user`, or the bare user when no domain is set. */
+export const ntlmUser = (a: { domain: string; username: string }) => `${a.domain ? `${a.domain}\\` : ""}${a.username}`;
 
 /** `o`: the timeout, redirects and TLS check the send would use, as -L, -k and --max-time. */
 export function toCurl(p: Prepared, o?: Required<RequestOptions>): string {
@@ -14,7 +16,7 @@ export function toCurl(p: Prepared, o?: Required<RequestOptions>): string {
   // what the engine applies itself, in curl's own words
   const a = p.auth;
   if (a?.type === "digest") parts.push("--digest", `-u ${q(`${a.username}:${a.password}`)}`);
-  if (a?.type === "ntlm") parts.push("--ntlm", `-u ${q(`${a.domain ? `${a.domain}\\` : ""}${a.username}:${a.password}`)}`);
+  if (a?.type === "ntlm") parts.push("--ntlm", `-u ${q(`${ntlmUser(a)}:${a.password}`)}`);
   if (a?.type === "awsv4") {
     parts.push(`--aws-sigv4 ${q(`aws:amz:${a.region}:${a.service}`)}`, `-u ${q(`${a.accessKey}:${a.secretKey}`)}`);
     if (a.sessionToken) parts.push(`-H ${q(`x-amz-security-token: ${a.sessionToken}`)}`);

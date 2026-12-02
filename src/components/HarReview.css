@@ -1,0 +1,34 @@
+/* HarReview.tsx: its own rules, moved out of ImportModal.css in their original order. */
+/* HAR: hosts to keep, then the captured calls */
+.xf-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-sm); }
+.xf-hosts { display: flex; flex-wrap: wrap; gap: var(--space-2xs); margin-bottom: var(--space-sm); }
+.xf-host {
+  display: inline-flex; align-items: center; gap: var(--space-2xs); min-height: 28px; padding: 0 var(--space-sm) 0 var(--space-xs);
+  border: 1px solid var(--color-field-edge); border-radius: var(--radius-pill); background: var(--color-paper);
+  color: var(--color-muted); font: var(--text-sm) var(--font-mono);
+}
+.xf-host .ico { width: 14px; height: 14px; opacity: 0; }
+.xf-host .n { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+.xf-host[aria-pressed="true"] { border-color: transparent; background: var(--color-accent-soft); color: var(--color-link); }
+.xf-host[aria-pressed="true"] .ico { opacity: 1; }
+.xf-host:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.xf-scroll { max-height: 300px; overflow: auto; border: 1px solid var(--color-rule); border-radius: 10px; }
+.xf-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); table-layout: fixed; }
+.xf-table .c-check { width: 36px; text-align: center; }
+.xf-table .c-m { width: 64px; }
+.xf-table .c-st { width: 52px; }
+.xf-table .c-num { width: 72px; text-align: right; font-variant-numeric: tabular-nums; color: var(--color-muted); }
+.xf-table .url { font: var(--text-code) var(--font-mono); color: var(--color-ink); }
+.xf-table .url .host { color: var(--color-muted); }
+.xf-table .st { font: 600 var(--text-xs) var(--font-mono); }
+.xf-table tr.off td { color: var(--color-muted); }
+.xf-table tr.off .m, .xf-table tr.off .st, .xf-table tr.off .url { opacity: 0.55; }
+.xf-table .m { width: auto; }
+.xf-tag { margin-left: var(--space-xs); padding: 1px 6px; border: 1px solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-muted); font: var(--text-xs) var(--font-ui); }
+.xf-har-opts { display: grid; grid-template-columns: 1fr 1fr; margin-top: var(--space-md); }
+.xf-har-opts .set-item:nth-child(2) { border-top: none; border-left: 1px solid var(--color-rule); }
+.xf-har-opts .set-item:nth-child(3) { border-top: 1px solid var(--color-rule); }
+.xf-har-opts .set-item:nth-child(4) { border-top: 1px solid var(--color-rule); border-left: 1px solid var(--color-rule); }
+.xf-table tbody tr { cursor: pointer; }
+.xf-table tbody tr:hover td { background: var(--color-paper-3); }
+.xf-none { color: var(--color-muted); text-align: center; white-space: normal; }

@@ -12,7 +12,8 @@ export const writeTextFile = (path: string, contents: string) => invoke<void>("w
 /** The `.bru` and `.json` files of a Bruno collection folder; the Rust side follows no link out of it. */
 export const readBrunoFolder = (path: string) => invoke<{ path: string; text: string }[]>("read_bruno_folder", { path });
 /** Writes a new folder `name` inside `parent`; refused when one is there and not empty. Returns its path. */
-export const writeBrunoFolder = (parent: string, name: string, files: { path: string; text: string }[]) => invoke<string>("write_bruno_folder", { parent, name, files });
+// any folder-target exporter writes through it; the engine command still carries Bruno's name
+export const writeNewFolder = (parent: string, name: string, files: { path: string; text: string }[]) => invoke<string>("write_bruno_folder", { parent, name, files });
 const isDir = (path: string) => invoke<boolean>("path_is_dir", { path });
 
 export const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;

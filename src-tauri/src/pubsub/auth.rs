@@ -11,11 +11,11 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::{google_error, Clients};
+use crate::util::{b64url, expand, home};
 
 pub const SCOPE: &str = "https://www.googleapis.com/auth/cloud-platform";
 const TOKEN_URI: &str = "https://oauth2.googleapis.com/token";
@@ -132,22 +132,6 @@ fn target_from_url(url: &str) -> Option<String> {
 }
 
 // ---------- files on this Mac ----------
-
-fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from)
-}
-
-/// "~/keys/x.json" -> "/Users/me/keys/x.json"
-pub fn expand(path: &str) -> PathBuf {
-    let p = path.trim();
-    if p == "~" {
-        return home().unwrap_or_else(|| PathBuf::from(p));
-    }
-    if let (Some(rest), Some(h)) = (p.strip_prefix("~/"), home()) {
-        return h.join(rest);
-    }
-    PathBuf::from(p)
-}
 
 /// gcloud's own folder: $CLOUDSDK_CONFIG, else ~/.config/gcloud
 fn gcloud_dir() -> Option<PathBuf> {
@@ -280,20 +264,6 @@ pub fn inspect(auth: &AuthReq) -> Inspect {
 
 // ---------- signing ----------
 
-pub fn b64url(bytes: &[u8]) -> String {
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
-}
-
-/// The DER inside a PEM block; PKCS#8 ("PRIVATE KEY") or PKCS#1 ("RSA PRIVATE KEY").
-fn pem_der(pem: &str) -> Result<(Vec<u8>, bool), String> {
-    let pkcs1 = pem.contains("BEGIN RSA PRIVATE KEY");
-    let body: String = pem.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("-----")).collect();
-    let der = base64::engine::general_purpose::STANDARD
-        .decode(body)
-        .map_err(|e| format!("The private key in the key file is not valid: {e}"))?;
-    Ok((der, pkcs1))
-}
-
 /// The signed assertion a service account trades for a token (RFC 7523).
 pub fn jwt(key: &SaKey, scope: &str, now: u64) -> Result<String, String> {
     let mut header = json!({ "alg": "RS256", "typ": "JWT" });
@@ -302,12 +272,7 @@ pub fn jwt(key: &SaKey, scope: &str, now: u64) -> Result<String, String> {
     }
     let claims = json!({ "iss": key.client_email, "scope": scope, "aud": key.token_uri, "iat": now, "exp": now + 3600 });
     let input = format!("{}.{}", b64url(header.to_string().as_bytes()), b64url(claims.to_string().as_bytes()));
-    let (der, pkcs1) = pem_der(&key.private_key)?;
-    let pair = if pkcs1 { ring::signature::RsaKeyPair::from_der(&der) } else { ring::signature::RsaKeyPair::from_pkcs8(&der) }
-        .map_err(|e| format!("The private key in the key file can't be used: {e}"))?;
-    let mut sig = vec![0; pair.public().modulus_len()];
-    pair.sign(&ring::signature::RSA_PKCS1_SHA256, &ring::rand::SystemRandom::new(), input.as_bytes(), &mut sig)
-        .map_err(|_| "Signing with the key failed".to_string())?;
+    let sig = crate::auth::jwt::pem_sign("RS256", &key.private_key, input.as_bytes())?;
     Ok(format!("{input}.{}", b64url(&sig)))
 }
 

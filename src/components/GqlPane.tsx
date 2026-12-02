@@ -1,8 +1,8 @@
 import "./GqlPane.css";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { subscribing, useStore } from "../store";
-import type { GqlDef, GqlSubDef, Tab } from "../types";
+import { subscribing, useScope, useStore } from "../store";
+import type { GqlDef, GqlSubDef, RequestTab } from "../types";
 import { CodeArea } from "./CodeArea";
 import { Check, ChevronDown, ChevronRight, Network, RefreshCw, Search, ShieldOff, WandSparkles, WrapText, ico, icoLg } from "./Icon";
 import {
@@ -27,18 +27,11 @@ import { baseName, readTextFile } from "../lib/files";
 import { ago } from "../lib/time";
 import { subProtocol, wsAddress } from "../lib/gqlSub";
 
-/** Fired by a GraphQL error's "Line n" link: the request pane opens Query and puts the caret on that line. */
-export const OPEN_GQL_LINE = "voidhttp:gql-line";
-export type OpenGqlLine = { tabId: string; line: number };
-/** Open a request tab's section from the response side, e.g. Settings or Auth after a refused subscription. */
-export const OPEN_GQL_SECTION = "voidhttp:gql-section";
-export type OpenGqlSection = { tabId: string; section: "settings" | "auth" };
-
 /**
  * The Query tab of a GraphQL request: the document on the left with its operation picker and Beautify,
  * Variables or the schema's Docs on the right.
  */
-export function GqlQueryEditor({ tab }: { tab: Tab }) {
+export function GqlQueryEditor({ tab }: { tab: RequestTab }) {
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -55,27 +48,29 @@ export function GqlQueryEditor({ tab }: { tab: Tab }) {
     [tab.response, tab.ws?.gql?.errors],
   );
 
+  // a GraphQL error's "Line n" link opens Query with a line (src/store/paneUi.ts): the caret goes there. Only opens made
+  // while this editor is up move it, as with the window event this replaced; `seq` makes the same line count twice
+  const opened = useStore((s) => s.paneUi[tab.id]);
+  const seen = useRef(opened?.seq);
   useEffect(() => {
-    const go = (e: Event) => {
-      const d = (e as CustomEvent<OpenGqlLine>).detail;
-      if (d.tabId !== tab.id) return;
-      // after the Query tab has rendered
-      requestAnimationFrame(() => {
-        const ta = queryCol.current?.querySelector<HTMLTextAreaElement>("textarea");
-        if (!ta) return;
-        const text = ta.value;
-        let at = 0;
-        for (let n = 1; n < d.line && at !== -1; n++) at = text.indexOf("\n", at) + 1 || -1;
-        if (at < 0) at = text.length;
-        ta.focus();
-        ta.setSelectionRange(at, at);
-        const lh = parseFloat(getComputedStyle(ta).lineHeight) || 20;
-        ta.closest(".code-edit")?.scrollTo({ top: Math.max(0, (d.line - 4) * lh) });
-      });
-    };
-    window.addEventListener(OPEN_GQL_LINE, go);
-    return () => window.removeEventListener(OPEN_GQL_LINE, go);
-  }, [tab.id]);
+    if (!opened || opened.seq === seen.current) return;
+    seen.current = opened.seq;
+    const line = opened.line;
+    if (line === undefined) return;
+    // after the Query tab has rendered
+    requestAnimationFrame(() => {
+      const ta = queryCol.current?.querySelector<HTMLTextAreaElement>("textarea");
+      if (!ta) return;
+      const text = ta.value;
+      let at = 0;
+      for (let n = 1; n < line && at !== -1; n++) at = text.indexOf("\n", at) + 1 || -1;
+      if (at < 0) at = text.length;
+      ta.focus();
+      ta.setSelectionRange(at, at);
+      const lh = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+      ta.closest(".code-edit")?.scrollTo({ top: Math.max(0, (line - 4) * lh) });
+    });
+  }, [opened]);
 
   const beautify = () => set({ query: formatGraphql(def.query) });
   const beautifyVars = () => {
@@ -272,7 +267,7 @@ function OperationPicker({ ops, picked, locked, onPick }: { ops: Op[]; picked?: 
  * The Settings tab's Subscriptions group, while the picked operation is a subscription: the protocol, where
  * subscriptions live, keep-alive and connection_init's payload. Headers and Auth go on the upgrade request.
  */
-export function GqlSubSettings({ tab }: { tab: Tab }) {
+export function GqlSubSettings({ tab }: { tab: RequestTab }) {
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -397,15 +392,11 @@ export function GqlSubSettings({ tab }: { tab: Tab }) {
 // ---------- schema ----------
 
 /** The schema key and fetch for this tab: the endpoint with variables resolved, the request's own headers and auth. */
-function useTabSchema(tab: Tab) {
+function useTabSchema(tab: RequestTab) {
   const scopeFor = useStore((s) => s.scopeFor);
-  // re-render when the environment changes: the endpoint may be a variable
-  useStore((s) => s.activeEnvironmentId);
-  useStore((s) => s.environments);
-  useStore((s) => s.appEnvironments);
-  useStore((s) => s.appGlobals);
+  // re-renders when the variables change: the endpoint may be a variable
+  const { scope } = useScope(tab.id);
   const settings = useStore((s) => s.settings);
-  const scope = scopeFor(tab.id);
   const key = gqlSchemaKey(resolve(tab.request.url, scope));
   const state = useGqlSchema(key);
   const fetchNow = async () => {
@@ -432,7 +423,7 @@ function useTabSchema(tab: Tab) {
   return { key, state, fetchNow, loadFile };
 }
 
-function SchemaState({ tab }: { tab: Tab }) {
+function SchemaState({ tab }: { tab: RequestTab }) {
   const { state, fetchNow } = useTabSchema(tab);
   const refresh = (
     <button type="button" className="icon-btn" title="Fetch the schema again" aria-label="Fetch the schema again" onClick={fetchNow} disabled={state?.loading}>
@@ -470,7 +461,7 @@ function SchemaState({ tab }: { tab: Tab }) {
   );
 }
 
-function SchemaDocs({ tab }: { tab: Tab }) {
+function SchemaDocs({ tab }: { tab: RequestTab }) {
   const { state, fetchNow, loadFile } = useTabSchema(tab);
   if (state?.schema) return <DocsBrowser schema={state.schema} />;
   return <SchemaEmpty state={state} url={tab.request.url} onFetch={fetchNow} onFile={loadFile} />;

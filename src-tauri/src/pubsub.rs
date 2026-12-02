@@ -10,7 +10,7 @@
 //! topic and subscription pickers. Every call goes through reqwest clients built like the HTTP
 //! engine's, so Settings > Network and Settings > Certificates apply.
 
-pub(crate) mod auth;
+mod auth;
 #[cfg(test)]
 mod tests;
 

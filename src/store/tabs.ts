@@ -1,0 +1,208 @@
+/** The tab strip of the open project: opening, closing, pinning, moving and reopening tabs. */
+import type { Collection, Example, ExampleRef, ProjectData, RequestTab, Tab } from "../types";
+import type { State } from "../store";
+import { findNode, newRequest, uid } from "../lib/model";
+import { settingsOf } from "../lib/inherit";
+import { snapshotTab, tabName } from "../lib/tabs";
+import { stopInflight } from "./inflight";
+import type { GetState, SetState } from "./common";
+
+export type TabActions = Pick<State, "newTab" | "closeTab" | "closeTabs" | "pinTab" | "moveTab" | "reopenTab" | "lastClosedTab" | "setActiveTab" | "openExample">;
+
+/** Closed tabs per project, newest last, for ⇧⌘T. Runtime only: a restart starts empty. */
+const closedTabs = new Map<string, Tab[]>();
+const CLOSED_LIMIT = 20;
+
+/** A blank scratch tab: nothing typed, never saved, nothing received. */
+export const pristine = (t: Tab) => t.kind === "request" && !t.savedRef && !t.example && !t.dirty && !t.request.url && !t.response;
+
+/** Pinned tabs first, each side in its own order: the order the strip, ⌘1–⌘9 and ⇧⌘] all follow. */
+export const pinnedFirst = (tabs: Tab[]) => [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)];
+
+/** A duplicated collection copies its example ids, so a ref is only the same with its collection and request. */
+export const sameExample = (a: ExampleRef | undefined, b: ExampleRef) =>
+  !!a && a.exampleId === b.exampleId && a.nodeId === b.nodeId && a.collectionId === b.collectionId;
+
+export function findExample(collections: Collection[], ref: ExampleRef): Example | undefined {
+  const col = collections.find((c) => c.id === ref.collectionId);
+  const node = col && findNode(col.children, ref.nodeId);
+  return node?.type === "request" ? node.examples?.find((e) => e.id === ref.exampleId) : undefined;
+}
+
+/** Whether a settings tab still points at a collection or folder that exists. */
+export const settingsExist = (collections: Collection[], ref: { collectionId: string; folderId?: string }) => !!settingsOf(collections, ref);
+
+/** Session tabs come back without responses; example tabs get theirs from the collection, or close when it is gone. */
+export function restoreTabs(tabs: Tab[], collections: Collection[]): Tab[] {
+  return pinnedFirst(
+    tabs.flatMap((t): Tab[] => {
+      // a settings tab closes with the collection or folder it edits
+      if (t.kind === "settings") return settingsExist(collections, t.settings) ? [t] : [];
+      if (!t.example) return [t];
+      const ex = findExample(collections, t.example);
+      return ex ? [{ ...t, response: ex.response, grpc: ex.grpc }] : [];
+    }),
+  );
+}
+
+const blankTab = (): RequestTab => ({ kind: "request", id: uid(), request: newRequest(), dirty: false });
+
+/** Stops what a closing tab has in flight and puts it on the ⇧⌘T list of `project`, unless it is a blank scratch tab. */
+export function retireTab(project: string | null, tab: Tab) {
+  stopInflight(tab);
+  if (pristine(tab)) return;
+  const key = project ?? "";
+  closedTabs.set(key, [...(closedTabs.get(key) ?? []), snapshotTab(tab)].slice(-CLOSED_LIMIT));
+}
+
+/**
+ * The strip with `ids` closed one by one: a closed active tab passes it to the tab that took its place.
+ * The strip is never empty: a blank tab stands in for the last one.
+ */
+export function withoutTabs(s: Pick<ProjectData, "tabs" | "activeTabId">, ids: string[]): Pick<ProjectData, "tabs" | "activeTabId"> {
+  let { tabs, activeTabId } = s;
+  for (const id of ids) {
+    const idx = tabs.findIndex((t) => t.id === id);
+    tabs = tabs.filter((t) => t.id !== id);
+    if (activeTabId === id) activeTabId = tabs[Math.min(idx, tabs.length - 1)]?.id ?? null;
+  }
+  if (tabs.length || !ids.length) return { tabs, activeTabId };
+  const blank = blankTab();
+  return { tabs: [blank], activeTabId: blank.id };
+}
+
+/** Pinning or unpinning: both land on the seam, pinning at the right end of the pins, unpinning first after them. */
+export function pinIn(tabs: Tab[], id: string, pinned: boolean): Tab[] {
+  const tab = tabs.find((t) => t.id === id);
+  if (!tab) return tabs;
+  const rest = tabs.filter((t) => t.id !== id);
+  return [...rest.filter((t) => t.pinned), { ...tab, pinned: pinned || undefined }, ...rest.filter((t) => !t.pinned)];
+}
+
+export function createTabs(set: SetState, get: GetState): TabActions {
+  return {
+    newTab(req, savedRef) {
+      const tab: Tab = { kind: "request", id: uid(), request: req ?? newRequest(), savedRef, dirty: false };
+      set((s) => ({ tabs: [...s.tabs, tab], activeTabId: tab.id }));
+    },
+
+    closeTab(id) {
+      const s = get();
+      const tab = s.tabs.find((t) => t.id === id);
+      if (tab) retireTab(s.currentProjectId, tab);
+      set((st) => withoutTabs(st, [id]));
+    },
+
+    closeTabs(ids, focus) {
+      const s = get();
+      const closing = ids.filter((id) => s.tabs.some((t) => t.id === id));
+      if (!closing.length) return void (focus && s.tabs.some((t) => t.id === focus) && set({ activeTabId: focus }));
+      const projectId = s.currentProjectId;
+      const key = projectId ?? "";
+      const before = { tabs: s.tabs, activeTabId: s.activeTabId, closed: [...(closedTabs.get(key) ?? [])] };
+      // each stops its call or connection and goes on the ⇧⌘T list
+      for (const id of closing) retireTab(projectId, s.tabs.find((t) => t.id === id)!);
+      set((st) => {
+        const next = withoutTabs(st, closing);
+        return focus && next.tabs.some((t) => t.id === focus) ? { ...next, activeTabId: focus } : next;
+      });
+      if (closing.length < 2) return;
+      get().notify(`Closed ${closing.length} tabs`, {
+        label: "Undo",
+        run: () => {
+          const st = get();
+          if (st.currentProjectId !== projectId) return set({ toast: null, toastAction: null });
+          const gone = new Set(closing);
+          const now = new Map(st.tabs.map((t) => [t.id, t]));
+          // closed tabs come back as they were saved, without a response or a live connection
+          const back = restoreTabs(
+            before.tabs.flatMap((t) => (now.has(t.id) ? [now.get(t.id)!] : gone.has(t.id) ? [snapshotTab(t)] : [])),
+            st.collections,
+          );
+          const added = st.tabs.filter((t) => !before.tabs.some((b) => b.id === t.id));
+          closedTabs.set(key, before.closed);
+          set({ tabs: pinnedFirst([...back, ...added]), activeTabId: before.activeTabId, toast: null, toastAction: null });
+        },
+      });
+    },
+
+    pinTab(id, pinned) {
+      set((s) => ({ tabs: pinIn(s.tabs, id, pinned) }));
+    },
+
+    moveTab(id, to) {
+      set((s) => {
+        const tab = s.tabs.find((t) => t.id === id);
+        if (!tab) return {};
+        const tabs = s.tabs.filter((t) => t.id !== id);
+        tabs.splice(to, 0, tab);
+        return { tabs: pinnedFirst(tabs) };
+      });
+    },
+
+    reopenTab() {
+      const key = get().currentProjectId ?? "";
+      const list = closedTabs.get(key) ?? [];
+      while (list.length) {
+        const t = list.pop()!;
+        // a settings tab opens again with what was typed in it; one whose folder is gone is skipped
+        if (t.kind === "settings") {
+          if (!settingsExist(get().collections, t.settings)) continue;
+          return get().openSettings(t.settings, { draft: t.dirty ? t.draft : undefined, pinned: t.pinned });
+        }
+        // an example opens from its collection again; a deleted one is skipped
+        if (t.example) {
+          if (!findExample(get().collections, t.example)) continue;
+          return get().openExample(t.example, { pinned: t.pinned });
+        }
+        const s = get();
+        const open = t.savedRef && s.tabs.find((x) => x.kind === "request" && x.savedRef?.nodeId === t.savedRef!.nodeId);
+        if (open) return set({ activeTabId: open.id });
+        // a request deleted since comes back as an unsaved one
+        const col = t.savedRef && s.collections.find((c) => c.id === t.savedRef!.collectionId);
+        const savedRef = col && findNode(col.children, t.savedRef!.nodeId) ? t.savedRef : undefined;
+        const tab: Tab = { kind: "request", id: uid(), request: t.request, savedRef, dirty: t.dirty || (!!t.savedRef && !savedRef), pinned: t.pinned };
+        const active = s.tabs.find((x) => x.id === s.activeTabId);
+        // like opening a saved request: a blank scratch tab gives its place
+        set((st) => ({
+          // a tab closed while pinned comes back pinned; taking a pinned blank tab's place keeps the pin too
+          tabs: pinnedFirst(
+            active && pristine(active)
+              ? st.tabs.map((x) => (x.id === active.id ? { ...tab, pinned: active.pinned || tab.pinned } : x))
+              : [...st.tabs, tab],
+          ),
+          activeTabId: tab.id,
+        }));
+        return;
+      }
+    },
+
+    lastClosedTab() {
+      const list = closedTabs.get(get().currentProjectId ?? "") ?? [];
+      const last = list[list.length - 1];
+      return last && tabName(last);
+    },
+
+    setActiveTab(id) {
+      set({ activeTabId: id });
+    },
+
+    openExample(ref, opts) {
+      set((s) => {
+        const existing = s.tabs.find((t) => t.kind === "request" && sameExample(t.example, ref));
+        let tabs = s.tabs;
+        let id = existing?.id;
+        if (!id) {
+          const ex = findExample(s.collections, ref);
+          if (!ex) return {};
+          const tab: Tab = { kind: "request", id: uid(), request: { ...structuredClone(ex.request), name: ex.name }, example: ref, response: ex.response, grpc: ex.grpc, dirty: false };
+          tabs = [...tabs, tab];
+          id = tab.id;
+        }
+        // reopened with ⇧⌘T: a tab closed while pinned comes back pinned
+        if (opts?.pinned) tabs = pinIn(tabs, id, true);
+        return { tabs, activeTabId: id };
+      });
+    },
+  };
+}

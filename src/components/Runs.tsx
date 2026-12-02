@@ -1,6 +1,6 @@
 import "./Runs.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { HistoryEntry, Tab } from "../types";
+import type { HistoryEntry, RequestTab } from "../types";
 import { runsOf } from "../lib/model";
 import { useStore } from "../store";
 import { when } from "./ResponseBody";
@@ -14,7 +14,7 @@ const GRPC_CODES = [
 ];
 
 /** The earlier runs of this tab's request, newest first, and which one the pane shows. */
-export function useRuns(tab: Tab) {
+export function useRuns(tab: RequestTab) {
   const history = useStore((s) => s.history);
   const runs = useMemo(() => runsOf(history, tab), [history, tab.request, tab.savedRef, tab.example]);
   // a response sent from this tab is the newest run; one picked from history names its entry
@@ -102,7 +102,7 @@ export function useAnchoredMenu(open: boolean, setOpen: (v: boolean) => void) {
 }
 
 /** The History pill at the top right of the response: a menu of this request's runs, or how to get some. */
-export function RunsButton({ tab }: { tab: Tab }) {
+export function RunsButton({ tab }: { tab: RequestTab }) {
   const { runs, current } = useRuns(tab);
   const showRun = useStore((s) => s.showRun);
   const [open, setOpen] = useState(false);
@@ -159,7 +159,7 @@ export function RunsButton({ tab }: { tab: Tab }) {
 }
 
 /** The strip above a response that came from history: which run it is, step through runs, back to the newest. */
-export function RunBanner({ tab, hint, compare = false }: { tab: Tab; hint: string; /** offer "Compare with previous run" */ compare?: boolean }) {
+export function RunBanner({ tab, hint, compare = false }: { tab: RequestTab; hint: string; /** offer "Compare with previous run" */ compare?: boolean }) {
   const { runs, current } = useRuns(tab);
   const showRun = useStore((s) => s.showRun);
   const setCompare = useStore((s) => s.setCompare);

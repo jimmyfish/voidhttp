@@ -7,9 +7,9 @@
  * protocol (HTTP, GraphQL, gRPC, WebSocket, Socket.IO) and Copy as cURL go through the same plain path.
  */
 import { invoke } from "@tauri-apps/api/core";
-import type { Auth, AwsAuth, JwtAuth, OAuth2Auth, OAuth2Grant, OAuth2Token, RequestDef } from "../types";
+import type { Auth, JwtAuth, OAuth2Auth, OAuth2Grant, OAuth2Token, RequestDef } from "../types";
 import { resolve, type VarScope } from "./vars";
-import { headerOnly, resolveAuth, type Level } from "./inherit";
+import { resolveAuth, type Level } from "./inherit";
 
 export const AUTH_NAME: Record<Auth["type"], string> = {
   inherit: "Inherit from parent",
@@ -27,11 +27,8 @@ export const AUTH_NAME: Record<Auth["type"], string> = {
 /** The order of the Type select. */
 export const AUTH_TYPES: Auth["type"][] = ["inherit", "none", "bearer", "basic", "apikey", "oauth2", "jwt", "digest", "ntlm", "awsv4"];
 
-/** Types that become a header or query param: all that gRPC, WebSocket and Socket.IO can send. */
-const HEADER_TYPES = new Set<Auth["type"]>(["inherit", "none", "bearer", "basic", "apikey", "oauth2", "jwt"]);
-
-/** Whether a request of this method can send this auth type. Digest, NTLM and AWS Signature are HTTP (and GraphQL) only. */
-export const sendsAuth = (method: string, type: Auth["type"]) => !headerOnly(method) || HEADER_TYPES.has(type);
+// lives in ./inherit, which needs it for the Auth tab's count without importing this module back
+export { sendsAuth } from "./inherit";
 
 export const GRANT_NAME: Record<OAuth2Grant, string> = {
   authorization_code: "Authorization code",
@@ -104,11 +101,15 @@ export const blankJwt = (): JwtAuth => ({
   in: "header",
 });
 
-/** Fills in fields an older or imported auth may lack. */
-export function withDefaults(a: Auth): Auth {
-  if (a.type === "oauth2") return { ...blankOAuth2(), ...a };
-  if (a.type === "jwt") return { ...blankJwt(), ...a };
-  if (a.type === "ntlm" || a.type === "awsv4") return { ...blankAuth(a.type), ...a } as Auth;
+/** `a` over `blank`; a field `a` lacks, or holds as null or undefined, keeps the blank's value. */
+function fill<A extends Auth>(blank: Auth, a: A): A {
+  const own = Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined && v !== null));
+  return { ...blank, ...own } as A;
+}
+
+/** Fills in fields an older or imported auth may lack. Keeps the type it is given, so callers need no cast. */
+export function withDefaults<A extends Auth>(a: A): A {
+  if (a.type === "oauth2" || a.type === "jwt" || a.type === "ntlm" || a.type === "awsv4") return fill(blankAuth(a.type), a);
   return a;
 }
 
@@ -156,12 +157,23 @@ export interface OAuthFailure {
   elapsedMs: number;
 }
 
-interface OAuthOut {
-  token?: { accessToken: string; tokenType?: string; refreshToken?: string; expiresIn?: number; scope?: string };
-  failed?: OAuthFailure;
+/** How a grant ended (src-tauri/src/auth/oauth.rs OAuthOut). */
+type OAuthOut =
+  | { outcome: "token"; accessToken: string; tokenType?: string; refreshToken?: string; expiresIn?: number; scope?: string }
+  | ({ outcome: "failed" } & OAuthFailure)
+  | { outcome: "cancelled" };
+
+/** Thrown by `runGrant` when the grant is cancelled. String(e) is "cancelled", as when Rust rejected with that string. */
+export class GrantCancelled extends Error {
+  constructor() {
+    super("cancelled");
+  }
+  override toString() {
+    return this.message;
+  }
 }
 
-/** Runs a grant (or a refresh) in Rust. Throws "cancelled" when cancelled; a refused grant comes back as `failed`. */
+/** Runs a grant (or a refresh) in Rust. Throws GrantCancelled when cancelled; a refused grant comes back as `failed`. */
 export async function runGrant(
   id: string,
   auth: OAuth2Auth,
@@ -189,8 +201,12 @@ export async function runGrant(
       insecure: opts.insecure,
     },
   });
-  if (!out.token) return { failed: out.failed ?? { error: "failed", elapsedMs: 0 } };
-  const t = out.token;
+  if (out.outcome === "cancelled") throw new GrantCancelled();
+  if (out.outcome === "failed") {
+    const { outcome: _, ...failed } = out;
+    return { failed };
+  }
+  const t = out;
   const now = Date.now();
   return {
     token: {
@@ -243,28 +259,30 @@ export const signJwt = (a: JwtAuth, scope: VarScope) => invoke<string>("auth_jwt
 export async function materialize(req: RequestDef, scope: VarScope, token: (a: OAuth2Auth) => Promise<OAuth2Token | undefined>): Promise<RequestDef> {
   const a = req.auth;
   if (a.type === "oauth2") {
-    const t = await token(withDefaults(a) as OAuth2Auth);
-    return { ...req, auth: t ? asSent(t.accessToken, a.prefix ?? "Bearer", a.in ?? "header", "access_token") : { type: "none" } };
+    const o = withDefaults(a);
+    const t = await token(o);
+    return { ...req, auth: t ? asSent(t.accessToken, o.prefix, o.in, "access_token") : { type: "none" } };
   }
   if (a.type === "jwt") {
-    const signed = await signJwt(withDefaults(a) as JwtAuth, scope);
-    return { ...req, auth: asSent(signed, a.prefix ?? "Bearer", a.in ?? "header", "token") };
+    const j = withDefaults(a);
+    const signed = await signJwt(j, scope);
+    return { ...req, auth: asSent(signed, j.prefix, j.in, "token") };
   }
   return req;
 }
 
 /** The engine's form of Digest, NTLM and AWS Signature, variables filled in (src-tauri/src/auth.rs EngineAuth). */
-export type EngineAuth =
-  | { type: "digest"; username: string; password: string }
-  | { type: "ntlm"; username: string; password: string; domain: string; workstation: string }
-  | { type: "awsv4"; accessKey: string; secretKey: string; sessionToken: string; region: string; service: string; in: "header" | "query" };
+export type EngineAuth = Extract<Auth, { type: "digest" | "ntlm" | "awsv4" }>;
 
 export function engineAuth(a: Auth, r: (s: string) => string): EngineAuth | undefined {
   if (a.type === "digest") return { type: "digest", username: r(a.username), password: r(a.password) };
-  if (a.type === "ntlm") return { type: "ntlm", username: r(a.username), password: r(a.password), domain: r(a.domain ?? ""), workstation: r(a.workstation ?? "") };
+  if (a.type === "ntlm") {
+    const n = withDefaults(a);
+    return { type: "ntlm", username: r(n.username), password: r(n.password), domain: r(n.domain), workstation: r(n.workstation) };
+  }
   if (a.type === "awsv4") {
-    const w = a as AwsAuth;
-    return { type: "awsv4", accessKey: r(w.accessKey), secretKey: r(w.secretKey), sessionToken: r(w.sessionToken ?? ""), region: r(w.region), service: r(w.service), in: w.in ?? "header" };
+    const w = withDefaults(a);
+    return { type: "awsv4", accessKey: r(w.accessKey), secretKey: r(w.secretKey), sessionToken: r(w.sessionToken), region: r(w.region), service: r(w.service), in: w.in };
   }
   return undefined;
 }

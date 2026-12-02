@@ -2,32 +2,21 @@ import "./MqttPane.css";
 import { RequestTitle } from "./RequestTitle";
 import { useEffect, useState, type ReactNode } from "react";
 import { useDismiss } from "./useDismiss";
-import { useStore } from "../store";
-import type { MqttDef, MqttQos, MqttSub, MqttWill, Tab } from "../types";
+import { useScope, useStore } from "../store";
+import type { MqttDef, MqttQos, MqttSub, MqttWill, RequestTab } from "../types";
 import { defaultMqtt, filterProblem, mqttSub, propCount, schemeLabel, transportOf } from "../lib/mqtt";
 import { resolve } from "../lib/vars";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { MethodMenu } from "./MethodMenu";
-import { UrlInput, type VarInfo } from "./UrlInput";
+import { UrlInput } from "./UrlInput";
+import type { PaneProps, SwitchProps } from "./paneProps";
 import { KVEditor } from "./KVEditor";
 import { CodeArea } from "./CodeArea";
 import { CircleCheck, Ellipsis, Plug, Send, Unplug, WandSparkles, WrapText, X, ico } from "./Icon";
 
 type Section = "message" | "topics" | "auth" | "will" | "settings";
 
-interface Props {
-  tab: Tab;
-  grow: number;
-  lookup: (name: string) => VarInfo;
-  /** {{vars}} in the URL with no value */
-  missing: string[];
-  /** where the request lives, for the title row */
-  path: string;
-  /** Save and its state, shared with HTTP requests */
-  saveControls: ReactNode;
-  /** switch the tab to another method */
-  onKind: (method: string) => void;
-}
+type Props = PaneProps & SwitchProps;
 
 /** The request side of an MQTT tab: broker URL, Connect / Disconnect, the next message, the subscriptions, auth, Last Will and settings. */
 export function MqttRequestPane({ tab, grow, lookup, missing, path, saveControls, onKind }: Props) {
@@ -134,8 +123,9 @@ export function MqttRequestPane({ tab, grow, lookup, missing, path, saveControls
 }
 
 /** "MQTT 5 · TLS": the version, and the transport the URL's scheme picks. */
-function SchemeChip({ url, version, tab }: { url: string; version: MqttDef["version"]; tab: Tab }) {
-  const resolved = resolve(url, useStore.getState().scopeFor(tab.id));
+function SchemeChip({ url, version, tab }: { url: string; version: MqttDef["version"]; tab: RequestTab }) {
+  const { scope } = useScope(tab.id);
+  const resolved = resolve(url, scope);
   const known = transportOf(resolved) !== null;
   return (
     <span
@@ -201,13 +191,14 @@ function NumField({
 
 // ---------- message ----------
 
-function MessageEditor({ tab, def, onChange }: { tab: Tab; def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
+function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
   const [part, setPart] = useState<"payload" | "props">("payload");
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
   const setSettings = useStore((s) => s.setSettings);
   const st = useStore.getState();
+  const { scope } = useScope(tab.id);
   const body = tab.request.body;
   const json = body.mode !== "text";
   const v5 = def.version === "5";
@@ -304,7 +295,7 @@ function MessageEditor({ tab, def, onChange }: { tab: Tab; def: MqttDef; onChang
         </button>
         {ready ? (
           <span className="hint-text push">
-            <kbd>⌘</kbd> <kbd>Enter</kbd> publishes to <code>{resolve(def.topic, st.scopeFor(tab.id)).trim() || "…"}</code>
+            <kbd>⌘</kbd> <kbd>Enter</kbd> publishes to <code>{resolve(def.topic, scope).trim() || "…"}</code>
           </span>
         ) : connecting ? (
           <span className="hint-text push">Connecting to the broker…</span>
@@ -317,7 +308,7 @@ function MessageEditor({ tab, def, onChange }: { tab: Tab; def: MqttDef; onChang
 }
 
 /** MQTT 5 publish properties: a row list, then user properties as key/value rows (the request's headers). */
-function PropsEditor({ tab, def, onChange }: { tab: Tab; def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
+function PropsEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
   const update = useStore((s) => s.updateRequest);
   return (
     <>
@@ -394,9 +385,9 @@ function PropsEditor({ tab, def, onChange }: { tab: Tab; def: MqttDef; onChange:
 
 // ---------- topics ----------
 
-function TopicsEditor({ tab, def, onChange }: { tab: Tab; def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
+function TopicsEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
   const [draft, setDraft] = useState("");
-  const scope = useStore.getState().scopeFor(tab.id);
+  const { scope } = useScope(tab.id);
   const w = tab.ws;
   const ready = !!tab.inflightId && !!w?.mqtt?.conn && !w.close;
   const v5 = def.version === "5";
@@ -599,8 +590,9 @@ function SubOptions({ sub, onChange }: { sub: MqttSub; onChange: (patch: Partial
 
 // ---------- auth ----------
 
-function AuthEditor({ tab, def, onChange }: { tab: Tab; def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
-  const t = transportOf(resolve(tab.request.url, useStore.getState().scopeFor(tab.id)));
+function AuthEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
+  const { scope } = useScope(tab.id);
+  const t = transportOf(resolve(tab.request.url, scope));
   return (
     <>
       <div className="set-list sio-settings mq-settings">

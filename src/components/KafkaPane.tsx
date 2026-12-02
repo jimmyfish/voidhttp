@@ -1,32 +1,21 @@
 import "./KafkaPane.css";
 import { RequestTitle } from "./RequestTitle";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useDismiss } from "./useDismiss";
 import { useStore } from "../store";
-import type { KafkaDef, Tab } from "../types";
+import type { KafkaDef, RequestTab } from "../types";
 import { KEY_TYPES, defaultKafka } from "../lib/kafka";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { MethodMenu } from "./MethodMenu";
-import { UrlInput, type VarInfo } from "./UrlInput";
+import { UrlInput } from "./UrlInput";
+import type { PaneProps, SwitchProps } from "./paneProps";
 import { KVEditor } from "./KVEditor";
 import { CodeArea } from "./CodeArea";
 import { Check, ChevronDown, Plug, Send, Unplug, WandSparkles, WrapText, ico } from "./Icon";
 
 type Section = "message" | "headers" | "auth" | "settings";
 
-interface Props {
-  tab: Tab;
-  grow: number;
-  lookup: (name: string) => VarInfo;
-  /** {{vars}} in the brokers with no value */
-  missing: string[];
-  /** where the request lives, for the title row */
-  path: string;
-  /** Save and its state, shared with HTTP requests */
-  saveControls: ReactNode;
-  /** switch the tab to another method */
-  onKind: (method: string) => void;
-}
+type Props = PaneProps & SwitchProps;
 
 /** The request side of a Kafka tab: brokers and topic, Connect / Disconnect, the next record, auth and settings. */
 export function KafkaRequestPane({ tab, grow, lookup, missing, path, saveControls, onKind }: Props) {
@@ -154,7 +143,7 @@ export function KafkaRequestPane({ tab, grow, lookup, missing, path, saveControl
 
 // ---------- the next record ----------
 
-function RecordEditor({ tab, def, onChange }: { tab: Tab; def: KafkaDef; onChange: (patch: Partial<KafkaDef>) => void }) {
+function RecordEditor({ tab, def, onChange }: { tab: RequestTab; def: KafkaDef; onChange: (patch: Partial<KafkaDef>) => void }) {
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);

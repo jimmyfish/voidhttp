@@ -919,6 +919,8 @@ fieldset.ro { display: contents; }
 .ws-fail strong { display: flex; align-items: center; gap: var(--space-xs); color: var(--color-ink); font-weight: 600; }
 .ws-fail strong .ico { color: var(--color-error); }
 .ws-fail .msg { font: var(--text-sm) var(--font-mono); color: var(--color-error); }
+/* a refused upgrade's body or a failed init's payload: after .ws-fail .msg (same specificity) so its quieter colour wins */
+.ws-fail .ws-fail-body { color: var(--color-ink-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 .ws-fail .acts { display: flex; align-items: center; gap: var(--space-md); margin-top: var(--space-2xs); font-size: var(--text-sm); }
 /* a failure with no toolbar row above it: the gap the toolbar would have given it */
 .res-body:has(> .ws-fail) { margin-top: var(--space-sm); }
@@ -1121,6 +1123,7 @@ fieldset.ro { display: contents; }
 .trow .where { font: var(--text-sm) var(--font-mono); color: var(--color-muted); }
 
 /* Console: console.* output, variable changes and errors from both scripts, oldest first */
+.tests-none { margin: 0; padding: var(--space-sm); color: var(--color-muted); font-size: var(--text-sm); }
 .console { flex: 1; min-height: 0; overflow: auto; padding: var(--space-2xs) 0; font: var(--text-code)/1.6 var(--font-mono); user-select: text; -webkit-user-select: text; }
 .crow.var .msg { color: var(--color-ink-2); }
 .crow.warn .msg { color: var(--color-warn); }

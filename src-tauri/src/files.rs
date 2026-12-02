@@ -1,7 +1,9 @@
 //! Plain text files for import and export: read a file the person picked or dropped
 //! (and files an OpenAPI `$ref` points to beside it), write the export where they chose to save it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use crate::http::BodyEncoding;
 
 /// Larger files are refused before they are read: a HAR with bodies can be big, but not this big.
 const MAX_READ: u64 = 64 * 1024 * 1024;
@@ -17,10 +19,37 @@ pub async fn read_text_file(path: String) -> Result<String, String> {
     if meta.len() > MAX_READ {
         return Err(format!("{path} is larger than 64 MB"));
     }
-    let bytes = tokio::fs::read(&path)
+    read_utf8(Path::new(&path), &path).await
+}
+
+/// The text of the file at `path`, named `shown` in errors.
+async fn read_utf8(path: &Path, shown: &str) -> Result<String, String> {
+    let bytes = tokio::fs::read(path)
         .await
-        .map_err(|e| format!("cannot read {path}: {e}"))?;
-    String::from_utf8(bytes).map_err(|_| format!("{path} is not UTF-8 text"))
+        .map_err(|e| format!("cannot read {shown}: {e}"))?;
+    String::from_utf8(bytes).map_err(|_| format!("{shown} is not UTF-8 text"))
+}
+
+/// voidHTTP's own data (the vault and the app data folder), which no import may read.
+fn own_data_dirs(app: &tauri::AppHandle) -> Vec<PathBuf> {
+    use tauri::Manager;
+    let mut own = vec![];
+    if let Ok(d) = crate::store::vault_dir(app) {
+        own.push(d);
+    }
+    if let Ok(d) = app.path().app_data_dir() {
+        own.push(d);
+    }
+    own
+}
+
+/// A fresh, unguessable name beside `name` in `dir`, for a write that is renamed into place.
+fn tmp_sibling(dir: &Path, name: &str) -> PathBuf {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    dir.join(format!(".{name}.{}-{nonce:x}.tmp", std::process::id()))
 }
 
 /// A file named by an OpenAPI `$ref`: read only when it resolves, symlinks followed, to the spec's
@@ -29,18 +58,10 @@ pub async fn read_text_file(path: String) -> Result<String, String> {
 /// a spec saved in Downloads or the home folder must not reach a HAR capture, `.config`, or the vault.
 #[tauri::command]
 pub async fn read_ref_file(app: tauri::AppHandle, spec: String, path: String) -> Result<String, String> {
-    use tauri::Manager;
-    let mut own = vec![];
-    if let Ok(d) = crate::store::vault_dir(&app) {
-        own.push(d);
-    }
-    if let Ok(d) = app.path().app_data_dir() {
-        own.push(d);
-    }
-    read_ref(&spec, &path, &own).await
+    read_ref(&spec, &path, &own_data_dirs(&app)).await
 }
 
-async fn read_ref(spec: &str, path: &str, own: &[std::path::PathBuf]) -> Result<String, String> {
+async fn read_ref(spec: &str, path: &str, own: &[PathBuf]) -> Result<String, String> {
     let dir = Path::new(spec)
         .parent()
         .ok_or_else(|| format!("{spec} has no folder"))?;
@@ -77,14 +98,8 @@ pub async fn write_text_file(path: String, contents: String) -> Result<(), Strin
 /// A response body saved where the person chose in the save panel: the bytes as they came, so a body
 /// that is not UTF-8 arrives as base64 and is decoded here.
 #[tauri::command]
-pub async fn write_response_file(path: String, body: String, base64: bool) -> Result<(), String> {
-    use base64::Engine;
-    let bytes = if base64 {
-        base64::engine::general_purpose::STANDARD.decode(body.as_bytes()).map_err(|e| format!("the response body is not valid base64: {e}"))?
-    } else {
-        body.into_bytes()
-    };
-    write_atomic(&path, &bytes).await
+pub async fn write_response_file(path: String, body: String, encoding: BodyEncoding) -> Result<(), String> {
+    write_atomic(&path, &encoding.decode(body)?).await
 }
 
 async fn write_atomic(path: &str, contents: &[u8]) -> Result<(), String> {
@@ -96,11 +111,7 @@ async fn write_atomic(path: &str, contents: &[u8]) -> Result<(), String> {
         .into_owned();
     // a fresh, unguessable name, created only if nothing is there: a symlink planted at a predictable
     // temp name (from a cloned repo or an unzipped download) would otherwise send the write elsewhere
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp = target.with_file_name(format!(".{name}.{}-{nonce:x}.tmp", std::process::id()));
+    let tmp = tmp_sibling(target.parent().unwrap_or(Path::new("")), &name);
     let mut file = tokio::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -152,18 +163,10 @@ pub async fn path_is_dir(path: String) -> bool {
 /// and `node_modules` are skipped, and voidHTTP's own data is never read, even when it sits below.
 #[tauri::command]
 pub async fn read_bruno_folder(app: tauri::AppHandle, path: String) -> Result<Vec<FolderFile>, String> {
-    use tauri::Manager;
-    let mut own = vec![];
-    if let Ok(d) = crate::store::vault_dir(&app) {
-        own.push(d);
-    }
-    if let Ok(d) = app.path().app_data_dir() {
-        own.push(d);
-    }
-    read_folder(&path, &own).await
+    read_folder(&path, &own_data_dirs(&app)).await
 }
 
-async fn read_folder(path: &str, own: &[std::path::PathBuf]) -> Result<Vec<FolderFile>, String> {
+async fn read_folder(path: &str, own: &[PathBuf]) -> Result<Vec<FolderFile>, String> {
     let root = tokio::fs::canonicalize(path)
         .await
         .map_err(|e| format!("cannot read {path}: {e}"))?;
@@ -241,10 +244,7 @@ async fn read_folder(path: &str, own: &[std::path::PathBuf]) -> Result<Vec<Folde
             if total > MAX_FOLDER_BYTES {
                 return Err(format!("the files in {path} are larger than 64 MB in all"));
             }
-            let bytes = tokio::fs::read(&resolved)
-                .await
-                .map_err(|e| format!("cannot read {rel_path}: {e}"))?;
-            let text = String::from_utf8(bytes).map_err(|_| format!("{rel_path} is not UTF-8 text"))?;
+            let text = read_utf8(&resolved, &rel_path).await?;
             out.push(FolderFile { path: rel_path, text });
         }
     }
@@ -301,11 +301,7 @@ pub async fn write_bruno_folder(parent: String, name: String, files: Vec<FolderF
         }
         replace_empty = true;
     }
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp = base.join(format!(".{name}.{}-{nonce:x}.tmp", std::process::id()));
+    let tmp = tmp_sibling(&base, &name);
     // create_dir, not create_dir_all: it fails if anything (a planted link included) is already there
     tokio::fs::create_dir(&tmp)
         .await
@@ -352,7 +348,7 @@ pub async fn write_bruno_folder(parent: String, name: String, files: Vec<FolderF
 
 #[cfg(test)]
 mod tests {
-    use super::{read_folder, read_ref, write_bruno_folder, write_response_file, write_text_file, FolderFile};
+    use super::{read_folder, read_ref, write_bruno_folder, write_response_file, write_text_file, BodyEncoding, FolderFile};
     use std::fs;
 
     #[test]
@@ -420,12 +416,12 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let png = dir.join("logo.png").to_string_lossy().into_owned();
         // 0x89 'P' 'N' 'G' 0xff: not UTF-8, so it travels as base64
-        tauri::async_runtime::block_on(write_response_file(png.clone(), "iVBOR/8=".into(), true)).unwrap();
+        tauri::async_runtime::block_on(write_response_file(png.clone(), "iVBOR/8=".into(), BodyEncoding::Base64)).unwrap();
         assert_eq!(fs::read(&png).unwrap(), [0x89, b'P', b'N', b'G', 0xff]);
         let json = dir.join("cus.json").to_string_lossy().into_owned();
-        tauri::async_runtime::block_on(write_response_file(json.clone(), "{\"a\":\"é\"}".into(), false)).unwrap();
+        tauri::async_runtime::block_on(write_response_file(json.clone(), "{\"a\":\"é\"}".into(), BodyEncoding::Utf8)).unwrap();
         assert_eq!(fs::read_to_string(&json).unwrap(), "{\"a\":\"é\"}");
-        assert!(tauri::async_runtime::block_on(write_response_file(json, "%%".into(), true)).is_err());
+        assert!(tauri::async_runtime::block_on(write_response_file(json, "%%".into(), BodyEncoding::Base64)).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 

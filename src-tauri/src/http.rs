@@ -4,6 +4,7 @@
 
 use std::{
     collections::HashMap,
+    path::Path,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -11,14 +12,14 @@ use std::{
 use base64::Engine;
 use reqwest::{
     cookie::Jar,
-    header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, CONTENT_TYPE, WWW_AUTHENTICATE},
+    header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, CONTENT_TYPE},
     multipart, redirect, Client, Method, StatusCode,
 };
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tokio_util::sync::CancellationToken;
 
-use crate::auth::EngineAuth;
+use crate::timing::{self, Hop, Timing};
 
 const USER_AGENT: &str = concat!("voidHTTP/", env!("CARGO_PKG_VERSION"));
 
@@ -33,8 +34,17 @@ pub struct Kv {
 pub struct MultipartField {
     pub key: String,
     pub value: String,
-    /// "text" or "file" (value is an absolute path for files).
-    pub kind: String,
+    pub kind: FieldKind,
+}
+
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum FieldKind {
+    /// value is an absolute path
+    File,
+    /// anything but "file" is sent as text
+    #[serde(other)]
+    Text,
 }
 
 #[derive(Debug, Deserialize)]
@@ -90,11 +100,40 @@ pub struct HttpResponse {
     pub headers: Vec<Kv>,
     /// UTF-8 text, or base64 when the payload is not valid UTF-8.
     pub body: String,
-    pub body_encoding: &'static str,
+    pub body_encoding: BodyEncoding,
     pub size: usize,
+    /// the same span as `timing.total_ms`, whole milliseconds
     pub elapsed_ms: u64,
     /// where the time went, phase by phase (timing.rs)
-    pub timing: crate::timing::Timing,
+    pub timing: Timing,
+}
+
+/// How a body crosses to the webview: UTF-8 text as is, anything else as base64.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum BodyEncoding {
+    Utf8,
+    Base64,
+}
+
+impl BodyEncoding {
+    /// The bytes as text when they are UTF-8, else as base64.
+    pub fn encode(bytes: Vec<u8>) -> (String, Self) {
+        match String::from_utf8(bytes) {
+            Ok(text) => (text, Self::Utf8),
+            Err(e) => (base64::engine::general_purpose::STANDARD.encode(e.into_bytes()), Self::Base64),
+        }
+    }
+
+    /// The bytes a body in this encoding stands for.
+    pub fn decode(self, body: String) -> Result<Vec<u8>, String> {
+        match self {
+            Self::Utf8 => Ok(body.into_bytes()),
+            Self::Base64 => base64::engine::general_purpose::STANDARD
+                .decode(body.as_bytes())
+                .map_err(|e| format!("the response body is not valid base64: {e}")),
+        }
+    }
 }
 
 /// A send that got no response: the message, and how far it got before it failed.
@@ -102,12 +141,29 @@ pub struct HttpResponse {
 #[serde(rename_all = "camelCase")]
 pub struct SendError {
     pub message: String,
+    /// the person cancelled it; `message` is then "Request cancelled"
+    pub cancelled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub timing: Option<Box<crate::timing::Timing>>,
+    pub timing: Option<Box<Timing>>,
 }
 
-/// follow_redirects, insecure, HTTP/1.1 only (NTLM), the id of the client certificate in use
-type ClientKey = (bool, bool, bool, Option<String>);
+impl SendError {
+    fn new(message: String) -> Self {
+        Self { message, cancelled: false, timing: None }
+    }
+}
+
+/// How a pooled client behaves; one client per combination (and client certificate).
+#[derive(Debug, Hash, Eq, PartialEq, Clone, Copy)]
+pub(crate) struct ClientOpts {
+    pub follow_redirects: bool,
+    pub insecure: bool,
+    /// HTTP/1.1 only (NTLM)
+    pub http1: bool,
+}
+
+/// the options, and the id of the client certificate in use
+type ClientKey = (ClientOpts, Option<String>);
 
 /// Shared HTTP state: pooled clients and in-flight cancellation tokens.
 pub struct HttpState {
@@ -137,10 +193,11 @@ impl HttpState {
     /// One pooled client per (follow_redirects, insecure, HTTP/1.1 only, client certificate) combination so
     /// keep-alive connections are reused across sends. TLS comes from Settings > Certificates.
     /// `http1`: NTLM's three messages must share one connection, which HTTP/2 multiplexing would not promise.
-    pub(crate) fn client(&self, follow_redirects: bool, insecure: bool, http1: bool, url: &reqwest::Url) -> Result<Client, String> {
+    pub(crate) fn client(&self, opts: ClientOpts, url: &reqwest::Url) -> Result<Client, String> {
+        let ClientOpts { follow_redirects, insecure, http1 } = opts;
         let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
         let port = url.port_or_known_default().unwrap_or(443);
-        let key: ClientKey = (follow_redirects, insecure, http1, crate::certs::client_id_for(host, port));
+        let key: ClientKey = (opts, crate::certs::client_id_for(host, port));
         let mut clients = self.clients.lock().map_err(|e| e.to_string())?;
         if let Some(c) = clients.get(&key) {
             return Ok(c.clone());
@@ -149,15 +206,15 @@ impl HttpState {
         // reqwest leaves ALPN to a preconfigured rustls config
         tls.alpn_protocols = if http1 { vec![b"http/1.1".to_vec()] } else { vec![b"h2".to_vec(), b"http/1.1".to_vec()] };
         // rustls' default session cache and no key log, each with a timing stamp (timing.rs)
-        tls.resumption = rustls::client::Resumption::store(Arc::new(crate::timing::TimedSessions::new()));
-        tls.key_log = Arc::new(crate::timing::TlsVersionLog);
+        tls.resumption = rustls::client::Resumption::store(Arc::new(timing::TimedSessions::new()));
+        tls.key_log = Arc::new(timing::TlsVersionLog);
         let policy = if follow_redirects {
             // reqwest's limited(10), plus a timing stamp for each redirect it follows
             redirect::Policy::custom(|attempt| {
                 if attempt.previous().len() >= 10 {
                     attempt.error("too many redirects")
                 } else {
-                    crate::timing::hop(crate::timing::Hop::Redirect);
+                    timing::hop(Hop::Redirect);
                     attempt.follow()
                 }
             })
@@ -168,7 +225,7 @@ impl HttpState {
             .user_agent(USER_AGENT)
             .redirect(policy)
             .use_preconfigured_tls(tls)
-            .connector_layer(crate::timing::ConnectLayer)
+            .connector_layer(timing::ConnectLayer)
             .cookie_provider(self.jar.clone());
         if http1 {
             builder = builder.http1_only();
@@ -205,23 +262,13 @@ pub async fn send_request(
     state
         .inflight
         .lock()
-        .map_err(|e| SendError { message: e.to_string(), timing: None })?
+        .map_err(|e| SendError::new(e.to_string()))?
         .insert(request.id.clone(), token.clone());
     let _guard = InflightGuard {
         state: &state,
         id: request.id.clone(),
     };
-
-    let trace = crate::timing::trace();
-    let res = tokio::select! {
-        res = crate::timing::run(trace.clone(), execute(&state, request)) => res,
-        _ = token.cancelled() => Err("Request cancelled".into()),
-    };
-    // a failed send keeps the phases it got through; the one it failed in runs to now
-    res.map_err(|message| SendError {
-        message,
-        timing: trace.lock().ok().map(|t| t.timing(Instant::now(), None)).filter(|t| !t.phases.is_empty()).map(Box::new),
-    })
+    send(&state, request, &token).await
 }
 
 #[tauri::command]
@@ -232,56 +279,76 @@ pub fn cancel_request(state: State<'_, HttpState>, id: String) -> Result<(), Str
     Ok(())
 }
 
-async fn execute(state: &HttpState, req: HttpRequest) -> Result<HttpResponse, String> {
+/// What came back, before it is timed and encoded for the webview.
+struct Received {
+    status: StatusCode,
+    http_version: String,
+    url: String,
+    remote: Option<String>,
+    headers: Vec<Kv>,
+    bytes: Vec<u8>,
+}
+
+/// One send, timed. The clock starts after the request is checked and its client picked, and the
+/// timing is read once at the end, whether the send got a response, failed or was cancelled.
+async fn send(state: &HttpState, req: HttpRequest, cancel: &CancellationToken) -> Result<HttpResponse, SendError> {
     let method = Method::from_bytes(req.method.trim().to_uppercase().as_bytes())
-        .map_err(|_| format!("Invalid HTTP method: {}", req.method))?;
+        .map_err(|_| SendError::new(format!("Invalid HTTP method: {}", req.method)))?;
+    let url = normalize_url(&req.url).map_err(SendError::new)?;
+    let opts = ClientOpts {
+        follow_redirects: req.options.follow_redirects,
+        insecure: req.options.insecure,
+        http1: req.auth.as_ref().is_some_and(|a| a.http1_only()),
+    };
+    let client = state.client(opts, &url).map_err(SendError::new)?;
 
-    let url = normalize_url(&req.url)?;
-    let ntlm = matches!(req.auth, Some(EngineAuth::Ntlm { .. }));
-    let client = state.client(req.options.follow_redirects, req.options.insecure, ntlm, &url)?;
+    let trace = timing::trace();
+    let res = tokio::select! {
+        res = timing::run(trace.clone(), execute(&client, &req, &method, url)) => res.map_err(|m| (m, false)),
+        _ = cancel.cancelled() => Err(("Request cancelled".to_string(), true)),
+    };
+    let ended = Instant::now();
+    let remote = res.as_ref().ok().and_then(|r| r.remote.clone());
+    let timing = trace.lock().map_err(|e| SendError::new(e.to_string()))?.timing(ended, remote);
 
-    crate::timing::begin();
-    let started = Instant::now();
-    let resp = match &req.auth {
-        None | Some(EngineAuth::Awsv4 { .. }) => send_once(&client, &req, &method, &url, None).await?,
-        Some(EngineAuth::Digest { username, password }) => {
-            let first = send_once(&client, &req, &method, &url, None).await?;
-            let challenge = (first.status() == StatusCode::UNAUTHORIZED)
-                .then(|| crate::auth::digest::pick(www_authenticate(&first).iter().map(String::as_str)).map(str::to_string))
-                .flatten();
-            match challenge {
-                Some(ch) => {
-                    // the challenge is for where the request ended up (after redirects); answer there
-                    let at = first.url().clone();
-                    drain(first).await;
-                    let uri = match at.query() {
-                        Some(q) => format!("{}?{q}", at.path()),
-                        None => at.path().to_string(),
-                    };
-                    let answer = crate::auth::digest::answer(&ch, username, password, method.as_str(), &uri, None)?;
-                    crate::timing::hop(crate::timing::Hop::Challenge);
-                    send_once(&client, &req, &method, &at, Some(answer)).await?
-                }
-                None => first,
-            }
+    let got = match res {
+        Ok(got) => got,
+        // a failed send keeps the phases it got through; the one it failed in runs to now
+        Err((message, cancelled)) => {
+            let timing = (!timing.phases.is_empty()).then(|| Box::new(timing));
+            return Err(SendError { message, cancelled, timing });
         }
-        Some(EngineAuth::Ntlm { username, password, domain, workstation }) => {
-            let first = send_once(&client, &req, &method, &url, Some(format!("NTLM {}", crate::auth::ntlm::negotiate()))).await?;
-            let challenge = (first.status() == StatusCode::UNAUTHORIZED)
-                .then(|| crate::auth::ntlm::pick(www_authenticate(&first).iter().map(String::as_str)).map(str::to_string))
-                .flatten();
-            match challenge {
-                Some(ch) => {
-                    let at = first.url().clone();
-                    // read the 401 to its end so the kept-alive connection carries the answer
-                    drain(first).await;
-                    let answer = crate::auth::ntlm::authenticate(&ch, username, password, domain, workstation)?;
-                    crate::timing::hop(crate::timing::Hop::Challenge);
-                    send_once(&client, &req, &method, &at, Some(format!("NTLM {answer}"))).await?
-                }
-                None => first,
-            }
+    };
+    let size = got.bytes.len();
+    let (body, body_encoding) = BodyEncoding::encode(got.bytes);
+    Ok(HttpResponse {
+        status: got.status.as_u16(),
+        status_text: got.status.canonical_reason().unwrap_or("").to_string(),
+        http_version: got.http_version,
+        url: got.url,
+        headers: got.headers,
+        body,
+        body_encoding,
+        size,
+        elapsed_ms: timing.total_ms as u64,
+        timing,
+    })
+}
+
+/// The exchange on the wire: the request, the answer to an auth challenge when there is one, the body.
+async fn execute(client: &Client, req: &HttpRequest, method: &Method, url: reqwest::Url) -> Result<Received, String> {
+    let auth = req.auth.as_ref();
+    let first = send_once(client, req, method, &url, auth.and_then(|a| a.opening())).await?;
+    let resp = match auth.map(|a| a.answer(&first, method)).transpose()?.flatten() {
+        Some(answer) => {
+            // the challenge is for where the request ended up (after redirects); answer there
+            let at = first.url().clone();
+            // read the 401 to its end so the kept-alive connection carries the answer (NTLM)
+            drain(first).await;
+            timing::hop(Hop::Challenge);
+            send_once(client, req, method, &at, Some(answer)).await?
         }
+        None => first,
     };
 
     let status = resp.status();
@@ -298,40 +365,8 @@ async fn execute(state: &HttpState, req: HttpRequest) -> Result<HttpResponse, St
         .collect();
 
     let bytes = resp.bytes().await.map_err(describe_error)?;
-    crate::timing::body_end();
-    let ended = Instant::now();
-    let elapsed_ms = ended.duration_since(started).as_millis() as u64;
-    let timing = crate::timing::snapshot(ended, remote).unwrap_or_else(|| crate::timing::Trace::empty(started, ended));
-    let size = bytes.len();
-
-    let (body, body_encoding) = match String::from_utf8(bytes.to_vec()) {
-        Ok(text) => (text, "utf8"),
-        Err(e) => (
-            base64::engine::general_purpose::STANDARD.encode(e.into_bytes()),
-            "base64",
-        ),
-    };
-
-    Ok(HttpResponse {
-        status: status.as_u16(),
-        status_text: status.canonical_reason().unwrap_or("").to_string(),
-        http_version,
-        url: final_url,
-        headers,
-        body,
-        body_encoding,
-        size,
-        elapsed_ms,
-        timing,
-    })
-}
-
-fn www_authenticate(resp: &reqwest::Response) -> Vec<String> {
-    resp.headers()
-        .get_all(WWW_AUTHENTICATE)
-        .iter()
-        .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned())
-        .collect()
+    timing::body_end();
+    Ok(Received { status, http_version, url: final_url, remote, headers, bytes: bytes.to_vec() })
 }
 
 async fn drain(resp: reqwest::Response) {
@@ -384,9 +419,10 @@ async fn send_once(
             }
             RequestBody::File { path } => {
                 let bytes = read_body_file(path).await?;
+                // a fallback: the webview sends the type it saw when the file was picked, but a
+                // request saved without one (older, or imported) still goes out typed
                 if !headers.contains_key(CONTENT_TYPE) {
-                    let mime = mime_guess::from_path(path).first_or_octet_stream();
-                    if let Ok(v) = HeaderValue::from_str(mime.as_ref()) {
+                    if let Ok(v) = HeaderValue::from_str(&mime_of(Path::new(path))) {
                         headers.insert(CONTENT_TYPE, v);
                     }
                 }
@@ -400,30 +436,17 @@ async fn send_once(
         .timeout(Duration::from_millis(req.options.timeout_ms.max(1)));
 
     let mut request = builder.build().map_err(describe_error)?;
-    if let Some(EngineAuth::Awsv4 { access_key, secret_key, session_token, region, service, r#in }) = &req.auth {
-        let creds = crate::auth::aws::Creds { access_key, secret_key, session_token, region, service };
-        let date = crate::auth::aws::amz_now();
-        if r#in == "query" {
-            *request.url_mut() = crate::auth::aws::presign(&creds, method.as_str(), request.url(), &date, 86_400);
-        } else {
-            // a streamed body (form-data) can't be hashed before it goes
-            let payload = match request.body() {
-                Some(b) => match b.as_bytes() {
-                    Some(bytes) => crate::auth::aws::payload_hash(Some(bytes)),
-                    None => crate::auth::aws::UNSIGNED.to_string(),
-                },
-                None => crate::auth::aws::payload_hash(None),
-            };
-            for (k, v) in crate::auth::aws::sign_headers(&creds, method.as_str(), request.url(), &date, &payload, true) {
-                let name = HeaderName::from_bytes(k.as_bytes()).map_err(|e| e.to_string())?;
-                let value = HeaderValue::from_str(&v).map_err(|_| format!("Invalid value for {k}"))?;
-                request.headers_mut().insert(name, value);
-            }
-        }
+    if let Some(auth) = &req.auth {
+        auth.sign(&mut request)?;
     }
     let resp = client.execute(request).await.map_err(describe_error)?;
-    crate::timing::headers();
+    timing::headers();
     Ok(resp)
+}
+
+/// The Content-Type a file's extension says, application/octet-stream when it says nothing.
+pub(crate) fn mime_of(path: &Path) -> String {
+    mime_guess::from_path(path).first_or_octet_stream().essence_str().to_string()
 }
 
 /// Accepts `localhost:3000/x` or `example.com` like Postman does.
@@ -465,18 +488,17 @@ async fn read_body_file(path: &str) -> Result<Vec<u8>, String> {
 async fn build_multipart(fields: &[MultipartField]) -> Result<multipart::Form, String> {
     let mut form = multipart::Form::new();
     for f in fields {
-        if f.kind == "file" {
+        if f.kind == FieldKind::File {
             let bytes = tokio::fs::read(&f.value)
                 .await
                 .map_err(|e| format!("Cannot read file {}: {e}", f.value))?;
-            let file_name = std::path::Path::new(&f.value)
+            let file_name = Path::new(&f.value)
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "file".into());
-            let mime = mime_guess::from_path(&f.value).first_or_octet_stream();
             let part = multipart::Part::bytes(bytes)
                 .file_name(file_name)
-                .mime_str(mime.as_ref())
+                .mime_str(&mime_of(Path::new(&f.value)))
                 .map_err(|e| e.to_string())?;
             form = form.part(f.key.clone(), part);
         } else {
@@ -515,6 +537,8 @@ pub(crate) fn root_cause(e: &(dyn std::error::Error + 'static)) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::auth::{AwsIn, EngineAuth};
+    use crate::timing::PhaseName;
 
     #[test]
     fn url_without_scheme_defaults_to_http() {
@@ -560,7 +584,7 @@ mod tests {
         (format!("http://{addr}/dir/index.html?x=1"), conns)
     }
 
-    fn get(url: &str, auth: crate::auth::EngineAuth) -> HttpRequest {
+    fn get(url: &str, auth: Option<EngineAuth>) -> HttpRequest {
         HttpRequest {
             id: "t".into(),
             method: "GET".into(),
@@ -568,7 +592,7 @@ mod tests {
             headers: vec![],
             body: None,
             options: RequestOptions { timeout_ms: 5_000, follow_redirects: true, insecure: false },
-            auth: Some(auth),
+            auth,
         }
     }
 
@@ -576,12 +600,12 @@ mod tests {
         head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim()))
     }
 
-    /// Sends inside a timing trace, the way send_request does.
-    async fn timed(state: &HttpState, req: HttpRequest) -> HttpResponse {
-        crate::timing::run(crate::timing::trace(), execute(state, req)).await.unwrap()
+    /// Sends the way send_request does, without cancelling.
+    async fn timed(state: &HttpState, req: HttpRequest) -> Result<HttpResponse, SendError> {
+        send(state, req, &CancellationToken::new()).await
     }
 
-    fn names(res: &HttpResponse) -> Vec<&'static str> {
+    fn names(res: &HttpResponse) -> Vec<PhaseName> {
         res.timing.phases.iter().map(|p| p.name).collect()
     }
 
@@ -589,14 +613,16 @@ mod tests {
     async fn timing_fresh_then_reused_connection() {
         let (url, conns) = serve(|_, _| "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".to_string()).await;
         let state = HttpState::default();
-        let req = || HttpRequest { auth: None, ..get(&url, crate::auth::EngineAuth::Digest { username: String::new(), password: String::new() }) };
-        let first = timed(&state, req()).await;
+        let req = || get(&url, None);
+        let first = timed(&state, req()).await.unwrap();
         // an IP address: no DNS; plain http: all of the connect is TCP
-        assert_eq!(names(&first), vec!["tcp", "wait", "download"]);
+        assert_eq!(names(&first), vec![PhaseName::Tcp, PhaseName::Wait, PhaseName::Download]);
+        // one measurement: the whole milliseconds of the trace's total
+        assert_eq!(first.elapsed_ms, first.timing.total_ms as u64);
         assert!(!first.timing.reused);
         assert!(first.timing.remote.as_deref().is_some_and(|r| r.starts_with("127.0.0.1:")));
-        let second = timed(&state, req()).await;
-        assert_eq!(names(&second), vec!["wait", "download"]);
+        let second = timed(&state, req()).await.unwrap();
+        assert_eq!(names(&second), vec![PhaseName::Wait, PhaseName::Download]);
         assert!(second.timing.reused);
         assert_eq!(conns.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
@@ -611,8 +637,7 @@ mod tests {
             }
         })
         .await;
-        let req = HttpRequest { auth: None, ..get(&url, crate::auth::EngineAuth::Digest { username: String::new(), password: String::new() }) };
-        let res = timed(&HttpState::default(), req).await;
+        let res = timed(&HttpState::default(), get(&url, None)).await.unwrap();
         assert_eq!(res.status, 200);
         assert_eq!(res.timing.redirects, 1);
         // the last hop went out on the connection the redirect came over
@@ -624,10 +649,9 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn timing_live_https() {
-        let req = HttpRequest { auth: None, url: "https://example.com/".into(), ..get("", crate::auth::EngineAuth::Digest { username: String::new(), password: String::new() }) };
-        let res = timed(&HttpState::default(), req).await;
+        let res = timed(&HttpState::default(), get("https://example.com/", None)).await.unwrap();
         println!("{:#?}", res.timing);
-        assert_eq!(names(&res), vec!["dns", "tcp", "tls", "wait", "download"]);
+        assert_eq!(names(&res), vec![PhaseName::Dns, PhaseName::Tcp, PhaseName::Tls, PhaseName::Wait, PhaseName::Download]);
         assert!(res.timing.tls.is_some());
     }
 
@@ -640,8 +664,9 @@ mod tests {
             _ => "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Digest realm=\"r\", nonce=\"n1\", qop=\"auth\"\r\nContent-Length: 0\r\n\r\n".to_string(),
         })
         .await;
-        let res = execute(&HttpState::default(), get(&url, crate::auth::EngineAuth::Digest { username: "u".into(), password: "p".into() })).await.unwrap();
+        let res = timed(&HttpState::default(), get(&url, Some(EngineAuth::Digest { username: "u".into(), password: "p".into() }))).await.unwrap();
         assert_eq!((res.status, res.body.as_str()), (200, "ok"));
+        assert_eq!(res.timing.challenges, 1);
     }
 
     #[tokio::test]
@@ -663,8 +688,8 @@ mod tests {
             _ => "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: NTLM\r\nContent-Length: 0\r\n\r\n".to_string(),
         })
         .await;
-        let auth = crate::auth::EngineAuth::Ntlm { username: "u".into(), password: "p".into(), domain: "D".into(), workstation: String::new() };
-        let res = execute(&HttpState::default(), get(&url, auth)).await.unwrap();
+        let auth = EngineAuth::Ntlm { username: "u".into(), password: "p".into(), domain: "D".into(), workstation: String::new() };
+        let res = timed(&HttpState::default(), get(&url, Some(auth))).await.unwrap();
         assert_eq!((res.status, res.body.as_str()), (200, "ok"));
         assert_eq!(conns.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
@@ -677,9 +702,70 @@ mod tests {
             format!("HTTP/1.1 {}\r\nContent-Length: 0\r\n\r\n", if ok { "200 OK" } else { "403 Forbidden" })
         })
         .await;
-        let auth = crate::auth::EngineAuth::Awsv4 { access_key: "AK".into(), secret_key: "SK".into(), session_token: "st".into(), region: "us-east-1".into(), service: "execute-api".into(), r#in: "header".into() };
-        let res = execute(&HttpState::default(), get(&url, auth)).await.unwrap();
+        let auth = EngineAuth::Awsv4 { access_key: "AK".into(), secret_key: "SK".into(), session_token: "st".into(), region: "us-east-1".into(), service: "execute-api".into(), r#in: AwsIn::Header };
+        let res = timed(&HttpState::default(), get(&url, Some(auth))).await.unwrap();
         assert_eq!(res.status, 200);
+    }
+
+    #[tokio::test]
+    async fn aws_presigns_in_the_query() {
+        let (url, _) = serve(|head, _| {
+            let line = head.lines().next().unwrap_or_default();
+            let ok = line.contains("X-Amz-Signature=") && line.contains("X-Amz-Credential=AK%2F") && header(head, "authorization").is_none();
+            format!("HTTP/1.1 {}\r\nContent-Length: 0\r\n\r\n", if ok { "200 OK" } else { "403 Forbidden" })
+        })
+        .await;
+        let auth = EngineAuth::Awsv4 { access_key: "AK".into(), secret_key: "SK".into(), session_token: String::new(), region: "us-east-1".into(), service: "s3".into(), r#in: AwsIn::Query };
+        let res = timed(&HttpState::default(), get(&url, Some(auth))).await.unwrap();
+        assert_eq!(res.status, 200);
+    }
+
+    #[tokio::test]
+    async fn a_challenge_without_auth_comes_back_as_is() {
+        let (url, conns) = serve(|_, _| "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"r\"\r\nContent-Length: 0\r\n\r\n".to_string()).await;
+        let res = timed(&HttpState::default(), get(&url, Some(EngineAuth::Digest { username: "u".into(), password: "p".into() }))).await.unwrap();
+        // no Digest challenge to answer: the 401 is the response
+        assert_eq!((res.status, res.timing.challenges), (401, 0));
+        assert_eq!(conns.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_send_says_so() {
+        // a server that takes the connection and never answers
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let mut held = vec![];
+            while let Ok((sock, _)) = listener.accept().await {
+                held.push(sock);
+            }
+        });
+        let cancel = CancellationToken::new();
+        let stop = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            stop.cancel();
+        });
+        let err = send(&HttpState::default(), get(&url, None), &cancel).await.unwrap_err();
+        assert_eq!((err.message.as_str(), err.cancelled), ("Request cancelled", true));
+        // it got as far as waiting for the answer
+        assert_eq!(err.timing.and_then(|t| t.phases.last().map(|p| (p.name, p.open))), Some((PhaseName::Wait, true)));
+    }
+
+    #[test]
+    fn body_encoding_round_trips() {
+        let (text, enc) = BodyEncoding::encode(b"ok".to_vec());
+        assert_eq!((text.as_str(), enc), ("ok", BodyEncoding::Utf8));
+        let (b64, enc) = BodyEncoding::encode(vec![0xff, 0]);
+        assert_eq!((b64.as_str(), enc), ("/wA=", BodyEncoding::Base64));
+        assert_eq!(enc.decode(b64).unwrap(), vec![0xff, 0]);
+        assert_eq!(serde_json::to_string(&BodyEncoding::Utf8).unwrap(), r#""utf8""#);
+    }
+
+    #[test]
+    fn field_kind_reads_text_and_file() {
+        let kind = |k: &str| serde_json::from_str::<MultipartField>(&format!(r#"{{"key":"k","value":"v","kind":"{k}"}}"#)).unwrap().kind;
+        assert_eq!((kind("file"), kind("text"), kind("other")), (FieldKind::File, FieldKind::Text, FieldKind::Text));
     }
 
     fn put_file(url: &str, path: &str, headers: Vec<Kv>) -> HttpRequest {
@@ -706,11 +792,11 @@ mod tests {
         })
         .await;
         let path = file.to_string_lossy().into_owned();
-        let res = execute(&HttpState::default(), put_file(&url, &path, vec![])).await.unwrap();
+        let res = timed(&HttpState::default(), put_file(&url, &path, vec![])).await.unwrap();
         assert_eq!(res.body, "image/png|9");
         // a Content-Type set in Headers wins
         let own = vec![Kv { key: "Content-Type".into(), value: "application/octet-stream".into() }];
-        let res = execute(&HttpState::default(), put_file(&url, &path, own)).await.unwrap();
+        let res = timed(&HttpState::default(), put_file(&url, &path, own)).await.unwrap();
         assert_eq!(res.body, "application/octet-stream|9");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -719,9 +805,9 @@ mod tests {
     async fn binary_body_without_its_file_is_not_sent() {
         let (url, conns) = serve(|_, _| "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_string()).await;
         let gone = std::env::temp_dir().join("voidhttp-no-such-file.bin").to_string_lossy().into_owned();
-        let err = execute(&HttpState::default(), put_file(&url, &gone, vec![])).await.unwrap_err();
+        let err = timed(&HttpState::default(), put_file(&url, &gone, vec![])).await.unwrap_err().message;
         assert!(err.contains("isn't there any more"), "{err}");
-        let err = execute(&HttpState::default(), put_file(&url, "", vec![])).await.unwrap_err();
+        let err = timed(&HttpState::default(), put_file(&url, "", vec![])).await.unwrap_err().message;
         assert!(err.contains("has no file"), "{err}");
         assert_eq!(conns.load(std::sync::atomic::Ordering::SeqCst), 0);
     }

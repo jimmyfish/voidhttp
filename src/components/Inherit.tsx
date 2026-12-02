@@ -1,25 +1,20 @@
 import "./Inherit.css";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useStore } from "../store";
-import type { Auth, KV, OAuth2Auth, Tab } from "../types";
-import { headerOnly, inheritedHeaders, levelsFor, resolveAuth, settingsRefOf, type Level } from "../lib/inherit";
+import type { KV, OAuth2Auth, RequestTab } from "../types";
+import { headerOnly, inheritedHeaders, levelsFor, resolveAuth, settingsRefOfLevel, type Level } from "../lib/inherit";
 import { AUTH_NAME, GRANT_NAME, sendsAuth, withDefaults } from "../lib/auth";
-import { TokenCard, useOAuthToken } from "./AuthEditor";
+import { TokenCard, useOAuthToken } from "./OAuthToken";
 import { hasScript } from "../lib/script";
+import { KVEditor } from "./KVEditor";
 import { Folder, Layers, TriangleAlert, ico } from "./Icon";
 
 /** The collection and folders a tab's saved request sits under, collection first; kept in step with the tree. */
-export function useLevels(tab: Tab): Level[] {
+export function useLevels(tab: RequestTab): Level[] {
   const collections = useStore((s) => s.collections);
   const ref = tab.savedRef;
   return useMemo(() => levelsFor(collections, ref), [collections, ref]);
 }
-
-/** 1 when the request sends auth, its own or inherited: the count beside the Auth tab. */
-export const authCount = (levels: Level[], auth: Auth, method?: string) => {
-  const t = resolveAuth(levels, auth).auth.type;
-  return t !== "none" && (!method || sendsAuth(method, t)) ? 1 : 0;
-};
 
 /** The inherited OAuth 2.0 token: its state, and Refresh or Get token right here. */
 function InheritedToken({ level, auth, tabId }: { level: Level; auth: OAuth2Auth; tabId: string }) {
@@ -31,7 +26,7 @@ function InheritedToken({ level, auth, tabId }: { level: Level; auth: OAuth2Auth
 function LevelLink({ level }: { level: Level }) {
   const open = useStore((s) => s.openSettings);
   return (
-    <button type="button" className="link" title={`Open ${level.name} ${level.kind} settings`} onClick={() => open(settingsRefOf(level))}>
+    <button type="button" className="link" title={`Open ${level.name} ${level.kind} settings`} onClick={() => open(settingsRefOfLevel(level))}>
       {level.name}
     </button>
   );
@@ -152,7 +147,7 @@ export function InheritedAuth({ levels, self, saved, tabId, method }: { levels: 
 }
 
 /** Below a Headers table: the enabled headers from above, read-only, nearest level first. Nothing when there are none. */
-export function InheritedHeaders({ levels, own }: { levels: Level[]; own: KV[] }) {
+function InheritedHeaders({ levels, own }: { levels: Level[]; own: KV[] }) {
   const rows = inheritedHeaders(levels, own);
   if (!rows.length) return null;
   return (
@@ -186,6 +181,34 @@ export function InheritedHeaders({ levels, own }: { levels: Level[]; own: KV[] }
         </tbody>
       </table>
       <p className="kv-note">Add a header with the same name to override one.</p>
+    </>
+  );
+}
+
+/**
+ * A Headers (or gRPC Metadata) section: the own rows, the inherited ones under them, then `note` when given.
+ * Every request kind that inherits headers shows the same three parts.
+ */
+export function HeadersSection({
+  rows,
+  levels,
+  onChange,
+  note,
+  nameLabel = "Header",
+  addLabel = "Add a header",
+}: {
+  rows: KV[];
+  levels: Level[];
+  onChange: (rows: KV[]) => void;
+  note?: ReactNode;
+  nameLabel?: string;
+  addLabel?: string;
+}) {
+  return (
+    <>
+      <KVEditor rows={rows} nameLabel={nameLabel} addLabel={addLabel} onChange={onChange} />
+      <InheritedHeaders levels={levels} own={rows} />
+      {note && <p className="kv-note">{note}</p>}
     </>
   );
 }
@@ -226,7 +249,7 @@ function LevelStep({ level, phase }: { level: Level; phase: "pre" | "post" }) {
       type="button"
       className={`step${has ? "" : " is-none"}`}
       title={has ? `Open ${level.name}’s script` : `${level.name} has no ${phase === "pre" ? "pre-request" : "post-response"} script`}
-      onClick={() => open(settingsRefOf(level))}
+      onClick={() => open(settingsRefOfLevel(level))}
     >
       {level.name}
       {has && <span className="has" role="img" aria-label="has a script" />}

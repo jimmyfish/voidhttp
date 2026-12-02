@@ -9,7 +9,7 @@
 //! - TLS version: the label rustls hands its key log (`TlsVersionLog`; the secret is never kept)
 //! - first byte and body end: `http.rs` around `send_once` and the body read
 //!
-//! The stamps go to a task-local trace set up by `send_request`. Work outside that task, such as a
+//! The stamps go to a task-local trace set up by `send` (http.rs). Work outside that task, such as a
 //! connection hyper finishes in the background after a pooled one won the race, finds no trace and
 //! records nothing.
 
@@ -79,23 +79,14 @@ impl Trace {
     }
 }
 
-/// A new trace for one send; `run` it around the send.
+/// A new trace for one send, its clock starting now; `run` the send inside it, then read its
+/// `timing` once the send ends, however it ends.
 pub fn trace() -> Arc<Mutex<Trace>> {
     Arc::new(Mutex::new(Trace::new()))
 }
 
 pub async fn run<F: Future>(trace: Arc<Mutex<Trace>>, f: F) -> F::Output {
     TRACE.scope(trace, f).await
-}
-
-/// The send itself starts now (after the client is picked), the same instant `elapsed_ms` counts from.
-pub fn begin() {
-    mark(|t| *t = Trace::new());
-}
-
-/// This send's timing as of `end`, when it runs inside `run`.
-pub fn snapshot(end: Instant, remote: Option<String>) -> Option<Timing> {
-    TRACE.try_with(|t| t.lock().ok().map(|t| t.timing(end, remote))).ok().flatten()
 }
 
 fn mark(f: impl FnOnce(&mut Trace)) {
@@ -199,8 +190,7 @@ pub struct Timing {
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Phase {
-    /// dns, tcp, tls, wait or download
-    pub name: &'static str,
+    pub name: PhaseName,
     pub start_ms: f64,
     pub ms: f64,
     /// still running when the send ended: the phase a timeout or error hit
@@ -208,27 +198,22 @@ pub struct Phase {
     pub open: bool,
 }
 
-impl Trace {
-    /// No stamps at all (a send outside `run`, as in tests): the total only.
-    pub fn empty(started: Instant, end: Instant) -> Timing {
-        Timing {
-            total_ms: ms(end.saturating_duration_since(started)),
-            before_ms: 0.0,
-            redirects: 0,
-            challenges: 0,
-            reused: false,
-            phases: vec![],
-            dns: None,
-            tls: None,
-            remote: None,
-        }
-    }
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PhaseName {
+    Dns,
+    Tcp,
+    Tls,
+    Wait,
+    Download,
+}
 
+impl Trace {
     /// The trace as of `end`. A phase without an end (the send failed in it) runs to `end`.
     pub fn timing(&self, end: Instant, remote: Option<String>) -> Timing {
         let at = |i: Instant| ms(i.saturating_duration_since(self.started));
         let mut phases = Vec::new();
-        let mut push = |name, from: Instant, to: Option<Instant>| {
+        let mut push = |name: PhaseName, from: Instant, to: Option<Instant>| {
             phases.push(Phase { name, start_ms: at(from), ms: ms(to.unwrap_or(end).saturating_duration_since(from)), open: to.is_none() });
         };
         // where the exchange begins: the end of a fresh connection, or the hop's start on a reused one
@@ -236,7 +221,7 @@ impl Trace {
         if let Some((c0, c1)) = self.connect {
             let dns_end = match self.dns {
                 Some((d0, d1)) => {
-                    push("dns", d0, d1);
+                    push(PhaseName::Dns, d0, d1);
                     d1
                 }
                 None => Some(c0),
@@ -244,17 +229,17 @@ impl Trace {
             if let Some(tcp_from) = dns_end {
                 // no TLS stamp on a plain http:// connection: all of the connect is TCP
                 let tcp_to = self.tls_start.or(c1);
-                push("tcp", tcp_from, tcp_to);
+                push(PhaseName::Tcp, tcp_from, tcp_to);
                 if let Some(t0) = self.tls_start {
-                    push("tls", t0, c1);
+                    push(PhaseName::Tls, t0, c1);
                 }
             }
             ready = c1;
         }
         if let Some(r) = ready {
-            push("wait", r, self.headers);
+            push(PhaseName::Wait, r, self.headers);
             if let Some(h) = self.headers {
-                push("download", h, self.body_end);
+                push(PhaseName::Download, h, self.body_end);
             }
         }
         // an open phase is the one the send ended in: only the latest can be
@@ -400,7 +385,11 @@ mod tests {
         tr.body_end = Some(t(b, 142));
         let tm = tr.timing(t(b, 142), None);
         let names: Vec<_> = tm.phases.iter().map(|p| (p.name, p.start_ms, p.ms)).collect();
-        assert_eq!(names, vec![("dns", 1.0, 8.0), ("tcp", 9.0, 18.0), ("tls", 27.0, 31.0), ("wait", 58.0, 71.0), ("download", 129.0, 13.0)]);
+        assert_eq!(
+            names,
+            vec![(PhaseName::Dns, 1.0, 8.0), (PhaseName::Tcp, 9.0, 18.0), (PhaseName::Tls, 27.0, 31.0), (PhaseName::Wait, 58.0, 71.0), (PhaseName::Download, 129.0, 13.0)]
+        );
+        assert_eq!(serde_json::to_value(&tm.phases[4]).unwrap()["name"], "download");
         assert!(!tm.reused);
         assert!(tm.phases.iter().all(|p| !p.open));
     }
@@ -413,7 +402,7 @@ mod tests {
         tr.body_end = Some(t(b, 84));
         let tm = tr.timing(t(b, 84), None);
         assert!(tm.reused);
-        assert_eq!(tm.phases.iter().map(|p| p.name).collect::<Vec<_>>(), vec!["wait", "download"]);
+        assert_eq!(tm.phases.iter().map(|p| p.name).collect::<Vec<_>>(), vec![PhaseName::Wait, PhaseName::Download]);
     }
 
     #[test]
@@ -425,7 +414,7 @@ mod tests {
         tr.tls_start = Some(t(b, 27));
         let tm = tr.timing(t(b, 30_000), None);
         let last = tm.phases.last().unwrap();
-        assert_eq!((last.name, last.open, last.ms), ("tls", true, 29_973.0));
+        assert_eq!((last.name, last.open, last.ms), (PhaseName::Tls, true, 29_973.0));
         assert_eq!(tm.phases.len(), 3);
     }
 
@@ -437,6 +426,6 @@ mod tests {
         tr.headers = Some(t(b, 20));
         tr.body_end = Some(t(b, 21));
         let tm = tr.timing(t(b, 21), None);
-        assert_eq!(tm.phases.iter().map(|p| p.name).collect::<Vec<_>>(), vec!["tcp", "wait", "download"]);
+        assert_eq!(tm.phases.iter().map(|p| p.name).collect::<Vec<_>>(), vec![PhaseName::Tcp, PhaseName::Wait, PhaseName::Download]);
     }
 }

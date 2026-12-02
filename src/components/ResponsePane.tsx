@@ -1,6 +1,6 @@
 import "./ResponsePane.css";
 import { useMemo, useState } from "react";
-import type { ScriptRun, Tab } from "../types";
+import type { ScriptRun, RequestTab } from "../types";
 import { formatBytes } from "../lib/model";
 import { subscribing, useStore } from "../store";
 import { isGqlSub } from "../lib/gqlSub";
@@ -16,22 +16,21 @@ import { MqttResponsePane } from "./MqttResponse";
 import { isPubsub } from "../lib/pubsub";
 import { PubsubResponsePane } from "./PubsubResponse";
 import { BodyViewer, ExampleBanner, PairsTable, useTabExample } from "./ResponseBody";
-import { RunBanner, RunsButton } from "./Runs";
-import { canCompare, ComparePicker, CompareView, httpSide } from "./ResponseDiff";
-import { BookmarkPlus, CircleCheck, CircleX, Copy, Download, Trash2, TriangleAlert, ico } from "./Icon";
+import { RunsButton } from "./Runs";
+import { Comparable, CompareButton } from "./ResponseDiff";
+import { httpSide } from "../lib/compare";
+import { BookmarkPlus, CircleCheck, CircleX, Copy, Download, Trash2, ico } from "./Icon";
 import { saveResponseToFile } from "../lib/saveResponse";
-import { OPEN_SCRIPT, type OpenScript } from "../lib/script";
-import { OPEN_ASSERT, type OpenAssert } from "../lib/assert";
-import { scriptChain, settingsRefOf } from "../lib/inherit";
+import { scriptChain } from "../lib/inherit";
 import { useLevels } from "./Inherit";
-import { gqlErrors, isGql, type GqlError } from "../lib/graphql";
-import { OPEN_GQL_LINE, type OpenGqlLine } from "./GqlPane";
+import { gqlErrors, isGql } from "../lib/graphql";
 import { TimingButton, TimingCard, failMessage } from "./Timing";
+import { ConsoleList, FailBox, GqlErrCount, GqlErrorList, Idle, Pending, ResponseShell, ScriptBlocked, ScriptFail, openScript } from "./StreamKit";
 
 /** Compare mode's tab names for an HTTP or GraphQL response. */
 const HTTP_LABELS = { body: "Body", groups: ["Headers"] };
 
-export function ResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
+export function ResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   if (isKafka(tab.request)) return <KafkaResponsePane tab={tab} grow={grow} />;
   if (isMqtt(tab.request)) return <MqttResponsePane tab={tab} grow={grow} />;
   if (isPubsub(tab.request)) return <PubsubResponsePane tab={tab} grow={grow} />;
@@ -41,7 +40,7 @@ export function ResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   return isGrpc(tab.request) ? <GrpcResponsePane tab={tab} grow={grow} /> : <HttpResponsePane tab={tab} grow={grow} />;
 }
 
-function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
+function HttpResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const [sub, setSub] = useState<"body" | "headers" | "tests" | "console">("body");
   const notify = useStore((s) => s.notify);
   const openModal = useStore((s) => s.openModal);
@@ -65,59 +64,36 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
     scriptChain(levels, tab.request.scripts, "pre").length > 0 ||
     scriptChain(levels, tab.request.scripts, "post").length > 0;
 
-  const shell = (children: React.ReactNode, role?: string) => (
-    <section className="response" style={{ flexGrow: grow }} aria-label="Response" role={role}>
-      {children}
-    </section>
-  );
-
   if (tab.inflightId)
-    return shell(
-      <>
-        <div className="empty" role="status">
-          <div className="spinner" />
-          <span>Sending…</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <Pending label="Sending…" />
+      </ResponseShell>
     );
   if (tab.error)
-    return shell(
-      <>
-        <div className="error-box" role="alert">
-          <strong>Could not get a response</strong>
-          <span className="msg">{failMessage(tab.error, tab.errorTiming)}</span>
-          {tab.errorTiming && tab.error !== "Request cancelled" && <TimingCard t={tab.errorTiming} />}
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <FailBox title="Could not get a response" msg={failMessage(tab.error, tab.errorTiming)}>
+          {tab.errorTiming && <TimingCard t={tab.errorTiming} />}
+        </FailBox>
+      </ResponseShell>
     );
   if (!res && run?.failed?.src === "pre")
-    return shell(
-      <>
-        <nav className="subtabs" aria-label="Response">
-          <span className="meta">
-            <span className="fail">Not sent</span>
-            <span className="dim">pre-request script failed</span>
-          </span>
-        </nav>
-        <div className="res-body">
-          <ScriptFail run={run} tabId={tab.id} />
-          <ConsoleList run={run} />
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <ScriptBlocked run={run} tabId={tab.id} status="Not sent" />
+      </ResponseShell>
     );
   if (!res)
-    return shell(
-      <>
-        <div className="res-head">
-          <RunsButton tab={tab} />
-        </div>
-        <div className="empty">
+    return (
+      <ResponseShell grow={grow}>
+        <Idle tab={tab}>
           <strong>No response yet</strong>
           <span>
             Press <kbd>⌘</kbd> <kbd>Enter</kbd> to send
           </span>
-        </div>
-      </>,
+        </Idle>
+      </ResponseShell>
     );
 
   const contentType = res.headers.find((h) => h.key.toLowerCase() === "content-type")?.value ?? "";
@@ -144,9 +120,9 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       <BookmarkPlus {...ico} />
     </button>
   );
-  const compareBtn = canCompare(tab) && <ComparePicker tab={tab} />;
+  const compareBtn = <CompareButton tab={tab} />;
   const saveFile = (
-    <button type="button" className="icon-btn" title="Save response to file" aria-label="Save response to file" onClick={() => void saveResponseToFile(res)}>
+    <button type="button" className="icon-btn" title="Save response to file" aria-label="Save response to file" onClick={() => void saveResponseToFile(res, { notify, clear: () => useStore.setState({ toast: null, toastAction: null }) })}>
       <Download {...ico} />
     </button>
   );
@@ -156,168 +132,87 @@ function HttpResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
       <span className={statusClass}>
         {res.status} {res.statusText}
       </span>
-      {errors.length > 0 && (
-        <span className="gql-err">
-          {errors.length} {errors.length === 1 ? "error" : "errors"}
-        </span>
-      )}
+      {errors.length > 0 && <GqlErrCount n={errors.length} />}
       <TimingButton res={res} />
       <span className="dim">{formatBytes(res.size)}</span>
     </span>
   );
 
-  if (tab.compare && side && canCompare(tab))
-    return shell(
-      <>
-        {tab.fromHistory && <RunBanner tab={tab} hint="Send to get a fresh response" compare />}
-        <CompareView tab={tab} current={side} labels={HTTP_LABELS} meta={meta} />
-      </>,
-    );
-
-  return shell(
-    <>
-      {tab.fromHistory && <RunBanner tab={tab} hint="Send to get a fresh response" compare={canCompare(tab)} />}
-      {tab.example && <ExampleBanner example={example} />}
-      <nav className="subtabs" aria-label="Response">
-        <button type="button" className="subtab" aria-pressed={sub === "body"} onClick={() => setSub("body")}>
-          Body
-        </button>
-        <button type="button" className="subtab" aria-pressed={sub === "headers"} onClick={() => setSub("headers")}>
-          Headers <span className="n">{res.headers.length}</span>
-        </button>
-        {scripted && (
-          <button type="button" className="subtab" aria-pressed={sub === "tests"} onClick={() => setSub("tests")}>
-            Tests
-            {!!run?.tests.length && (
-              <span className={`n${run.tests.some((t) => !t.passed) ? " fail" : ""}`}>
-                {run.tests.filter((t) => t.passed).length}/{run.tests.length}
-              </span>
-            )}
+  return (
+    <ResponseShell grow={grow}>
+      <Comparable tab={tab} side={side} labels={HTTP_LABELS} meta={meta} hint="Send to get a fresh response">
+        {tab.example && <ExampleBanner example={example} />}
+        <nav className="subtabs" aria-label="Response">
+          <button type="button" className="subtab" aria-pressed={sub === "body"} onClick={() => setSub("body")}>
+            Body
           </button>
-        )}
-        {scripted && (
-          <button type="button" className="subtab" aria-pressed={sub === "console"} onClick={() => setSub("console")}>
-            Console
-            {!!run?.logs.length && <span className={`n${run.logs.some((l) => l.level === "error") ? " fail" : ""}`}>{run.logs.length}</span>}
+          <button type="button" className="subtab" aria-pressed={sub === "headers"} onClick={() => setSub("headers")}>
+            Headers <span className="n">{res.headers.length}</span>
           </button>
-        )}
-        {meta}
-        <RunsButton tab={tab} />
-      </nav>
-
-      {sub === "tests" && scripted ? (
-        <TestsView run={run} tab={tab} />
-      ) : sub === "console" && scripted ? (
-        <ConsoleView run={run} tabId={tab.id} />
-      ) : sub === "headers" ? (
-        <PairsTable rows={res.headers} />
-      ) : dropped ? (
-        <div className="empty">
-          <strong>Body not kept</strong>
-          <span>
-            {formatBytes(res.size)} is over the {maxMb} MB history limit. Status and headers were kept.
-          </span>
-        </div>
-      ) : res.bodyEncoding === "base64" ? (
-        <>
-          <div className="res-tools">
-            <span className="push" />
-            {compareBtn}
-            {saveExample}
-            {saveFile}
-            <button type="button" className="icon-btn" title="Copy response" aria-label="Copy response" onClick={copyRaw}>
-              <Copy {...ico} />
+          {scripted && (
+            <button type="button" className="subtab" aria-pressed={sub === "tests"} onClick={() => setSub("tests")}>
+              Tests
+              {!!run?.tests.length && (
+                <span className={`n${run.tests.some((t) => !t.passed) ? " fail" : ""}`}>
+                  {run.tests.filter((t) => t.passed).length}/{run.tests.length}
+                </span>
+              )}
             </button>
+          )}
+          {scripted && (
+            <button type="button" className="subtab" aria-pressed={sub === "console"} onClick={() => setSub("console")}>
+              Console
+              {!!run?.logs.length && <span className={`n${run.logs.some((l) => l.level === "error") ? " fail" : ""}`}>{run.logs.length}</span>}
+            </button>
+          )}
+          {meta}
+          <RunsButton tab={tab} />
+        </nav>
+
+        {sub === "tests" && scripted ? (
+          <TestsView run={run} tab={tab} />
+        ) : sub === "console" && scripted ? (
+          <ConsoleView run={run} tabId={tab.id} />
+        ) : sub === "headers" ? (
+          <PairsTable rows={res.headers} />
+        ) : dropped ? (
+          <div className="empty">
+            <strong>Body not kept</strong>
+            <span>
+              {formatBytes(res.size)} is over the {maxMb} MB history limit. Status and headers were kept.
+            </span>
           </div>
-          {isImage ? (
-            <img className="preview-img" src={`data:${contentType};base64,${res.body}`} alt="Response image" />
-          ) : (
-            <p className="binary">
-              Binary response ({formatBytes(res.size)}, {contentType || "unknown type"}). Not displayed.
-            </p>
-          )}
-        </>
-      ) : (
-        <>
-          {errors.length > 0 && <GqlErrorList errors={errors} tabId={tab.id} canJump={!tab.example} />}
-          <BodyViewer tabId={tab.id} body={res.body} contentType={contentType} example={!!tab.example} tools={<>{compareBtn}{saveExample}{saveFile}</>} />
-        </>
-      )}
-    </>,
-  );
-}
-
-/** At most this many GraphQL errors listed above the body; the body has them all. */
-const MAX_GQL_ERRORS = 5;
-
-export function GqlErrorList({ errors, tabId, canJump }: { errors: GqlError[]; tabId: string; canJump: boolean }) {
-  const jump = (line: number) => window.dispatchEvent(new CustomEvent<OpenGqlLine>(OPEN_GQL_LINE, { detail: { tabId, line } }));
-  return (
-    <div className="gql-errors" role="list" aria-label="GraphQL errors">
-      {errors.slice(0, MAX_GQL_ERRORS).map((e, i) => (
-        <div key={i} className="gql-erow" role="listitem">
-          <CircleX {...ico} />
-          <span>
-            <span className="msg">{e.message}</span>
-            {e.path && <span className="path">{e.path}</span>}
-            {e.code && <span className="code-tag">{e.code}</span>}
-          </span>
-          {e.line && canJump ? (
-            <button type="button" className="link" onClick={() => jump(e.line!)}>
-              Line {e.line}
-            </button>
-          ) : (
-            <span />
-          )}
-        </div>
-      ))}
-      {errors.length > MAX_GQL_ERRORS && <span className="gql-more">and {errors.length - MAX_GQL_ERRORS} more in the body</span>}
-    </div>
-  );
-}
-
-
-const openScript = (detail: OpenScript) => window.dispatchEvent(new CustomEvent(OPEN_SCRIPT, { detail }));
-
-/** The error that stopped a script, with a way back to it. */
-export function ScriptFail({ run, tabId }: { run: ScriptRun; tabId: string }) {
-  const sendTab = useStore((s) => s.sendTab);
-  const openSettings = useStore((s) => s.openSettings);
-  const f = run.failed;
-  if (!f) return null;
-  // a collection's or folder's script: its settings tab has the editor
-  const where = f.from ? ` in ${f.from.name}` : "";
-  return (
-    <div className="script-fail" role="alert">
-      <strong>
-        <TriangleAlert {...ico} />
-        {f.src === "pre" ? `Pre-request script${where} failed. The request was not sent.` : `Post-response script${where} failed.`}
-      </strong>
-      <span className="msg">
-        {f.name}: {f.message}
-        {f.line ? ` · line ${f.line}` : ""}
-      </span>
-      <div className="acts">
-        {f.from ? (
-          <button type="button" className="link" onClick={() => openSettings(settingsRefOf(f.from!))}>
-            Open {f.from.name} settings
-          </button>
+        ) : res.bodyEncoding === "base64" ? (
+          <>
+            <div className="res-tools">
+              <span className="push" />
+              {compareBtn}
+              {saveExample}
+              {saveFile}
+              <button type="button" className="icon-btn" title="Copy response" aria-label="Copy response" onClick={copyRaw}>
+                <Copy {...ico} />
+              </button>
+            </div>
+            {isImage ? (
+              <img className="preview-img" src={`data:${contentType};base64,${res.body}`} alt="Response image" />
+            ) : (
+              <p className="binary">
+                Binary response ({formatBytes(res.size)}, {contentType || "unknown type"}). Not displayed.
+              </p>
+            )}
+          </>
         ) : (
-          <button type="button" className="link" onClick={() => openScript({ tabId, src: f.src })}>
-            {f.line ? `Go to line ${f.line}` : "Open script"}
-          </button>
+          <>
+            {errors.length > 0 && <GqlErrorList errors={errors} tabId={tab.id} canJump={!tab.example} />}
+            <BodyViewer tabId={tab.id} body={res.body} contentType={contentType} example={!!tab.example} tools={<>{compareBtn}{saveExample}{saveFile}</>} />
+          </>
         )}
-        {f.src === "pre" && (
-          <button type="button" className="link" onClick={() => sendTab(tabId, { skipScripts: true })}>
-            Send without scripts
-          </button>
-        )}
-      </div>
-    </div>
+      </Comparable>
+    </ResponseShell>
   );
 }
 
-function TestsView({ run, tab }: { run?: ScriptRun; tab: Tab }) {
+function TestsView({ run, tab }: { run?: ScriptRun; tab: RequestTab }) {
   const tabId = tab.id;
   const [show, setShow] = useState<"all" | "passed" | "failed">("all");
   const tests = run?.tests ?? [];
@@ -347,7 +242,7 @@ function TestsView({ run, tab }: { run?: ScriptRun; tab: Tab }) {
           <span>
             Add a check in the Assert tab, or <code>pm.test</code> to the post-response script, to check the response on every send.
           </span>
-          <button type="button" className="link" onClick={() => window.dispatchEvent(new CustomEvent<OpenAssert>(OPEN_ASSERT, { detail: { tabId } }))}>
+          <button type="button" className="link" onClick={() => useStore.getState().openSection(tabId, "assert")}>
             Open the Assert tab
           </button>
           <button type="button" className="link" onClick={() => openScript({ tabId, src: "post" })}>
@@ -388,7 +283,7 @@ function TestsView({ run, tab }: { run?: ScriptRun; tab: Tab }) {
                 </span>
                 <span className="where">
                   {row > 0 ? (
-                    <button type="button" className="link" onClick={() => window.dispatchEvent(new CustomEvent<OpenAssert>(OPEN_ASSERT, { detail: { tabId } }))}>
+                    <button type="button" className="link" onClick={() => useStore.getState().openSection(tabId, "assert")}>
                       row {row}
                     </button>
                   ) : (
@@ -409,24 +304,6 @@ function TestsView({ run, tab }: { run?: ScriptRun; tab: Tab }) {
 /** An assertion's name, its `backticked` parts as code. */
 function withCode(name: string) {
   return name.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
-}
-
-export function ConsoleList({ run }: { run?: ScriptRun }) {
-  const logs = run?.logs ?? [];
-  if (!logs.length) return <p className="tests-none">Nothing logged. <code>console.log</code> output and variable changes show here.</p>;
-  return (
-    <div className="console" role="log">
-      {logs.map((l, i) => (
-        <div key={i} className={`crow ${l.level}`}>
-          <span className="src" title={l.from ? `Written by ${l.from}’s script` : undefined}>
-            {l.src === "pre" ? "Pre" : "Post"}
-            {l.from ? ` · ${l.from}` : ""}
-          </span>
-          <span className="msg">{l.text}</span>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 function ConsoleView({ run, tabId }: { run?: ScriptRun; tabId: string }) {

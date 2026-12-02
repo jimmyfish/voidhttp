@@ -9,8 +9,8 @@
  * - "legacy": Apollo's subscriptions-transport-ws, offered as subprotocol "graphql-ws" (start / data / error / complete / stop, ka)
  */
 import type { GqlDef, GqlSubDef, GqlSubSession, RequestDef, Settings } from "../types";
-import { defaultGql, GQL_ACCEPT, gqlErrors, isGql, pickedOperation, type GqlError } from "./graphql";
-import { effectiveOptions, prepare } from "./http";
+import { GQL_ACCEPT, gqlErrors, pickedOperation, type GqlError } from "./graphql";
+import { prepare } from "./http";
 import { stripJsonComments } from "./jsonc";
 import { resolve, type VarScope } from "./vars";
 import type { PreparedWs, WsEvent } from "./ws";
@@ -23,11 +23,8 @@ export const SUBPROTOCOL: Record<GqlSubProtocol, string> = { "graphql-ws": "grap
 /** The one subscription a connection carries. */
 const SUB_ID = "1";
 
-/** A GraphQL request whose picked operation is a subscription: it goes out over a WebSocket, not as a POST. */
-export function isGqlSub(r: Pick<RequestDef, "method" | "gql">): boolean {
-  if (!isGql(r)) return false;
-  return pickedOperation(r.gql ?? defaultGql())?.kind === "subscription";
-}
+/** A GraphQL request whose picked operation is a subscription (src/lib/kinds.ts). */
+export { isGqlSubscription as isGqlSub } from "./kinds";
 
 export const subProtocol = (def: GqlDef | undefined): GqlSubProtocol => def?.sub?.protocol ?? "graphql-ws";
 
@@ -126,8 +123,8 @@ const parseJson = (raw: string, what: string): unknown => {
 export function prepareGqlSub(wire: RequestDef, def: GqlDef, scope: VarScope, settings: Settings): PreparedGqlSub {
   const sub = def.sub ?? {};
   const protocol = sub.protocol ?? "graphql-ws";
-  const p = prepare({ ...wire, body: { ...wire.body, mode: "none" } }, scope);
-  const options = effectiveOptions(p.options, settings);
+  const p = prepare({ ...wire, body: { ...wire.body, mode: "none" } }, scope, settings);
+  const options = p.options;
   // the Accept GraphQL adds for a POST means nothing on an upgrade
   const headers = p.headers.filter((h) => !(h.key.toLowerCase() === "accept" && h.value === GQL_ACCEPT));
   const own = sub.url?.trim();

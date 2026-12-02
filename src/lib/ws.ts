@@ -1,6 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { RequestDef, Settings, WsClose, WsDef, WsMessage } from "../types";
-import { prepare } from "./http";
+import { toWire } from "./http";
 import { resolve, type VarScope } from "./vars";
 import { stripJsonComments } from "./jsonc";
 
@@ -51,7 +51,7 @@ export type WsEvent =
 /** Variables, query params and auth applied, as the engine needs them. */
 export function prepareWs(req: RequestDef, scope: VarScope, settings: Settings): PreparedWs {
   const def = req.ws ?? defaultWs();
-  const p = prepare({ ...req, body: { ...req.body, mode: "none" } }, scope);
+  const p = toWire({ ...req, body: { ...req.body, mode: "none" } }, scope);
   return {
     url: p.url.trim(),
     headers: p.headers,

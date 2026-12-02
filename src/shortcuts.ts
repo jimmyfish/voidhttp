@@ -1,5 +1,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { promptNewCollection, useStore } from "./store";
+import { requestTab } from "./lib/tabs";
 
 /**
  * Keyboard shortcuts: the keys (shown in Settings › Shortcuts and in ⇧⌘P), the actions they run,
@@ -165,7 +166,7 @@ export const act = {
   },
   cancel() {
     const s = useStore.getState();
-    const t = s.tabs.find((x) => x.id === s.activeTabId);
+    const t = requestTab(s.tabs, s.activeTabId);
     if (t?.inflightId) s.cancelTab(t.id);
   },
   save() {
@@ -174,8 +175,9 @@ export const act = {
   },
   saveAs() {
     const s = useStore.getState();
-    const t = s.tabs.find((x) => x.id === s.activeTabId);
-    if (t && !t.example && !t.settings) s.openModal({ kind: "save", tabId: t.id });
+    // a settings tab saves to its collection or folder, never as a request
+    const t = requestTab(s.tabs, s.activeTabId);
+    if (t && !t.example) s.openModal({ kind: "save", tabId: t.id });
   },
   focusUrl() {
     focusField(".work .url-input input");

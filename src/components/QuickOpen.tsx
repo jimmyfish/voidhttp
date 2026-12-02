@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../store";
 import type { Collection, Tab, TreeNode } from "../types";
 import { findNode, methodLabel, pathTo } from "../lib/model";
+import { tabName } from "../lib/tabs";
 import { ago } from "../lib/time";
 import { KEYS, act, tabKey } from "../shortcuts";
 import { ProjectTile } from "./ProjectIcon";
@@ -129,8 +130,8 @@ function* requests(collections: Collection[]): Generator<Found> {
 
 /** "trx-service / Customers" for a saved request, else the URL. */
 function pathOf(collections: Collection[], tab: Tab): string {
-  if (tab.settings) {
-    const col = collections.find((c) => c.id === tab.settings!.collectionId);
+  if (tab.kind === "settings") {
+    const col = collections.find((c) => c.id === tab.settings.collectionId);
     if (!tab.settings.folderId) return "Collection settings";
     const trail = col ? (pathTo(col.children, tab.settings.folderId) ?? []) : [];
     return `${[col?.name ?? "", ...trail].join(" / ")} · folder settings`;
@@ -194,14 +195,16 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
   const items = useMemo<Item[]>(() => {
     if (actionMode) {
       const active = tabs.find((t) => t.id === activeTabId);
+      // Send, Cancel and Save as… are for a request; a settings tab only saves
+      const req = active?.kind === "request" ? active : undefined;
       const zoom = Math.round((settings.zoom ?? 1) * 100);
       const reopen = st.lastClosedTab();
       const dark = document.documentElement.dataset.theme === "dark";
       const list: { group: string; icon: ReactNode; name: string; where?: string; keys?: string; run: () => void; when?: boolean }[] = [
-        { group: "Request", icon: <Send {...ico} />, name: "Send request", keys: KEYS.send, run: act.send, when: !!active && !active.example && !active.settings },
-        { group: "Request", icon: <CircleX {...ico} />, name: "Cancel request", keys: KEYS.cancel, run: act.cancel, when: !!active?.inflightId },
-        { group: "Request", icon: <Save {...ico} />, name: "Save", keys: KEYS.save, run: act.save, when: !!active && !active.example },
-        { group: "Request", icon: <Save {...ico} />, name: "Save as…", keys: KEYS.saveAs, run: act.saveAs, when: !!active && !active.example && !active.settings },
+        { group: "Request", icon: <Send {...ico} />, name: "Send request", keys: KEYS.send, run: act.send, when: !!req && !req.example },
+        { group: "Request", icon: <CircleX {...ico} />, name: "Cancel request", keys: KEYS.cancel, run: act.cancel, when: !!req?.inflightId },
+        { group: "Request", icon: <Save {...ico} />, name: "Save", keys: KEYS.save, run: act.save, when: !!active && !req?.example },
+        { group: "Request", icon: <Save {...ico} />, name: "Save as…", keys: KEYS.saveAs, run: act.saveAs, when: !!req && !req.example },
         { group: "Request", icon: <Link {...ico} />, name: "Go to URL", keys: KEYS.focusUrl, run: act.focusUrl, when: !!active },
         { group: "Tabs", icon: <Plus {...ico} />, name: "New tab", keys: KEYS.newTab, run: act.newTab },
         { group: "Tabs", icon: <X {...ico} />, name: "Close tab", keys: KEYS.closeTab, run: act.closeTab, when: !!active && !active.pinned },
@@ -243,14 +246,14 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
         });
     }
 
-    const openNodes = new Set(tabs.flatMap((t) => (t.savedRef ? [t.savedRef.nodeId] : [])));
+    const openNodes = new Set(tabs.flatMap((t) => (t.kind === "request" && t.savedRef ? [t.savedRef.nodeId] : [])));
     const tabItems: Item[] = tabs.map((t, i) => ({
       id: `t${t.id}`,
       group: "Open tabs",
-      lead: t.settings ? t.settings.folderId ? <Folder {...ico} /> : <Layers {...ico} /> : t.example ? <ExIcon /> : <Method m={t.request.method} />,
-      name: t.request.name,
+      lead: t.kind === "settings" ? t.settings.folderId ? <Folder {...ico} /> : <Layers {...ico} /> : t.example ? <ExIcon /> : <Method m={t.request.method} />,
+      name: tabName(t),
       where: pathOf(collections, t),
-      dirty: t.dirty && (!!t.savedRef || !!t.settings),
+      dirty: t.dirty && (t.kind === "settings" || !!t.savedRef),
       trail: tabKey(i, tabs.length) && <kbd>{tabKey(i, tabs.length)}</kbd>,
       score: -i,
       run: () => go(() => st.setActiveTab(t.id)),
@@ -284,7 +287,8 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
 
     const hitTabs = tabItems.flatMap((it, i) => {
       const t = tabs[i];
-      const m = score({ name: it.name, path: it.where ?? "", url: t.request.url, method: t.request.method }, words);
+      // a settings tab has no address or method to match
+      const m = score({ name: it.name, path: it.where ?? "", ...(t.kind === "request" && { url: t.request.url, method: t.request.method }) }, words);
       return m ? [{ ...it, nameHits: m.name, whereHits: m.path, score: m.score }] : [];
     });
     const reqs: Item[] = [];

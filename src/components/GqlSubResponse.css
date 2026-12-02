@@ -5,10 +5,6 @@
 /* protocol messages (connection_init/ack, subscribe, ping/pong, complete) read quieter than events and carry no number */
 .smsg.proto .p { color: var(--color-muted); }
 .smsg.proto .ev { font-weight: 500; color: var(--color-ink-2); }
-/* an event with errors: red arrow, and the same "n errors" pill the response meta uses */
+/* an event with errors: red arrow, and the same "n errors" pill the response meta uses (.smsg .gql-err, StreamKit.css) */
 .smsg.has-err .ico { color: var(--color-error); }
-.smsg .gql-err {
-  display: inline-flex; align-items: center; margin-right: var(--space-xs); padding: 0 7px; border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--color-error) 12%, transparent); color: var(--color-error); font: 600 var(--text-xs)/1.6 var(--font-body);
-}
 .ws-fail .ws-fail-body code { font: var(--text-code) var(--font-mono); overflow-wrap: anywhere; }

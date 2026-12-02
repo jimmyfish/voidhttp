@@ -1,12 +1,16 @@
 import "./GrpcResponse.css";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { GrpcResult, Tab } from "../types";
+import { useEffect, useMemo, useState } from "react";
+import type { GrpcResult, RequestTab } from "../types";
 import { formatBytes } from "../lib/model";
-import { highlightLines } from "../lib/highlight";
+import { highlightLines, prettyOrSelf } from "../lib/highlight";
+import { durationSecs, seconds } from "../lib/time";
+import { grpcSide } from "../lib/compare";
 import { useStore } from "../store";
 import { BodyViewer, ExampleBanner, PairsTable, useTabExample } from "./ResponseBody";
-import { RunBanner, RunsButton } from "./Runs";
-import { canCompare, ComparePicker, CompareView, grpcSide } from "./ResponseDiff";
+import { RunsButton } from "./Runs";
+import { Comparable, CompareButton } from "./ResponseDiff";
+import { FailBox, Idle, Pending, ResponseShell } from "./StreamKit";
+import { useStickToBottom, useTicker } from "./useStream";
 import { ArrowDown, ArrowUp, BookmarkPlus, Copy, Trash2, ico } from "./Icon";
 
 type Sub = "body" | "metadata" | "trailers";
@@ -14,18 +18,8 @@ type Sub = "body" | "metadata" | "trailers";
 /** Compare mode's tab names for a unary call. */
 const GRPC_LABELS = { body: "Message", groups: ["Metadata", "Trailers"] };
 
-const pretty = (json: string) => {
-  try {
-    return JSON.stringify(JSON.parse(json), null, 2);
-  } catch {
-    return json;
-  }
-};
-const seconds = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(2)}s` : ms < 100_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`);
-const duration = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
-
 /** "Save as example", once the call has ended; an example tab has nothing to save. */
-function SaveExampleButton({ tab, g }: { tab: Tab; g: GrpcResult }) {
+function SaveExampleButton({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
   const openModal = useStore((s) => s.openModal);
   if (tab.example || !g.end || tab.inflightId) return null;
   return (
@@ -42,7 +36,7 @@ function SaveExampleButton({ tab, g }: { tab: Tab; g: GrpcResult }) {
 }
 
 /** The response side of a gRPC tab: one reply (or error) for unary calls, a live message list for streams. */
-export function GrpcResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
+export function GrpcResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const [sub, setSub] = useState<Sub>("body");
   const example = useTabExample(tab);
   const g = tab.grpc;
@@ -52,109 +46,83 @@ export function GrpcResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   // an ended unary call as one side of a comparison
   const side = useMemo(() => (g ? grpcSide(g, bodyDropped) : null), [g, bodyDropped]);
 
-  const shell = (children: React.ReactNode) => (
-    <section className="response" style={{ flexGrow: grow }} aria-label="Response">
-      {children}
-    </section>
-  );
-
   if (tab.error)
-    return shell(
-      <>
-        <div className="error-box" role="alert">
-          <strong>Could not call the method</strong>
-          <span className="msg">{tab.error}</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <FailBox title="Could not call the method" msg={tab.error} />
+      </ResponseShell>
     );
   if (!g)
-    return shell(
-      <>
-        <div className="res-head">
-          <RunsButton tab={tab} />
-        </div>
-        <div className="empty">
+    return (
+      <ResponseShell grow={grow}>
+        <Idle tab={tab}>
           <strong>No response yet</strong>
           <span>
             Press <kbd>⌘</kbd> <kbd>Enter</kbd> to invoke
           </span>
-        </div>
-      </>,
+        </Idle>
+      </ResponseShell>
     );
 
   const streamed = g.stream !== "unary";
   if (!streamed && !g.end)
-    return shell(
-      <>
-        <div className="empty" role="status">
-          <div className="spinner" />
-          <span>Calling…</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <Pending label="Calling…" />
+      </ResponseShell>
     );
 
-  if (tab.compare && side && canCompare(tab) && !tab.inflightId)
-    return shell(
-      <>
-        {tab.fromHistory && <RunBanner tab={tab} hint="Invoke to call it again" compare />}
-        <CompareView tab={tab} current={side} labels={GRPC_LABELS} meta={<StatusLine g={g} live={false} />} />
-      </>,
-    );
+  return (
+    <ResponseShell grow={grow}>
+      {/* a call running again keeps its last reply on screen, not the comparison */}
+      <Comparable tab={tab} side={tab.inflightId ? null : side} labels={GRPC_LABELS} meta={<StatusLine g={g} live={false} />} hint="Invoke to call it again">
+        {tab.example && <ExampleBanner example={example} />}
+        <nav className="subtabs" aria-label="Response">
+          <button type="button" className="subtab" aria-pressed={sub === "body"} onClick={() => setSub("body")}>
+            {streamed ? (
+              <>
+                Messages <span className="n">{(g.dropped ?? 0) + g.messages.length}</span>
+              </>
+            ) : g.end?.code === 0 ? (
+              "Message"
+            ) : (
+              "Error"
+            )}
+          </button>
+          <button type="button" className="subtab" aria-pressed={sub === "metadata"} onClick={() => setSub("metadata")}>
+            Metadata {g.headers.length > 0 && <span className="n">{g.headers.length}</span>}
+          </button>
+          <button
+            type="button"
+            className="subtab"
+            aria-pressed={sub === "trailers"}
+            disabled={!g.end}
+            title={g.end ? undefined : "Trailers arrive when the call ends"}
+            onClick={() => setSub("trailers")}
+          >
+            Trailers {!!g.end?.trailers.length && <span className="n">{g.end.trailers.length}</span>}
+          </button>
+          <StatusLine g={g} live={!!tab.inflightId} />
+          {!tab.inflightId && <RunsButton tab={tab} />}
+        </nav>
 
-  return shell(
-    <>
-      {tab.fromHistory && <RunBanner tab={tab} hint="Invoke to call it again" compare={canCompare(tab)} />}
-      {tab.example && <ExampleBanner example={example} />}
-      <nav className="subtabs" aria-label="Response">
-        <button type="button" className="subtab" aria-pressed={sub === "body"} onClick={() => setSub("body")}>
-          {streamed ? (
-            <>
-              Messages <span className="n">{(g.dropped ?? 0) + g.messages.length}</span>
-            </>
-          ) : g.end?.code === 0 ? (
-            "Message"
-          ) : (
-            "Error"
-          )}
-        </button>
-        <button type="button" className="subtab" aria-pressed={sub === "metadata"} onClick={() => setSub("metadata")}>
-          Metadata {g.headers.length > 0 && <span className="n">{g.headers.length}</span>}
-        </button>
-        <button
-          type="button"
-          className="subtab"
-          aria-pressed={sub === "trailers"}
-          disabled={!g.end}
-          title={g.end ? undefined : "Trailers arrive when the call ends"}
-          onClick={() => setSub("trailers")}
-        >
-          Trailers {!!g.end?.trailers.length && <span className="n">{g.end.trailers.length}</span>}
-        </button>
-        <StatusLine g={g} live={!!tab.inflightId} />
-        {!tab.inflightId && <RunsButton tab={tab} />}
-      </nav>
-
-      {sub === "metadata" ? (
-        <PairsTable rows={g.headers} empty="The server sent no metadata." />
-      ) : sub === "trailers" && g.end ? (
-        <PairsTable rows={g.end.trailers} empty="The server sent no trailers." />
-      ) : streamed ? (
-        <MessageList tab={tab} g={g} />
-      ) : (
-        <UnaryBody tab={tab} g={g} />
-      )}
-    </>,
+        {sub === "metadata" ? (
+          <PairsTable rows={g.headers} empty="The server sent no metadata." />
+        ) : sub === "trailers" && g.end ? (
+          <PairsTable rows={g.end.trailers} empty="The server sent no trailers." />
+        ) : streamed ? (
+          <MessageList tab={tab} g={g} />
+        ) : (
+          <UnaryBody tab={tab} g={g} />
+        )}
+      </Comparable>
+    </ResponseShell>
   );
 }
 
 function StatusLine({ g, live }: { g: GrpcResult; live: boolean }) {
-  const [, tick] = useState(0);
   // the elapsed time counts up while a stream is open
-  useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, [live]);
+  useTicker(1000, live);
   const received = g.messages.filter((m) => m.dir === "in");
   const sent = g.messages.length - received.length;
   const size = received.reduce((n, m) => n + m.size, 0);
@@ -176,7 +144,7 @@ function StatusLine({ g, live }: { g: GrpcResult; live: boolean }) {
           Streaming
         </span>
       )}
-      <span className="dim">{duration(g.end ? g.end.elapsedMs : Date.now() - g.startedAt)}</span>
+      <span className="dim">{durationSecs(g.end ? g.end.elapsedMs : Date.now() - g.startedAt)}</span>
       {count && <span className="dim">{count}</span>}
       {g.end && <span className="dim">{formatBytes(size)}</span>}
       <span className="dim">{g.tls ? "gRPC · TLS" : "gRPC"}</span>
@@ -185,7 +153,7 @@ function StatusLine({ g, live }: { g: GrpcResult; live: boolean }) {
 }
 
 /** A unary reply, or the error status with its details, in the same viewer as an HTTP body. */
-function UnaryBody({ tab, g }: { tab: Tab; g: GrpcResult }) {
+function UnaryBody({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
   const maxMb = useStore((s) => s.settings.keepResponseMaxMb ?? 1);
   const end = g.end!;
   const reply = [...g.messages].reverse().find((m) => m.dir === "in");
@@ -219,7 +187,7 @@ function UnaryBody({ tab, g }: { tab: Tab; g: GrpcResult }) {
       example={!!tab.example}
       tools={
         <>
-          {canCompare(tab) && <ComparePicker tab={tab} />}
+          <CompareButton tab={tab} />
           <SaveExampleButton tab={tab} g={g} />
         </>
       }
@@ -228,19 +196,14 @@ function UnaryBody({ tab, g }: { tab: Tab; g: GrpcResult }) {
 }
 
 /** Stream messages, newest last; click one to read it in full. */
-function MessageList({ tab, g }: { tab: Tab; g: GrpcResult }) {
+function MessageList({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
   const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearGrpcMessages);
   const [open, setOpen] = useState<Set<number>>(() => new Set());
-  const listRef = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
   const base = g.dropped ?? 0;
 
   // follow new messages while the list is scrolled to the bottom
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [g.messages.length, g.end]);
+  const stick = useStickToBottom([g.messages.length, g.end]);
 
   const copyAll = async () => {
     try {
@@ -300,14 +263,7 @@ function MessageList({ tab, g }: { tab: Tab; g: GrpcResult }) {
         )}
       </div>
       <div className="res-body">
-        <div
-          className="stream"
-          ref={listRef}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-          }}
-        >
+        <div className="stream" {...stick}>
           {base > 0 && <div className="smsg-wait">{base} earlier messages not kept</div>}
           {g.messages.map((m, i) => {
             const n = base + i + 1;
@@ -330,7 +286,7 @@ function MessageList({ tab, g }: { tab: Tab; g: GrpcResult }) {
 }
 
 function MessageRow({ n, m, open, onToggle }: { n: number; m: GrpcResult["messages"][number]; open: boolean; onToggle: () => void }) {
-  const html = useMemo(() => (open ? highlightLines(pretty(m.json), true) : ""), [open, m.json]);
+  const html = useMemo(() => (open ? highlightLines(prettyOrSelf(m.json), true) : ""), [open, m.json]);
   return (
     <>
       <button
@@ -356,8 +312,8 @@ function MessageRow({ n, m, open, onToggle }: { n: number; m: GrpcResult["messag
 
 function EndRow({ end }: { end: NonNullable<GrpcResult["end"]> }) {
   const [showDetails, setShowDetails] = useState(false);
-  const html = useMemo(() => (end.details && showDetails ? highlightLines(pretty(end.details), true) : ""), [end.details, showDetails]);
-  const after = duration(end.elapsedMs);
+  const html = useMemo(() => (end.details && showDetails ? highlightLines(prettyOrSelf(end.details), true) : ""), [end.details, showDetails]);
+  const after = durationSecs(end.elapsedMs);
   const text =
     end.code === 0
       ? `Server ended the stream after ${after}`

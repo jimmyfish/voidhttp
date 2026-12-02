@@ -676,8 +676,8 @@ fn compile_protos(files: &[String], import_paths: &[String]) -> Result<Descripto
     if files.is_empty() {
         return Err("Add at least one .proto file".into());
     }
-    let files: Vec<PathBuf> = files.iter().map(|f| home(f)).collect();
-    let mut includes: Vec<PathBuf> = import_paths.iter().map(|p| home(p)).collect();
+    let files: Vec<PathBuf> = files.iter().map(|f| crate::util::expand(f)).collect();
+    let mut includes: Vec<PathBuf> = import_paths.iter().map(|p| crate::util::expand(p)).collect();
     for p in &files {
         if !includes.iter().any(|inc| p.starts_with(inc)) {
             if let Some(parent) = p.parent() {
@@ -689,14 +689,6 @@ fn compile_protos(files: &[String], import_paths: &[String]) -> Result<Descripto
     compiler.include_imports(true);
     compiler.open_files(&files).map_err(|e| e.to_string())?;
     Ok(compiler.descriptor_pool())
-}
-
-/// `~/x` as pasted from a shell, made absolute.
-fn home(path: &str) -> PathBuf {
-    match (path.strip_prefix("~/"), std::env::var_os("HOME")) {
-        (Some(rest), Some(h)) => PathBuf::from(h).join(rest),
-        _ => PathBuf::from(path),
-    }
 }
 
 /// Server reflection: v1 first, then v1alpha, which many servers still only offer.
@@ -973,13 +965,6 @@ mod tests {
             let parsed = parse_message(m.input(), &msg).unwrap();
             println!("message ok: {}", to_json(&parsed));
         }
-    }
-
-    #[test]
-    fn tilde_paths_expand() {
-        let h = std::env::var("HOME").unwrap();
-        assert_eq!(home("~/protos/a.proto"), PathBuf::from(&h).join("protos/a.proto"));
-        assert_eq!(home("/abs/a.proto"), PathBuf::from("/abs/a.proto"));
     }
 
     #[test]

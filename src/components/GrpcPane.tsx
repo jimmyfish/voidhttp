@@ -6,10 +6,10 @@ import { defaultMqtt } from "../lib/mqtt";
 import { defaultPubsub } from "../lib/pubsub";
 import { defaultGql } from "../lib/graphql";
 import { RENDER_GROWTH } from "../lib/vars";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useStore } from "../store";
-import type { GrpcDef, Tab } from "../types";
+import { useScope, useStore } from "../store";
+import type { GrpcDef, RequestTab } from "../types";
 import {
   STREAM_LABEL,
   clientStreams,
@@ -29,10 +29,10 @@ import {
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { looksLikeCurl, parseCurl } from "../lib/curl";
 import { MethodMenu } from "./MethodMenu";
-import { UrlInput, type VarInfo } from "./UrlInput";
-import { KVEditor } from "./KVEditor";
-import { InheritedHeaders, authCount, useLevels } from "./Inherit";
-import { withInherited } from "../lib/inherit";
+import { UrlInput } from "./UrlInput";
+import { HeadersSection } from "./Inherit";
+import type { InheritProps, PaneProps } from "./paneProps";
+import { authCount, withInherited } from "../lib/inherit";
 import { CodeArea } from "./CodeArea";
 import {
   Braces,
@@ -61,39 +61,23 @@ import {
 
 type Section = "message" | "metadata" | "auth" | "schema";
 
-interface Props {
-  tab: Tab;
-  grow: number;
-  lookup: (name: string) => VarInfo;
-  /** {{vars}} in the address with no value */
-  missing: string[];
-  /** where the request lives, for the title row */
-  path: string;
-  /** Save and its state, shared with HTTP requests */
-  saveControls: ReactNode;
-  authEditor: ReactNode;
-}
+type Props = PaneProps & InheritProps;
 
 const time = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /** The request side of a gRPC tab: server, method, message, metadata, schema. */
-export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls, authEditor }: Props) {
+export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls, authEditor, levels }: Props) {
   const [section, setSection] = useState<Section>("message");
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const update = useStore((s) => s.updateRequest);
   const settings = useStore((s) => s.settings);
   const scopeFor = useStore((s) => s.scopeFor);
-  // re-render when variables change, so a {{var}} in the address resolves to the right schema
-  useStore((s) => s.activeEnvironmentId);
-  useStore((s) => s.environments);
-  useStore((s) => s.appEnvironments);
-  useStore((s) => s.appGlobals);
+  // re-renders when variables change, so a {{var}} in the address resolves to the right schema
+  const { scope } = useScope(tab.id);
   const st = useStore.getState(); // actions only
 
   const req = tab.request;
-  // the collection and folders it takes auth and headers from
-  const levels = useLevels(tab);
   const def: GrpcDef = req.grpc ?? defaultGrpc(req.url);
   const setDef = (patch: Partial<GrpcDef>) => update(tab.id, { grpc: { ...def, ...patch } });
   const ex = tab.example;
@@ -102,13 +86,13 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
 
   // on every render: variables fill in within the render budget; a send prepares again with the full one
   // with what it inherits: reflection and Copy as grpcurl need the same metadata and auth as the call
-  const call = prepareGrpc(withInherited(req, levels), scopeFor(tab.id), settings, RENDER_GROWTH);
+  const call = prepareGrpc(withInherited(req, levels), scope, settings, RENDER_GROWTH);
   const key = schemaKey(call);
   const schema = useSchema(key);
   // reflection carries the call's auth: an OAuth 2.0 token or a signed JWT is made first
   const load = async () => {
     try {
-      const sendable = await st.authorize(tab.id, withInherited(req, levels));
+      const sendable = await st.authorize(tab.id, st.effectiveRequest(tab.id, req));
       return loadSchema(prepareGrpc(sendable, scopeFor(tab.id), settings));
     } catch (e) {
       st.notify((e as Error).message);
@@ -133,7 +117,7 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
   const copyGrpcurl = async () => {
     setMenuOpen(false);
     try {
-      const sendable = await st.authorize(tab.id, withInherited(req, levels), { fetch: false });
+      const sendable = await st.authorize(tab.id, st.effectiveRequest(tab.id, req), { fetch: false });
       await navigator.clipboard.writeText(toGrpcurl(prepareGrpc(sendable, scopeFor(tab.id), settings)));
       st.notify("grpcurl command copied to clipboard");
     } catch (e) {
@@ -297,14 +281,19 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
             <MessageEditor tab={tab} def={def} streamsOut={streamsOut} canFill={!!def.method} onFill={fillExample} />
           )}
           {section === "metadata" && (
-            <>
-              <KVEditor rows={req.headers} nameLabel="Key" addLabel="Add a key" onChange={(headers) => update(tab.id, { headers })} />
-              <InheritedHeaders levels={levels} own={req.headers} />
-              <p className="kv-note">
-                Keys are sent in lowercase. A key ending in <code>-bin</code> takes a base64 value. Unary calls use the timeout in Request
-                settings as their deadline; streams stay open until they end or you cancel.
-              </p>
-            </>
+            <HeadersSection
+              rows={req.headers}
+              levels={levels}
+              nameLabel="Key"
+              addLabel="Add a key"
+              onChange={(headers) => update(tab.id, { headers })}
+              note={
+                <>
+                  Keys are sent in lowercase. A key ending in <code>-bin</code> takes a base64 value. Unary calls use the timeout in Request
+                  settings as their deadline; streams stay open until they end or you cancel.
+                </>
+              }
+            />
           )}
           {section === "auth" && authEditor}
           {section === "schema" && <SchemaEditor def={def} schema={schema} onChange={setDef} onLoad={load} />}
@@ -485,7 +474,7 @@ function MessageEditor({
   canFill,
   onFill,
 }: {
-  tab: Tab;
+  tab: RequestTab;
   def: GrpcDef;
   streamsOut: boolean;
   canFill: boolean;

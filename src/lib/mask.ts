@@ -5,6 +5,7 @@
 import type { Auth, GrpcResult, HttpResponse, RequestDef } from "../types";
 import { stripJsonComments } from "./jsonc";
 import { urlWithParams } from "./model";
+import { isVarRef } from "./vars";
 
 export type MaskStyle = "partial" | "full";
 
@@ -56,9 +57,6 @@ export interface MaskGroup {
   sample: string;
   locs: Loc[];
 }
-
-/** Values that are only a variable reference carry no secret. */
-const isVarRef = (v: string) => /^\s*\{\{[^}]+\}\}\s*$/.test(v);
 
 const jsonPathOf = (path: (string | number)[], wild: boolean) =>
   "$" + path.map((p) => (typeof p === "number" ? (wild ? "[*]" : `[${p}]`) : /^[A-Za-z_$][\w$]*$/.test(p) ? `.${p}` : `["${p}"]`)).join("");

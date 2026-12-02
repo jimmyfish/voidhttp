@@ -2,6 +2,26 @@
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/** A JSON object or array re-indented for display; null for anything else (plain text, a bare value, bad JSON). */
+export const prettyJson = (text: string): string | null => {
+  const t = text.trimStart();
+  if (!t.startsWith("{") && !t.startsWith("[")) return null;
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return null;
+  }
+};
+
+/** Any JSON re-indented for display, or the text as it was when it does not parse. */
+export const prettyOrSelf = (json: string) => {
+  try {
+    return JSON.stringify(JSON.parse(json), null, 2);
+  } catch {
+    return json;
+  }
+};
+
 const TOKEN =
   /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*")(\s*:)?|\b(true|false)\b|\b(null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(\/\/.*|\/\*.*?(?:\*\/|$))/g;
 

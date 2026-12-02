@@ -1,6 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { RequestDef, Settings, SioDef, WsClose, WsHandshake, WsMessage } from "../types";
-import { prepare } from "./http";
+import { toWire } from "./http";
 import { resolve, type VarScope } from "./vars";
 import { stripJsonComments } from "./jsonc";
 
@@ -36,7 +36,7 @@ export type SioEvent =
 /** Variables, query params, auth and the handshake auth applied. Throws when the handshake auth is not JSON. */
 export function prepareSio(req: RequestDef, scope: VarScope, settings: Settings): PreparedSio {
   const def = req.sio ?? defaultSio();
-  const p = prepare({ ...req, body: { ...req.body, mode: "none" } }, scope);
+  const p = toWire({ ...req, body: { ...req.body, mode: "none" } }, scope);
   let auth: unknown = null;
   const rawAuth = stripJsonComments(resolve(def.auth, scope)).trim();
   if (rawAuth && def.eio === 4) {

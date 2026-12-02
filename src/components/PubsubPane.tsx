@@ -4,31 +4,20 @@ import { useEffect, useState, type ReactNode } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useDismiss } from "./useDismiss";
 import { useStore } from "../store";
-import type { PubsubDef, Tab } from "../types";
+import type { PubsubDef, RequestTab } from "../types";
 import { AUTH_KINDS, MODES, authLabel, authOf, defaultPubsub, pubsubInspect, pubsubList, shortName, type ListArgs, type PubsubInspect, type PubsubListItem } from "../lib/pubsub";
 import { resolve } from "../lib/vars";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { MethodMenu } from "./MethodMenu";
-import { UrlInput, type VarInfo } from "./UrlInput";
+import { UrlInput } from "./UrlInput";
+import type { PaneProps, SwitchProps } from "./paneProps";
 import { KVEditor } from "./KVEditor";
 import { CodeArea } from "./CodeArea";
 import { Check, ChevronDown, Cloud, FileKey, Plug, RefreshCw, Search, Send, TriangleAlert, Unplug, WandSparkles, WrapText, ico } from "./Icon";
 
 type Section = "message" | "attributes" | "read" | "auth" | "settings";
 
-interface Props {
-  tab: Tab;
-  grow: number;
-  lookup: (name: string) => VarInfo;
-  /** {{vars}} in the project ID with no value */
-  missing: string[];
-  /** where the request lives, for the title row */
-  path: string;
-  /** Save and its state, shared with HTTP requests */
-  saveControls: ReactNode;
-  /** switch the tab to another method */
-  onKind: (method: string) => void;
-}
+type Props = PaneProps & SwitchProps;
 
 /** The request side of a Pub/Sub tab: project and topic, Connect / Disconnect, the next message, how to read, auth and settings. */
 export function PubsubRequestPane({ tab, grow, lookup, missing, path, saveControls, onKind }: Props) {
@@ -143,7 +132,7 @@ export function PubsubRequestPane({ tab, grow, lookup, missing, path, saveContro
 
 // ---------- the next message ----------
 
-function MessageEditor({ tab, def, onChange }: { tab: Tab; def: PubsubDef; onChange: (patch: Partial<PubsubDef>) => void }) {
+function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: PubsubDef; onChange: (patch: Partial<PubsubDef>) => void }) {
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -247,7 +236,7 @@ interface Loaded {
 }
 
 /** The list arguments for this tab, variables applied. */
-function listArgs(tab: Tab, def: PubsubDef, what: ListArgs["what"]): ListArgs {
+function listArgs(tab: RequestTab, def: PubsubDef, what: ListArgs["what"]): ListArgs {
   const st = useStore.getState();
   const scope = st.scopeFor(tab.id);
   return {
@@ -376,7 +365,7 @@ function ListPicker({ label, search, current, load, onPick }: { label: string; s
 }
 
 /** Projects: the variable, what the sign-in files name, then what Cloud Resource Manager lists. */
-function ProjectPicker({ tab, def, onPick }: { tab: Tab; def: PubsubDef; onPick: (url: string) => void }) {
+function ProjectPicker({ tab, def, onPick }: { tab: RequestTab; def: PubsubDef; onPick: (url: string) => void }) {
   const url = tab.request.url;
   const load = async (): Promise<Loaded> => {
     const args = listArgs(tab, def, "projects");
@@ -414,7 +403,7 @@ function ProjectPicker({ tab, def, onPick }: { tab: Tab; def: PubsubDef; onPick:
   return <ListPicker label="Pick a project" search="Search projects" current={url} load={load} onPick={onPick} />;
 }
 
-function TopicPicker({ tab, def, onPick }: { tab: Tab; def: PubsubDef; onPick: (topic: string) => void }) {
+function TopicPicker({ tab, def, onPick }: { tab: RequestTab; def: PubsubDef; onPick: (topic: string) => void }) {
   const load = async (): Promise<Loaded> => {
     const args = listArgs(tab, def, "topics");
     if (!args.project) return { groups: [], msg: "Enter the project ID first.", foot: null };
@@ -436,7 +425,7 @@ function TopicPicker({ tab, def, onPick }: { tab: Tab; def: PubsubDef; onPick: (
   return <ListPicker label="Pick a topic" search="Search topics" current={def.topic} load={load} onPick={onPick} />;
 }
 
-function SubscriptionPicker({ tab, def, onPick }: { tab: Tab; def: PubsubDef; onPick: (sub: string) => void }) {
+function SubscriptionPicker({ tab, def, onPick }: { tab: RequestTab; def: PubsubDef; onPick: (sub: string) => void }) {
   const load = async (): Promise<Loaded> => {
     const args = listArgs(tab, def, "subscriptions");
     if (!args.project || !args.topic) return { groups: [], msg: "Enter the project ID and the topic first.", foot: null };
@@ -461,7 +450,7 @@ function SubscriptionPicker({ tab, def, onPick }: { tab: Tab; def: PubsubDef; on
 
 // ---------- read ----------
 
-function ReadEditor({ tab, def, lock, onChange }: { tab: Tab; def: PubsubDef; lock: boolean; onChange: (patch: Partial<PubsubDef>) => void }) {
+function ReadEditor({ tab, def, lock, onChange }: { tab: RequestTab; def: PubsubDef; lock: boolean; onChange: (patch: Partial<PubsubDef>) => void }) {
   const [pullMax, setPullMax] = useState(String(def.pullMax));
   useEffect(() => setPullMax(String(def.pullMax)), [def.pullMax]);
   const existing = def.mode === "peek" || def.mode === "consume";
@@ -604,7 +593,7 @@ function ReadEditor({ tab, def, lock, onChange }: { tab: Tab; def: PubsubDef; lo
 
 // ---------- auth ----------
 
-function AuthEditor({ tab, def, onChange }: { tab: Tab; def: PubsubDef; onChange: (patch: Partial<PubsubDef>) => void }) {
+function AuthEditor({ tab, def, onChange }: { tab: RequestTab; def: PubsubDef; onChange: (patch: Partial<PubsubDef>) => void }) {
   const [info, setInfo] = useState<PubsubInspect | null>(null);
   const file = def.auth === "key" ? def.keyFile : def.auth === "adc" ? def.adcFile : "";
   // who the file signs in as: read locally, a moment after typing stops

@@ -1,28 +1,22 @@
 import "./MqttResponse.css";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { MqttConnInfo, MqttSession, Tab, WsMessage, WsResult } from "../types";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { MqttConnInfo, MqttSession, RequestTab, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { highlightLines } from "../lib/highlight";
+import { duration, seconds } from "../lib/time";
 import { hexDump, hexPreview } from "../lib/ws";
 import { recordTime } from "../lib/kafka";
 import { reasonWords, topicMatches } from "../lib/mqtt";
 import { useStore } from "../store";
 import { RunBanner, RunsButton } from "./Runs";
+import { FailBox, Idle, Pending, ResponseShell } from "./StreamKit";
+import { useStickToBottom, useTicker } from "./useStream";
 import { useDismiss } from "./useDismiss";
 import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, CornerDownLeft, ListFilter, Pause, Play, Plug, Search, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
 
 type Sub = "messages" | "connection";
 type Show = "all" | "in" | "out";
 
-const seconds = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(2)}s` : ms < 100_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`);
-/** 96 ms · 4.2 s · 5m 02s · 1h 03m */
-function duration(ms: number): string {
-  if (ms < 1000) return `${ms} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
-  const s = Math.floor(ms / 1000);
-  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
-  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
-}
 const num = (n: number) => n.toLocaleString("en-US").replace(/,/g, " ");
 const hex = (c: number) => `0x${c.toString(16).toUpperCase().padStart(2, "0")}`;
 
@@ -36,55 +30,40 @@ const FAILED: Record<string, string> = {
 };
 
 /** The response side of an MQTT tab: messages received and published, and the broker's answer to Connect. */
-export function MqttResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
+export function MqttResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const [sub, setSub] = useState<Sub>("messages");
   const w = tab.ws;
   // a new connection starts on its messages
   useEffect(() => setSub("messages"), [w?.connId]);
 
-  const shell = (children: ReactNode) => (
-    <section className="response" style={{ flexGrow: grow }} aria-label="Response">
-      {children}
-    </section>
-  );
-
   if (tab.error)
-    return shell(
-      <>
-        <div className="error-box" role="alert">
-          <strong>Could not connect</strong>
-          <span className="msg">{tab.error}</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <FailBox title="Could not connect" msg={tab.error} />
+      </ResponseShell>
     );
   if (!w?.mqtt)
-    return shell(
-      <>
-        <div className="res-head">
-          <RunsButton tab={tab} />
-        </div>
-        <div className="empty">
+    return (
+      <ResponseShell grow={grow}>
+        <Idle tab={tab}>
           <Plug {...icoLg} />
           <strong>Not connected</strong>
           <span>Connect subscribes to the filters in Topics. Messages you receive and publish show up here.</span>
-        </div>
-      </>,
+        </Idle>
+      </ResponseShell>
     );
   const m = w.mqtt;
   const live = !!tab.inflightId;
   if (!m.conn && !m.failed && !w.close)
-    return shell(
-      <>
-        <div className="empty" role="status">
-          <div className="spinner" />
-          <span>Connecting to the broker…</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <Pending label="Connecting to the broker…" />
+      </ResponseShell>
     );
 
   const count = (w.dropped ?? 0) + w.messages.filter((x) => x.kind === "publish").length;
-  return shell(
-    <>
+  return (
+    <ResponseShell grow={grow}>
       {tab.fromHistory && <RunBanner tab={tab} hint="Connect to subscribe again" />}
       <nav className="subtabs" aria-label="Response">
         <button type="button" className="subtab" aria-pressed={sub === "messages"} onClick={() => setSub("messages")}>
@@ -97,18 +76,13 @@ export function MqttResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
         {!live && <RunsButton tab={tab} />}
       </nav>
       {m.failed ? <Failed m={m} /> : sub === "connection" && m.conn ? <ConnectionView c={m.conn} /> : <MessageList tab={tab} w={w} m={m} live={live} />}
-    </>,
+    </ResponseShell>
   );
 }
 
 function StatusLine({ w, m, live }: { w: WsResult; m: MqttSession; live: boolean }) {
-  const [, tick] = useState(0);
   // the time connected counts up
-  useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, [live]);
+  useTicker(1000, live);
   const size = w.messages.reduce((n, x) => n + (x.kind === "publish" ? x.size : 0), 0);
   if (m.failed)
     return (
@@ -163,7 +137,7 @@ function thread(shown: { m: WsMessage; n: number }[], all: { m: WsMessage; n: nu
 
 const payloadText = (m: WsMessage) => (m.valueBin ? hexPreview(m.data) : m.data);
 
-function MessageList({ tab, w, m, live }: { tab: Tab; w: WsResult; m: MqttSession; live: boolean }) {
+function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: MqttSession; live: boolean }) {
   const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearSocketMessages);
   const reconnect = useStore((s) => s.openSocket);
@@ -173,16 +147,11 @@ function MessageList({ tab, w, m, live }: { tab: Tab; w: WsResult; m: MqttSessio
   const [open, setOpen] = useState<Set<number>>(() => new Set());
   // paused: the list stops growing here (messages still arrive and are kept)
   const [pausedAt, setPausedAt] = useState<number | null>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
   const base = w.dropped ?? 0;
   useEffect(() => setPausedAt(null), [w.connId]);
 
   // follow new messages while the list is scrolled to the bottom
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [w.messages.length, w.close, pausedAt]);
+  const stick = useStickToBottom([w.messages.length, w.close, pausedAt]);
 
   const total = base + w.messages.length;
   const cut = pausedAt === null ? w.messages.length : Math.max(0, Math.min(w.messages.length, pausedAt - base));
@@ -285,14 +254,7 @@ function MessageList({ tab, w, m, live }: { tab: Tab; w: WsResult; m: MqttSessio
         </button>
       </div>
       <div className="res-body">
-        <div
-          className="stream"
-          ref={listRef}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-          }}
-        >
+        <div className="stream" {...stick}>
           {conn && (
             <div className="smsg-sys ok">
               <Plug {...ico} />
@@ -372,7 +334,7 @@ function MessageList({ tab, w, m, live }: { tab: Tab; w: WsResult; m: MqttSessio
   );
 }
 
-function CloseRow({ tab, w, conn, live, onReconnect }: { tab: Tab; w: WsResult; conn?: MqttConnInfo; live: boolean; onReconnect: () => void }) {
+function CloseRow({ tab, w, conn, live, onReconnect }: { tab: RequestTab; w: WsResult; conn?: MqttConnInfo; live: boolean; onReconnect: () => void }) {
   const c = w.close!;
   const after = `after ${duration(c.elapsedMs)}`;
   let lead: ReactNode;

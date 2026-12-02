@@ -14,7 +14,8 @@ type WireBody =
   /** binary: the engine reads the file on every send and refuses an empty or missing path */
   | { type: "file"; path: string };
 
-export interface Prepared {
+/** A request with variables, auth and implicit headers applied: what the HTTP engine and the socket kinds build on. */
+export interface Wire {
   method: string;
   url: string;
   headers: WireKV[];
@@ -23,6 +24,11 @@ export interface Prepared {
   auth?: EngineAuth;
   /** the request's own timeout, redirects and TLS, over Settings › Requests */
   options?: RequestOptions;
+}
+
+/** A Wire ready for Send: the timeout, redirects and TLS it goes out with, settled against Settings › Requests. */
+export interface Prepared extends Wire {
+  options: Required<RequestOptions>;
 }
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -43,7 +49,7 @@ function base64Utf8(s: string): string {
  * Applies variables, auth and implicit headers. Pure: used by Send and by cURL export.
  * OAuth 2.0 and JWT must be turned into what they send first (materialize in ./auth); left as is they send nothing.
  */
-export function prepare(request: RequestDef, scope: VarScope, budget?: number): Prepared {
+export function toWire(request: RequestDef, scope: VarScope, budget?: number): Wire {
   // GraphQL goes out as a POST of its JSON payload; a request a pre-request script already turned into one passes as is
   const req = gqlAsHttp(request);
   // `budget`: one allowance for the whole request when rendering a preview; left out (a send), each field gets the full one
@@ -94,23 +100,28 @@ export function prepare(request: RequestDef, scope: VarScope, budget?: number): 
   return { method: req.method, url, headers, body, ...(engine && { auth: engine }), ...(req.options && { options: req.options }) };
 }
 
+/** toWire with the send settings settled: what Send, Copy as cURL and Generate code take. */
+export function prepare(request: RequestDef, scope: VarScope, settings: Settings): Prepared {
+  const w = toWire(request, scope);
+  return { ...w, options: effectiveOptions(w.options, settings) };
+}
+
 /** A send that got no response. String(e) is the message alone, as when the engine rejected with a string. */
 export class SendError extends Error {
   readonly timing?: Timing;
-  constructor(message: string, timing?: Timing) {
+  /** the person cancelled the send; `message` is then "Request cancelled" */
+  readonly cancelled: boolean;
+  constructor(message: string, timing?: Timing, cancelled = false) {
     super(message);
     this.timing = timing;
+    this.cancelled = cancelled;
   }
   override toString() {
     return this.message;
   }
 }
 
-export async function send(
-  p: Prepared,
-  settings: Settings,
-  inflightId: string = uid(),
-): Promise<HttpResponse> {
+export async function send(p: Prepared, inflightId: string = uid()): Promise<HttpResponse> {
   try {
     return await invoke<HttpResponse>("send_request", {
       request: {
@@ -120,14 +131,14 @@ export async function send(
         headers: p.headers,
         body: p.body,
         auth: p.auth ?? null,
-        options: effectiveOptions(p.options, settings),
+        options: p.options,
       },
     });
   } catch (e) {
-    // the engine rejects with { message, timing? }
+    // the engine rejects with { message, cancelled, timing? }
     if (e && typeof e === "object" && typeof (e as { message?: unknown }).message === "string") {
-      const { message, timing } = e as { message: string; timing?: Timing };
-      throw new SendError(message, timing);
+      const { message, timing, cancelled } = e as { message: string; timing?: Timing; cancelled?: boolean };
+      throw new SendError(message, timing, cancelled === true);
     }
     throw e;
   }

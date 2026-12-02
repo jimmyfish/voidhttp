@@ -1,26 +1,20 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { PubsubInfo, PubsubMode, PubsubSession, Tab, WsMessage, WsResult } from "../types";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { PubsubInfo, PubsubMode, PubsubSession, RequestTab, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { highlightLines } from "../lib/highlight";
+import { duration, seconds } from "../lib/time";
 import { hexDump, hexPreview } from "../lib/ws";
 import { b64ToHex, recordTime } from "../lib/kafka";
 import { defaultPubsub } from "../lib/pubsub";
 import { useStore } from "../store";
 import { RunBanner, RunsButton } from "./Runs";
+import { FailBox, Idle, Pending, ResponseShell } from "./StreamKit";
+import { useStickToBottom, useTicker } from "./useStream";
 import { ArrowDown, ArrowUp, Copy, CornerDownLeft, Download, Eye, Pause, Play, Plug, RefreshCw, Search, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
 
 type Sub = "messages" | "topic";
 type Show = "all" | "in" | "out";
 
-const seconds = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(2)}s` : ms < 100_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`);
-/** 96 ms · 4.2 s · 5m 02s · 1h 03m */
-function duration(ms: number): string {
-  if (ms < 1000) return `${ms} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
-  const s = Math.floor(ms / 1000);
-  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
-  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
-}
 const num = (n: number) => n.toLocaleString("en-US").replace(/,/g, " ");
 /** "sa-qa-pubsub@acme.iam.gserviceaccount.com" → "sa-qa-pubsub" */
 const who = (email?: string) => email?.split("@")[0];
@@ -33,56 +27,41 @@ const FAILED: Record<string, string> = {
 };
 
 /** The response side of a Pub/Sub tab: messages read and published, and the topic with its subscriptions. */
-export function PubsubResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
+export function PubsubResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const [sub, setSub] = useState<Sub>("messages");
   const w = tab.ws;
   // a new connection starts on its messages
   useEffect(() => setSub("messages"), [w?.connId]);
 
-  const shell = (children: ReactNode) => (
-    <section className="response" style={{ flexGrow: grow }} aria-label="Response">
-      {children}
-    </section>
-  );
-
   if (tab.error)
-    return shell(
-      <>
-        <div className="error-box" role="alert">
-          <strong>Could not connect</strong>
-          <span className="msg">{tab.error}</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <FailBox title="Could not connect" msg={tab.error} />
+      </ResponseShell>
     );
   if (!w?.pubsub)
-    return shell(
-      <>
-        <div className="res-head">
-          <RunsButton tab={tab} />
-        </div>
-        <div className="empty">
+    return (
+      <ResponseShell grow={grow}>
+        <Idle tab={tab}>
           <Plug {...icoLg} />
           <strong>Not connected</strong>
           <span>Connect signs in, checks the topic, and starts reading as set in Read. Messages you read and publish show up here.</span>
           <span className="why">By default voidHTTP reads through its own temporary subscription, so your services' subscriptions keep every message.</span>
-        </div>
-      </>,
+        </Idle>
+      </ResponseShell>
     );
   const p = w.pubsub;
   const live = !!tab.inflightId;
   if (!p.info && !p.failed)
-    return shell(
-      <>
-        <div className="empty" role="status">
-          <div className="spinner" />
-          <span>Signing in…</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <Pending label="Signing in…" />
+      </ResponseShell>
     );
 
   const count = (w.dropped ?? 0) + w.messages.filter((m) => m.kind === "record").length;
-  return shell(
-    <>
+  return (
+    <ResponseShell grow={grow}>
       {tab.fromHistory && <RunBanner tab={tab} hint="Connect to read it again" />}
       <nav className="subtabs" aria-label="Response">
         <button type="button" className="subtab" aria-pressed={sub === "messages"} onClick={() => setSub("messages")}>
@@ -95,18 +74,13 @@ export function PubsubResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
         {!live && <RunsButton tab={tab} />}
       </nav>
       {p.failed ? <Failed tab={tab} p={p} /> : sub === "topic" ? <TopicView tab={tab} info={p.info!} live={live} /> : <MessageList tab={tab} w={w} p={p} live={live} />}
-    </>,
+    </ResponseShell>
   );
 }
 
 function StatusLine({ w, p, live }: { w: WsResult; p: PubsubSession; live: boolean }) {
-  const [, tick] = useState(0);
   // the time connected counts up
-  useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, [live]);
+  useTicker(1000, live);
   const size = w.messages.reduce((n, m) => n + (m.kind === "record" ? m.size : 0), 0);
   if (p.failed)
     return (
@@ -198,7 +172,7 @@ const MODE_LINE: Record<PubsubMode, (info: PubsubInfo) => ReactNode> = {
   ),
 };
 
-function MessageList({ tab, w, p, live }: { tab: Tab; w: WsResult; p: PubsubSession; live: boolean }) {
+function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: PubsubSession; live: boolean }) {
   const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearSocketMessages);
   const pause = useStore((s) => s.pausePubsub);
@@ -207,17 +181,12 @@ function MessageList({ tab, w, p, live }: { tab: Tab; w: WsResult; p: PubsubSess
   const [show, setShow] = useState<Show>("all");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Set<number>>(() => new Set());
-  const listRef = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
   const base = w.dropped ?? 0;
   const info = p.info!;
   const pullMax = Math.min(1000, Math.max(1, Math.floor(tab.request.pubsub?.pullMax || defaultPubsub().pullMax)));
 
   // follow new messages while the list is scrolled to the bottom
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [w.messages.length, w.close, p.pulls?.length]);
+  const stick = useStickToBottom([w.messages.length, w.close, p.pulls?.length]);
 
   const all = useMemo(() => w.messages.map((m, i) => ({ m, n: base + i + 1 })), [w.messages, base]);
   const q = query.trim().toLowerCase();
@@ -317,14 +286,7 @@ function MessageList({ tab, w, p, live }: { tab: Tab; w: WsResult; p: PubsubSess
         </button>
       </div>
       <div className="res-body">
-        <div
-          className="stream"
-          ref={listRef}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-          }}
-        >
+        <div className="stream" {...stick}>
           <div className="smsg-sys ok">
             {p.mode === "peek" ? <Eye {...ico} /> : <Plug {...ico} />}
             <span className="t">{seconds(0)}</span>
@@ -515,7 +477,7 @@ function AckRow({ n, m }: { n: number; m: WsMessage }) {
 
 // ---------- topic ----------
 
-function TopicView({ tab, info, live }: { tab: Tab; info: PubsubInfo; live: boolean }) {
+function TopicView({ tab, info, live }: { tab: RequestTab; info: PubsubInfo; live: boolean }) {
   const refresh = useStore((s) => s.refreshPubsub);
   const subs = info.subscriptions;
   return (
@@ -623,7 +585,7 @@ function TopicView({ tab, info, live }: { tab: Tab; info: PubsubInfo; live: bool
 
 // ---------- failures ----------
 
-function Failed({ tab, p }: { tab: Tab; p: PubsubSession }) {
+function Failed({ tab, p }: { tab: RequestTab; p: PubsubSession }) {
   const openModal = useStore((s) => s.openModal);
   const update = useStore((s) => s.updateRequest);
   const f = p.failed!;

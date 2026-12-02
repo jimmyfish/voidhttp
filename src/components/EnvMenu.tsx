@@ -2,6 +2,7 @@ import "./EnvMenu.css";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Environment } from "../types";
 import { envStyle } from "../lib/tags";
+import { envOf } from "../lib/vars";
 import { KEYS } from "../shortcuts";
 import { Braces, Check, ChevronDown, Globe, SlidersHorizontal, ico } from "./Icon";
 
@@ -45,7 +46,7 @@ export function EnvMenu({
   const wrap = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const env = environments.find((e) => e.id === activeId) ?? shared.find((e) => e.id === activeId);
+  const env = envOf({ environments, appEnvironments: shared }, activeId);
   const current = env?.id ?? "";
 
   useEffect(() => {

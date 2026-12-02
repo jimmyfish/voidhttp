@@ -5,53 +5,29 @@
  * scripts stay on the folder, and the requests inside inherit them (src/lib/inherit.ts).
  */
 import { stringify as toYaml } from "yaml";
-import type { Auth, AwsAuth, Collection, Environment, GqlDef, KV, MultipartField, OAuth2Auth, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
-import { kv, newRequest, paramsFromUrl, parseQuery, pathVarNames, pathVarsFromUrl, uid, urlWithParams } from "../model";
+import type { Auth, Collection, Environment, GqlDef, KV, MultipartField, RequestBody, RequestNode, TreeNode } from "../../types";
+import { kv, newRequest, pathVarNames, pathVarsFromUrl, uid } from "../model";
 import { defaultGrpc } from "../grpc";
 import { defaultWs } from "../ws";
 import { isGql } from "../graphql";
-import { AUTH_NAME, blankOAuth2, DEFAULT_CALLBACK, withDefaults } from "../auth";
-import { AuthLoss, callbackNote, dropFilePaths, loopbackCallback, descriptionOf, requestsOf, str, type Any, type ImportPlan, type Note } from "./common";
+import { AUTH_NAME, blankOAuth2, withDefaults } from "../auth";
+import { plural } from "../text";
+import { arr, dropFilePaths, descriptionOf, grantOf, ImportTally, requestsOf, SAME_GRANTS, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
+import { hoistVars, mergeQuery, scriptsOf, scriptTag } from "./build";
 import { insomniaToPm, pmToInsomnia, usesInsomnia } from "./scripts";
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const arr = (v: unknown): Any[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
 
 // ---------- templates: Nunjucks in, {{variables}} out ----------
 
-/** What the template conversion met, for the report. */
-interface Seen {
+/** What the import met, for the report: the template conversion, Insomnia's own script API and `.proto` files. */
+class Seen extends ImportTally {
   /** `{% response %}` tags: the variable each became, and the first tag as written */
-  responses: Map<string, string>;
-  responseTags: number;
+  responses = new Map<string, string>();
+  responseTags = 0;
   /** other `{% tags %}` kept as text, by tag name */
-  otherTags: Map<string, number>;
-  /** auth types left out, by type */
-  auth: Map<string, number>;
-  /** parts of a mapped auth left out */
-  loss: AuthLoss;
-  /** OAuth 2.0 callback URLs voidHTTP cannot listen on */
-  callbacks: Set<string>;
-  folderScripts: number;
-  folderVars: number;
-  scripts: number;
-  insomniaApi: boolean;
-  protoFiles: number;
+  otherTags = new Map<string, number>();
+  insomniaApi = false;
+  protoFiles = 0;
 }
-
-const newSeen = (): Seen => ({
-  responses: new Map(),
-  responseTags: 0,
-  otherTags: new Map(),
-  auth: new Map(),
-  loss: new AuthLoss(),
-  callbacks: new Set(),
-  folderScripts: 0,
-  folderVars: 0,
-  scripts: 0,
-  insomniaApi: false,
-  protoFiles: 0,
-});
 
 /** Insomnia keeps the JSONPath of a response tag as `b64::<base64>::46b` in newer versions. */
 function tagArg(a: string): string {
@@ -122,15 +98,10 @@ function dataVars(data: unknown, seen: Seen, prefix = ""): KV[] {
   );
 }
 
-const GRANTS: OAuth2Grant[] = ["authorization_code", "client_credentials", "password", "implicit"];
-
 /** Insomnia's OAuth 2.0 settings; the token it holds stays behind. */
 function oauth2Of(a: Any, seen: Seen): Auth {
   const t = (v: unknown) => fromNunjucks(v, seen);
-  const type = str(a.grantType) || "authorization_code";
-  const grant = GRANTS.includes(type as OAuth2Grant) ? (type as OAuth2Grant) : "authorization_code";
-  if (grant !== type) seen.loss.add(`OAuth 2.0 grant \`${type}\` becomes Authorization code.`);
-  const browser = grant === "authorization_code" || grant === "implicit";
+  const grant = grantOf(str(a.grantType), SAME_GRANTS, seen);
   return {
     ...blankOAuth2(),
     grant,
@@ -139,7 +110,7 @@ function oauth2Of(a: Any, seen: Seen): Auth {
     clientId: t(a.clientId),
     clientSecret: t(a.clientSecret),
     scope: t(a.scope),
-    callbackUrl: browser ? loopbackCallback(t(a.redirectUrl), seen.callbacks) : DEFAULT_CALLBACK,
+    callbackUrl: seen.callbackFor(grant, () => t(a.redirectUrl)),
     pkce: grant === "authorization_code" && a.usePkce === true,
     username: t(a.username),
     password: t(a.password),
@@ -172,7 +143,7 @@ function convertAuth(a: Any, seen: Seen): Auth | undefined {
       return { type: "basic", username: t(a.username), password: t(a.password) };
     case "apikey":
       if (a.addTo === "cookie") {
-        seen.auth.set("apikey (cookie)", (seen.auth.get("apikey (cookie)") ?? 0) + 1);
+        seen.skipAuth("apikey (cookie)");
         return { type: "none" };
       }
       return { type: "apikey", key: t(a.key), value: t(a.value), in: a.addTo === "queryParams" ? "query" : "header" };
@@ -185,7 +156,7 @@ function convertAuth(a: Any, seen: Seen): Auth | undefined {
     case "iam":
       return { type: "awsv4", accessKey: t(a.accessKeyId), secretKey: t(a.secretAccessKey), sessionToken: t(a.sessionToken), region: t(a.region), service: t(a.service), in: "header" };
     default:
-      seen.auth.set(String(a.type), (seen.auth.get(String(a.type)) ?? 0) + 1);
+      seen.skipAuth(String(a.type));
       return { type: "none" };
   }
 }
@@ -230,7 +201,13 @@ interface Node {
   post: string;
 }
 
-function convertRequest(n: Node, seen: Seen, tags: Record<string, string>): RequestNode | null {
+/** A script as a `pm` one; blank is none. */
+const pmOf = (code: string) => {
+  const t = insomniaToPm(code);
+  return t.trim() ? t : "";
+};
+
+function convertRequest(n: Node, seen: Seen): RequestNode | null {
   const r = n.raw;
   const own = convertAuth(r.authentication, seen);
   // no auth of its own: it takes its folder's, as in Insomnia (src/lib/inherit.ts); folder headers are inherited the same way
@@ -244,17 +221,16 @@ function convertRequest(n: Node, seen: Seen, tags: Record<string, string>): Requ
     if (r.protoFileId) seen.protoFiles++;
     const req = newRequest({ name: n.name, method: "GRPC", url, headers, auth, body: { mode: "json", raw: fromNunjucks(r.body?.text, seen), form: [], multipart: [] } });
     req.grpc = { ...defaultGrpc(url), ...(tls !== undefined && { tls }), service: service ?? "", method: method ?? "" };
-    tags[req.id] = "reflection";
+    seen.tag(req.id, "reflection");
     return { type: "request", ...req };
   }
   // query params: enabled ones join the URL, disabled ones stay as rows
-  const params = rowsOf(r.parameters, seen);
-  const on = params.filter((p) => p.enabled);
-  if (on.length) url = urlWithParams(url, [...parseQuery(url).map((p) => kv(p.key, p.value)), ...on]);
+  const query = mergeQuery(url, rowsOf(r.parameters, seen));
+  url = query.url;
   if (n.kind === "ws") {
     const req = newRequest({ name: n.name, method: "WS", url, headers, auth });
     req.ws = defaultWs();
-    req.params = [...paramsFromUrl(url, []), ...params.filter((p) => !p.enabled)];
+    req.params = query.params;
     return { type: "request", ...req };
   }
   const { body, gql } = convertBody(r.body, seen);
@@ -262,25 +238,24 @@ function convertRequest(n: Node, seen: Seen, tags: Record<string, string>): Requ
   const sent = gql ? headers.filter((h) => !(h.key.toLowerCase() === "content-type" && /^application\/json\s*$/i.test(h.value))) : headers;
   const req = newRequest({ name: n.name, method: gql ? "GQL" : str(r.method).toUpperCase() || "GET", url, headers: sent, auth, body });
   if (gql) req.gql = gql;
-  req.params = [...paramsFromUrl(url, []), ...params.filter((p) => !p.enabled)];
+  req.params = query.params;
   const pathVars = pathVarsFromUrl(url, rowsOf(r.pathParameters, seen).map((p) => ({ ...p, enabled: true })));
   if (pathVars) req.pathVars = pathVars;
-  const pre = insomniaToPm(n.pre);
-  const post = insomniaToPm(n.post);
-  if (pre.trim() || post.trim()) {
-    req.scripts = { ...(pre.trim() && { pre }), ...(post.trim() && { post }) };
-    seen.scripts += Number(!!pre.trim()) + Number(!!post.trim());
+  const pre = pmOf(n.pre);
+  const post = pmOf(n.post);
+  const scripts = seen.countScripts(scriptsOf(pre, post));
+  if (scripts) {
+    req.scripts = scripts;
     if (usesInsomnia(n.pre) || usesInsomnia(n.post)) seen.insomniaApi = true;
-    tags[req.id] = pre.trim() && post.trim() ? "scripts" : pre.trim() ? "pre-request script" : "post-response script";
   }
-  if (body.mode === "multipart" && !tags[req.id]) tags[req.id] = "multipart";
+  seen.tag(req.id, scriptTag(pre, post) || (body.mode === "multipart" ? "multipart" : ""));
   return { type: "request", ...req };
 }
 
-function convertNodes(nodes: Node[], seen: Seen, tags: Record<string, string>, vars: KV[]): TreeNode[] {
+function convertNodes(nodes: Node[], seen: Seen, vars: KV[]): TreeNode[] {
   return nodes.flatMap((n): TreeNode[] => {
     if (n.kind !== "folder") {
-      const r = convertRequest(n, seen, tags);
+      const r = convertRequest(n, seen);
       // v4 keeps it on the request, v5 in its meta
       const description = descriptionOf(n.raw.description || n.raw.meta?.description);
       if (r && description) r.description = description;
@@ -293,19 +268,16 @@ function convertNodes(nodes: Node[], seen: Seen, tags: Record<string, string>, v
     // the folder keeps its auth, headers and scripts; the requests inside inherit them
     const auth = convertAuth(f.authentication, seen);
     const headers = rowsOf(f.headers, seen).filter((h) => h.key);
-    const pre = insomniaToPm(n.pre);
-    const post = insomniaToPm(n.post);
-    if (pre.trim() || post.trim()) {
+    const scripts = scriptsOf(pmOf(n.pre), pmOf(n.post));
+    if (scripts) {
       seen.folderScripts++;
       if (usesInsomnia(n.pre) || usesInsomnia(n.post)) seen.insomniaApi = true;
     }
     // folder variables: voidHTTP has none, so they join the collection's (the first one of a name wins)
     const fv = dataVars(f.environment, seen);
-    if (fv.length) {
-      seen.folderVars++;
-      for (const v of fv) if (!vars.some((x) => x.key === v.key)) vars.push(v);
-    }
-    const children = convertNodes(n.children, seen, tags, vars);
+    if (fv.length) seen.folderVars++;
+    hoistVars(vars, fv);
+    const children = convertNodes(n.children, seen, vars);
     return [
       {
         type: "folder",
@@ -313,7 +285,7 @@ function convertNodes(nodes: Node[], seen: Seen, tags: Record<string, string>, v
         name: n.name || "Folder",
         ...(auth && { auth }),
         ...(headers.length && { headers }),
-        ...((pre.trim() || post.trim()) && { scripts: { ...(pre.trim() && { pre }), ...(post.trim() && { post }) } }),
+        ...(scripts && { scripts }),
         children,
       },
     ];
@@ -381,8 +353,7 @@ function workspaces(doc: Any): { version: "v4" | "v5"; source: string; list: Wor
 }
 
 export function importInsomnia(doc: Any): ImportPlan {
-  const seen = newSeen();
-  const tags: Record<string, string> = {};
+  const seen = new Seen();
   const { version, source, list, envOnly } = workspaces(doc);
   const collections: Collection[] = [];
   const environments: Environment[] = [];
@@ -394,7 +365,7 @@ export function importInsomnia(doc: Any): ImportPlan {
       if (vars.length) environments.push({ id: uid(), name: str(w.base?.name) || w.name, variables: vars });
     } else {
       baseUsed ||= vars.length > 0;
-      const children = convertNodes(w.nodes, seen, tags, vars);
+      const children = convertNodes(w.nodes, seen, vars);
       // a response tag becomes a variable of its own, empty until something sets it
       for (const name of seen.responses.keys()) if (!vars.some((v) => v.key === name)) vars.push(kv(name, ""));
       collections.push({ id: uid(), name: w.name, children, variables: vars });
@@ -420,10 +391,7 @@ export function importInsomnia(doc: Any): ImportPlan {
         `voidHTTP has no request chaining: ${setter ? `the **${setter.name}** script sets it instead.` : `set ${one ? "it" : "them"} from a post-response script instead.`}`,
     });
   }
-  for (const [type, n] of seen.auth) notes.push({ level: "warn", text: `\`${type}\` auth on ${plural(n, "item")} is left out.` });
-  notes.push(...seen.loss.notes(), ...callbackNote(seen.callbacks));
-  if (seen.scripts) notes.push({ level: "warn", text: `${plural(seen.scripts, "request script")} kept. They run on every send: read them first, or turn scripts off in Settings › Requests.` });
-  if (seen.folderScripts) notes.push({ level: "warn", text: `Scripts on ${plural(seen.folderScripts, "folder")} kept. They run around every request inside: read them first.` });
+  notes.push(...seen.authNotes(), ...seen.scriptNotes(["folder", "folders"]));
   if (seen.otherTags.size) {
     const [tag] = seen.otherTags.keys();
     const n = [...seen.otherTags.values()].reduce((a, b) => a + b, 0);
@@ -437,7 +405,7 @@ export function importInsomnia(doc: Any): ImportPlan {
       level: "info",
       text: `The base environment becomes collection variables.${subCount ? ` Its ${subCount === 1 ? "sub environment becomes an environment" : `${subCount} sub environments become environments`}.` : ""}`,
     });
-  if (seen.folderVars) notes.push({ level: "info", text: `Variables on ${plural(seen.folderVars, "folder")} become collection variables.` });
+  notes.push(...seen.varNotes());
   if (seen.insomniaApi) notes.push({ level: "info", text: "Scripts use `insomnia.*`, which is read as `pm.*`." });
   const detail = [source, envOnly ? "" : plural(collections.length, "collection"), plural(environments.length, "environment")].filter(Boolean).join(", ").replace(/^(Insomnia [^,]+),/, "$1 ·");
   return {
@@ -447,9 +415,16 @@ export function importInsomnia(doc: Any): ImportPlan {
     collections: files.collections,
     environments,
     notes,
-    tags,
+    tags: seen.tags,
   };
 }
+
+export const insomniaFormat: ImportFormat = {
+  id: "insomnia",
+  // v4 is a list of resources, v5 a typed YAML document
+  sniff: (doc) => doc._type === "export" || (Array.isArray(doc.resources) && !!doc.__export_format) || (typeof doc.type === "string" && /\.insomnia\.rest\/5/.test(doc.type)),
+  read: (doc) => ({ kind: "plan", plan: importInsomnia(doc) }),
+};
 
 // ---------- export: v5 YAML ----------
 
@@ -472,7 +447,7 @@ function insAuth(a: Auth): { auth?: Any; lost?: string } {
       return { auth: { type: "apikey", key: toNunjucks(a.key), value: toNunjucks(a.value), addTo: a.in === "query" ? "queryParams" : "header" } };
     case "oauth2": {
       // Insomnia sends the token in a header only
-      const o = withDefaults(a) as OAuth2Auth;
+      const o = withDefaults(a);
       const browser = o.grant === "authorization_code" || o.grant === "implicit";
       return {
         auth: {
@@ -497,7 +472,7 @@ function insAuth(a: Auth): { auth?: Any; lost?: string } {
       return { auth: { type: "ntlm", username: toNunjucks(a.domain ? `${a.domain}\\${a.username}` : a.username), password: toNunjucks(a.password) } };
     case "awsv4": {
       // Insomnia signs into headers only
-      const w = withDefaults(a) as AwsAuth;
+      const w = withDefaults(a);
       return {
         auth: {
           type: "iam",
@@ -597,9 +572,8 @@ function insNodes(nodes: TreeNode[], now: number): Any[] {
 /** Variables as Insomnia environment data; disabled ones have no place there and stay out. */
 const envData = (vars: KV[]) => Object.fromEntries(vars.filter((v) => v.enabled && v.key).map((v) => [v.key, toNunjucks(v.value)]));
 
-/** One YAML file: the collection, its variables as the base environment, each environment a sub environment. */
-export function exportInsomnia(c: Collection, envs: Environment[], opts: { examples: boolean }): string {
-  void opts; // Insomnia v5 has no saved responses
+/** One YAML file: the collection, its variables as the base environment, each environment a sub environment. Insomnia v5 has no saved responses. */
+export function exportInsomnia(c: Collection, envs: Environment[]): string {
   const now = Date.now();
   const doc = {
     type: "collection.insomnia.rest/5.0",

@@ -1,24 +1,24 @@
 import "./GqlSubResponse.css";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Tab, WsClose, WsMessage, WsResult } from "../types";
+import { useEffect, useMemo, useState } from "react";
+import type { RequestTab, WsClose, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
-import { highlightLines } from "../lib/highlight";
+import { highlightLines, prettyJson } from "../lib/highlight";
+import { duration, seconds } from "../lib/time";
+import { plural } from "../lib/text";
 import { CLOSE_NAMES, closeOk } from "../lib/ws";
 import { GQL_CLOSE_NAMES, eventPayload, framePayload, frameType, isEventType, subProtocol, wsAddress } from "../lib/gqlSub";
 import { resolve } from "../lib/vars";
 import { isSecretKey } from "../lib/mask";
 import { subscribing, useStore } from "../store";
 import { RunBanner, RunsButton } from "./Runs";
-import { Handshake, Refused, duration, pretty, seconds } from "./WsResponse";
-import { ConsoleList, GqlErrorList, ScriptFail } from "./ResponsePane";
-import { OPEN_GQL_SECTION, type OpenGqlSection } from "./GqlPane";
+import { ConsoleList, FailBox, GqlErrCount, GqlErrorList, Handshake, Idle, Pending, Refused, ResponseShell, ScriptBlocked } from "./StreamKit";
+import { useStickToBottom, useTicker } from "./useStream";
 import { ArrowDown, ArrowUp, Copy, Plug, Radio, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
 
 type Sub = "events" | "handshake" | "console";
 type Show = "events" | "all";
 
 const closeLabel = (c: Pick<WsClose, "code">) => `${c.code} ${GQL_CLOSE_NAMES[c.code] ?? CLOSE_NAMES[c.code] ?? ""}`.trim();
-const plural = (n: number, one: string) => (n === 1 ? `1 ${one}` : `${n} ${one}s`);
 /** connection_init's payload for the error box: secret-looking values hidden, a scheme like "Bearer" kept. */
 function maskedPayload(text: string): string {
   try {
@@ -34,7 +34,7 @@ function maskedPayload(text: string): string {
     return text;
   }
 }
-const openSection = (detail: OpenGqlSection) => window.dispatchEvent(new CustomEvent(OPEN_GQL_SECTION, { detail }));
+const openSection = ({ tabId, section }: { tabId: string; section: "settings" | "auth" }) => useStore.getState().openSection(tabId, section);
 
 /** One message with what the list needs: its protocol type and, for an event, its number. */
 interface Row {
@@ -55,7 +55,7 @@ function rowsOf(w: WsResult): Row[] {
 }
 
 /** The response side of a GraphQL subscription: its events as they stream, the handshake, and the pre-request script's console. */
-export function GqlSubResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
+export function GqlSubResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const [sub, setSub] = useState<Sub>("events");
   const scopeFor = useStore((s) => s.scopeFor);
   const w = tab.ws?.gql ? tab.ws : undefined;
@@ -63,73 +63,46 @@ export function GqlSubResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   // a new subscription starts on its events
   useEffect(() => setSub("events"), [w?.connId]);
 
-  const shell = (children: React.ReactNode) => (
-    <section className="response" style={{ flexGrow: grow }} aria-label="Response">
-      {children}
-    </section>
-  );
-
   if (!w && run?.failed?.src === "pre")
-    return shell(
-      <>
-        <nav className="subtabs" aria-label="Response">
-          <span className="meta">
-            <span className="fail">Not subscribed</span>
-            <span className="dim">pre-request script failed</span>
-          </span>
-        </nav>
-        <div className="res-body">
-          <ScriptFail run={run} tabId={tab.id} />
-          <ConsoleList run={run} />
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <ScriptBlocked run={run} tabId={tab.id} status="Not subscribed" />
+      </ResponseShell>
     );
   if (tab.error)
-    return shell(
-      <>
-        <div className="error-box" role="alert">
-          <strong>Could not connect</strong>
-          <span className="msg">{tab.error}</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <FailBox title="Could not connect" msg={tab.error} />
+      </ResponseShell>
     );
   if (!w) {
     if (tab.inflightId)
-      return shell(
-        <>
-          <div className="empty" role="status">
-            <div className="spinner" />
-            <span>Subscribing…</span>
-          </div>
-        </>,
+      return (
+        <ResponseShell grow={grow}>
+          <Pending label="Subscribing…" />
+        </ResponseShell>
       );
     const def = tab.request.gql;
     const where = resolve(def?.sub?.url?.trim() || wsAddress(tab.request.url), scopeFor(tab.id)).trim();
     const op = def?.operation;
-    return shell(
-      <>
-        <div className="res-head">
-          <RunsButton tab={tab} />
-        </div>
-        <div className="empty">
+    return (
+      <ResponseShell grow={grow}>
+        <Idle tab={tab}>
           <Radio {...icoLg} />
           <strong>Not subscribed</strong>
           <span>
             Subscribe opens a WebSocket{where && <> to <code>{wsAddress(where)}</code></>} and starts {op ? <code>{op}</code> : "the subscription"}. Events show up here as
             the server sends them.
           </span>
-        </div>
-      </>,
+        </Idle>
+      </ResponseShell>
     );
   }
   if (!w.handshake)
-    return shell(
-      <>
-        <div className="empty" role="status">
-          <div className="spinner" />
-          <span>Connecting…</span>
-        </div>
-      </>,
+    return (
+      <ResponseShell grow={grow}>
+        <Pending label="Connecting…" />
+      </ResponseShell>
     );
 
   const live = subscribing(tab);
@@ -138,8 +111,8 @@ export function GqlSubResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
   // the server closed before connection_ack (or never sent one): its verdict on connection_init
   const initFailed = !w.refused && !gql.errors && gql.ackMs === undefined && (!!gql.ackTimeoutMs || (!!w.close && w.close.by !== "client"));
   const logs = !!run?.logs.length;
-  return shell(
-    <>
+  return (
+    <ResponseShell grow={grow}>
       {tab.fromHistory && <RunBanner tab={tab} hint="Subscribe to run it again" />}
       <nav className="subtabs" aria-label="Response">
         <button type="button" className="subtab" aria-pressed={sub === "events"} onClick={() => setSub("events")}>
@@ -172,18 +145,13 @@ export function GqlSubResponsePane({ tab, grow }: { tab: Tab; grow: number }) {
           <EventList tab={tab} w={w} live={live} />
         </>
       )}
-    </>,
+    </ResponseShell>
   );
 }
 
 function StatusLine({ w, live, events }: { w: WsResult; live: boolean; events: number }) {
-  const [, tick] = useState(0);
   // the time subscribed counts up while live
-  useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, [live]);
+  useTicker(1000, live);
   const hs = w.handshake!;
   const gql = w.gql!;
   const size = w.messages.reduce((n, m) => n + m.size, 0);
@@ -214,7 +182,7 @@ function StatusLine({ w, live, events }: { w: WsResult; live: boolean; events: n
   return (
     <span className="meta">
       {state}
-      {errors > 0 && <span className="gql-err">{plural(errors, "error")}</span>}
+      {errors > 0 && <GqlErrCount n={errors} />}
       <span className="dim">{duration(w.refused ? hs.elapsedMs : Math.max(0, openFor))}</span>
       {!w.refused && <span className="dim">{plural(events, "event")}</span>}
       {!w.refused && <span className="dim">{formatBytes(size)}</span>}
@@ -223,21 +191,16 @@ function StatusLine({ w, live, events }: { w: WsResult; live: boolean; events: n
 }
 
 /** Events newest last (or every protocol message); click one to read it in full. */
-function EventList({ tab, w, live }: { tab: Tab; w: WsResult; live: boolean }) {
+function EventList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boolean }) {
   const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearSocketMessages);
   const subscribe = useStore((s) => s.sendTab);
   const [show, setShow] = useState<Show>("events");
   const [open, setOpen] = useState<Set<number>>(() => new Set());
-  const listRef = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
   const gql = w.gql!;
   const hs = w.handshake!;
 
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [w.messages.length, w.close]);
+  const stick = useStickToBottom([w.messages.length, w.close]);
   // a cleared list starts its numbers again; rows are keyed by message, so open ones close
   useEffect(() => setOpen(new Set()), [w.messages.length === 0]);
 
@@ -294,14 +257,7 @@ function EventList({ tab, w, live }: { tab: Tab; w: WsResult; live: boolean }) {
         </button>
       </div>
       <div className="res-body">
-        <div
-          className="stream"
-          ref={listRef}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-          }}
-        >
+        <div className="stream" {...stick}>
           {show === "all" || gql.ackMs === undefined ? (
             <div className="smsg-sys ok">
               <Plug {...ico} />
@@ -353,7 +309,7 @@ function EventRow({ r, all, open, onToggle }: { r: Row; all: boolean; open: bool
   const body = useMemo(() => {
     if (!open) return null;
     // an event opens as its payload ({ data, errors }); any other message as itself
-    const p = pretty(parsed ? parsed.payload : m.data);
+    const p = prettyJson(parsed ? parsed.payload : m.data);
     return p ? { html: highlightLines(p, true) } : { text: m.data };
   }, [open, parsed, m.data]);
   const errors = parsed?.errors.length ?? 0;
@@ -372,7 +328,7 @@ function EventRow({ r, all, open, onToggle }: { r: Row; all: boolean; open: bool
         <span className="t">{seconds(m.atMs)}</span>
         <span className="p">
           {all && type && <span className="ev">{type}</span>}
-          {errors > 0 && <span className="gql-err">{plural(errors, "error")}</span>}
+          {errors > 0 && <GqlErrCount n={errors} />}
           {line}
         </span>
       </button>
@@ -424,7 +380,7 @@ function EndRow({ w, events, onAgain }: { w: WsResult; events: number; onAgain?:
 }
 
 /** Closed (or timed out) between connection_init and connection_ack: the server said no to the connection payload or the auth. */
-function InitFailed({ tab, w, onHandshake }: { tab: Tab; w: WsResult; onHandshake: () => void }) {
+function InitFailed({ tab, w, onHandshake }: { tab: RequestTab; w: WsResult; onHandshake: () => void }) {
   const gql = w.gql!;
   const close = w.close;
   const init = w.messages.find((m) => m.dir === "out" && frameType(m.data) === "connection_init");

@@ -1,10 +1,9 @@
 import "./CodeModal.css";
 import { useEffect, useMemo, useState } from "react";
-import { useStore } from "../store";
+import { envOf, useStore } from "../store";
 import { CODE_LANGS, generateCode, type CodeLang } from "../lib/codegen";
-import { effectiveOptions, prepare } from "../lib/http";
 import { highlightLines } from "../lib/highlight";
-import { fakeReady } from "../lib/vars";
+import { requestTab } from "../lib/tabs";
 import { EnvMenu } from "./EnvMenu";
 import { Select } from "./Select";
 import { Copy, X, ico } from "./Icon";
@@ -17,7 +16,7 @@ import { Copy, X, ico } from "./Icon";
  */
 export function CodeModal({ tabId, onClose }: { tabId: string; onClose: () => void }) {
   const st = useStore.getState();
-  const tab = useStore((s) => s.tabs.find((t) => t.id === tabId));
+  const tab = useStore((s) => requestTab(s.tabs, tabId));
   const environments = useStore((s) => s.environments);
   const shared = useStore((s) => s.appEnvironments);
   const projectName = useStore((s) => s.projects.find((p) => p.id === s.currentProjectId)?.name);
@@ -29,20 +28,17 @@ export function CodeModal({ tabId, onClose }: { tabId: string; onClose: () => vo
   const [envId, setEnvId] = useState<string>(workspaceEnv ?? "");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const envName = (environments.find((e) => e.id === envId) ?? shared.find((e) => e.id === envId))?.name;
+  const envName = envOf({ environments, appEnvironments: shared }, envId)?.name;
 
   useEffect(() => {
     if (!tab) return;
     let live = true;
     (async () => {
       try {
-        const scope = st.scopeFor(tabId, envId);
-        const sent = st.effectiveRequest(tabId, tab.request);
-        await fakeReady(sent, scope);
         // a token already in hand goes in; this never starts a sign-in
-        const p = prepare(await st.authorize(tabId, sent, { scope, fetch: false }), scope);
+        const { req: p, options } = await st.sendable(tabId, { req: tab.request, envId, fetch: false });
         if (live) {
-          setCode(generateCode(lang, p, effectiveOptions(p.options, settings)));
+          setCode(generateCode(lang, p, options));
           setError(null);
         }
       } catch (e) {

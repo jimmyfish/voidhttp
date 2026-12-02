@@ -5,6 +5,7 @@ import { RowMenu, openAtPointer, type MenuItem, type MenuState } from "./RowMenu
 import { promptNewCollection, promptNewFolder, useStore } from "../store";
 import type { Collection, Example, GrpcResult, HistoryEntry, TreeNode } from "../types";
 import { countRequests, entryStatus, findNode, methodLabel, type DropWhere } from "../lib/model";
+import { requestTab } from "../lib/tabs";
 import {
   Bookmark,
   BookmarkPlus,
@@ -334,8 +335,8 @@ function Node({ node, collectionId, depth, filter }: { node: TreeNode; collectio
   const open = node.type === "folder" ? isOpen(node.id, false) : exOpen;
   const setOpen = (v: boolean) => (node.type === "folder" ? setOpenId(node.id, v) : setExOpen(v));
   const openSaved = useStore((s) => s.openSaved);
-  const activeNodeId = useStore((s) => s.tabs.find((t) => t.id === s.activeTabId)?.savedRef?.nodeId);
-  const activeEx = useStore((s) => s.tabs.find((t) => t.id === s.activeTabId)?.example);
+  const activeNodeId = useStore((s) => requestTab(s.tabs, s.activeTabId)?.savedRef?.nodeId);
+  const activeEx = useStore((s) => requestTab(s.tabs, s.activeTabId)?.example);
   // a folder opens by itself when it holds the request (or example) in the active tab; a request, when it holds the example
   const holdsActive =
     node.type === "folder"

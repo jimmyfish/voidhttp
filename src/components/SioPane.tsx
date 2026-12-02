@@ -1,45 +1,32 @@
 import "./SioPane.css";
 import { RequestTitle } from "./RequestTitle";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { useStore } from "../store";
-import type { SioDef, Tab } from "../types";
+import type { SioDef, RequestTab } from "../types";
 import { defaultSio } from "../lib/sio";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { looksLikeCurl, parseCurl } from "../lib/curl";
 import { paramsFromUrl, urlWithParams } from "../lib/model";
 import { MethodMenu } from "./MethodMenu";
-import { UrlInput, type VarInfo } from "./UrlInput";
+import { UrlInput } from "./UrlInput";
 import { KVEditor } from "./KVEditor";
-import { InheritedHeaders, authCount, useLevels } from "./Inherit";
+import { HeadersSection } from "./Inherit";
+import { authCount } from "../lib/inherit";
+import type { InheritProps, PaneProps, SwitchProps } from "./paneProps";
 import { CodeArea } from "./CodeArea";
 import { Plug, Send, Unplug, WandSparkles, WrapText, ico } from "./Icon";
 
 type Section = "message" | "params" | "headers" | "auth" | "settings";
 
-interface Props {
-  tab: Tab;
-  grow: number;
-  lookup: (name: string) => VarInfo;
-  /** {{vars}} in the URL with no value */
-  missing: string[];
-  /** where the request lives, for the title row */
-  path: string;
-  /** Save and its state, shared with HTTP requests */
-  saveControls: ReactNode;
-  authEditor: ReactNode;
-  /** switch the tab to another method */
-  onKind: (method: string) => void;
-}
+type Props = PaneProps & SwitchProps & InheritProps;
 
 /** The request side of a Socket.IO tab: server URL and namespace, Connect / Disconnect, the next emit and the settings. */
-export function SioRequestPane({ tab, grow, lookup, missing, path, saveControls, authEditor, onKind }: Props) {
+export function SioRequestPane({ tab, grow, lookup, missing, path, saveControls, authEditor, levels, onKind }: Props) {
   const [section, setSection] = useState<Section>("message");
   const update = useStore((s) => s.updateRequest);
   const st = useStore.getState(); // actions only
 
   const req = tab.request;
-  // the collection and folders it takes auth and headers from
-  const levels = useLevels(tab);
   const def: SioDef = req.sio ?? defaultSio();
   const setDef = (patch: Partial<SioDef>) => update(tab.id, { sio: { ...def, ...patch } });
   const ex = tab.example;
@@ -149,14 +136,17 @@ export function SioRequestPane({ tab, grow, lookup, missing, path, saveControls,
             />
           )}
           {section === "headers" && (
-            <>
-              <KVEditor rows={req.headers} nameLabel="Header" addLabel="Add a header" onChange={(headers) => update(tab.id, { headers })} />
-              <InheritedHeaders levels={levels} own={req.headers} />
-              <p className="kv-note">
-                Sent with the WebSocket upgrade. <code>Host</code>, <code>Connection</code>, <code>Upgrade</code> and the{" "}
-                <code>Sec-WebSocket-Key</code> / <code>-Version</code> pair are set by the handshake.
-              </p>
-            </>
+            <HeadersSection
+              rows={req.headers}
+              levels={levels}
+              onChange={(headers) => update(tab.id, { headers })}
+              note={
+                <>
+                  Sent with the WebSocket upgrade. <code>Host</code>, <code>Connection</code>, <code>Upgrade</code> and the{" "}
+                  <code>Sec-WebSocket-Key</code> / <code>-Version</code> pair are set by the handshake.
+                </>
+              }
+            />
           )}
           {section === "auth" && authEditor}
           {section === "settings" && <SettingsEditor def={def} onChange={setDef} />}
@@ -168,7 +158,7 @@ export function SioRequestPane({ tab, grow, lookup, missing, path, saveControls,
 
 // ---------- the next emit ----------
 
-function EmitEditor({ tab, def, onChange }: { tab: Tab; def: SioDef; onChange: (patch: Partial<SioDef>) => void }) {
+function EmitEditor({ tab, def, onChange }: { tab: RequestTab; def: SioDef; onChange: (patch: Partial<SioDef>) => void }) {
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
