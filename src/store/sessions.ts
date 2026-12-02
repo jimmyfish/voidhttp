@@ -7,7 +7,7 @@ import type { GrpcEnd, GrpcMessage, GrpcResult, HistoryEntry, RequestDef, Script
 import type { State } from "../store";
 import { uid } from "../lib/model";
 import { requestTab } from "../lib/tabs";
-import type { VarScope } from "../lib/vars";
+import { fakeReady, type VarScope } from "../lib/vars";
 import { clientStreams, findMethod, grpcCancel, grpcEndSending, grpcSend, invokeGrpc, loadSchema, prepareGrpc, type GrpcEvent } from "../lib/grpc";
 import { connectWs, prepareWs, wsClose, wsMessageText, wsSend, type WsEvent } from "../lib/ws";
 import { gqlSubDriver, prepareGqlSub } from "../lib/gqlSub";
@@ -16,6 +16,9 @@ import { connectKafka, defaultKafka, isKafka, kafkaClose, kafkaPause, kafkaProdu
 import { connectMqtt, defaultMqtt, isMqtt, mqttClose, mqttPublish, mqttSubscriptions, prepareMqtt, publishOf, subsOf, type MqttEvent } from "../lib/mqtt";
 import { connectPubsub, defaultPubsub, isPubsub, preparePubsub, pubsubClose, pubsubPause, pubsubPublish, pubsubPull, pubsubRefresh, publishOf as pubsubMessageOf, type PubsubEvent } from "../lib/pubsub";
 import { loadingRun, patchTab, type Deps, type GetState, type SetState } from "./common";
+import { release, track } from "./inflight";
+import { scriptHost } from "./scripting";
+import { scriptChain } from "../lib/inherit";
 import { GRPC_SLOT, session, WS_SLOT, type Reduced } from "./runSession";
 
 /** A gRPC stream keeps this many messages on screen; older ones are counted, not kept. */
@@ -296,7 +299,7 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
   };
 
   const actions: SessionActions = {
-    async callGrpc(tabId) {
+    async callGrpc(tabId, opts) {
       await fakeFor(tabId);
       const tab = requestTab(get().tabs, tabId);
       if (!tab || tab.example) return;
@@ -330,21 +333,80 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
         source = now.request;
         def = now.request.grpc;
       }
+      // what the request inherits from its collection and folders goes in here; history keeps it as it went out
       const request = get().effectiveRequest(tabId, structuredClone(source));
+
+      // scripts, as for HTTP: the collection's first, then each folder's down, then the request's own;
+      // the pre-request ones once before the call opens, the post-response ones once when it ends (cancelled too)
+      const scriptsOn = settings.runScripts !== false && !opts?.skipScripts;
+      const levels = get().levelsOfTab(tabId);
+      const pre = scriptsOn ? scriptChain(levels, source.scripts, "pre") : [];
+      const post = scriptsOn ? scriptChain(levels, source.scripts, "post") : [];
+      const scripts = scriptHost(set, get, deps, { pid, colId: tab.savedRef?.collectionId, envId: get().activeEnvironmentId, ref: tab.savedRef?.nodeId });
+      const methodPath = `${def.service}.${def.method}`;
+      const run: ScriptRun = { tests: [], logs: [] };
+      const mine = () => requestTab(projectOf(pid)?.tabs ?? [], tabId)?.inflightId === callId;
+      let wire = request;
+      let locals: Record<string, string> = {};
+      if (pre.length) {
+        // the tab is busy while they run: Cancel just stops waiting for them
+        const drop = () => {
+          release(callId, held);
+          applyToProject(pid, (d) => ({ tabs: patchTab(d.tabs, tabId, (t) => (t.inflightId === callId ? { ...t, inflightId: undefined } : t)) }));
+        };
+        set((s) => ({ tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, inflightId: callId, error: undefined })) }));
+        const held = track(callId, "script", drop);
+        let before: Awaited<ReturnType<typeof scripts.pre>>;
+        try {
+          before = await scripts.pre(pre, wire, run, mine, { grpc: { methodPath } });
+        } finally {
+          release(callId, held);
+        }
+        if (before === "dropped") return;
+        if (before === "failed") {
+          // nothing is called: the error stands in for the reply
+          applyToProject(pid, (d) => ({
+            tabs: patchTab(d.tabs, tabId, (t) => ({ ...t, inflightId: undefined, response: undefined, grpc: undefined, error: undefined, fromHistory: undefined, scripts: run })),
+          }));
+          return;
+        }
+        wire = before.wire;
+        locals = before.locals;
+      }
+
       let call: ReturnType<typeof prepareGrpc>;
+      // the tab was held for the scripts: give it back when the call cannot start
+      const giveBack = () => {
+        if (pre.length) applyToProject(pid, (d) => ({ tabs: patchTab(d.tabs, tabId, (t) => (t.inflightId === callId ? { ...t, inflightId: undefined, scripts: run } : t)) }));
+      };
       try {
-        call = prepareGrpc(await get().authorize(tabId, request), get().scopeFor(tabId), settings);
+        const scope = get().scopeFor(tabId);
+        // pm.variables the pre-request scripts set resolve {{name}} in this call
+        for (const [k, v] of Object.entries(locals)) scope.set(k, v);
+        await fakeReady(wire, scope);
+        call = prepareGrpc(await get().authorize(tabId, wire, { scope }), scope, settings);
       } catch (e) {
+        giveBack();
         return get().notify((e as Error).message);
       }
-      // sent meanwhile (a sign-in can take a while): the other call stands
-      if (requestTab(get().tabs, tabId)?.inflightId) return;
+      // sent meanwhile (a sign-in can take a while): the other call stands; cancelled after the scripts: nothing to call
+      if (pre.length ? !mine() : requestTab(get().tabs, tabId)?.inflightId) return;
       const stream = def.stream ?? "unary";
       const tls = /^https:\/\//i.test(call.target.address) || (!/^http:\/\//i.test(call.target.address) && call.target.tls);
       loadingRun.delete(tabId);
       const fresh: GrpcResult = { callId, startedAt: Date.now(), stream, tls, headers: [], messages: [], sendOpen: clientStreams(stream) };
-      set((s) => ({
-        tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, inflightId: callId, error: undefined, response: undefined, fromHistory: undefined, grpc: fresh })),
+      const ran = pre.length > 0 || post.length > 0;
+      // into the project the call started in, should another one be open by now
+      applyToProject(pid, (d) => ({
+        tabs: patchTab(d.tabs, tabId, (t) => ({
+          ...t,
+          inflightId: callId,
+          error: undefined,
+          response: undefined,
+          fromHistory: undefined,
+          grpc: fresh,
+          scripts: ran ? run : undefined,
+        })),
       }));
 
       await session<GrpcResult, GrpcEvent>(
@@ -364,6 +426,14 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
           summary: (g) => ({ status: g.end?.code, elapsedMs: g.end?.elapsedMs }),
           keepResult: (id, g) => keepGrpc(id, g, get().settings, notify),
           recordsFailure: () => true,
+          // the call ended (or was cancelled): the post-response scripts read it as it ended
+          onEnd: post.length
+            ? async (g) => {
+                const after = await scripts.post(post, wire, { grpc: { methodPath, result: g } }, locals, run);
+                // only onto this call's result: a newer call replaced it
+                applyToProject(pid, (d) => ({ tabs: patchTab(d.tabs, tabId, (t) => (t.grpc?.callId === callId ? { ...t, scripts: after.run } : t)) }));
+              }
+            : undefined,
         },
         deps,
         get,

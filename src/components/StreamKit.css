@@ -26,3 +26,14 @@
 .gql-erow .code-tag { margin-left: var(--space-2xs); font: 600 var(--text-xs) var(--font-mono); color: var(--color-error); }
 .gql-erow .link { white-space: nowrap; }
 .gql-more { padding: 0 var(--space-sm); color: var(--color-muted); font-size: var(--text-sm); }
+/* Tests (TestsView), moved from ResponsePane.css: the gRPC pane shows it too */
+.res-tools .seg .c { margin-left: 4px; font-variant-numeric: tabular-nums; color: var(--color-muted); font-weight: 400; }
+/* Tests: one row per pm.test, a failed one says why under its name */
+.tests { flex: 1; min-height: 0; overflow: auto; padding: var(--space-2xs) 0; }
+.trow { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: var(--space-xs); min-height: 32px; padding: 0 var(--space-sm); }
+.trow + .trow { border-top: 1px solid var(--color-rule); }
+.trow .why { grid-column: 2 / 4; margin: -4px 0 var(--space-xs); font: var(--text-code)/1.5 var(--font-mono); color: var(--color-error); overflow-wrap: anywhere; }
+/* both kinds in one list: a chip says Assert (the Assert tab) or Script (pm.test); an assertion's path and value read as code */
+.trow .name .src { display: inline-block; margin-right: var(--space-xs); padding: 0 6px; border-radius: var(--radius-pill); background: var(--color-paper-2); color: var(--color-ink-2); font: var(--text-xs)/1.6 var(--font-body); vertical-align: 1px; }
+.trow .name code { font: var(--text-code) var(--font-mono); color: var(--color-ink-2); }
+.trow .where .link { font: var(--text-sm) var(--font-mono); }

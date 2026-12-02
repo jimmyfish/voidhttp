@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Environment, HttpResponse, KV, RequestDef, ScriptLog, ScriptTest } from "../types";
+import type { Environment, GrpcResult, HttpResponse, KV, RequestDef, ScriptLog, ScriptTest } from "../types";
 import { uid } from "./model";
 
 /** A variable change a script asked for; the app saves it to the environment or the collection. */
@@ -32,36 +32,77 @@ const TEXT_BODY = new Set(["json", "text", "xml"]);
 
 const values = (rows: KV[] | undefined) => Object.fromEntries((rows ?? []).filter((v) => v.enabled && v.key).map((v) => [v.key, v.value]));
 
+/** What a script runs against; `grpc` makes it a gRPC call's (its response is then the call, not `response`). */
+export interface ScriptContext {
+  request: RequestDef;
+  response?: HttpResponse;
+  grpc?: {
+    /** Postman's form, package.Service.Method */
+    methodPath: string;
+    /** the call as it ended, for a post-response script */
+    result?: GrpcResult;
+  };
+  environment?: Environment;
+  collectionVariables?: KV[];
+  globals?: KV[];
+  /** the globals every project shares, read only */
+  appGlobals?: KV[];
+  inCollection: boolean;
+  requestId?: string;
+  /** pm.variables set by the pre-request script, still there for the post-response one */
+  locals?: Record<string, string>;
+}
+
+/**
+ * A gRPC call as a post-response script reads it: status code and name, metadata as headers, the first received message
+ * as the body, and every received message (within the body limit) beside it.
+ */
+function grpcResponse(g: GrpcResult) {
+  const end = g.end!;
+  const received: { json: string; atMs: number }[] = [];
+  let left = SCRIPT_BODY_LIMIT;
+  let truncated = false;
+  for (const m of g.messages) {
+    if (m.dir !== "in") continue;
+    if (m.json.length > left) {
+      truncated = true;
+      break;
+    }
+    left -= m.json.length;
+    received.push({ json: m.json, atMs: m.atMs });
+  }
+  return {
+    code: end.code,
+    status: end.status,
+    headers: g.headers,
+    body: received[0]?.json ?? "",
+    bodyTruncated: truncated,
+    responseTime: end.elapsedMs,
+    size: received.reduce((n, m) => n + m.json.length, 0),
+    grpc: { trailers: end.trailers, messages: received, message: end.message, dropped: g.dropped ?? 0 },
+  };
+}
+
 export async function runScript(
   phase: "pre" | "post",
   code: string,
-  ctx: {
-    request: RequestDef;
-    response?: HttpResponse;
-    environment?: Environment;
-    collectionVariables?: KV[];
-    globals?: KV[];
-    /** the globals every project shares, read only */
-    appGlobals?: KV[];
-    inCollection: boolean;
-    requestId?: string;
-    /** pm.variables set by the pre-request script, still there for the post-response one */
-    locals?: Record<string, string>;
-  },
+  ctx: ScriptContext,
 ): Promise<ScriptOutput> {
   const r = ctx.request;
   const res = ctx.response;
+  const g = ctx.grpc;
   const input = {
     phase,
     requestName: r.name,
     requestId: ctx.requestId,
+    ...(g && { grpc: { methodPath: g.methodPath, startedAt: g.result?.startedAt } }),
     request: {
       method: r.method,
       url: r.url,
       headers: r.headers.filter((h) => h.enabled && h.key).map((h) => ({ key: h.key, value: h.value })),
       body: TEXT_BODY.has(r.body.mode) ? { raw: r.body.raw } : null,
     },
-    response: res && {
+    response: g?.result?.end ? grpcResponse(g.result) : res && {
       code: res.status,
       status: res.statusText,
       headers: res.headers,
@@ -91,7 +132,8 @@ export function withScriptRequest(req: RequestDef, out: ScriptOutput["request"])
   if (!out) return req;
   return {
     ...req,
-    method: out.method,
+    // a gRPC request's method says it is gRPC: the RPC it calls is picked in the request, not by a script
+    method: req.method === "GRPC" ? req.method : out.method,
     url: out.url,
     headers: out.headers.map((h) => ({ id: uid(), key: h.key, value: h.value, enabled: true })),
     body: out.body && TEXT_BODY.has(req.body.mode) ? { ...req.body, raw: out.body.raw } : req.body,
@@ -153,6 +195,53 @@ export const SNIPPETS: { group: string; items: { label: string; code: string; on
     items: [
       { label: "Add a header", code: 'pm.request.headers.upsert({ key: "X-Request-Id", value: pm.variables.replaceIn("{{$guid}}") });', only: "pre" },
       { label: "Log the response", code: "console.log(pm.response.json());", only: "post" },
+    ],
+  },
+];
+
+/** Snippets for a gRPC request's Scripts tab: Postman's gRPC names (status code 0, metadata, messages). */
+export const GRPC_SNIPPETS: typeof SNIPPETS = [
+  {
+    group: "Variables",
+    items: [
+      { label: "Get an environment variable", code: 'const value = pm.environment.get("name");' },
+      { label: "Set an environment variable", code: 'pm.environment.set("name", "value");' },
+      { label: "Set a collection variable", code: 'pm.collectionVariables.set("name", "value");' },
+      { label: "Save a reply field to a variable", code: 'pm.environment.set("id", pm.response.messages.idx(0).data.id);', only: "post" },
+    ],
+  },
+  {
+    group: "Tests",
+    items: [
+      { label: "Status is OK", code: 'pm.test("Status is OK", () => {\n  pm.response.to.have.statusCode(0);\n});', only: "post" },
+      {
+        label: "Response time is below 500 ms",
+        code: 'pm.test("Response time is below 500 ms", () => {\n  pm.response.to.have.responseTime.below(500);\n});',
+        only: "post",
+      },
+      {
+        label: "Reply has a field",
+        code: 'pm.test("Reply has an id", () => {\n  pm.expect(pm.response.messages.idx(0).data).to.have.property("id");\n});',
+        only: "post",
+      },
+      {
+        label: "Every streamed message has a field",
+        code: 'pm.test("Every message has an id", () => {\n  pm.response.messages.each((m) => pm.expect(m.data).to.have.property("id"));\n});',
+        only: "post",
+      },
+      {
+        label: "Trailer is present",
+        code: 'pm.test("Trailer is present", () => {\n  pm.response.to.have.trailer("x-trace-id");\n});',
+        only: "post",
+      },
+    ],
+  },
+  {
+    group: "Request",
+    items: [
+      { label: "Add metadata", code: 'pm.request.metadata.upsert({ key: "x-request-id", value: pm.variables.replaceIn("{{$guid}}") });', only: "pre" },
+      { label: "Set a message field", code: 'pm.request.messages.idx(0).data.id = pm.environment.get("id");', only: "pre" },
+      { label: "Log the reply", code: "console.log(pm.response.messages.idx(0).data);", only: "post" },
     ],
   },
 ];

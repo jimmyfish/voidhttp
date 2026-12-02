@@ -9,11 +9,13 @@ import { useStore } from "../store";
 import { BodyViewer, ExampleBanner, PairsTable, useTabExample } from "./ResponseBody";
 import { RunsButton } from "./Runs";
 import { Comparable, CompareButton } from "./ResponseDiff";
-import { FailBox, Idle, Pending, ResponseShell } from "./StreamKit";
+import { ConsoleView, FailBox, Idle, Pending, ResponseShell, ScriptBlocked, TestsView } from "./StreamKit";
+import { useLevels } from "./Inherit";
+import { scriptChain } from "../lib/inherit";
 import { useStickToBottom, useTicker } from "./useStream";
 import { ArrowDown, ArrowUp, BookmarkPlus, Copy, Trash2, ico } from "./Icon";
 
-type Sub = "body" | "metadata" | "trailers";
+type Sub = "body" | "metadata" | "trailers" | "tests" | "console";
 
 /** Compare mode's tab names for a unary call. */
 const GRPC_LABELS = { body: "Message", groups: ["Metadata", "Trailers"] };
@@ -45,11 +47,28 @@ export function GrpcResponsePane({ tab, grow }: { tab: RequestTab; grow: number 
   const bodyDropped = !!tab.fromHistory?.bodyDropped;
   // an ended unary call as one side of a comparison
   const side = useMemo(() => (g ? grpcSide(g, bodyDropped) : null), [g, bodyDropped]);
+  // Tests and Console show for a request with scripts, or after a call that ran some (its own, or its collection's and folders')
+  const run = tab.scripts;
+  const levels = useLevels(tab);
+  const scripted = !!run || scriptChain(levels, tab.request.scripts, "pre").length > 0 || scriptChain(levels, tab.request.scripts, "post").length > 0;
 
   if (tab.error)
     return (
       <ResponseShell grow={grow}>
         <FailBox title="Could not call the method" msg={tab.error} />
+      </ResponseShell>
+    );
+  if (!g && run?.failed?.src === "pre")
+    return (
+      <ResponseShell grow={grow}>
+        <ScriptBlocked run={run} tabId={tab.id} status="Not called" />
+      </ResponseShell>
+    );
+  // the pre-request scripts are running: the call has not started yet
+  if (tab.inflightId && g?.callId !== tab.inflightId)
+    return (
+      <ResponseShell grow={grow}>
+        <Pending label="Calling…" />
       </ResponseShell>
     );
   if (!g)
@@ -102,11 +121,31 @@ export function GrpcResponsePane({ tab, grow }: { tab: RequestTab; grow: number 
           >
             Trailers {!!g.end?.trailers.length && <span className="n">{g.end.trailers.length}</span>}
           </button>
+          {scripted && (
+            <button type="button" className="subtab" aria-pressed={sub === "tests"} onClick={() => setSub("tests")}>
+              Tests
+              {!!run?.tests.length && (
+                <span className={`n${run.tests.some((t) => !t.passed) ? " fail" : ""}`}>
+                  {run.tests.filter((t) => t.passed).length}/{run.tests.length}
+                </span>
+              )}
+            </button>
+          )}
+          {scripted && (
+            <button type="button" className="subtab" aria-pressed={sub === "console"} onClick={() => setSub("console")}>
+              Console
+              {!!run?.logs.length && <span className={`n${run.logs.some((l) => l.level === "error") ? " fail" : ""}`}>{run.logs.length}</span>}
+            </button>
+          )}
           <StatusLine g={g} live={!!tab.inflightId} />
           {!tab.inflightId && <RunsButton tab={tab} />}
         </nav>
 
-        {sub === "metadata" ? (
+        {sub === "tests" && scripted ? (
+          <TestsView run={run} tab={tab} grpc />
+        ) : sub === "console" && scripted ? (
+          <ConsoleView run={run} tabId={tab.id} />
+        ) : sub === "metadata" ? (
           <PairsTable rows={g.headers} empty="The server sent no metadata." />
         ) : sub === "trailers" && g.end ? (
           <PairsTable rows={g.end.trailers} empty="The server sent no trailers." />

@@ -1,6 +1,6 @@
 import "./ResponsePane.css";
 import { useMemo, useState } from "react";
-import type { ScriptRun, RequestTab } from "../types";
+import type { RequestTab } from "../types";
 import { formatBytes } from "../lib/model";
 import { subscribing, useStore } from "../store";
 import { isGqlSub } from "../lib/gqlSub";
@@ -19,13 +19,13 @@ import { BodyViewer, ExampleBanner, PairsTable, useTabExample } from "./Response
 import { RunsButton } from "./Runs";
 import { Comparable, CompareButton } from "./ResponseDiff";
 import { httpSide } from "../lib/compare";
-import { BookmarkPlus, CircleCheck, CircleX, Copy, Download, Trash2, ico } from "./Icon";
+import { BookmarkPlus, Copy, Download, ico } from "./Icon";
 import { saveResponseToFile } from "../lib/saveResponse";
 import { scriptChain } from "../lib/inherit";
 import { useLevels } from "./Inherit";
 import { gqlErrors, isGql } from "../lib/graphql";
 import { TimingButton, TimingCard, failMessage } from "./Timing";
-import { ConsoleList, FailBox, GqlErrCount, GqlErrorList, Idle, Pending, ResponseShell, ScriptBlocked, ScriptFail, openScript } from "./StreamKit";
+import { ConsoleView, FailBox, GqlErrCount, GqlErrorList, Idle, Pending, ResponseShell, ScriptBlocked, TestsView } from "./StreamKit";
 
 /** Compare mode's tab names for an HTTP or GraphQL response. */
 const HTTP_LABELS = { body: "Body", groups: ["Headers"] };
@@ -209,129 +209,5 @@ function HttpResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
         )}
       </Comparable>
     </ResponseShell>
-  );
-}
-
-function TestsView({ run, tab }: { run?: ScriptRun; tab: RequestTab }) {
-  const tabId = tab.id;
-  const [show, setShow] = useState<"all" | "passed" | "failed">("all");
-  const tests = run?.tests ?? [];
-  const passed = tests.filter((t) => t.passed).length;
-  const rows = tests.filter((t) => show === "all" || (show === "passed") === t.passed);
-  // both kinds in one list: a chip says which each row is
-  const mixed = tests.some((t) => t.assert) && tests.some((t) => !t.assert);
-  const fail = run?.failed?.src === "post" ? <ScriptFail run={run} tabId={tabId} /> : null;
-  const off = useStore((s) => s.settings.runScripts === false);
-  const openModal = useStore((s) => s.openModal);
-  if (!tests.length && off && !tab.request.assertions?.some((x) => x.enabled))
-    return (
-      <div className="empty">
-        <strong>Scripts are off</strong>
-        <span>This request has scripts, but Settings › Requests keeps them from running.</span>
-        <button type="button" className="link" onClick={() => openModal({ kind: "settings", section: "requests" })}>
-          Open Settings
-        </button>
-      </div>
-    );
-  if (!tests.length)
-    return (
-      <>
-        {fail}
-        <div className="empty">
-          <strong>No tests ran</strong>
-          <span>
-            Add a check in the Assert tab, or <code>pm.test</code> to the post-response script, to check the response on every send.
-          </span>
-          <button type="button" className="link" onClick={() => useStore.getState().openSection(tabId, "assert")}>
-            Open the Assert tab
-          </button>
-          <button type="button" className="link" onClick={() => openScript({ tabId, src: "post" })}>
-            Open the post-response script
-          </button>
-        </div>
-      </>
-    );
-  return (
-    <>
-      <div className="res-tools">
-        <div className="seg" role="group" aria-label="Show">
-          {(
-            [
-              ["all", "All", tests.length],
-              ["passed", "Passed", passed],
-              ["failed", "Failed", tests.length - passed],
-            ] as const
-          ).map(([k, label, n]) => (
-            <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>
-              {label}
-              <span className="c">{n}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="res-body">
-        {fail}
-        <div className="tests">
-          {rows.map((t, i) => {
-            const row = t.assert ? (tab.request.assertions?.findIndex((a) => a.id === t.assert) ?? -1) + 1 : 0;
-            return (
-              <div key={i} className={`trow ${t.passed ? "pass" : "fail"}`}>
-                {t.passed ? <CircleCheck {...ico} /> : <CircleX {...ico} />}
-                <span className="name">
-                  {mixed && <span className="src">{t.assert ? "Assert" : "Script"}</span>}
-                  {t.assert ? withCode(t.name) : t.name}
-                </span>
-                <span className="where">
-                  {row > 0 ? (
-                    <button type="button" className="link" onClick={() => useStore.getState().openSection(tabId, "assert")}>
-                      row {row}
-                    </button>
-                  ) : (
-                    [t.from, t.skipped ? "skipped" : !t.passed && t.line ? `line ${t.line}` : ""].filter(Boolean).join(" · ")
-                  )}
-                </span>
-                {!t.passed && t.error && <span className="why">{t.error}</span>}
-              </div>
-            );
-          })}
-          {!rows.length && <p className="tests-none">No {show} tests.</p>}
-        </div>
-      </div>
-    </>
-  );
-}
-
-/** An assertion's name, its `backticked` parts as code. */
-function withCode(name: string) {
-  return name.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
-}
-
-function ConsoleView({ run, tabId }: { run?: ScriptRun; tabId: string }) {
-  const notify = useStore((s) => s.notify);
-  const clear = useStore((s) => s.clearScriptLogs);
-  const logs = run?.logs ?? [];
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(logs.map((l) => `[${l.src}${l.from ? ` ${l.from}` : ""}] ${l.text}`).join("\n"));
-      notify("Console copied");
-    } catch (e) {
-      notify(`Copy failed: ${e}`);
-    }
-  };
-  return (
-    <>
-      <div className="res-tools">
-        <span className="push" />
-        <button type="button" className="icon-btn" title="Copy console" aria-label="Copy console" disabled={!logs.length} onClick={copy}>
-          <Copy {...ico} />
-        </button>
-        <button type="button" className="icon-btn" title="Clear console" aria-label="Clear console" disabled={!logs.length} onClick={() => clear(tabId)}>
-          <Trash2 {...ico} />
-        </button>
-      </div>
-      <div className="res-body">
-        <ConsoleList run={run} />
-      </div>
-    </>
   );
 }

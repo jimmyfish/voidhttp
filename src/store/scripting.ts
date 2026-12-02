@@ -1,0 +1,84 @@
+/**
+ * What a send's scripts share, HTTP and gRPC alike: the variables they read and write, and the pre-request and
+ * post-response chains (collection first, then each folder down, then the request's own).
+ */
+import type { RequestDef, ScriptRun } from "../types";
+import type { ChainedScript } from "../lib/inherit";
+import { applyVarOps, runScript, withScriptRequest, type ScriptContext, type VarOp } from "../lib/script";
+import type { Deps, GetState, SetState } from "./common";
+
+/** What the scripts of one send read and write: the environment active at Send and the collection the request is saved in. */
+export function scriptHost(set: SetState, get: GetState, deps: Deps, o: { pid: string | null; colId?: string; envId: string | null; ref?: string }) {
+  const { applyToProject, projectOf, varsIn } = deps;
+  const { pid, colId, envId, ref } = o;
+
+  const ctx = () => {
+    const { col, env } = varsIn(pid, colId, envId);
+    return { environment: env, collectionVariables: col?.variables, globals: projectOf(pid)?.globals, appGlobals: get().appGlobals, inCollection: !!col, requestId: ref };
+  };
+
+  const saveVars = (ops: VarOp[]) => {
+    const env = ops.filter((v) => v.scope === "environment");
+    const col = ops.filter((v) => v.scope === "collectionVariables");
+    const glob = ops.filter((v) => v.scope === "globals");
+    if (!env.length && !col.length && !glob.length) return;
+    // pm.environment writes to the environment picked at Send, a project's own or one every project shares
+    if (env.length && get().appEnvironments.some((e) => e.id === envId))
+      set((st) => ({ appEnvironments: st.appEnvironments.map((e) => (e.id === envId ? { ...e, variables: applyVarOps(e.variables, env) } : e)) }));
+    applyToProject(pid, (d) => ({
+      ...(glob.length && { globals: applyVarOps(d.globals, glob) }),
+      ...(env.length && { environments: d.environments.map((e) => (e.id === envId ? { ...e, variables: applyVarOps(e.variables, env) } : e)) }),
+      ...(col.length && { collections: d.collections.map((c) => (c.id === colId ? { ...c, variables: applyVarOps(c.variables, col) } : c)) }),
+    }));
+  };
+
+  /**
+   * Runs the pre-request chain on `wire`, logging into `run`. Hands back the request as the scripts left it and the
+   * pm.variables they set; `failed` when one threw (set on `run`), `dropped` when the send was cancelled meanwhile.
+   */
+  async function pre(
+    chain: ChainedScript[],
+    wire: RequestDef,
+    run: ScriptRun,
+    alive: () => boolean,
+    extra?: Pick<ScriptContext, "grpc">,
+  ): Promise<{ wire: RequestDef; locals: Record<string, string> } | "failed" | "dropped"> {
+    let locals: Record<string, string> = {};
+    for (const sc of chain) {
+      // pm.variables set by an earlier script in the chain are there for the next one
+      const out = await runScript("pre", sc.code, { request: wire, locals, ...extra, ...ctx() });
+      if (!alive()) return "dropped"; // cancelled while the script ran: its variable changes are dropped too
+      saveVars(out.vars);
+      run.logs.push(...out.logs.map((l) => ({ ...l, src: "pre" as const, ...(sc.from && { from: sc.from.name }) })));
+      if (out.error) {
+        run.failed = { src: "pre", ...out.error, ...(sc.from && { from: sc.from }) };
+        return "failed";
+      }
+      wire = withScriptRequest(wire, out.request);
+      locals = { ...locals, ...out.locals };
+    }
+    return { wire, locals };
+  }
+
+  /** Runs every post-response script, even after one fails (the first failure is the one shown), onto a copy of `run`. */
+  async function post(
+    chain: ChainedScript[],
+    wire: RequestDef,
+    response: Pick<ScriptContext, "response" | "grpc">,
+    locals: Record<string, string>,
+    run: ScriptRun,
+  ): Promise<{ run: ScriptRun; locals: Record<string, string> }> {
+    const done: ScriptRun = { tests: [], logs: [...run.logs] };
+    for (const sc of chain) {
+      const out = await runScript("post", sc.code, { request: wire, ...response, locals, ...ctx() });
+      saveVars(out.vars);
+      locals = { ...locals, ...out.locals };
+      done.tests.push(...out.tests.map((t) => ({ ...t, ...(sc.from && { from: sc.from.name }) })));
+      done.logs.push(...out.logs.map((l) => ({ ...l, src: "post" as const, ...(sc.from && { from: sc.from.name }) })));
+      if (out.error && !done.failed) done.failed = { src: "post", ...out.error, ...(sc.from && { from: sc.from }) };
+    }
+    return { run: done, locals };
+  }
+
+  return { ctx, saveVars, pre, post };
+}

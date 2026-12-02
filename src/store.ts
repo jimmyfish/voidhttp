@@ -161,7 +161,7 @@ export interface State extends ProjectData {
   cancelTab(tabId: string): void;
   clearScriptLogs(tabId: string): void;
   /** gRPC: start the call, or on an open client stream send the next message */
-  callGrpc(tabId: string): Promise<void>;
+  callGrpc(tabId: string, opts?: { skipScripts?: boolean }): Promise<void>;
   /** gRPC: send the editor's message on the open client or bidi stream */
   sendGrpcMessage(tabId: string): Promise<void>;
   /** gRPC: no more messages from the client; replies keep coming */

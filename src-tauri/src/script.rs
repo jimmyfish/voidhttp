@@ -353,4 +353,114 @@ pm.test("built-in int", () => pm.expect(Number(pm.variables.replaceIn("{{$random
         assert!(failed.is_empty(), "{out}");
         assert!(out["error"].is_null(), "{out}");
     }
+
+    fn grpc_post() -> J {
+        json!({
+            "phase": "post",
+            "grpc": { "methodPath": "customer.v1.CustomerService.WatchBalance", "stream": "server", "startedAt": 1794470400000u64 },
+            "request": { "method": "GRPC", "url": "{{customerGrpc}}", "headers": [], "body": { "raw": "{\"account_id\":\"acc_1\"}" } },
+            "response": {
+                "code": 0, "status": "OK", "responseTime": 2410, "size": 60,
+                "headers": [{ "key": "content-type", "value": "application/grpc" }],
+                "body": "{\"balance\":\"1000\"}",
+                "grpc": {
+                    "trailers": [{ "key": "x-trace", "value": "t1" }],
+                    "messages": [{ "json": "{\"balance\":\"1000\"}", "atMs": 5 }, { "json": "{\"balance\":\"1250\",\"meta\":{\"seq\":2}}", "atMs": 900 }],
+                    "message": ""
+                }
+            },
+            "environment": { "name": "Staging", "values": {} },
+            "collectionVariables": {},
+            "inCollection": true
+        })
+    }
+
+    #[test]
+    fn grpc_response_speaks_postman() {
+        let out = go(
+            r#"
+pm.test("status", () => pm.response.to.have.statusCode(0));
+pm.test("ok", () => pm.response.to.be.ok);
+pm.test("code alias", () => pm.expect(pm.response.code).to.equal(pm.response.statusCode));
+pm.test("metadata", () => pm.response.to.have.metadata("content-type", "application/grpc"));
+pm.test("trailer", () => pm.response.to.have.trailer("x-trace"));
+pm.test("trailers get", () => pm.expect(pm.response.trailers.get("x-trace")).to.equal("t1"));
+pm.test("two messages", () => pm.expect(pm.response.messages.count()).to.equal(2));
+pm.test("idx data", () => pm.expect(pm.response.messages.idx(1).data.balance).to.equal("1250"));
+pm.test("timestamp", () => pm.expect(pm.response.messages.idx(0).timestamp.getTime()).to.equal(1794470400005));
+pm.test("include", () => pm.response.messages.to.include({ meta: { seq: 2 } }));
+pm.test("property", () => pm.response.messages.to.have.property("meta.seq", 2));
+pm.test("message strict", () => pm.response.to.have.message({ balance: "1000" }));
+pm.test("filter", () => pm.expect(pm.response.messages.filter({ balance: "1250" }).length).to.equal(1));
+pm.test("json is first", () => pm.expect(pm.response.json().balance).to.equal("1000"));
+pm.test("time", () => pm.response.to.have.responseTime.below(5000));
+pm.test("methodPath", () => pm.expect(pm.request.methodPath).to.equal("customer.v1.CustomerService.WatchBalance"));
+pm.test("not an error", () => pm.response.to.be.error);
+"#,
+            grpc_post(),
+        );
+        let failed: Vec<_> = out["tests"].as_array().unwrap().iter().filter(|t| t["passed"] == false).collect();
+        assert_eq!(failed.len(), 1, "{out}");
+        assert_eq!(failed[0]["name"], "not an error");
+        assert!(out["error"].is_null(), "{out}");
+    }
+
+    #[test]
+    fn grpc_failed_status_reads_as_not_ok() {
+        let mut input = grpc_post();
+        input["response"]["code"] = json!(5);
+        input["response"]["status"] = json!("NOT_FOUND");
+        input["response"]["grpc"]["message"] = json!("customer cus_x not found");
+        let out = go(
+            r#"
+pm.test("ok", () => pm.response.to.be.ok);
+pm.test("zero", () => pm.response.to.have.statusCode(0));
+pm.test("says why", () => pm.expect(pm.response.statusMessage).to.include("not found"));
+"#,
+            input,
+        );
+        let t = out["tests"].as_array().unwrap();
+        assert_eq!(t[0]["passed"], false);
+        assert_eq!(t[1]["error"], "AssertionError: expected the response to have status code 0 but got 5 NOT_FOUND");
+        assert_eq!(t[2]["passed"], true, "{out}");
+    }
+
+    #[test]
+    fn grpc_pre_request_changes_metadata_and_message() {
+        let out = go(
+            r#"
+pm.request.metadata.add({ key: "x-request-id", value: "r1" });
+const m = pm.request.messages.idx(0).data;
+m.customer_id = pm.environment.get("customerId");
+"#,
+            json!({
+                "phase": "pre",
+                "grpc": { "methodPath": "customer.v1.CustomerService.GetCustomer", "stream": "unary" },
+                "request": { "method": "GRPC", "url": "{{customerGrpc}}", "headers": [], "body": { "raw": "{\n  // who\n  \"customer_id\": \"x\",\n  \"view\": \"{{view}}\"\n}" } },
+                "environment": { "name": "Staging", "values": { "customerId": "cus_8f2c41", "view": "FULL" } },
+                "collectionVariables": {},
+                "inCollection": false
+            }),
+        );
+        assert!(out["error"].is_null(), "{out}");
+        let req = &out["request"];
+        assert_eq!(req["headers"][0], json!({ "key": "x-request-id", "value": "r1" }));
+        let sent: J = serde_json::from_str(req["body"]["raw"].as_str().unwrap()).unwrap();
+        assert_eq!(sent, json!({ "customer_id": "cus_8f2c41", "view": "FULL" }));
+    }
+
+    #[test]
+    fn grpc_message_read_only_leaves_body_alone() {
+        let out = go(
+            r#"console.log(pm.request.messages.idx(0).data.customer_id);"#,
+            json!({
+                "phase": "pre",
+                "grpc": { "methodPath": "a.B.C" },
+                "request": { "method": "GRPC", "url": "x", "headers": [], "body": { "raw": "{\"customer_id\":\"{{id}}\"}" } },
+                "environment": { "name": "Staging", "values": { "id": "cus_1" } }
+            }),
+        );
+        assert!(out["request"].is_null(), "{out}");
+        assert_eq!(out["logs"][0]["text"], "cus_1");
+    }
 }

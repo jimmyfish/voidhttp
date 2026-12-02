@@ -520,7 +520,8 @@
   if (input.response) {
     const res = input.response;
     const rh = headerList(res.headers, true);
-    if (res.bodyTruncated) note("warn", "The response body is over 8 MB: scripts see only its first 8 MB");
+    if (res.bodyTruncated)
+      note("warn", input.grpc ? "The received messages are over 8 MB: pm.response.messages holds only the first ones that fit" : "The response body is over 8 MB: scripts see only its first 8 MB");
     let parsed;
     let parsedOk = false;
     const json = () => {
@@ -557,7 +558,8 @@
       },
       be: {},
     };
-    const range = (name, lo, hi, word) => Object.defineProperty(to.be, name, { get: () => fail(res.code >= lo && res.code <= hi, `expected the response to be ${word}, but got ${res.code}`) });
+    // configurable: a gRPC response redefines ok and error (below)
+    const range = (name, lo, hi, word) => Object.defineProperty(to.be, name, { configurable: true, get: () => fail(res.code >= lo && res.code <= hi, `expected the response to be ${word}, but got ${res.code}`) });
     range("ok", 200, 299, "ok");
     range("success", 200, 299, "a success");
     range("info", 100, 199, "informational");
@@ -585,6 +587,154 @@
     const msg = `expected the response to have status ${typeof code === "number" ? "code " + code : short(code)} but got ${res ? (typeof code === "number" ? res.code : short(res.status)) : "no response"}`;
     if (a) return a._assert(ok, msg, `expected the response to not have status ${code}`);
     if (!ok) throw new AssertionError(msg);
+  }
+
+  // ---------- gRPC: Postman's names on top of the request and response above ----------
+  // the request's url is the server, its headers the metadata, its body the message (JSON) that goes out;
+  // the response's code is the gRPC status (0 = OK), its headers the metadata, its body the first message received
+  let flushGrpc = () => undefined;
+  if (input.grpc) {
+    const g = input.grpc;
+    /** JSON that may carry comments, as the message editor allows. */
+    const parseJsonc = (t, what) => {
+      const s = String(t || "").trim();
+      if (!s) return {};
+      try {
+        return JSON.parse(s);
+      } catch (e) {
+        // strip // and /* */ outside strings, then try once more
+        const bare = s.replace(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str || "");
+        try {
+          return JSON.parse(bare);
+        } catch (e2) {
+          const err = new SyntaxError(what + " is not JSON: " + e2.message);
+          err.name = "JSONError";
+          throw err;
+        }
+      }
+    };
+    /** A read-only PropertyList of messages, the shape Postman gives pm.request.messages and pm.response.messages. */
+    const messageList = (items) => {
+      const list = {
+        idx: (i) => items[i],
+        all: () => items.slice(),
+        count: () => items.length,
+        each: (fn) => items.forEach((m, i) => fn(m, i)),
+        map: (fn) => items.map((m, i) => fn(m, i)),
+        find: (fn) => items.find((m, i) => fn(m, i)),
+        // a function, or an object every field of which the message's data must hold (deeply)
+        filter: (q) => items.filter((m, i) => (typeof q === "function" ? q(m, i) : includes(m.data, q))),
+        toJSON: () => items.map((m) => ({ data: m.data, timestamp: m.timestamp })),
+        get length() {
+          return items.length;
+        },
+      };
+      return list;
+    };
+    const includes = (o, part) =>
+      o !== null && typeof o === "object" && part !== null && typeof part === "object" ? Object.keys(part).every((k) => deepEqual(o[k], part[k]) || includes(o[k], part[k])) : deepEqual(o, part);
+
+    // ---- request ----
+    Object.defineProperty(request, "methodPath", { value: String(g.methodPath || ""), enumerable: true });
+    request.metadata = reqHeaders;
+    // the message's data, parsed once on first read with {{variables}} resolved: what goes on the wire
+    let sent;
+    let sentStart;
+    const sentData = () => {
+      if (sent === undefined) {
+        sent = body === null ? {} : parseJsonc(replaceIn(body), "The request message");
+        sentStart = JSON.stringify(sent);
+      }
+      return sent;
+    };
+    const outgoing = {
+      get data() {
+        return sentData();
+      },
+      set data(v) {
+        if (phase === "post") throw new TypeError("The request was already sent");
+        sentData();
+        sent = typeof v === "string" ? parseJsonc(v, "The request message") : v;
+      },
+      timestamp: new Date(g.startedAt || started),
+    };
+    Object.defineProperty(request, "messages", { value: messageList([outgoing]), enumerable: true });
+    // a changed message goes back as the body the call sends (the tab keeps what the user wrote)
+    flushGrpc = () => {
+      if (sent !== undefined && JSON.stringify(sent) !== sentStart) body = JSON.stringify(sent, null, 2);
+    };
+
+    // ---- response ----
+    if (response) {
+      const res = input.response;
+      const gr = res.grpc || {};
+      const t0 = g.startedAt || started;
+      const received = (gr.messages || []).map((m) => {
+        let data;
+        let done = false;
+        return {
+          get data() {
+            if (!done) {
+              data = parseJsonc(m.json, "A received message");
+              done = true;
+            }
+            return data;
+          },
+          timestamp: new Date(t0 + (m.atMs || 0)),
+          json() {
+            return this.data;
+          },
+          text: () => String(m.json || ""),
+        };
+      });
+      if (gr.dropped) note("warn", gr.dropped + " earlier messages were left out of pm.response.messages: the call keeps only its latest ones");
+      const trailers = headerList(gr.trailers, true);
+      const messages = messageList(received);
+      const want = (cond, msg) => {
+        if (!cond) throw new AssertionError(msg);
+      };
+      // pm.response.messages.to.include({...}) / .to.have.property('a.b', v), deep and nested as in Postman
+      const mto = {
+        include: (part) => (want(received.some((m) => includes(m.data, part)), `expected a received message to include ${short(part)}`), mto),
+        have: {
+          property: (path, v) => {
+            const hit = received.some((m) => {
+              const h = pathGet(m.data, path);
+              return h.found && (v === undefined || deepEqual(h.value, v));
+            });
+            want(hit, v === undefined ? `expected a received message to have ${short(path)}` : `expected a received message to have ${short(path)} = ${short(v)}`);
+            return mto;
+          },
+        },
+      };
+      for (const c of ["and", "to"]) Object.defineProperty(mto, c, { get: () => mto });
+      messages.to = mto;
+
+      const to = response.to;
+      const pass = () => to;
+      to.have.statusCode = (code) => (want(res.code === code, `expected the response to have status code ${code} but got ${res.code} ${res.status}`), pass());
+      to.have.metadata = (k, v) => (want(response.headers.has(k, v), v === undefined ? `expected the response to have metadata ${short(k)}` : `expected metadata ${short(k)} to be ${short(v)}, but got ${short(response.headers.get(k))}`), pass());
+      to.have.trailer = (k, v) => (want(trailers.has(k, v), v === undefined ? `expected the response to have trailer ${short(k)}` : `expected trailer ${short(k)} to be ${short(v)}, but got ${short(trailers.get(k))}`), pass());
+      // strict: one received message equals it exactly
+      to.have.message = (m) => (want(received.some((x) => deepEqual(x.data, m)), `expected a received message to deeply equal ${short(m)}`), pass());
+      to.have.responseTime = {
+        below: (n) => (want(res.responseTime < n, `expected the response time ${res.responseTime} ms to be below ${n} ms`), pass()),
+        above: (n) => (want(res.responseTime > n, `expected the response time ${res.responseTime} ms to be above ${n} ms`), pass()),
+      };
+      to.have.responseTime.lessThan = to.have.responseTime.below;
+      to.have.responseTime.greaterThan = to.have.responseTime.above;
+      // gRPC has no 2xx: ok is status 0, error anything else
+      Object.defineProperty(to.be, "ok", { get: () => (want(res.code === 0, `expected the response to be ok, but got ${res.code} ${res.status}`), to) });
+      Object.defineProperty(to.be, "success", { get: () => to.be.ok });
+      Object.defineProperty(to.be, "error", { get: () => (want(res.code !== 0, `expected the response to be an error, but got ${res.code} ${res.status}`), to) });
+
+      response.statusCode = res.code;
+      response.metadata = response.headers;
+      response.trailers = trailers;
+      response.messages = messages;
+      // what the server said with a failing status, e.g. "customer cus_x not found"
+      response.statusMessage = gr.message || "";
+    }
   }
 
   // ---------- tests ----------
@@ -714,6 +864,7 @@
       }
     if (droppedLogs) out.logs.push({ level: "warn", text: droppedLogs + " more lines were not kept", at: Date.now() - started });
     if (phase === "pre") {
+      flushGrpc();
       const changed = url !== String(r.url || "") || method !== String(r.method || "GET") || JSON.stringify(reqHeaders._list) !== startHeaders || body !== (r.body ? String(r.body.raw ?? "") : null);
       if (changed) out.request = { url, method, headers: reqHeaders._list, body: body === null ? null : { raw: body } };
     }

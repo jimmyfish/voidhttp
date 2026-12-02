@@ -98,7 +98,7 @@ export interface ExampleRef {
 
 /**
  * What a collection or folder hands down to the requests inside it (src/lib/inherit.ts).
- * Only HTTP, GraphQL, gRPC, WebSocket and Socket.IO requests take it; scripts run around HTTP and GraphQL sends.
+ * Only HTTP, GraphQL, gRPC, WebSocket and Socket.IO requests take it; scripts run around HTTP, GraphQL and gRPC sends.
  */
 export interface Inherited {
   /** a folder: missing or "inherit" passes on the one above; a collection: missing means no auth */

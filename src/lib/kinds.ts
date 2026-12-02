@@ -23,7 +23,7 @@ const BROKER: Kind = { session: true, inherits: false, headerOnly: false, runsSc
 
 // a Map, not an object: a typed-in method like "constructor" must not find a prototype key
 const KINDS = new Map<string, Kind>([
-  ["GRPC", { session: false, inherits: true, headerOnly: true, runsScripts: false }],
+  ["GRPC", { session: false, inherits: true, headerOnly: true, runsScripts: true }],
   ["WS", SOCKET],
   ["SIO", SOCKET],
   ["KAFKA", BROKER],

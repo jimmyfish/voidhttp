@@ -30,7 +30,10 @@ import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { looksLikeCurl, parseCurl } from "../lib/curl";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput } from "./UrlInput";
-import { HeadersSection } from "./Inherit";
+import { HeadersSection, ScriptOrder } from "./Inherit";
+import { ScriptsEditor } from "./ScriptsEditor";
+import { hasScript } from "../lib/script";
+import type { ScriptPhase } from "../store/paneUi";
 import type { InheritProps, PaneProps } from "./paneProps";
 import { authCount, withInherited } from "../lib/inherit";
 import { CodeArea } from "./CodeArea";
@@ -59,7 +62,7 @@ import {
   ico,
 } from "./Icon";
 
-type Section = "message" | "metadata" | "auth" | "schema";
+type Section = "message" | "metadata" | "auth" | "scripts" | "schema";
 
 type Props = PaneProps & InheritProps;
 
@@ -68,6 +71,14 @@ const time = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "2-digi
 /** The request side of a gRPC tab: server, method, message, metadata, schema. */
 export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls, authEditor, levels }: Props) {
   const [section, setSection] = useState<Section>("message");
+  // the script open: in the store, so the response side can switch to it (Go to line, Open script)
+  const [phase0] = useState<ScriptPhase>(() => (hasScript(tab.request.scripts?.pre) || !hasScript(tab.request.scripts?.post) ? "pre" : "post"));
+  const ui = useStore((s) => s.paneUi[tab.id]);
+  const phase = ui?.phase ?? phase0;
+  useEffect(() => {
+    if (ui?.section === "scripts") setSection("scripts");
+  }, [ui?.seq, ui?.section]);
+  useEffect(() => () => useStore.getState().forgetPane(tab.id), [tab.id]);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const update = useStore((s) => s.updateRequest);
@@ -266,11 +277,12 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
       </RequestTitle>
 
       <nav className="subtabs" aria-label="Request">
-        {(["message", "metadata", "auth", "schema"] as Section[]).map((s) => (
+        {(["message", "metadata", "auth", "scripts", "schema"] as Section[]).map((s) => (
           <button key={s} type="button" className="subtab" aria-pressed={section === s} onClick={() => setSection(s)}>
             {s[0].toUpperCase() + s.slice(1)}
             {s === "metadata" && n(enabledMeta)}
             {s === "auth" && n(authCount(levels, req.auth, req.method))}
+            {s === "scripts" && n(Number(hasScript(req.scripts?.pre)) + Number(hasScript(req.scripts?.post)))}
           </button>
         ))}
       </nav>
@@ -296,6 +308,18 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
             />
           )}
           {section === "auth" && authEditor}
+          {section === "scripts" && (
+            <ScriptsEditor
+              grpc
+              scripts={req.scripts ?? {}}
+              onChange={(scripts) => update(tab.id, { scripts })}
+              phase={phase}
+              setPhase={(p) => st.openSection(tab.id, "scripts", { phase: p })}
+              // the line the last run failed on, while the failing script is this one (not one above)
+              mark={tab.scripts?.failed?.src === phase && !tab.scripts.failed.from ? tab.scripts.failed.line : undefined}
+              order={<ScriptOrder levels={levels} phase={phase} self="this request" />}
+            />
+          )}
           {section === "schema" && <SchemaEditor def={def} schema={schema} onChange={setDef} onLoad={load} />}
         </fieldset>
       </div>

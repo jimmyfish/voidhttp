@@ -53,6 +53,8 @@ export interface SessionSpec<R extends Received, E> {
   keepResult(entryId: string, r: R): HistoryEntry["kept"];
   /** whether a connect that failed leaves a history entry */
   recordsFailure(error: string): boolean;
+  /** once the session has ended (the end or close event, or its stand-in), with the result as it ended */
+  onEnd?(r: R): void | Promise<void>;
 }
 
 /**
@@ -80,6 +82,9 @@ export function session<R extends Received, E>(spec: SessionSpec<R, E>, deps: De
     done();
     const size = latest.messages.reduce((n, m) => n + (m.dir === "in" ? m.size : 0), 0);
     record({ ...spec.summary(latest), size }, (entryId) => spec.keepResult(entryId, latest));
+    // after the batch has landed: it runs outside the state update that ended the session
+    const ended = latest;
+    if (spec.onEnd) queueMicrotask(() => void Promise.resolve(spec.onEnd!(ended)).catch((e) => get().notify(String(e))));
   };
   /** the tab's result, when it is still this session's */
   const mine = (t: RequestTab) => {

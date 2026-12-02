@@ -97,7 +97,7 @@ You get 15 requests in 5 folders, with JSON, form and multipart bodies, bearer a
 
 ### <img src="docs/assets/icons/flask-conical.svg" width="20" height="20" align="top" alt="" /> Scripts (yes, your Postman ones)
 
-Each HTTP request can have a **pre-request** script (runs before Send) and a **post-response** script (runs when the response lands), written with Postman's `pm` API.
+Each HTTP and gRPC request can have a **pre-request** script (runs before Send) and a **post-response** script (runs when the response lands), written with Postman's `pm` API.
 
 - `pm.environment`, `pm.collectionVariables`, `pm.globals` and `pm.variables` (`get`, `set`, `unset`, `replaceIn`). Changes save to the active environment (a project's own or one for all projects), the request's collection or the project's globals; `pm.variables` also reads the globals for all projects, last.
 - Tweak the outgoing request: `pm.request.url`, `.method`, `.headers` (`add`, `upsert`, `remove`) and a text body.
@@ -128,6 +128,7 @@ Pick **gRPC**. Methods come from server reflection (v1, falling back to v1alpha)
 - Unary, server, client and bidirectional streaming. Messages are JSON, and **Fill example** builds one from the schema.
 - Metadata (keys ending in `-bin` take base64), TLS or plaintext per request, and decoded error details (`google.rpc.ErrorInfo`, `BadRequest`…).
 - History, and Copy as grpcurl. Paste a grpcurl command into the address bar to import it. Paste a cURL into a gRPC tab and it flips back to HTTP.
+- **Scripts**, with Postman's gRPC `pm` names. The pre-request script runs once before Invoke and can change `pm.request.metadata` and the message (`pm.request.messages.idx(0).data`; on a client or bidi stream, the first message). The post-response script runs once when the call ends, cancelled ones too, with `pm.response.statusCode`, `metadata`, `trailers`, `responseTime` and every received message in `pm.response.messages`. Check it with `pm.response.to.have.statusCode(0)`, `.metadata(…)`, `.trailer(…)`, `.message({…})`, or `pm.response.messages.to.include({…})`. Collection and folder scripts run around it too.
 
 ### <img src="docs/assets/icons/plug-zap.svg" width="20" height="20" align="top" alt="" /> WebSocket
 

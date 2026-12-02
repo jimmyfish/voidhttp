@@ -1,5 +1,5 @@
 import "./StreamKit.css";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { RequestTab, ScriptRun, WsResult } from "../types";
 import { useStore } from "../store";
 import { plural } from "../lib/text";
@@ -7,7 +7,7 @@ import { refusedHint } from "../lib/sio";
 import { settingsRefOfScript } from "../lib/inherit";
 import type { GqlError } from "../lib/graphql";
 import { RunsButton } from "./Runs";
-import { CircleX, TriangleAlert, ico } from "./Icon";
+import { CircleCheck, CircleX, Copy, Trash2, TriangleAlert, ico } from "./Icon";
 
 // The pieces every response pane shares: the pane itself, its waiting, failed and idle states, a script's failure
 // and console, GraphQL errors, and a socket's handshake. Kept here so the panes don't import each other's internals.
@@ -78,6 +78,8 @@ export const openScript = ({ tabId, src }: { tabId: string; src: "pre" | "post" 
 export function ScriptFail({ run, tabId }: { run: ScriptRun; tabId: string }) {
   const sendTab = useStore((s) => s.sendTab);
   const openSettings = useStore((s) => s.openSettings);
+  // a gRPC method is invoked, not sent
+  const grpc = useStore((s) => s.tabs.some((t) => t.id === tabId && "request" in t && t.request.method === "GRPC"));
   const f = run.failed;
   if (!f) return null;
   // a collection's or folder's script: its settings tab has the editor
@@ -86,7 +88,9 @@ export function ScriptFail({ run, tabId }: { run: ScriptRun; tabId: string }) {
     <div className="script-fail" role="alert">
       <strong>
         <TriangleAlert {...ico} />
-        {f.src === "pre" ? `Pre-request script${where} failed. The request was not sent.` : `Post-response script${where} failed.`}
+        {f.src === "pre"
+          ? `Pre-request script${where} failed. ${grpc ? "The method was not called." : "The request was not sent."}`
+          : `Post-response script${where} failed.`}
       </strong>
       <span className="msg">
         {f.name}: {f.message}
@@ -104,7 +108,7 @@ export function ScriptFail({ run, tabId }: { run: ScriptRun; tabId: string }) {
         )}
         {f.src === "pre" && (
           <button type="button" className="link" onClick={() => sendTab(tabId, { skipScripts: true })}>
-            Send without scripts
+            {grpc ? "Invoke without scripts" : "Send without scripts"}
           </button>
         )}
       </div>
@@ -269,5 +273,141 @@ export function Refused({ tab, w, onHandshake }: { tab: RequestTab; w: WsResult;
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The Tests tab: one row per pm.test and Assert row. `grpc` drops what a gRPC request has not got (the Assert tab).
+ */
+export function TestsView({ run, tab, grpc }: { run?: ScriptRun; tab: RequestTab; grpc?: boolean }) {
+  const tabId = tab.id;
+  const [show, setShow] = useState<"all" | "passed" | "failed">("all");
+  const tests = run?.tests ?? [];
+  const passed = tests.filter((t) => t.passed).length;
+  const rows = tests.filter((t) => show === "all" || (show === "passed") === t.passed);
+  // both kinds in one list: a chip says which each row is
+  const mixed = tests.some((t) => t.assert) && tests.some((t) => !t.assert);
+  const fail = run?.failed?.src === "post" ? <ScriptFail run={run} tabId={tabId} /> : null;
+  const off = useStore((s) => s.settings.runScripts === false);
+  const openModal = useStore((s) => s.openModal);
+  if (!tests.length && off && !tab.request.assertions?.some((x) => x.enabled))
+    return (
+      <div className="empty">
+        <strong>Scripts are off</strong>
+        <span>This request has scripts, but Settings › Requests keeps them from running.</span>
+        <button type="button" className="link" onClick={() => openModal({ kind: "settings", section: "requests" })}>
+          Open Settings
+        </button>
+      </div>
+    );
+  if (!tests.length)
+    return (
+      <>
+        {fail}
+        <div className="empty">
+          <strong>No tests ran</strong>
+          {grpc ? (
+            <span>
+              Add <code>pm.test</code> to the post-response script to check the call every time it ends.
+            </span>
+          ) : (
+            <>
+              <span>
+                Add a check in the Assert tab, or <code>pm.test</code> to the post-response script, to check the response on every send.
+              </span>
+              <button type="button" className="link" onClick={() => useStore.getState().openSection(tabId, "assert")}>
+                Open the Assert tab
+              </button>
+            </>
+          )}
+          <button type="button" className="link" onClick={() => openScript({ tabId, src: "post" })}>
+            Open the post-response script
+          </button>
+        </div>
+      </>
+    );
+  return (
+    <>
+      <div className="res-tools">
+        <div className="seg" role="group" aria-label="Show">
+          {(
+            [
+              ["all", "All", tests.length],
+              ["passed", "Passed", passed],
+              ["failed", "Failed", tests.length - passed],
+            ] as const
+          ).map(([k, label, n]) => (
+            <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>
+              {label}
+              <span className="c">{n}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="res-body">
+        {fail}
+        <div className="tests">
+          {rows.map((t, i) => {
+            const row = t.assert ? (tab.request.assertions?.findIndex((a) => a.id === t.assert) ?? -1) + 1 : 0;
+            return (
+              <div key={i} className={`trow ${t.passed ? "pass" : "fail"}`}>
+                {t.passed ? <CircleCheck {...ico} /> : <CircleX {...ico} />}
+                <span className="name">
+                  {mixed && <span className="src">{t.assert ? "Assert" : "Script"}</span>}
+                  {t.assert ? withCode(t.name) : t.name}
+                </span>
+                <span className="where">
+                  {row > 0 ? (
+                    <button type="button" className="link" onClick={() => useStore.getState().openSection(tabId, "assert")}>
+                      row {row}
+                    </button>
+                  ) : (
+                    [t.from, t.skipped ? "skipped" : !t.passed && t.line ? `line ${t.line}` : ""].filter(Boolean).join(" · ")
+                  )}
+                </span>
+                {!t.passed && t.error && <span className="why">{t.error}</span>}
+              </div>
+            );
+          })}
+          {!rows.length && <p className="tests-none">No {show} tests.</p>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** An assertion's name, its `backticked` parts as code. */
+function withCode(name: string) {
+  return name.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
+}
+
+/** The Console tab: what the scripts logged, with Copy and Clear. */
+export function ConsoleView({ run, tabId }: { run?: ScriptRun; tabId: string }) {
+  const notify = useStore((s) => s.notify);
+  const clear = useStore((s) => s.clearScriptLogs);
+  const logs = run?.logs ?? [];
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(logs.map((l) => `[${l.src}${l.from ? ` ${l.from}` : ""}] ${l.text}`).join("\n"));
+      notify("Console copied");
+    } catch (e) {
+      notify(`Copy failed: ${e}`);
+    }
+  };
+  return (
+    <>
+      <div className="res-tools">
+        <span className="push" />
+        <button type="button" className="icon-btn" title="Copy console" aria-label="Copy console" disabled={!logs.length} onClick={copy}>
+          <Copy {...ico} />
+        </button>
+        <button type="button" className="icon-btn" title="Clear console" aria-label="Clear console" disabled={!logs.length} onClick={() => clear(tabId)}>
+          <Trash2 {...ico} />
+        </button>
+      </div>
+      <div className="res-body">
+        <ConsoleList run={run} />
+      </div>
+    </>
   );
 }
