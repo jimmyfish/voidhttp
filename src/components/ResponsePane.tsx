@@ -25,7 +25,7 @@ import { scriptChain } from "../lib/inherit";
 import { useLevels } from "./Inherit";
 import { gqlErrors, isGql } from "../lib/graphql";
 import { TimingButton, TimingCard, failMessage } from "./Timing";
-import { ConsoleView, FailBox, GqlErrCount, GqlErrorList, Idle, Pending, ResponseShell, ScriptBlocked, TestsView } from "./StreamKit";
+import { ConsoleView, FailBox, FailConsole, GqlErrCount, GqlErrorList, Idle, Pending, ResponseShell, ScriptBlocked, TestsView } from "./StreamKit";
 
 /** Compare mode's tab names for an HTTP or GraphQL response. */
 const HTTP_LABELS = { body: "Body", groups: ["Headers"] };
@@ -76,6 +76,7 @@ function HttpResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
         <FailBox title="Could not get a response" msg={failMessage(tab.error, tab.errorTiming)}>
           {tab.errorTiming && <TimingCard t={tab.errorTiming} />}
         </FailBox>
+        <FailConsole run={run} />
       </ResponseShell>
     );
   if (!res && run?.failed?.src === "pre")

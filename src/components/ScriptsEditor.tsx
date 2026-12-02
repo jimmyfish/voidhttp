@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { envOf, useStore } from "../store";
 import type { RequestScripts } from "../types";
 import { GRPC_SNIPPETS, SNIPPETS, hasScript } from "../lib/script";
+import type { ScriptKind } from "../lib/pmComplete";
 import { CodeArea } from "./CodeArea";
 import { ChevronDown, FileCode, ico, icoLg } from "./Icon";
 
@@ -52,6 +53,7 @@ export function ScriptsEditor({
   order,
   hint,
   grpc,
+  kind,
 }: {
   scripts: RequestScripts;
   onChange: (s: RequestScripts) => void;
@@ -65,6 +67,8 @@ export function ScriptsEditor({
   hint?: ReactNode;
   /** a gRPC request's: gRPC snippets and wording */
   grpc?: boolean;
+  /** the request kind autocomplete offers names for; unset (a collection's or folder's scripts) offers both */
+  kind?: ScriptKind;
 }) {
   const runScripts = useStore((s) => s.settings.runScripts !== false);
   const envName = useStore((s) => envOf(s, s.activeEnvironmentId)?.name);
@@ -132,6 +136,7 @@ export function ScriptsEditor({
         value={code}
         js
         mark={mark}
+        complete={{ phase, kind: grpc ? "grpc" : kind }}
         label={t.label}
         onChange={set}
         empty={

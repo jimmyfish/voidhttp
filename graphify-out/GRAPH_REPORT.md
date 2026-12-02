@@ -1,18 +1,18 @@
 # Graph Report - voidHTTP  (2026-12-02)
 
 ## Corpus Check
-- 217 files · ~531,419 words
+- 218 files · ~535,607 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 128 file(s) not represented in the graph (top: .css 104, .bru 13, (none) 7)
-- WARNING: 128 of 441 files seen (29%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
+- WARNING: 128 of 442 files seen (29%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 4266 nodes · 11997 edges · 198 communities (151 shown, 47 thin omitted)
+- 4304 nodes · 12066 edges · 207 communities (159 shown, 48 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 330 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7e45c004`
+- Built from commit: `c56376ab`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -20,17 +20,17 @@
 - certs.rs
 - openapi.ts
 - MQTT Packet Codec
-- GrpcPane.tsx
+- vars.ts
 - net.rs
 - sio.rs
-- store.ts
-- VariablesModal.tsx
+- store/tabs.ts
+- GrpcPane.tsx
 - formats/common.ts
 - Transfer/Shortcuts/Certs Previews
 - AboutModal.tsx
 - Kafka Protocol Calls
 - PubsubPane.tsx
-- UrlInput.tsx
+- formats/common.ts
 - mqtt/tests.rs
 - model.ts
 - Sidebar.tsx
@@ -39,27 +39,27 @@
 - App Store Actions
 - mqtt.rs
 - openapiExport.ts
-- resolve
+- store.ts
 - files.rs
 - load_identity
 - insomnia.ts
 - ResponsePane.tsx
 - README Icons & Prelude
-- RequestPane.tsx
+- SioPane.tsx
 - GqlSubResponse.tsx
 - src/auth.rs
-- send.ts
+- script.ts
 - About & Build Previews
 - gRPC Metadata & Reflection
 - App Icon & Window SVGs
 - oauth.rs
 - CertificatesPane.tsx
-- ImportModal.tsx
-- gqlSub.ts
+- useStore
+- SioEvent
 - pubsub.rs
 - scrub.ts
+- Conns
 - inherit.ts
-- http.ts
 - KafkaEvent
 - Cache Workflow
 - uid
@@ -91,7 +91,7 @@
 - PR Checklist
 - gRPC Previews
 - Enforcement Ladder
-- useStore
+- types.ts
 - GraphQL Previews
 - Base Preview Shell
 - Scripts Preview
@@ -101,8 +101,8 @@
 - Repo Doc Files
 - gRPC Errors
 - Cmd
-- decode_details
-- PubsubResponse.tsx
+- EmbeddedFile
+- run_over
 - Kafka Preview
 - Issue Template Config
 - Tauri Capabilities
@@ -110,7 +110,7 @@
 - PR Template
 - environments
 - assert.ts
-- react
+- store.rs
 - TODO
 - Icon 310
 - Agent Instructions
@@ -126,9 +126,9 @@
 - timing.rs
 - Apidog Reference
 - History & Masking Docs
-- scripts
+- WsResponse.tsx
 - KafkaResponse.tsx
-- useStore
+- aws.rs
 - Icon 32
 - Icon 64
 - Icon 89
@@ -141,51 +141,60 @@
 - SettingsModal.tsx
 - RequestDef
 - MessageDescriptor
-- MqttPane.tsx
-- graphql.ts
-- kafka.ts
+- BinaryBody.tsx
+- Home.tsx
+- sessions.ts
 - .produce
 - bruno.ts
-- aws.rs
-- Timing.tsx
 - ntlm.rs
-- curl.ts
-- codegen.ts
-- useStore
+- Timing.tsx
+- Parser
+- http.rs
+- http.ts
+- HttpState
 - http.rs
 - collection
 - package.json
 - lib.rs
-- SioEvent
+- GrpcResponse.tsx
 - TimedSessions
 - authentication
 - headers
 - scripts
 - brunoExport.ts
-- vite.config.ts
+- saveResponse.ts
 - GrpcResponse.tsx
-- gqlSchema.ts
+- <img src="docs/assets/icons/sparkles.svg" width="24" height="24" align="top" alt="" /> What it does
 - lib/auth.ts
 - GrpcState
-- HistoryEntry
-- Modals.tsx
-- Connect<S>
+- run
+- Modals
+- send.ts
 - exporters.ts
-- jwt.rs
-- esbuild
-- src/auth.rs
+- AuthEditor.tsx
+- UpdatesPane.tsx
+- MqttPane.tsx
+- themes.ts
+- workspace.ts
+- digest.rs
+- pmComplete.ts
 - PubsubEvent
-- exporters.ts
 - Grant
+- jsonpath.ts
+- DescriptorPool
 - serialize
+- scripts
 - Refs
 - Apidog Visual Reference
-- Conns
+- brunoAssert.ts
+- VariablesModal.tsx
 - postman.ts
-- run
+- Connect<S>
 - serialize
 - PhaseName
+- varsFormat.ts
 - CertificateDer
+- main.tsx
 
 ## God Nodes (most connected - your core abstractions)
 1. `useStore` - 147 edges
@@ -233,51 +242,51 @@
 - **Request/response workflow shown in window illustration** — docs_assets_voidhttp_window_collections_sidebar, docs_assets_voidhttp_window_request_tabs, docs_assets_voidhttp_window_environment_selector, docs_assets_voidhttp_window_url_bar_variables, docs_assets_voidhttp_window_request_editor, docs_assets_voidhttp_window_response_viewer [INFERRED 0.85]
 - **Docs feature icons (Lucide, ISC, #3d74ec stroke)** — docs_assets_icons_arrow_right_left_icon, docs_assets_icons_ban_icon, docs_assets_icons_check_icon, docs_assets_icons_circle_help_icon, docs_assets_icons_code_xml_icon, docs_assets_icons_database_icon, docs_assets_icons_download_icon, docs_assets_icons_feather_icon, docs_assets_icons_flask_conical_icon, docs_assets_icons_folder_tree_icon, docs_assets_icons_globe_icon, docs_assets_icons_hard_drive_icon, docs_assets_icons_history_icon, docs_assets_icons_keyboard_icon, docs_assets_icons_lightbulb_icon [INFERRED 0.95]
 
-## Communities (198 total, 47 thin omitted)
+## Communities (207 total, 48 thin omitted)
 
 ### Community 0 - "certs.rs"
 Cohesion: 0.07
 Nodes (37): a_dev_ca_and_a_client_certificate_reach_a_mutual_tls_server(), a_pfx_opens_with_its_passphrase_only(), a_private_key_is_not_taken_for_a_ca(), an_openssl_self_signed_server_certificate_is_trusted_once_added(), ca_file_info_names_the_certificate(), CertConfig, certs_configure(), CERTS (+29 more)
 
 ### Community 1 - "openapi.ts"
-Cohesion: 0.09
-Nodes (36): blankOAuth2(), Any, descriptionOf(), HarRow, Node, Workspace, Build, buildAuth() (+28 more)
+Cohesion: 0.10
+Nodes (33): Any, HarRow, Node, Workspace, Build, buildAuth(), buildBody(), buildExamples() (+25 more)
 
 ### Community 2 - "MQTT Packet Codec"
 Cohesion: 0.07
 Nodes (54): Ack, broken_packets_are_errors(), ConnAck, connack_reason(), Connect, connect_bytes_match_the_spec(), decode(), Disconnect (+46 more)
 
-### Community 3 - "GrpcPane.tsx"
-Cohesion: 0.07
-Nodes (36): GrpcRequestPane(), MethodPicker(), Props, SchemaEditor(), Section, time(), shellWords(), clientStreams() (+28 more)
+### Community 3 - "vars.ts"
+Cohesion: 0.19
+Nodes (13): BODY_MODES, gqlFromJson(), APP_GLOBALS_ID, Budget, DYNAMIC, dynamic(), FAKE, fakeReady() (+5 more)
 
 ### Community 4 - "net.rs"
 Cohesion: 0.07
-Nodes (33): ALWAYS_DIRECT, bootstrap(), connect_any(), current(), custom_group(), doh_resolver(), http_connect(), http_connect_tunnel() (+25 more)
+Nodes (33): read_request_line(), ALWAYS_DIRECT, bootstrap(), connect_any(), custom_group(), doh_resolver(), http_connect(), http_connect_tunnel() (+25 more)
 
 ### Community 5 - "sio.rs"
-Cohesion: 0.10
-Nodes (24): ACK, BINARY_ACK, BINARY_EVENT, Cmd, Close, Emit, CONNECT, CONNECT_ERROR (+16 more)
+Cohesion: 0.11
+Nodes (25): ACK, BINARY_ACK, BINARY_EVENT, Cmd, Close, Emit, CONNECT, CONNECT_ERROR (+17 more)
 
-### Community 6 - "store.ts"
-Cohesion: 0.07
-Nodes (47): zustand, findFolder(), settingsOf(), tidyInherited(), insertNode(), mapTree(), collectionIdOf(), snapshotTab() (+39 more)
+### Community 6 - "store/tabs.ts"
+Cohesion: 0.11
+Nodes (28): findFolder(), settingsOf(), tidyInherited(), insertNode(), mapTree(), patchSettingsTab(), stopInflight(), mapExamples() (+20 more)
 
-### Community 7 - "VariablesModal.tsx"
-Cohesion: 0.15
-Nodes (17): EnvColor(), envStyle(), TAG_COLORS, TagColor, tagName(), APP_GLOBALS_ID, GLOBALS_ID, formatVars() (+9 more)
+### Community 7 - "GrpcPane.tsx"
+Cohesion: 0.08
+Nodes (32): GrpcRequestPane(), MethodPicker(), Props, SchemaEditor(), Section, time(), clientStreams(), defaultGrpc() (+24 more)
 
 ### Community 9 - "formats/common.ts"
-Cohesion: 0.06
-Nodes (37): JWT_ALGS, brunoFormat, commandsFormat, commandsSummary(), importCommands(), nameOf(), splitCommands(), Analysis (+29 more)
+Cohesion: 0.10
+Nodes (41): HarReview(), Check3(), FileCard(), Frame(), NoteText(), useTarget(), fetchText(), FileTab() (+33 more)
 
 ### Community 10 - "Transfer/Shortcuts/Certs Previews"
 Cohesion: 0.06
 Nodes (44): Certificates design preview (certificates.html), Add client certificate form (CRT + KEY or PFX/P12), Trust custom CA certificates (.pem, on top of public CAs), CA file validation (private key rejected, expiry warning), Client certificates for mutual TLS (matched by host:port, wildcard hosts), Certificates screen router (data-screen + URL hash), Skip TLS verification notice (from Requests settings), Network settings design preview (network.html) (+36 more)
 
 ### Community 11 - "AboutModal.tsx"
-Cohesion: 0.07
-Nodes (42): @tauri-apps/plugin-opener@^2, @tauri-apps/plugin-opener, DEV_BUILD, DevBuild, AboutModal(), BuildPanel(), Code(), HEADERS (+34 more)
+Cohesion: 0.09
+Nodes (31): DEV_BUILD, DevBuild, AboutModal(), BuildPanel(), Code(), HEADERS, LicenseJson(), Status() (+23 more)
 
 ### Community 12 - "Kafka Protocol Calls"
 Cohesion: 0.05
@@ -285,23 +294,23 @@ Nodes (11): broker_lists(), DEFAULT_TIMEOUT, FETCH_BYTES, FETCH_WAIT_MS, Io, MAX
 
 ### Community 13 - "PubsubPane.tsx"
 Cohesion: 0.09
-Nodes (43): AuthEditor(), clock(), Group, listArgs(), listError(), ListPicker(), Loaded, ProjectPicker() (+35 more)
+Nodes (40): AuthEditor(), clock(), Group, listArgs(), listError(), ListPicker(), Loaded, ProjectPicker() (+32 more)
 
-### Community 14 - "UrlInput.tsx"
-Cohesion: 0.17
-Nodes (20): Caret, DELETES, Entry, esc(), getCaret(), inTok(), lo(), markup() (+12 more)
+### Community 14 - "formats/common.ts"
+Cohesion: 0.07
+Nodes (31): JWT_ALGS, brunoFormat, commandsFormat, Analysis, capEnvironments(), capGrpcResult(), capRequest(), capRows() (+23 more)
 
 ### Community 15 - "mqtt/tests.rs"
 Cohesion: 0.10
 Nodes (55): random_client_id(), a_broker_that_stops_reading_ends_the_session(), a_late_refusal_doesnt_forget_a_newer_subscribe(), a_refused_unsubscribe_is_reported_and_tried_again(), accept(), assigned_client_id_wins(), auth_from_the_broker_is_a_protocol_error(), Broker (+47 more)
 
 ### Community 16 - "model.ts"
-Cohesion: 0.11
-Nodes (29): renameTab(), Found, harBody(), harResponse(), harToCollection(), hostVar(), readHar(), siteOf() (+21 more)
+Cohesion: 0.09
+Nodes (32): mergeQuery(), SavedResponse, requestsOf(), exportHar(), harBody(), HarFile, harHeaders(), HarOptions (+24 more)
 
 ### Community 17 - "Sidebar.tsx"
-Cohesion: 0.07
-Nodes (52): Bucket, bucketOf(), BUCKETS, Entry, FIRST_RUN_PICKS, greeting(), Home(), hostOf() (+44 more)
+Cohesion: 0.08
+Nodes (31): RenameField(), CollectionView(), containerIds(), DragCtx, DragItem, Drop, dropTarget(), ExampleRow() (+23 more)
 
 ### Community 18 - "Release Workflow"
 Cohesion: 0.05
@@ -309,26 +318,26 @@ Nodes (40): outputs, runs-on, steps, GITHUB_TOKEN, TAURI_SIGNING_PRIVATE_KEY, TA
 
 ### Community 19 - "auth.rs"
 Cohesion: 0.07
-Nodes (49): access_token(), adc_path(), AuthError, AuthReq, cache(), cache_key(), Cached, Creds (+41 more)
+Nodes (48): access_token(), adc_path(), AuthError, AuthReq, cache(), cache_key(), Cached, Creds (+40 more)
 
 ### Community 20 - "App Store Actions"
 Cohesion: 0.03
-Nodes (9): DropWhere, State, OAuth2Auth, OAuth2Token, Example, ExampleRef, KafkaSeek, SavedRef (+1 more)
+Nodes (7): DropWhere, State, OAuth2Auth, OAuth2Token, ExampleRef, SavedRef, ProjectMeta
 
 ### Community 21 - "mqtt.rs"
-Cohesion: 0.05
-Nodes (52): ack_event(), Cmd, Close, Publish, Subs, conn_info(), connect_and_run(), ConnInfo (+44 more)
+Cohesion: 0.07
+Nodes (39): ack_event(), Cmd, Close, Publish, Subs, ConnInfo, DEFAULT_TIMEOUT, Emit (+31 more)
 
 ### Community 22 - "openapiExport.ts"
-Cohesion: 0.15
-Nodes (25): addBody(), addExample(), addParams(), addResponses(), camel(), exampleOf(), exportOpenApi(), FLOW (+17 more)
-
-### Community 23 - "resolve"
 Cohesion: 0.14
-Nodes (18): prepareGqlSub(), prepareGrpc(), schemaOf(), toWire(), connectSio(), defaultSio(), isSio(), maskAuth() (+10 more)
+Nodes (26): yaml, addBody(), addExample(), addParams(), addResponses(), camel(), exampleOf(), exportOpenApi() (+18 more)
+
+### Community 23 - "store.ts"
+Cohesion: 0.03
+Nodes (58): react, @tauri-apps/plugin-dialog, START, CodeModal(), countLabel(), EnvMenu(), ico, icoLg (+50 more)
 
 ### Community 24 - "files.rs"
-Cohesion: 0.12
+Cohesion: 0.13
 Nodes (25): a_bruno_export_makes_a_new_folder_and_nothing_else(), a_bruno_folder_is_read_without_following_links_out_of_it(), a_response_is_saved_as_its_bytes(), a_spec_in_the_home_folder_reaches_no_secrets_beside_it(), an_export_does_not_follow_a_planted_temp_symlink(), FolderFile, MAX_FOLDER_BYTES, MAX_FOLDER_DEPTH (+17 more)
 
 ### Community 25 - "load_identity"
@@ -336,40 +345,40 @@ Cohesion: 0.18
 Nodes (14): Certs, certs_has_passphrase(), certs_inspect_client(), client_id_for(), client_label(), ClientCert, current(), entry() (+6 more)
 
 ### Community 26 - "insomnia.ts"
-Cohesion: 0.19
-Nodes (27): convertAuth(), convertBody(), convertNodes(), convertRequest(), dataVars(), envData(), exportInsomnia(), fromNunjucks() (+19 more)
+Cohesion: 0.11
+Nodes (39): convertAuth(), convertBody(), convertNodes(), convertRequest(), dataVars(), envData(), exportInsomnia(), fromNunjucks() (+31 more)
 
 ### Community 27 - "ResponsePane.tsx"
-Cohesion: 0.13
-Nodes (43): EndRow(), GRPC_LABELS, GrpcResponsePane(), MessageList(), MessageRow(), SaveExampleButton(), StatusLine(), Sub (+35 more)
+Cohesion: 0.20
+Nodes (22): KafkaResponsePane(), MqttResponsePane(), PubsubResponsePane(), HTTP_LABELS, HttpResponsePane(), ResponsePane(), GRPC_CODES, RunBanner() (+14 more)
 
 ### Community 28 - "README Icons & Prelude"
-Cohesion: 0.06
-Nodes (23): <img src="docs/assets/icons/flask-conical.svg" width="20" height="20" align="top" alt="" /> Scripts (yes, your Postman ones), <img src="docs/assets/icons/folder-tree.svg" width="20" height="20" align="top" alt="" /> Projects, tabs, the whole workspace, <img src="docs/assets/icons/globe.svg" width="20" height="20" align="top" alt="" /> HTTP, done properly, <img src="docs/assets/icons/history.svg" width="20" height="20" align="top" alt="" /> History and examples, <img src="docs/assets/icons/messages-square.svg" width="20" height="20" align="top" alt="" /> Socket.IO, <img src="docs/assets/icons/network.svg" width="20" height="20" align="top" alt="" /> gRPC, <img src="docs/assets/icons/package.svg" width="20" height="20" align="top" alt="" /> Import and export, <img src="docs/assets/icons/palette.svg" width="20" height="20" align="top" alt="" /> Make it yours (+15 more)
+Cohesion: 0.10
+Nodes (11): <img src="docs/assets/icons/flask-conical.svg" width="20" height="20" align="top" alt="" /> Scripts (yes, your Postman ones), AssertionError, data(), deepEqual(), get(), inspect(), remove(), replaceIn() (+3 more)
 
-### Community 29 - "RequestPane.tsx"
-Cohesion: 0.07
-Nodes (59): @tauri-apps/plugin-dialog, HeadersSection(), InheritedHeaders(), LevelLink(), LevelStep(), ScriptOrder(), TitleName(), AuthEditor() (+51 more)
+### Community 29 - "SioPane.tsx"
+Cohesion: 0.08
+Nodes (49): renameTab(), TitleName(), AuthEditor(), KafkaRequestPane(), Props, Section, SettingsEditor(), MethodMenu() (+41 more)
 
 ### Community 30 - "GqlSubResponse.tsx"
-Cohesion: 0.07
-Nodes (57): closeLabel(), EndRow(), EventList(), EventRow(), GqlSubResponsePane(), InitFailed(), maskedPayload(), openSection() (+49 more)
+Cohesion: 0.11
+Nodes (33): closeLabel(), EndRow(), EventList(), EventRow(), GqlSubResponsePane(), InitFailed(), maskedPayload(), openSection() (+25 more)
 
 ### Community 31 - "src/auth.rs"
-Cohesion: 0.10
+Cohesion: 0.11
 Nodes (8): AwsIn, Header, Query, challenge_params_read_quoted_and_bare_values(), EngineAuth, Awsv4, Digest, Ntlm
 
-### Community 32 - "send.ts"
-Cohesion: 0.06
-Nodes (40): fetchText(), cancel(), prepare(), send(), ChainedScript, isSession(), applyVarOps(), GRPC_SNIPPETS (+32 more)
+### Community 32 - "script.ts"
+Cohesion: 0.13
+Nodes (20): ChainedScript, applyVarOps(), GRPC_SNIPPETS, grpcResponse(), runScript(), ScriptContext, ScriptOutput, SNIPPETS (+12 more)
 
 ### Community 33 - "About & Build Previews"
 Cohesion: 0.10
 Nodes (27): voidHTTP About dialog design preview, About voidHTTP dialog (replaces native macOS About panel), License card: Apache-2.0 + Commons Clause, About update state cards (current, checking, available, long changelog, downloading, installing, ready, failed), voidHTTP build tag design preview, About dialog GET /build card (dev channel), Address bar {{var}} / :param token painter with hover tip, DEV build channel tag (title strip pill) (+19 more)
 
 ### Community 34 - "gRPC Metadata & Reflection"
-Cohesion: 0.10
-Nodes (13): describe(), ERROR_DETAILS_PROTO, example(), reflect_impl!, MAX_MESSAGE, MethodInfo, protos_compile_and_describe(), RpcStatus (+5 more)
+Cohesion: 0.09
+Nodes (13): address_gets_scheme_and_port(), ERROR_DETAILS_PROTO, example(), reflect_impl!, MAX_MESSAGE, MethodInfo, parse_address(), RpcStatus (+5 more)
 
 ### Community 35 - "App Icon & Window SVGs"
 Cohesion: 0.09
@@ -377,35 +386,35 @@ Nodes (28): Void / Black-Hole Brand Motif, voidHTTP App Icon (blue tile, void ri
 
 ### Community 36 - "oauth.rs"
 Cohesion: 0.10
-Nodes (35): authorize_url(), authorize_url_carries_pkce_and_extras(), browser_grant(), callback_bind(), callback_must_be_loopback_with_port(), client_credentials_round_trip(), ClientAuth, Body (+27 more)
+Nodes (34): authorize_url(), authorize_url_carries_pkce_and_extras(), browser_grant(), callback_bind(), callback_must_be_loopback_with_port(), client_credentials_round_trip(), ClientAuth, Body (+26 more)
 
 ### Community 37 - "CertificatesPane.tsx"
-Cohesion: 0.14
-Nodes (24): CaRow(), CERT_FILES, CertificatesPane(), ClientForm(), ClientRow(), FilePick(), KEY_FILES, PFX_FILES (+16 more)
+Cohesion: 0.13
+Nodes (25): CaRow(), CERT_FILES, CertificatesPane(), ClientForm(), ClientRow(), FilePick(), KEY_FILES, PFX_FILES (+17 more)
 
-### Community 38 - "ImportModal.tsx"
-Cohesion: 0.14
-Nodes (26): HarReview(), Check3(), FileCard(), Frame(), NoteText(), useTarget(), FileTab(), Head() (+18 more)
+### Community 38 - "useStore"
+Cohesion: 0.09
+Nodes (42): @tauri-apps/api, App(), AppStrip(), SIDEBAR_DEFAULT, stack(), useTheme(), useTypeTokens(), BuildTag() (+34 more)
 
-### Community 39 - "gqlSub.ts"
-Cohesion: 0.11
-Nodes (14): errorsOf(), GQL_CLOSE_NAMES, GqlSubDriver, gqlSubDriver(), GqlSubProtocol, parseJson(), PreparedGqlSub, SUBPROTOCOL (+6 more)
+### Community 39 - "SioEvent"
+Cohesion: 0.12
+Nodes (17): collect(), endpoint(), endpoints(), join_emit_ack_disconnect(), live_server(), run(), sio_connect(), SioEvent (+9 more)
 
 ### Community 40 - "pubsub.rs"
-Cohesion: 0.10
-Nodes (31): check_id(), check_request(), Cmd, Close, Pause, Publish, Pull, Refresh (+23 more)
+Cohesion: 0.09
+Nodes (35): check_id(), check_request(), Cmd, Close, Pause, Publish, Pull, Refresh (+27 more)
 
 ### Community 41 - "scrub.ts"
-Cohesion: 0.08
-Nodes (61): allRequests(), ExampleModal(), key(), statusName(), addressLike(), basicKept(), blankHarEnv(), blankKv() (+53 more)
+Cohesion: 0.09
+Nodes (60): allRequests(), ExampleModal(), key(), statusName(), addressLike(), basicKept(), blankHarEnv(), blankKv() (+52 more)
 
-### Community 42 - "inherit.ts"
-Cohesion: 0.20
-Nodes (19): collectionLevel(), ENGINE_ONLY, flattenInherited(), folderLevel(), foldersTo(), headerOnly(), inheritedHeaders(), inherits() (+11 more)
+### Community 42 - "Conns"
+Cohesion: 0.29
+Nodes (3): ConnGuard, Conns, Conns<C>
 
-### Community 43 - "http.ts"
-Cohesion: 0.15
-Nodes (13): EngineAuth, engineAuth(), base64Utf8(), CONTENT_TYPES, effectiveOptions(), Prepared, SendError, Wire (+5 more)
+### Community 43 - "inherit.ts"
+Cohesion: 0.11
+Nodes (29): assertionsAsScript(), collectionLevel(), ENGINE_ONLY, flattenInherited(), folderLevel(), foldersTo(), headerOnly(), InheritedHeader (+21 more)
 
 ### Community 44 - "KafkaEvent"
 Cohesion: 0.11
@@ -417,23 +426,23 @@ Nodes (24): jobs, macos, runs-on, steps, strategy, target, name, on (+16 more)
 
 ### Community 46 - "uid"
 Cohesion: 0.15
-Nodes (24): blankJwt(), fill(), importNative(), NATIVE_VERSION, num(), oneOf(), pairs(), rows() (+16 more)
+Nodes (25): fill(), importNative(), NATIVE_VERSION, num(), oneOf(), pairs(), rows(), sane() (+17 more)
 
 ### Community 47 - "Tauri Config"
 Cohesion: 0.08
 Nodes (24): app, security, windows, build, beforeBuildCommand, beforeDevCommand, devUrl, frontendDist (+16 more)
 
 ### Community 48 - "insomnia.ts"
-Cohesion: 0.11
-Nodes (45): importBrunoJson(), authOf(), bodyFrom(), BrAuth, BrBody, BrEnv, BrItem, BrOAuth2 (+37 more)
+Cohesion: 0.17
+Nodes (34): blankJwt(), importBrunoJson(), authOf(), bodyFrom(), requestFrom(), rootFrom(), rowsOf(), settingsFrom() (+26 more)
 
 ### Community 49 - "ws.rs"
-Cohesion: 0.10
-Nodes (18): bad_header_is_an_error(), build_request(), CLOSE_GRACE, echo_and_close(), Handshake, handshake_headers_are_kept_and_extras_added(), header_list(), is_handshake_header() (+10 more)
+Cohesion: 0.08
+Nodes (19): current(), bad_header_is_an_error(), build_request(), CLOSE_GRACE, echo_and_close(), Handshake, handshake_headers_are_kept_and_extras_added(), header_list() (+11 more)
 
 ### Community 50 - "pubsub/tests.rs"
 Cohesion: 0.09
-Nodes (16): jwt(), SaKey, sub_path(), temp_name(), b64url_decode(), jwt_has_the_claims_google_wants_and_verifies(), jwt_refuses_a_broken_key(), live() (+8 more)
+Nodes (17): jwt(), SaKey, sub_path(), temp_name(), b64url_decode(), inspect_reads_a_key_file_without_going_online(), jwt_has_the_claims_google_wants_and_verifies(), jwt_refuses_a_broken_key() (+9 more)
 
 ### Community 51 - "Kafka Metadata & SASL"
 Cohesion: 0.21
@@ -444,16 +453,16 @@ Cohesion: 0.10
 Nodes (17): Graph Update Hooks (PostToolUse + post-commit), AI Agents Guidance (read AGENTS.md, run graphify update), Conventional Commits Policy, Contributing Guide, Principles, Architecture, Import and export, Network and TLS (+9 more)
 
 ### Community 53 - "Changelog Releases"
-Cohesion: 0.10
-Nodes (22): [0.1.3] - 2026-11-13, [0.1.4] - 2026-11-13, [0.1.5] - 2026-11-13, [0.1.6] - 2026-11-16, Added, Added, Added, Changed (+14 more)
+Cohesion: 0.08
+Nodes (28): [0.1.3] - 2026-11-13, [0.1.4] - 2026-11-13, [0.1.5] - 2026-11-13, [0.1.6] - 2026-11-16, Actions Palette (Shift+Cmd+P), Added, Added, Added (+20 more)
 
 ### Community 54 - "Quick Open Features Docs"
-Cohesion: 0.11
-Nodes (22): Actions Palette (Shift+Cmd+P), Added, Fixed, Quick Open (Cmd+P fuzzy search), [Unreleased], certs.rs (single rustls ClientConfig, custom CAs, mTLS), grpc.rs Engine (reflection v1/v1alpha, protox, prost-reflect), HTTP Request Flow (prepare, send_request, show and keep) (+14 more)
+Cohesion: 0.16
+Nodes (16): certs.rs (single rustls ClientConfig, custom CAs, mTLS), grpc.rs Engine (reflection v1/v1alpha, protox, prost-reflect), HTTP Request Flow (prepare, send_request, show and keep), kafka.rs Engine (rskafka wire protocol, own connections, murmur2), Live connections, mqtt.rs Engine (own MQTT packet code, QoS flows, subscription diff), net.rs (DNS / DoH via hickory, SOCKS5/HTTP proxy, net_test), sio.rs Engine (Engine.IO / Socket.IO on ws.rs) (+8 more)
 
 ### Community 55 - "gRPC Dynamic Calls"
-Cohesion: 0.17
-Nodes (15): Call, emit_message(), find_method(), grpc_invoke(), GrpcEvent, End, Headers, Message (+7 more)
+Cohesion: 0.15
+Nodes (13): apply_metadata(), Call, connect(), emit_message(), GrpcEvent, End, Headers, Message (+5 more)
 
 ### Community 56 - "Code of Conduct & Security"
 Cohesion: 0.11
@@ -464,20 +473,20 @@ Cohesion: 0.13
 Nodes (19): Kafka Advertised Listener Error, Kafka Produce Record (key, partition, value), Preview Screen Switcher (data-screen), Kafka Topic Partition View, Socket.IO Emit with Ack, Engine.IO Handshake View, Socket.IO Event Name Filter, Socket.IO Namespace connect_error (+11 more)
 
 ### Community 58 - "gRPC Proto Compile"
-Cohesion: 0.20
-Nodes (16): address_gets_scheme_and_port(), cached_pool(), compile_protos(), connect(), grpc_describe(), load_pool(), parse_address(), pool_key() (+8 more)
+Cohesion: 0.40
+Nodes (10): cached_pool(), grpc_describe(), InvokeRequest, load_pool(), pool_key(), reflect(), SchemaSource, Protos (+2 more)
 
 ### Community 59 - "Lucide README Icons"
 Cohesion: 0.12
 Nodes (18): Lucide Icon Set (ISC license, stroke #3d74ec, 24x24), Map Icon (folded map, README 'Where things live' project layout), Messages-Square Icon (two speech bubbles, README Socket.IO section), Network Icon (hierarchy of three nodes, README gRPC section), Package Icon (3D box, README Import and export section), Palette Icon (paint palette, README Make it yours theming section), Paperclip Icon (attachment clip, README License keep LICENSE/NOTICE), Plug-Zap Icon (plug with lightning bolt, README WebSocket section) (+10 more)
 
 ### Community 60 - "Session"
-Cohesion: 0.17
-Nodes (8): Api, ApiErr, Emit, Fail, pubsub_list(), run(), Session, topic_path()
+Cohesion: 0.15
+Nodes (17): Api, ApiErr, attributes_of(), data_of(), dead_letter_of(), delivery(), Emit, Fail (+9 more)
 
 ### Community 61 - "dependencies"
-Cohesion: 0.14
-Nodes (14): dependencies, lucide-react@^1.75.0, react@^18.3.1, react-dom@^18.3.1, @tauri-apps/api@^2.0.0, @tauri-apps/plugin-dialog@^2.0.0, @tauri-apps/plugin-process@^2, @tauri-apps/plugin-updater@^2 (+6 more)
+Cohesion: 0.15
+Nodes (13): dependencies, lucide-react@^1.75.0, react@^18.3.1, @tauri-apps/api@^2.0.0, @tauri-apps/plugin-dialog@^2.0.0, @tauri-apps/plugin-process@^2, @tauri-apps/plugin-updater@^2, yaml@2.6.1 (+5 more)
 
 ### Community 62 - "children"
 Cohesion: 0.14
@@ -492,8 +501,8 @@ Cohesion: 0.17
 Nodes (14): 0.1.6 (WebSocket, Socket.IO, GraphQL, Network, Certificates, Scripts, License), Import/Export Pipeline (src/lib/formats, common.ts checks, files.rs), GraphQL Support, HTTP Requests (methods, auth, bodies, responses), Import and Export Formats (voidHTTP, Postman, OpenAPI, HAR, cURL/grpcurl), Large Response Guard (512 KB highlight, 4 MB truncate), Apache 2.0 + Commons Clause License, Moonbase Demo API (docs/examples/moonbase-api.yaml) (+6 more)
 
 ### Community 65 - "script.rs"
-Cohesion: 0.07
-Nodes (53): app_globals_are_read_last(), async_tests_settle(), chai_edges(), console_is_capped(), endless_loop_is_stopped(), endless_promise_jobs_are_stopped(), errors_carry_the_line(), fail() (+45 more)
+Cohesion: 0.10
+Nodes (33): app_globals_are_read_last(), async_tests_settle(), chai_edges(), console_is_capped(), endless_loop_is_stopped(), endless_promise_jobs_are_stopped(), errors_carry_the_line(), fail() (+25 more)
 
 ### Community 66 - "Bug Report Template"
 Cohesion: 0.13
@@ -504,8 +513,8 @@ Cohesion: 0.13
 Nodes (14): description, label, options, value, body, attributes, id, type (+6 more)
 
 ### Community 68 - "ResponseDiff.tsx"
-Cohesion: 0.09
-Nodes (45): when(), canCompare(), Comparable(), ComparePicker(), CompareView(), DiffRows(), HeadCell(), Line() (+37 more)
+Cohesion: 0.11
+Nodes (39): when(), canCompare(), Comparable(), CompareButton(), ComparePicker(), CompareView(), DiffRows(), HeadCell() (+31 more)
 
 ### Community 69 - "Error"
 Cohesion: 0.28
@@ -531,9 +540,9 @@ Nodes (12): GraphQL Line Tokenizer, Copy as grpcurl, gRPC Request Message Editor
 Cohesion: 0.17
 Nodes (12): 1. Correction, 2. Warning, 3. Temporary Ban, 4. Permanent Ban, Attribution, Contributor Covenant Code of Conduct, Enforcement, Enforcement Guidelines (+4 more)
 
-### Community 75 - "useStore"
-Cohesion: 0.07
-Nodes (14): ExIcon(), Fields, fuzzy(), Item, Marked(), Method(), METHOD_WORDS, pathOf() (+6 more)
+### Community 75 - "types.ts"
+Cohesion: 0.13
+Nodes (21): RULES, TARGETS, Auth, BodyMode, FolderNode, Inherited, GqlDef, GrpcDef (+13 more)
 
 ### Community 76 - "GraphQL Previews"
 Cohesion: 0.22
@@ -552,12 +561,12 @@ Cohesion: 0.25
 Nodes (5): @faker-js/faker@10.6.0, @faker-js/faker, GEN, FAKE_NAMES, FakeName
 
 ### Community 80 - "JsonTable.tsx"
-Cohesion: 0.11
-Nodes (35): Cell(), keyOf(), Marked(), NestedArray(), ObjectRows(), paths, Sort, SubRows() (+27 more)
+Cohesion: 0.09
+Nodes (40): Cell(), keyOf(), Marked(), NestedArray(), ObjectRows(), paths, Sort, SubRows() (+32 more)
 
 ### Community 81 - "GqlPane.tsx"
-Cohesion: 0.17
-Nodes (21): Args(), DocsBrowser(), fieldCount(), FieldRow(), KIND_LABEL, kindLabel(), Op, OperationPicker() (+13 more)
+Cohesion: 0.07
+Nodes (55): Args(), DocsBrowser(), fieldCount(), FieldRow(), GqlQueryEditor(), GqlSubSettings(), KIND_LABEL, kindLabel() (+47 more)
 
 ### Community 83 - "gRPC Errors"
 Cohesion: 0.36
@@ -567,13 +576,9 @@ Nodes (4): code_name(), ReflectError, Other, Unimplemented
 Cohesion: 0.20
 Nodes (8): Cmd, Close, Refresh, fetch_all(), FetchJob, Step, Command, Fetched
 
-### Community 85 - "decode_details"
-Cohesion: 0.18
-Nodes (6): decode_details(), DynamicEncoder, EmbeddedFile, error_details_decode(), error_details_pool(), File
-
-### Community 86 - "PubsubResponse.tsx"
-Cohesion: 0.13
-Nodes (15): AckRow(), attrText(), dataText(), MessageList(), MessageRow(), MODE_LINE, num(), parseMaybe() (+7 more)
+### Community 86 - "run_over"
+Cohesion: 0.16
+Nodes (13): conn_info(), connect_and_run(), Failure, Handshake, handshake(), hint_for(), Link, Stream (+5 more)
 
 ### Community 87 - "Kafka Preview"
 Cohesion: 0.47
@@ -600,12 +605,12 @@ Cohesion: 0.22
 Nodes (10): baseUrl, token, user, environments, data, meta, name, subEnvironments (+2 more)
 
 ### Community 93 - "assert.ts"
-Cohesion: 0.07
-Nodes (44): assertionAsPmTest(), assertionsAsScript(), assertName(), Body, checkAssertions(), deepEqual(), isAssertRule(), isAssertTarget() (+36 more)
-
-### Community 94 - "react"
 Cohesion: 0.12
-Nodes (16): react, AssertEditor(), START, CodeModal(), countLabel(), EnvMenu(), ico, GRPC_TEXT (+8 more)
+Nodes (28): AssertEditor(), assertionAsPmTest(), assertName(), Body, checkAssertions(), deepEqual(), hasPath(), isAssertRule() (+20 more)
+
+### Community 94 - "store.rs"
+Cohesion: 0.20
+Nodes (20): app_data_dir(), copy_atomic(), doc_path(), load_response(), load_state(), local_dir(), LOCAL_DOCS, migrate_to_vault() (+12 more)
 
 ### Community 95 - "TODO"
 Cohesion: 0.17
@@ -651,93 +656,89 @@ Nodes (3): Square71x71Logo (voidHTTP app icon, 71x71), voidHTTP logo mark: white
 Cohesion: 0.09
 Nodes (25): body_end(), connect_end(), connect_start(), dns_end(), dns_start(), fresh_tls_connection(), headers(), Hop (+17 more)
 
-### Community 111 - "scripts"
-Cohesion: 0.33
-Nodes (6): scripts, build, dev, fake, tauri, typecheck
+### Community 111 - "WsResponse.tsx"
+Cohesion: 0.15
+Nodes (18): AckWait(), closeLabel(), CloseRow(), EventFilter(), MessageList(), MessageRow(), NamespaceRefused(), parseArgs() (+10 more)
 
 ### Community 112 - "KafkaResponse.tsx"
-Cohesion: 0.08
-Nodes (37): AckRow(), ACKS, keyText(), num(), parseMaybe(), PartitionFilter(), RecordList(), RecordRow() (+29 more)
+Cohesion: 0.06
+Nodes (58): AckRow(), ACKS, FAILED, keyText(), num(), parseMaybe(), PartitionFilter(), RecordList() (+50 more)
 
-### Community 113 - "useStore"
+### Community 113 - "aws.rs"
 Cohesion: 0.09
-Nodes (29): App(), AppStrip(), SIDEBAR_DEFAULT, stack(), useTypeTokens(), BuildTag(), DropImport(), Mark() (+21 more)
+Nodes (37): amz_date(), amz_now(), aws_test_suite(), C, canonical_query(), canonical_uri(), Creds, date_format() (+29 more)
 
 ### Community 125 - "SettingsModal.tsx"
-Cohesion: 0.07
-Nodes (40): useTheme(), CODE_SIZES, MONO_FONTS, NetworkPane(), UI_FONTS, UI_SIZES, FontList, systemFonts() (+32 more)
+Cohesion: 0.10
+Nodes (24): CODE_SIZES, FontRow(), MONO_FONTS, NetworkPane(), SchemeRow(), SettingsModal(), UI_FONTS, UI_SIZES (+16 more)
 
 ### Community 126 - "RequestDef"
-Cohesion: 0.05
-Nodes (54): RULES, TARGETS, ScriptContext, Slot, Auth, FolderNode, HttpResponse, Inherited (+46 more)
+Cohesion: 0.07
+Nodes (27): GqlSubDef, GqlSubSession, GrpcEnd, GrpcMessage, GrpcStream, KafkaBroker, KafkaCluster, KafkaKeyType (+19 more)
 
 ### Community 127 - "MessageDescriptor"
-Cohesion: 0.22
-Nodes (4): apply_metadata(), DynamicCodec, DynamicDecoder, metadata_list()
+Cohesion: 0.18
+Nodes (3): DynamicCodec, DynamicDecoder, DynamicEncoder
 
-### Community 128 - "MqttPane.tsx"
-Cohesion: 0.09
-Nodes (32): AuthEditor(), FilterInput(), MqttRequestPane(), NumField(), Props, PropsEditor(), SchemeChip(), Section (+24 more)
+### Community 128 - "BinaryBody.tsx"
+Cohesion: 0.18
+Nodes (15): BinaryBody(), dirOf(), Drop(), extOf(), FileInfo, fileInfo(), Neighbour, tilde() (+7 more)
 
-### Community 129 - "graphql.ts"
-Cohesion: 0.15
-Nodes (16): gqlAsHttp(), GqlEnumValue, GqlInputValue, GqlOperation, gqlOperations(), GqlOpKind, gqlPayload(), GqlType (+8 more)
+### Community 129 - "Home.tsx"
+Cohesion: 0.16
+Nodes (19): Bucket, bucketOf(), BUCKETS, Entry, FIRST_RUN_PICKS, greeting(), Home(), hostOf() (+11 more)
 
-### Community 130 - "kafka.ts"
-Cohesion: 0.14
-Nodes (17): b64(), connectKafka(), defaultKafka(), isKafka(), kafkaClose(), KafkaEvent, KafkaFailure, kafkaPause() (+9 more)
+### Community 130 - "sessions.ts"
+Cohesion: 0.05
+Nodes (68): Schemes, GqlSubDriver, grpcCancel(), grpcEndSending(), grpcSend(), invokeGrpc(), prepareGrpc(), toWire() (+60 more)
 
 ### Community 131 - ".produce"
 Cohesion: 0.17
 Nodes (9): ack_event(), chrono_now_ms(), murmur2(), murmur2_matches_the_java_client(), Produce, produce_error(), record_event(), show() (+1 more)
 
 ### Community 132 - "bruno.ts"
-Cohesion: 0.10
-Nodes (38): normalPath(), pathAsJs(), awsOf(), brunoPlan(), bySeq(), convertAuth(), convertBody(), convertItems() (+30 more)
+Cohesion: 0.11
+Nodes (38): newAssertion(), BruBlock, awsOf(), brunoPlan(), bySeq(), convertAuth(), convertBody(), convertItems() (+30 more)
 
-### Community 133 - "aws.rs"
+### Community 133 - "ntlm.rs"
 Cohesion: 0.18
-Nodes (20): amz_date(), amz_now(), aws_test_suite(), C, canonical_query(), canonical_uri(), Creds, date_format() (+12 more)
+Nodes (21): hex(), authenticate(), AV_TIMESTAMP, av_timestamp(), b64(), Challenge, FLAGS, hmac_md5() (+13 more)
 
 ### Community 134 - "Timing.tsx"
-Cohesion: 0.19
-Nodes (16): before(), cap(), CONNECTION, DURING, Facts(), failedPhase(), failMessage(), HINT (+8 more)
+Cohesion: 0.20
+Nodes (15): before(), cap(), CONNECTION, DURING, Facts(), failedPhase(), HINT, LABEL (+7 more)
 
-### Community 135 - "ntlm.rs"
-Cohesion: 0.15
-Nodes (18): authenticate(), AV_TIMESTAMP, av_timestamp(), b64(), Challenge, FLAGS, hmac_md5(), hmac_md5_rfc2202() (+10 more)
+### Community 136 - "http.rs"
+Cohesion: 0.09
+Nodes (24): build_multipart(), ClientOpts, describe_error(), drain(), execute(), FieldKind, File, Text (+16 more)
 
-### Community 136 - "curl.ts"
-Cohesion: 0.24
-Nodes (11): ANSI, decodeForm(), LONG_VALUE, looksForm(), looksJson(), parseCurl(), ParsedCurl, plausibleUrl() (+3 more)
+### Community 137 - "http.ts"
+Cohesion: 0.05
+Nodes (63): EngineAuth, engineAuth(), authNote(), CODE_LANGS, fetchJs(), generateCode(), goCode(), goStr() (+55 more)
 
-### Community 137 - "codegen.ts"
-Cohesion: 0.07
-Nodes (46): BinaryBody(), dirOf(), Drop(), extOf(), FileInfo, fileInfo(), Neighbour, tilde() (+38 more)
-
-### Community 138 - "useStore"
-Cohesion: 0.14
-Nodes (28): CodeArea(), Props, GqlQueryEditor(), GqlSubSettings(), resolveForCheck(), MessageEditor(), RecordEditor(), MessageEditor() (+20 more)
+### Community 138 - "HttpState"
+Cohesion: 0.13
+Nodes (12): body_encoding_round_trips(), BodyEncoding, Base64, Utf8, cancel_request(), ClientKey, HttpResponse, HttpState (+4 more)
 
 ### Community 139 - "http.rs"
-Cohesion: 0.06
-Nodes (53): a_cancelled_send_says_so(), a_challenge_without_auth_comes_back_as_is(), aws_presigns_in_the_query(), aws_signs_headers(), binary_body_sends_the_file_with_its_type(), binary_body_without_its_file_is_not_sent(), body_encoding_round_trips(), BodyEncoding (+45 more)
+Cohesion: 0.29
+Nodes (17): a_cancelled_send_says_so(), a_challenge_without_auth_comes_back_as_is(), aws_presigns_in_the_query(), aws_signs_headers(), binary_body_sends_the_file_with_its_type(), binary_body_without_its_file_is_not_sent(), digest_answers_the_challenge(), get() (+9 more)
 
 ### Community 140 - "collection"
 Cohesion: 0.29
 Nodes (6): collection, method, name, url, name, type
 
 ### Community 141 - "package.json"
-Cohesion: 0.19
-Nodes (13): devDependencies, @tauri-apps/cli@^2.0.0, @types/react@^18.3.11, @types/react-dom@^18.3.1, typescript@^5.6.3, name, private, type (+5 more)
+Cohesion: 0.10
+Nodes (22): devDependencies, esbuild@0.21.5, @tauri-apps/cli@^2.0.0, @types/react@^18.3.11, @types/react-dom@^18.3.1, typescript@^5.6.3, vite@^5.4.10, @vitejs/plugin-react@^4.3.2 (+14 more)
 
 ### Community 142 - "lib.rs"
 Cohesion: 0.14
 Nodes (8): ABOUT, build(), CHECK_UPDATES, CLOSE_TAB, CLOSE_WINDOW, on_event(), run(), set_dev_dock_icon()
 
-### Community 143 - "SioEvent"
-Cohesion: 0.12
-Nodes (18): collect(), endpoint(), endpoints(), join_emit_ack_disconnect(), live_server(), run(), sio_connect(), SioEvent (+10 more)
+### Community 143 - "GrpcResponse.tsx"
+Cohesion: 0.19
+Nodes (19): EndRow(), GRPC_LABELS, GrpcResponsePane(), MessageList(), MessageRow(), SaveExampleButton(), StatusLine(), Sub (+11 more)
 
 ### Community 145 - "authentication"
 Cohesion: 0.33
@@ -752,80 +753,112 @@ Cohesion: 0.50
 Nodes (4): scripts, scripts, afterResponse, preRequest
 
 ### Community 149 - "brunoExport.ts"
-Cohesion: 0.10
-Nodes (32): AUTH_NAME, BruBlock, BruEntry, dedent(), dictBlock(), dictEntries(), HTTP, keyOut() (+24 more)
+Cohesion: 0.20
+Nodes (20): AUTH_NAME, BruEntry, dedent(), dictBlock(), dictEntries(), HTTP, keyOut(), listEntries() (+12 more)
 
-### Community 150 - "vite.config.ts"
-Cohesion: 0.29
-Nodes (6): vite@^5.4.10, @vitejs/plugin-react@^4.3.2, vite, @vitejs/plugin-react, devBuild(), git()
+### Community 150 - "saveResponse.ts"
+Cohesion: 0.26
+Nodes (9): @tauri-apps/plugin-opener@^2, @tauri-apps/plugin-opener, clean(), dispositionName(), EXT, header(), responseFileName(), saveResponseToFile() (+1 more)
 
 ### Community 151 - "GrpcResponse.tsx"
-Cohesion: 0.14
-Nodes (15): EXAMPLES, Filtered, filters, markMatches(), esc(), GQL_KEYWORDS, highlightEnv(), highlightGraphql() (+7 more)
+Cohesion: 0.35
+Nodes (11): esc(), GQL_KEYWORDS, highlightEnv(), highlightGraphql(), highlightJson(), highlightLines(), jsRuns(), KEYWORDS (+3 more)
 
-### Community 153 - "gqlSchema.ts"
-Cohesion: 0.20
-Nodes (15): SchemaState(), useTabSchema(), emit(), fetchGqlSchema(), gqlSchemaKey(), GqlSchemaState, listeners, loadGqlSchemaFile() (+7 more)
+### Community 153 - "<img src="docs/assets/icons/sparkles.svg" width="24" height="24" align="top" alt="" /> What it does"
+Cohesion: 0.17
+Nodes (12): <img src="docs/assets/icons/folder-tree.svg" width="20" height="20" align="top" alt="" /> Projects, tabs, the whole workspace, <img src="docs/assets/icons/globe.svg" width="20" height="20" align="top" alt="" /> HTTP, done properly, <img src="docs/assets/icons/history.svg" width="20" height="20" align="top" alt="" /> History and examples, <img src="docs/assets/icons/messages-square.svg" width="20" height="20" align="top" alt="" /> Socket.IO, <img src="docs/assets/icons/network.svg" width="20" height="20" align="top" alt="" /> gRPC, <img src="docs/assets/icons/package.svg" width="20" height="20" align="top" alt="" /> Import and export, <img src="docs/assets/icons/palette.svg" width="20" height="20" align="top" alt="" /> Make it yours, <img src="docs/assets/icons/plug-zap.svg" width="20" height="20" align="top" alt="" /> WebSocket (+4 more)
 
 ### Community 154 - "lib/auth.ts"
-Cohesion: 0.09
-Nodes (42): ADD_TO, AuthEditor(), AwsForm(), Help(), InheritCtx, JwtForm(), OAuth2Form(), Row() (+34 more)
+Cohesion: 0.11
+Nodes (25): Card(), TokenCard(), useNow(), asSent(), AUTH_TYPES, cancelGrant(), DEFAULT_CALLBACK, expiryText() (+17 more)
 
 ### Community 155 - "GrpcState"
-Cohesion: 0.38
-Nodes (5): CallGuard, grpc_cancel(), grpc_end(), grpc_send(), GrpcState
+Cohesion: 0.29
+Nodes (8): CallGuard, grpc_cancel(), grpc_end(), grpc_invoke(), grpc_send(), GrpcState, live_reflection_and_calls(), parse_message()
 
-### Community 162 - "Modals.tsx"
-Cohesion: 0.13
-Nodes (19): lucide-react, Modals(), MoveModal(), Path(), PlaceTree(), ProjectModal(), PromptModal(), SaveModal() (+11 more)
+### Community 157 - "run"
+Cohesion: 0.17
+Nodes (13): Cmd, Close, Send, run(), ws_close(), ws_connect(), ws_send(), WsEvent (+5 more)
 
-### Community 164 - "Connect<S>"
-Cohesion: 0.24
-Nodes (3): Connect, Connect<S>, ConnectLayer
+### Community 162 - "Modals"
+Cohesion: 0.39
+Nodes (8): Modals(), MoveModal(), Path(), PlaceTree(), PromptModal(), SaveModal(), Shell(), listFolders()
+
+### Community 164 - "send.ts"
+Cohesion: 0.11
+Nodes (17): Deps, HISTORY_LIMIT, loadingRun, patchTab(), SetState, Inflight, inflight, Phase (+9 more)
 
 ### Community 165 - "exporters.ts"
 Cohesion: 0.07
-Nodes (34): @tauri-apps/api, Envs, ExportModal(), RichText(), IMPORT_EXTENSIONS, isDir(), pickFolder(), pickImportFile() (+26 more)
+Nodes (34): Envs, ExportModal(), RichText(), pickFolder(), pickSavePath(), writeNewFolder(), writeTextFile(), Ctx (+26 more)
 
-### Community 167 - "jwt.rs"
-Cohesion: 0.19
-Nodes (17): args(), auth_jwt_sign(), claims_added_unless_set(), ed25519_signs_with_generated_key(), errors_are_plain(), hs256_matches_jwt_io(), JwtArgs, key_pem() (+9 more)
-
-### Community 168 - "esbuild"
-Cohesion: 0.40
-Nodes (3): esbuild@0.21.5, esbuild, root
-
-### Community 171 - "src/auth.rs"
+### Community 167 - "AuthEditor.tsx"
 Cohesion: 0.30
-Nodes (11): challenge_params(), answer(), h(), pick(), prefers_sha256_challenge(), rfc2617_example(), rfc7616_sha256_example(), hex() (+3 more)
+Nodes (16): ADD_TO, AuthEditor(), AwsForm(), Help(), InheritCtx, JwtForm(), OAuth2Form(), Row() (+8 more)
 
-### Community 172 - "PubsubEvent"
+### Community 168 - "UpdatesPane.tsx"
+Cohesion: 0.21
+Nodes (9): DevPane(), Pipeline(), SettingsRows(), skip, Step, StepKind, StepRow(), STEPS (+1 more)
+
+### Community 169 - "MqttPane.tsx"
+Cohesion: 0.07
+Nodes (54): charWidth(), charWidths, CodeArea(), Popup, Props, MessageEditor(), KeyTypePicker(), PartitionPicker() (+46 more)
+
+### Community 171 - "themes.ts"
+Cohesion: 0.18
+Nodes (18): alpha(), BUILTIN, BuiltinId, contrast(), DEFAULT_SCHEME, FAMILIES, fit(), Ghostty (+10 more)
+
+### Community 172 - "workspace.ts"
 Cohesion: 0.13
-Nodes (22): attributes_of(), data_of(), dead_letter_of(), DeadLetter, delivery(), Info, nonempty(), PubsubEvent (+14 more)
+Nodes (10): CodeLang, SessionSpec, HistoryEntry, Tab, CertSettings, ClientCert, NetSettings, SessionV2 (+2 more)
 
-### Community 173 - "exporters.ts"
-Cohesion: 0.11
-Nodes (24): CodeLang, ExportInput, ExportView, Prepared, NativeFile, InheritedHeader, Budget, DYNAMIC (+16 more)
+### Community 173 - "digest.rs"
+Cohesion: 0.27
+Nodes (8): challenge_params(), answer(), h(), pick(), prefers_sha256_challenge(), rfc2617_example(), rfc7616_sha256_example(), random()
+
+### Community 174 - "pmComplete.ts"
+Cohesion: 0.12
+Nodes (26): ALIAS, ARRAY, CHAIN, CompletionItem, completionsAt(), DATE, fits(), fn() (+18 more)
+
+### Community 176 - "PubsubEvent"
+Cohesion: 0.22
+Nodes (9): PubsubEvent, Close, Connected, Failed, Message, Notice, Paused, Pulled (+1 more)
 
 ### Community 177 - "Grant"
 Cohesion: 0.33
 Nodes (6): Grant, AuthorizationCode, ClientCredentials, Implicit, Password, RefreshToken
 
+### Community 178 - "jsonpath.ts"
+Cohesion: 0.21
+Nodes (16): child(), children(), CMP, equal(), evaluate(), Expr, has(), isObj() (+8 more)
+
+### Community 180 - "DescriptorPool"
+Cohesion: 0.26
+Nodes (10): compile_protos(), decode_details(), describe(), error_details_decode(), error_details_pool(), find_method(), local_proto_compiles_and_takes_the_message(), messages_round_trip_through_json() (+2 more)
+
 ### Community 181 - "serialize"
-Cohesion: 0.27
+Cohesion: 0.24
 Nodes (9): body_file_info(), body_file_neighbours(), BodyFileInfo, BodyFileNeighbour, ext_of(), info_and_neighbours(), MAX_NEIGHBOURS, MAX_SCAN (+1 more)
 
-### Community 188 - "Conns"
-Cohesion: 0.18
-Nodes (9): Cmd, Close, Send, ConnGuard, Conns, Conns<C>, ws_close(), ws_send() (+1 more)
+### Community 184 - "scripts"
+Cohesion: 0.33
+Nodes (6): scripts, build, dev, fake, tauri, typecheck
+
+### Community 188 - "brunoAssert.ts"
+Cohesion: 0.24
+Nodes (10): normalPath(), pathAsJs(), assertSubject(), assertToBruno(), assertToPmTest(), assertValue(), BRU_RULE, CHECK (+2 more)
+
+### Community 189 - "VariablesModal.tsx"
+Cohesion: 0.27
+Nodes (10): MenuItem, MenuState, RowMenu(), EnvColor(), EnvItem(), VariablesModal(), envStyle(), TAG_COLORS (+2 more)
 
 ### Community 190 - "postman.ts"
 Cohesion: 0.12
-Nodes (30): jwtUsesSecret(), exampleFrom(), grantOf(), ImportTally, jwtAlgOf(), convertAuth(), convertBody(), convertExamples() (+22 more)
+Nodes (32): blankOAuth2(), jwtUsesSecret(), oauth2Of(), exampleFrom(), grantOf(), ImportTally, jwtAlgOf(), convertAuth() (+24 more)
 
-### Community 193 - "run"
-Cohesion: 0.25
-Nodes (7): run(), ws_connect(), WsEvent, Close, Message, Open, Refused
+### Community 193 - "Connect<S>"
+Cohesion: 0.24
+Nodes (3): Connect, Connect<S>, ConnectLayer
 
 ### Community 194 - "serialize"
 Cohesion: 0.33
@@ -835,9 +868,17 @@ Nodes (5): FontList, list_fonts(), mono_names(), named_mono(), scan()
 Cohesion: 0.33
 Nodes (6): PhaseName, Dns, Download, Tcp, Tls, Wait
 
+### Community 196 - "varsFormat.ts"
+Cohesion: 0.33
+Nodes (10): formatVars(), fromDotenv(), fromJson(), needsQuotes(), parseVars(), rowFor(), toDotenv(), toJson() (+2 more)
+
 ### Community 205 - "CertificateDer"
 Cohesion: 0.23
 Nodes (3): added_cert_fits(), AddedCertVerifier, NoVerify
+
+### Community 206 - "main.tsx"
+Cohesion: 0.38
+Nodes (4): react-dom@^18.3.1, react-dom, ghost(), installModalExit()
 
 ## Ambiguous Edges - Review These
 - `About update state cards (current, checking, available, long changelog, downloading, installing, ready, failed)` → `MQTT message stream with broker acks`  [AMBIGUOUS]
@@ -845,24 +886,24 @@ Nodes (3): added_cert_fits(), AddedCertVerifier, NoVerify
 
 ## Knowledge Gaps
 - **215 isolated node(s):** `Refs`, `voidHTTP App Icon`, `#root Mount Element`, `Challenge`, `Redirect` (+210 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1171 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **47 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1183 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **48 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `State` connect `App Store Actions` to `send.ts`, `ResponseDiff.tsx`, `store.ts`, `codegen.ts`, `useStore`, `http.ts`, `exporters.ts`, `Sidebar.tsx`, `gqlSchema.ts`, `lib/auth.ts`, `ResponsePane.tsx`, `RequestPane.tsx`, `RequestDef`?**
-  _High betweenness centrality (0.019) - this node is a cross-community bridge._
+- **Why does `prepare()` connect `http.ts` to `sessions.ts`, `send.ts`, `formats/common.ts`, `GqlPane.tsx`, `Agent & Contribution Docs`, `store.ts`?**
+  _High betweenness centrality (0.027) - this node is a cross-community bridge._
 - **What connects `Refs`, `voidHTTP App Icon`, `#root Mount Element` to the rest of the system?**
   _215 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `certs.rs` be split into smaller, more focused modules?**
   _Cohesion score 0.06801346801346801 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `react` to `MqttPane.tsx`, `GrpcPane.tsx`, `Timing.tsx`, `VariablesModal.tsx`, `store.ts`, `codegen.ts`, `useStore`, `AboutModal.tsx`, `package.json`, `PubsubPane.tsx`, `UrlInput.tsx`, `model.ts`, `Sidebar.tsx`, `GrpcResponse.tsx`, `gqlSchema.ts`, `lib/auth.ts`, `ResponsePane.tsx`, `RequestPane.tsx`, `GqlSubResponse.tsx`, `Modals.tsx`, `CertificatesPane.tsx`, `exporters.ts`, `ImportModal.tsx`, `scrub.ts`, `dependencies`, `ResponseDiff.tsx`, `useStore`, `JsonTable.tsx`, `GqlPane.tsx`, `PubsubResponse.tsx`, `KafkaResponse.tsx`, `useStore`, `SettingsModal.tsx`?**
-  _High betweenness centrality (0.019) - this node is a cross-community bridge._
+- **Why does `Sending an HTTP request` connect `Agent & Contribution Docs` to `http.ts`?**
+  _High betweenness centrality (0.027) - this node is a cross-community bridge._
 - **Should `openapi.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.08846153846153847 - nodes in this community are weakly interconnected._
-- **Why does `prepare()` connect `send.ts` to `ImportModal.tsx`, `gqlSub.ts`, `store.ts`, `http.ts`, `Agent & Contribution Docs`, `resolve`, `gqlSchema.ts`?**
-  _High betweenness centrality (0.018) - this node is a cross-community bridge._
+  _Cohesion score 0.0960960960960961 - nodes in this community are weakly interconnected._
+- **Why does `Architecture` connect `Agent & Contribution Docs` to `Feature Docs (README)`, `Repo Doc Files`, `Changelog Releases`, `Quick Open Features Docs`?**
+  _High betweenness centrality (0.027) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._

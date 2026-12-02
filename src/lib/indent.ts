@@ -76,3 +76,46 @@ export function closerEdit(value: string, start: number, end: number, key: strin
   const text = indent.slice(0, indent.length - cut) + tail;
   return { from: lineStart, to: start, text, caret: lineStart + text.length };
 }
+
+const PAIRS: Record<string, string> = { "(": ")", "[": "]", "{": "}", '"': '"', "'": "'", "`": "`" };
+const CLOSERS = new Set([")", "]", "}"]);
+
+/** The quotes a language pairs: JSON and GraphQL only use double quotes. */
+const quotesOf = (lang: IndentLang) => (lang === "js" ? "\"'`" : lang === "json" || lang === "graphql" ? '"' : "");
+
+/**
+ * Auto brackets and quotes (JSON, JavaScript, GraphQL). Typing an opener puts its closer after the caret, or around the
+ * selection; typing a closer or quote that is already next steps over it. An opener only pairs where nothing would
+ * stick to the closer (before whitespace, the end, a closer, or `,;:`), and a quote not right after a letter (`don't`).
+ * Returns null when the key should type normally.
+ */
+export function pairEdit(value: string, start: number, end: number, key: string, lang: IndentLang): IndentEdit | null {
+  if (lang !== "json" && lang !== "js" && lang !== "graphql") return null;
+  const quote = quotesOf(lang).includes(key);
+  if (!quote && !"([{".includes(key) && !CLOSERS.has(key)) return null;
+  const next = value[end] ?? "";
+  if (start !== end) {
+    // wrap the selection: (sel) "sel"
+    if (CLOSERS.has(key)) return null;
+    const text = key + value.slice(start, end) + PAIRS[key];
+    return { from: start, to: end, text, caret: start + text.length - 1 };
+  }
+  // the closer or quote is already there: step over it
+  if ((CLOSERS.has(key) || quote) && next === key) return { from: start, to: start, text: "", caret: start + 1 };
+  if (CLOSERS.has(key)) return null;
+  if (next && !/[\s)\]},;:]/.test(next)) return null;
+  if (quote) {
+    const prev = value[start - 1] ?? "";
+    if (/[\w$\\]/.test(prev) || prev === key) return null;
+  }
+  return { from: start, to: start, text: key + PAIRS[key], caret: start + 1 };
+}
+
+/** Backspace between an empty pair, `(|)` or `"|"`, takes both out. Null otherwise. */
+export function unpairEdit(value: string, start: number, end: number, lang: IndentLang): IndentEdit | null {
+  if (start !== end || start === 0 || (lang !== "json" && lang !== "js" && lang !== "graphql")) return null;
+  const open = value[start - 1];
+  const close = PAIRS[open];
+  if (!close || value[start] !== close || (open !== close && !"([{".includes(open)) || (open === close && !quotesOf(lang).includes(open))) return null;
+  return { from: start - 1, to: start + 1, text: "", caret: start - 1 };
+}

@@ -103,6 +103,7 @@ Each HTTP and gRPC request can have a **pre-request** script (runs before Send) 
 - Tweak the outgoing request: `pm.request.url`, `.method`, `.headers` (`add`, `upsert`, `remove`) and a text body.
 - `pm.test` with `pm.expect` (chai-ish: `equal`, `eql`, `include`, `match`, `property`, `keys`, `length`, `above`/`below`, `a`/`an` and friends) plus `pm.response.to.have.status` / `.header`. Old-school `tests["…"]`, `responseBody` and `postman.setEnvironmentVariable` still work too.
 - Results show in the **Tests** tab (pass/fail, with the failing assertion and its line) and the **Console** tab (`console.log`, variable changes, errors).
+- Type `pm.` or `console.` for a list of what is there, with signatures, fitted to pre-request or post-response and to HTTP or gRPC. ⌃Space asks for it anywhere.
 - A broken pre-request script stops the send and points at the line. In a hurry? Hit **Send without scripts**. Don't trust scripts at all? Settings › Requests turns them off.
 - **Sandboxed hard:** scripts run in an isolated QuickJS box with no network, no file and no app access, capped at 10 seconds and 64 MB. Post-response scripts see the first 8 MB of the body, and the Console keeps the first 1,000 lines.
 - **Folder and collection scripts** run around every request inside: collection first, then each folder, then the request's own. Tests and Console say which folder a line came from.

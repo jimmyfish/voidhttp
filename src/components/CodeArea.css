@@ -5,3 +5,14 @@
   padding: var(--space-lg); color: var(--color-muted); text-align: center; pointer-events: none;
 }
 .editor-empty strong { color: var(--color-ink); font-weight: 600; }
+/* script autocomplete: under the caret's line (above it near the bottom), names with their signature, the picked one's
+   description at the foot. `.editor .ca-complete` outranks the shared .menu (styles.css), which sits top-right by default */
+.editor .ca-complete { right: auto; width: min(340px, calc(100% - 8px)); min-width: 0; max-height: 260px; padding: var(--space-2xs); gap: 0; }
+.editor .ca-complete-list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.editor .ca-complete button { min-height: 28px; gap: var(--space-xs); font: var(--text-code) var(--font-mono); }
+.editor .ca-complete button[aria-selected="true"] { background: var(--color-paper-3); }
+.ca-complete-type { flex: none; width: 16px; text-align: center; font-size: var(--text-xs); color: var(--color-muted); }
+.ca-complete-type.fn { color: var(--j-key); }
+.ca-complete-name { flex: none; color: var(--color-ink); }
+.ca-complete-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-muted); font-size: var(--text-xs); }
+.ca-complete-doc { flex: none; margin-top: var(--space-2xs); padding: var(--space-2xs) var(--space-sm) 2px; border-top: 1px solid var(--color-rule); color: var(--color-ink-2); font-size: var(--text-sm); white-space: normal; }

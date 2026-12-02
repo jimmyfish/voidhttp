@@ -331,6 +331,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
           )}
           {section === "scripts" && (
             <ScriptsEditor
+              kind="http"
               scripts={req.scripts ?? {}}
               onChange={(scripts) => set({ scripts })}
               phase={phase}

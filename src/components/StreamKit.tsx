@@ -42,6 +42,17 @@ export function FailBox({ title, msg, children }: { title: string; msg: string; 
   );
 }
 
+/** Under a failed send or call: what the scripts that did run logged (a pre-request script's lines), when they logged any. */
+export function FailConsole({ run }: { run?: ScriptRun }) {
+  if (!run?.logs.length) return null;
+  return (
+    <div className="sk-fail-console">
+      <div className="sk-fail-console-head">Console</div>
+      <ConsoleList run={run} />
+    </div>
+  );
+}
+
 /** Before the first send or connect: the runs menu, and what the pane will show. */
 export function Idle({ tab, children }: { tab: RequestTab; children: ReactNode }) {
   return (

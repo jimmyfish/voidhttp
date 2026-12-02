@@ -9,7 +9,7 @@ import { useStore } from "../store";
 import { BodyViewer, ExampleBanner, PairsTable, useTabExample } from "./ResponseBody";
 import { RunsButton } from "./Runs";
 import { Comparable, CompareButton } from "./ResponseDiff";
-import { ConsoleView, FailBox, Idle, Pending, ResponseShell, ScriptBlocked, TestsView } from "./StreamKit";
+import { ConsoleView, FailBox, FailConsole, Idle, Pending, ResponseShell, ScriptBlocked, TestsView } from "./StreamKit";
 import { useLevels } from "./Inherit";
 import { scriptChain } from "../lib/inherit";
 import { useStickToBottom, useTicker } from "./useStream";
@@ -56,6 +56,7 @@ export function GrpcResponsePane({ tab, grow }: { tab: RequestTab; grow: number 
     return (
       <ResponseShell grow={grow}>
         <FailBox title="Could not call the method" msg={tab.error} />
+        <FailConsole run={tab.scripts} />
       </ResponseShell>
     );
   if (!g && run?.failed?.src === "pre")
