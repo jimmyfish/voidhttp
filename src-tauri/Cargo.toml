@@ -90,6 +90,11 @@ strip = true
 [target.'cfg(target_os = "macos")'.dependencies]
 # Client certificate passphrases in the macOS Keychain.
 security-framework = "3"
+# `tauri dev` only: swaps the Dock icon for icons/dev/icon.png (yellow DEV badge), so a dev
+# build and the installed app are easy to tell apart in the Dock and ⌘Tab. Same versions as Tauri.
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSImage"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData"] }
 
 [dev-dependencies]
 # Test CA, server and client certificates for the mutual TLS test in certs.rs.

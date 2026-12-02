@@ -6,9 +6,9 @@
     "semantic_hash": ""
   },
   "src-tauri/Cargo.toml": {
-    "mtime": 1796125927.3211846,
-    "seen": 1796192650.1912682,
-    "ast_hash": "fffe0b1cad80480d99c00ec4b49be83d",
+    "mtime": 1796198760.26906,
+    "seen": 1796198762.578819,
+    "ast_hash": "d321b39b33b6466160931c8ea7055849",
     "semantic_hash": ""
   },
   "src-tauri/build.rs": {
@@ -30,9 +30,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/lib.rs": {
-    "mtime": 1796192658.2614918,
-    "seen": 1796192710.3404422,
-    "ast_hash": "e8666e418095becd9eda7e8a30f6f782",
+    "mtime": 1796198760.2944267,
+    "seen": 1796198762.57883,
+    "ast_hash": "0cefa09e3e0ffd83e3de9f91be36e80b",
     "semantic_hash": ""
   },
   "src-tauri/src/main.rs": {
@@ -1839,6 +1839,12 @@
     "mtime": 1796198004.1333728,
     "seen": 1796198006.828427,
     "ast_hash": "53eb82186d86a53aed369c24de0d0ec6",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/dev/icon.png": {
+    "mtime": 1796198744.2928991,
+    "seen": 1796198762.579009,
+    "ast_hash": "955db78c81ad7a88f38b42466fb936d5",
     "semantic_hash": ""
   }
 }
