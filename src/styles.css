@@ -404,12 +404,14 @@ kbd { font: var(--text-xs) var(--font-mono); padding: var(--space-3xs) var(--spa
 .req-pane { display: flex; flex-direction: column; min-height: 0; flex-basis: 0; }
 .response { flex-basis: 0; }
 /* side by side: the URL line and title span the top; request editor left, response right */
-.work-body.split { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); }
+.work-body.split { display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr); }
 .work-body.split > .req-pane { display: contents; }
 .work-body.split .request-line, .work-body.split .req-title { grid-column: 1 / -1; }
-.work-body.split .req-pane > .subtabs { grid-column: 1; grid-row: 3; }
+/* the description sits under the title in the request column (row 3, empty and zero-high when there is none); without a row it falls to the bottom */
+.work-body.split .req-pane > .desc-wrap { grid-column: 1; grid-row: 3; }
+.work-body.split .req-pane > .subtabs { grid-column: 1; grid-row: 4; }
 /* bottom padding matches the response body's bottom margin so both panes end on one line */
-.work-body.split .req-pane > .section { grid-column: 1; grid-row: 4; padding-bottom: var(--space-md); }
+.work-body.split .req-pane > .section { grid-column: 1; grid-row: 5; padding-bottom: var(--space-md); }
 /* while a tree row, a tab or the sidebar edge is dragged, keep the cursor and stop text selection */
 body.tree-dragging, body.tree-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 

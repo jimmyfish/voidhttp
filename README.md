@@ -83,7 +83,8 @@ You get 15 requests in 5 folders, with JSON, form and multipart bodies, bearer a
 - All the methods, URL ↔ query params kept in sync, headers, and auth: Bearer, Basic, API key, OAuth 2.0 (authorization code with PKCE, client credentials, password, implicit; the token is fetched and refreshed for you on Send), JWT Bearer (signed on every send), Digest, NTLM and AWS Signature v4.
 - **Set it once, up top.** Collections and folders have their own auth, headers and scripts (… › Collection settings / Folder settings). New requests start on **Inherit from parent**, so the token you set on the collection just works everywhere. A folder can override it, a request can override that. The Auth tab tells you exactly what will be sent and from where, and the Headers tab lists what's inherited.
 - **Bodies:** JSON (with `//` comments, stripped before sending, you're welcome), text, XML, `x-www-form-urlencoded`, `multipart/form-data` with text and file fields, and binary: one file sent byte for byte, chosen or dropped on the body. If that file moves, the body says so and lists the files of the same type in its folder, so a renamed one is a click away.
-- **Responses:** status, time, size, HTTP version, headers, pretty JSON, raw view, and image preview.
+- **Responses:** status, time, size, headers, pretty JSON, raw view, and image preview.
+- **Where did the time go?** Click the response time for a waterfall: DNS, TCP, TLS, waiting (TTFB) and download, plus the server address, protocol and TLS version, and whether the connection was reused. A failed send shows the phase it died in, so "timed out" turns into "timed out during the TLS handshake".
 - **Filter the response** with plain text (jump between matches) or a JSONPath query starting with `$` (Goessner / jsonpath-plus dialect, filters included). Copy grabs only what you filtered.
 - **Per-request settings.** A request's Settings tab can give it its own timeout, follow redirects and skip TLS verification; anything not changed there follows Settings › Requests.
 - **Describe a request.** A description under the request's title (Add description / Edit description beside the folder path) says what it does and what it needs. It folds to one line, and it travels with Postman, Insomnia, Bruno, Hoppscotch and OpenAPI files.
@@ -319,6 +320,7 @@ bun run typecheck      # TypeScript check only
 
 ```
 src-tauri/src/http.rs     HTTP engine: reqwest, pooled clients, cancellation, multipart, binary bodies
+src-tauri/src/timing.rs   where a send's time went: DNS, TCP, TLS, waiting and download, for the timing waterfall
 src-tauri/src/bodyfile.rs a binary body's file: size and type, and what is in its folder when it goes missing
 src-tauri/src/auth.rs     auth the engine applies: Digest, NTLMv2, AWS SigV4, JWT signing, OAuth 2.0 grants and the loopback callback (auth/)
 src-tauri/src/grpc.rs     gRPC engine: tonic, dynamic messages (prost-reflect), reflection, protox, streams
@@ -332,7 +334,10 @@ src-tauri/src/net.rs      secure DNS (hickory, DoH), SOCKS5 / HTTP proxy, connec
 src-tauri/src/store.rs    atomic JSON persistence in ~/.config/voidhttp and the app data dir
 src-tauri/src/files.rs    read and write import/export files and Bruno folders (64 MB read limit, atomic writes, no links followed)
 src-tauri/src/fonts.rs    installed system fonts for Settings
-src/store.ts              app state (zustand) and debounced persistence
+src-tauri/src/util.rs     small shared helpers: base64url, ~ in pasted paths
+src/store.ts              app state (zustand): wires the slices in src/store/ together
+src/store/                tabs, send (HTTP and GraphQL), live sessions (gRPC, sockets, Kafka, MQTT, Pub/Sub), OAuth 2.0 tokens, settings tabs, persistence
+src/types.ts              the data model; workspace, auth, script and protocol types in src/types/
 src/lib/                  vars, request preparation, auth (OAuth 2.0 tokens, JWT), GraphQL (wire body, introspection), gRPC calls and schemas, WebSocket, Socket.IO, Kafka, MQTT, Pub/Sub, network settings, cURL, JSONPath, masking, themes
 src/lib/formats/          import and export: Postman, OpenAPI / Swagger, HAR, Insomnia, Bruno, Hoppscotch, voidHTTP, pasted commands
 src/components/           UI

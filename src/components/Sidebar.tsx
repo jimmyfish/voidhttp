@@ -3,8 +3,8 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { RenameField } from "./InlineRename";
 import { RowMenu, openAtPointer, type MenuItem, type MenuState } from "./RowMenu";
 import { promptNewCollection, promptNewFolder, useStore } from "../store";
-import type { Collection, Example, GrpcResult, HistoryEntry, TreeNode } from "../types";
-import { countRequests, entryStatus, findNode, methodLabel, type DropWhere } from "../lib/model";
+import type { Collection, Example, GrpcResult, HistoryEntry, SavedRef, TreeNode } from "../types";
+import { countRequests, entryStatus, findNode, methodLabel, nodeIds, rowsSummary, type DropWhere } from "../lib/model";
 import { requestTab } from "../lib/tabs";
 import {
   Bookmark,
@@ -19,6 +19,7 @@ import {
   FileOutput,
   FilePlus,
   Folder,
+  FolderInput,
   FolderPlus,
   Import,
   Pencil,
@@ -32,19 +33,53 @@ import {
 export type SideView = "collections" | "history";
 
 type DragItem =
-  | { kind: "node"; collectionId: string; nodeId: string; name: string; method?: string }
+  /** count: how many rows a multi-select drag carries (the ghost shows it) */
+  | { kind: "node"; collectionId: string; nodeId: string; name: string; method?: string; count?: number }
   | { kind: "collection"; collectionId: string; name: string };
 type Drop = { collectionId: string; targetId: string; where: DropWhere };
 
-/** Drag state shared by every row of the tree: which row is lifted, where it would land, and how to start a drag. */
-const DragCtx = createContext<{ dragId: string | null; drop: Drop | null; start: (e: React.MouseEvent, item: DragItem) => void }>({
-  dragId: null,
+/** Drag state shared by every row of the tree: which rows are lifted, where they would land, and how to start a drag. */
+const DragCtx = createContext<{ dragIds: string[]; drop: Drop | null; start: (e: React.MouseEvent, item: DragItem) => void }>({
+  dragIds: [],
   drop: null,
   start: () => undefined,
 });
 
-/** The landing spot under the pointer for `item`, or null where it cannot go. */
-function dropTarget(ev: MouseEvent, item: DragItem): Drop | null {
+/**
+ * The sidebar selection: requests and folders (never collections). A plain click selects one row without showing it
+ * (the open tab's row already reads as current); ⌘-click or ⇧-click make it `multi`, and only then do rows tint.
+ */
+type Sel = { ids: Set<string>; multi: boolean; anchor: string | null };
+const NO_SEL: Sel = { ids: new Set(), multi: false, anchor: null };
+
+const SelCtx = createContext<{
+  sel: Sel;
+  /** a click on a row: true when it only changed the selection (the row must not open or toggle) */
+  click: (e: React.MouseEvent, id: string, isCollection: boolean) => boolean;
+  /** select just this row, quietly (a right-click or drag outside the selection) */
+  only: (id: string) => void;
+  clear: () => void;
+  /** the selected rows as they act: tree order, a row inside a selected folder left out */
+  refs: () => SavedRef[];
+}>({ sel: NO_SEL, click: () => false, only: () => undefined, clear: () => undefined, refs: () => [] });
+
+/** Selected ids as refs in tree order; a selected folder's own rows go with it, so they are left out. Stale ids drop away. */
+function selectedRefs(collections: Collection[], ids: Set<string>): SavedRef[] {
+  const out: SavedRef[] = [];
+  const walk = (collectionId: string, nodes: TreeNode[]) => {
+    for (const n of nodes) {
+      if (ids.has(n.id)) out.push({ collectionId, nodeId: n.id });
+      else if (n.type === "folder") walk(collectionId, n.children);
+    }
+  };
+  for (const c of collections) walk(c.id, c.children);
+  return out;
+}
+
+const nodeOf = (collections: Collection[], r: SavedRef) => findNode(collections.find((c) => c.id === r.collectionId)?.children ?? [], r.nodeId);
+
+/** The landing spot under the pointer for `item`, or null where it cannot go. `blocked`: the dragged rows and everything inside them. */
+function dropTarget(ev: MouseEvent, item: DragItem, blocked: Set<string>): Drop | null {
   const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>(".tree .row[data-id]");
   if (!el) return null;
   const { id, col, kind } = el.dataset as { id: string; col: string; kind: string };
@@ -54,11 +89,8 @@ function dropTarget(ev: MouseEvent, item: DragItem): Drop | null {
     if (kind !== "collection" || id === item.collectionId) return null;
     return { collectionId: col, targetId: id, where: f < 0.5 ? "before" : "after" };
   }
-  if (id === item.nodeId) return null;
-  // a folder cannot be dropped into itself or anything inside it
-  const from = useStore.getState().collections.find((c) => c.id === item.collectionId);
-  const dragged = from && findNode(from.children, item.nodeId);
-  if (dragged?.type === "folder" && findNode(dragged.children, id)) return null;
+  // a row cannot land on itself, and a folder not into itself or anything inside it
+  if (blocked.has(id)) return null;
   if (kind === "collection") return { collectionId: col, targetId: id, where: "inside" };
   if (kind === "folder") return { collectionId: col, targetId: id, where: f < 0.25 ? "before" : f > 0.75 ? "after" : "inside" };
   return { collectionId: col, targetId: id, where: f < 0.5 ? "before" : "after" };
@@ -87,18 +119,28 @@ const focusRow = (id: string) =>
  * Sidebar keys on a focused row: ↑/↓ move between rows (↓ from the search box enters the list),
  * ⌥→ / ⌥← expand or collapse everything. Enter opens (the row is a button); → / ←, F2, ⌘D and ⌘⌫ live on the row.
  */
-function navKeys(e: React.KeyboardEvent<HTMLElement>, setAll: (open: boolean) => void) {
+function navKeys(e: React.KeyboardEvent<HTMLElement>, setAll: (open: boolean) => void, sel?: SelKeys) {
   const t = e.target as HTMLElement;
   const fromSearch = t.matches(".search input");
   if (!fromSearch && !t.matches("button.row-main")) return;
   const rows = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(".tree button.row-main")];
+  const mod = e.metaKey || e.ctrlKey;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     if (fromSearch && e.key === "ArrowUp") return;
     e.preventDefault();
     const i = rows.indexOf(t as HTMLButtonElement);
     const next = fromSearch ? rows[0] : rows[i + (e.key === "ArrowDown" ? 1 : -1)];
+    // ⇧↑ / ⇧↓ grow the selection from where it started
+    const id = (b?: HTMLElement) => b?.closest<HTMLElement>(".row")?.dataset.id;
+    if (sel && e.shiftKey && !fromSearch && next) sel.extend(id(t)!, id(next)!);
     next?.focus();
     next?.scrollIntoView({ block: "nearest" });
+  } else if (sel && !fromSearch && mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
+    e.preventDefault();
+    sel.all();
+  } else if (sel && !fromSearch && e.key === "Escape" && sel.active()) {
+    e.preventDefault();
+    sel.clear();
   } else if (!fromSearch && e.altKey && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
     e.preventDefault();
     const open = e.key === "ArrowRight";
@@ -109,6 +151,8 @@ function navKeys(e: React.KeyboardEvent<HTMLElement>, setAll: (open: boolean) =>
   }
 }
 
+type SelKeys = { extend: (from: string, to: string) => void; all: () => void; clear: () => void; active: () => boolean };
+
 const sameDrop = (a: Drop | null, b: Drop | null) =>
   a === b || (!!a && !!b && a.targetId === b.targetId && a.where === b.where && a.collectionId === b.collectionId);
 
@@ -117,10 +161,14 @@ export function Sidebar({ view, onResizeStart }: { view: SideView; onResizeStart
   const treeRef = useRef<HTMLDivElement>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
   const ghostPos = useRef({ x: 0, y: 0 });
-  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragIds, setDragIds] = useState<string[]>([]);
   const [ghost, setGhost] = useState<DragItem | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
+  const [sel, setSel] = useState<Sel>(NO_SEL);
+  // the drag handlers outlive a render: they read the selection through this
+  const selRef = useRef(sel);
+  selRef.current = sel;
   const collections = useStore((st) => st.collections);
   const openCtx = {
     isOpen: (id: string, byDefault: boolean) => openIds[id] ?? byDefault,
@@ -130,6 +178,58 @@ export function Sidebar({ view, onResizeStart }: { view: SideView; onResizeStart
   // the header button offers Expand all only once every collection is closed
   const anyOpen = collections.some((c) => openCtx.isOpen(c.id, true));
   const s = useStore.getState(); // actions only
+
+  /** Selectable rows (requests and folders) in screen order. */
+  const rowIds = () =>
+    [...(treeRef.current?.querySelectorAll<HTMLElement>('.row[data-kind="request"], .row[data-kind="folder"]') ?? [])].map((el) => el.dataset.id!);
+  const range = (from: string, to: string) => {
+    const ids = rowIds();
+    const [a, b] = [ids.indexOf(from), ids.indexOf(to)].sort((x, y) => x - y);
+    return a < 0 ? [to] : ids.slice(a, b + 1);
+  };
+  const only = (id: string) => setSel({ ids: new Set([id]), multi: false, anchor: id });
+  const clear = () => setSel(NO_SEL);
+  const selCtx = {
+    sel,
+    click(e: React.MouseEvent, id: string, isCollection: boolean) {
+      const mod = e.metaKey || e.ctrlKey;
+      if (isCollection) {
+        if (!mod && !e.shiftKey) clear();
+        return false;
+      }
+      const cur = selRef.current;
+      if (mod) {
+        // ⌘-click adds or removes one row; a row picked by a plain click before stays in while it is on screen
+        const ids = new Set(cur.multi ? cur.ids : [...cur.ids].filter((x) => rowIds().includes(x)));
+        if (ids.has(id)) ids.delete(id);
+        else ids.add(id);
+        setSel({ ids, multi: ids.size > 0, anchor: id });
+        return true;
+      }
+      if (e.shiftKey && cur.anchor) {
+        setSel({ ids: new Set(range(cur.anchor, id)), multi: true, anchor: cur.anchor });
+        return true;
+      }
+      only(id);
+      return false;
+    },
+    only,
+    clear,
+    refs: () => selectedRefs(useStore.getState().collections, selRef.current.ids),
+  };
+  const selKeys: SelKeys = {
+    extend(from, to) {
+      const kinds = (id: string) => treeRef.current?.querySelector<HTMLElement>(`.row[data-id="${CSS.escape(id)}"]`)?.dataset.kind;
+      // a fresh range starts at the focused row; a growing one keeps its start
+      const cur = selRef.current;
+      const anchor = cur.multi && cur.anchor ? cur.anchor : kinds(from) === "collection" ? null : from;
+      if (!anchor) return only(to);
+      setSel({ ids: new Set(range(anchor, to)), multi: true, anchor });
+    },
+    all: () => setSel({ ids: new Set(rowIds()), multi: true, anchor: selRef.current.anchor }),
+    clear,
+    active: () => selRef.current.multi,
+  };
 
   const openImport = () => s.openModal({ kind: "import" });
   const newCollection = promptNewCollection;
@@ -150,12 +250,30 @@ export function Sidebar({ view, onResizeStart }: { view: SideView; onResizeStart
     const y0 = e.clientY;
     let active = false;
     let cur: Drop | null = null;
+    // a drag that starts on a row of a multi-selection moves the whole selection
+    let group: SavedRef[] | null = null;
+    let blocked = new Set<string>();
+    let spring: ReturnType<typeof setTimeout> | undefined;
     const move = (ev: MouseEvent) => {
       if (!active) {
         if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 5) return;
         active = true;
-        setDragId(item.kind === "node" ? item.nodeId : item.collectionId);
-        setGhost(item);
+        const st = useStore.getState().collections;
+        if (item.kind === "node") {
+          const cs = selRef.current;
+          if (cs.multi && cs.ids.has(item.nodeId) && cs.ids.size > 1) group = selectedRefs(st, cs.ids);
+          // a row outside the selection moves on its own and becomes the selection, like Finder
+          else only(item.nodeId);
+          const refs = group ?? [{ collectionId: item.collectionId, nodeId: item.nodeId }];
+          blocked = new Set(refs.flatMap((r) => { const n = nodeOf(st, r); return n ? nodeIds(n) : []; }));
+          setDragIds(refs.map((r) => r.nodeId));
+          // the ghost shows the first row in tree order with the count
+          const first = group ? nodeOf(st, group[0]) : null;
+          setGhost(first ? { kind: "node", collectionId: group![0].collectionId, nodeId: first.id, name: first.name, method: first.type === "request" ? first.method : undefined, count: group!.length > 1 ? group!.length : undefined } : item);
+        } else {
+          setDragIds([item.collectionId]);
+          setGhost(item);
+        }
         document.body.classList.add("tree-dragging");
       }
       ghostPos.current = { x: ev.clientX + 14, y: ev.clientY + 10 };
@@ -166,12 +284,18 @@ export function Sidebar({ view, onResizeStart }: { view: SideView; onResizeStart
         if (ev.clientY < r.top + 28) tree.scrollTop -= 10;
         else if (ev.clientY > r.bottom - 28) tree.scrollTop += 10;
       }
-      const next = dropTarget(ev, item);
-      if (!sameDrop(cur, next)) setDrop((cur = next));
+      const next = dropTarget(ev, item, blocked);
+      if (!sameDrop(cur, next)) {
+        setDrop((cur = next));
+        clearTimeout(spring);
+        // hold over a closed folder (or collection) and it opens, so the drag can reach inside it
+        if (next?.where === "inside") spring = setTimeout(() => openCtx.setOpen(next.targetId, true), 600);
+      }
     };
     const up = () => {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
+      clearTimeout(spring);
       if (!active) return;
       // the click that ends a drag must not also open or toggle the row
       const swallow = (ev: MouseEvent) => (ev.stopPropagation(), ev.preventDefault());
@@ -180,9 +304,10 @@ export function Sidebar({ view, onResizeStart }: { view: SideView; onResizeStart
       document.body.classList.remove("tree-dragging");
       if (cur) {
         if (item.kind === "collection") s.moveCollection(item.collectionId, cur.targetId, cur.where === "before" ? "before" : "after");
+        else if (group) s.moveNodes(group, cur.collectionId, cur.targetId, cur.where);
         else s.moveNode(item.collectionId, item.nodeId, cur.collectionId, cur.targetId, cur.where);
       }
-      setDragId(null);
+      setDragIds([]);
       setGhost(null);
       setDrop(null);
     };
@@ -225,7 +350,7 @@ export function Sidebar({ view, onResizeStart }: { view: SideView; onResizeStart
   }
 
   return (
-    <aside className="sidebar" onKeyDown={(e) => navKeys(e, setAll)}>
+    <aside className="sidebar" onKeyDown={(e) => navKeys(e, setAll, selKeys)}>
       {resize}
       <div className="side-head">
         <h2>Collections</h2>
@@ -256,7 +381,7 @@ export function Sidebar({ view, onResizeStart }: { view: SideView; onResizeStart
           <Plus {...ico} />
         </button>
       </div>
-      <div className="tree" ref={treeRef}>
+      <div className={`tree${sel.multi ? " multi" : ""}`} ref={treeRef} onClick={(e) => e.target === e.currentTarget && clear()}>
         {collections.length === 0 ? (
           <div className="empty">
             <strong>No collections yet</strong>
@@ -271,25 +396,28 @@ export function Sidebar({ view, onResizeStart }: { view: SideView; onResizeStart
             </span>
           </div>
         ) : (
-          <DragCtx.Provider value={{ dragId, drop, start: startDrag }}>
-            <OpenCtx.Provider value={openCtx}>
-              {collections.map((c) => (
-                <CollectionView key={c.id} collection={c} filter={f} />
-              ))}
-            </OpenCtx.Provider>
+          <DragCtx.Provider value={{ dragIds, drop, start: startDrag }}>
+            <SelCtx.Provider value={selCtx}>
+              <OpenCtx.Provider value={openCtx}>
+                {collections.map((c) => (
+                  <CollectionView key={c.id} collection={c} filter={f} />
+                ))}
+              </OpenCtx.Provider>
+            </SelCtx.Provider>
           </DragCtx.Provider>
         )}
       </div>
       {ghost && (
         <div
           ref={ghostRef}
-          className="drag-ghost"
+          className={`drag-ghost${ghost.kind === "node" && ghost.count ? " ms-stack" : ""}`}
           aria-hidden="true"
           style={{ transform: `translate(${ghostPos.current.x}px, ${ghostPos.current.y}px) rotate(-1.5deg)` }}
         >
           {ghost.kind === "node" && ghost.method && <span className={`m m-${ghost.method}`}>{methodLabel(ghost.method)}</span>}
           {ghost.kind === "node" && !ghost.method && <Folder {...ico} />}
-          {ghost.name}
+          <span className="ms-name">{ghost.name}</span>
+          {ghost.kind === "node" && ghost.count && <span className="ms-count">{ghost.count}</span>}
         </div>
       )}
     </aside>
@@ -415,7 +543,11 @@ interface RowProps {
 
 function Row({ collectionId, nodeId, name, depth, method, count, open, active, folder, isCollection, onToggle, onClick }: RowProps) {
   const s = useStore.getState(); // actions only; no subscription
-  const { dragId, drop, start } = useContext(DragCtx);
+  const { dragIds, drop, start } = useContext(DragCtx);
+  const selection = useContext(SelCtx);
+  const selected = selection.sel.multi && selection.sel.ids.has(nodeId);
+  // the "…" menu and ⌘D / ⌘⌫ act on the whole selection when this row is part of one
+  const group = selected && selection.sel.ids.size > 1;
   const moreRef = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<MenuState>(false);
   const [editing, setEditing] = useState(false);
@@ -434,6 +566,30 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
       onConfirm: () => s.deleteNode(collectionId, nodeId),
     });
   const addFolder = () => promptNewFolder(collectionId, parentId);
+  const moveTo = () => s.openModal({ kind: "move", items: [{ collectionId, nodeId }] });
+
+  const groupRefs = () => selection.refs();
+  const groupDuplicate = () => groupRefs().forEach((r) => s.duplicateNode(r.collectionId, r.nodeId));
+  const groupRemove = () => {
+    const refs = groupRefs();
+    const st = useStore.getState().collections;
+    const nodes = refs.flatMap((r) => nodeOf(st, r) ?? []);
+    s.openModal({
+      kind: "confirm",
+      title: `Delete ${refs.length} items?`,
+      message: `${rowsSummary(nodes)}. ${nodes.some((n) => n.type === "folder") ? "Everything inside the folders is deleted too. " : ""}This cannot be undone.`,
+      onConfirm: () => {
+        refs.forEach((r) => s.deleteNode(r.collectionId, r.nodeId));
+        selection.clear();
+      },
+    });
+  };
+  const groupItems = (n: number): MenuItem[] => [
+    { label: "Move to…", icon: <FolderInput {...ico} />, run: () => s.openModal({ kind: "move", items: groupRefs() }) },
+    { label: `Duplicate ${n} items`, icon: <CopyPlus {...ico} />, run: groupDuplicate },
+    "sep",
+    { label: `Delete ${n} items`, icon: <Trash2 {...ico} />, run: groupRemove, danger: true },
+  ];
 
   const items: MenuItem[] = [
     ...(container
@@ -455,6 +611,7 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
     ...(container ? (["sep"] as MenuItem[]) : []),
     { label: "Rename", icon: <Pencil {...ico} />, run: rename },
     { label: "Duplicate", icon: <CopyPlus {...ico} />, run: () => s.duplicateNode(collectionId, nodeId) },
+    ...(isCollection ? [] : ([{ label: "Move to…", icon: <FolderInput {...ico} />, run: moveTo }] as MenuItem[])),
     ...(isCollection ? ([{ label: "Export…", icon: <FileOutput {...ico} />, run: () => s.openModal({ kind: "export", collectionId }) }] as MenuItem[]) : []),
     "sep",
     { label: "Delete", icon: <Trash2 {...ico} />, run: remove, danger: true },
@@ -467,8 +624,12 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
 
   return (
     <div
-      className={`row${isCollection ? " collection" : ""}${dragId === nodeId ? " dragging" : ""}${menu ? " menu-open" : ""}${dropHere}`}
-      onContextMenu={openAtPointer(setMenu)}
+      className={`row${isCollection ? " collection" : ""}${selected ? " selected" : ""}${dragIds.includes(nodeId) ? " dragging" : ""}${menu ? " menu-open" : ""}${dropHere}`}
+      onContextMenu={(e) => {
+        // a right-click outside the selection is about that row alone
+        if (!group && !isCollection) selection.only(nodeId);
+        openAtPointer(setMenu)(e);
+      }}
       aria-current={active ? "page" : undefined}
       data-id={nodeId}
       data-col={collectionId}
@@ -479,7 +640,11 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
       <RowMain
         editing={editing}
         aria-expanded={container || expandable ? !!open : undefined}
-        onClick={container ? onToggle : onClick}
+        onClick={(e) => {
+          // WebKit does not focus a clicked button: focus it so Esc, ⌘A and ⇧↑/⇧↓ reach the tree
+          if (selection.click(e, nodeId, !!isCollection)) return e.currentTarget.focus({ preventScroll: true });
+          (container ? onToggle : onClick)?.();
+        }}
         onDoubleClick={rename}
         onKeyDown={(e) => {
           const mod = e.metaKey || e.ctrlKey;
@@ -491,10 +656,12 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
             rename();
           } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d") {
             e.preventDefault();
-            s.duplicateNode(collectionId, nodeId);
+            if (group) groupDuplicate();
+            else s.duplicateNode(collectionId, nodeId);
           } else if (mod && (e.key === "Backspace" || e.key === "Delete")) {
             e.preventDefault();
-            remove();
+            if (group) groupRemove();
+            else remove();
           }
         }}
       >
@@ -534,11 +701,22 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
         aria-label={`More actions for ${name}`}
         aria-haspopup="menu"
         aria-expanded={!!menu}
-        onClick={() => setMenu(!menu)}
+        onClick={() => {
+          if (!group && !isCollection) selection.only(nodeId);
+          setMenu(!menu);
+        }}
       >
         <Ellipsis {...ico} />
       </button>
-      {menu && <RowMenu anchor={moreRef} label={`${name} actions`} items={items} onClose={() => setMenu(false)} at={menu} />}
+      {menu && (
+        <RowMenu
+          anchor={moreRef}
+          label={group ? `Actions for ${selection.sel.ids.size} selected rows` : `${name} actions`}
+          items={group ? groupItems(selection.refs().length) : items}
+          onClose={() => setMenu(false)}
+          at={menu}
+        />
+      )}
     </div>
   );
 }

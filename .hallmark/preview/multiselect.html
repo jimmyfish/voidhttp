@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>voidHTTP multi-select preview</title>
+<meta name="description" content="Design preview of selecting several sidebar rows and dragging them together, before it is applied to the app.">
+<link rel="stylesheet" href="./app.css">
+<link rel="stylesheet" href="./preview.css">
+<link rel="stylesheet" href="./multiselect.css">
+</head>
+<body>
+<!-- icons: Lucide v0.460.0 (ISC) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-braces" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><svg class="lucide lucide-folder" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><svg class="lucide lucide-history" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></symbol>
+  <symbol id="i-house" viewBox="0 0 24 24"><svg class="lucide lucide-house" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><svg class="lucide lucide-import" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12 3v12" /> <path d="m8 11 4 4 4-4" /> <path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4" /></symbol>
+<symbol id="i-landmark" viewBox="0 0 24 24"><path d="M10 18v-7"/><path d="M11.12 2.198a2 2 0 0 1 1.76.006l7.866 3.847c.476.233.31.949-.22.949H3.474c-.53 0-.695-.716-.22-.949z"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M3 22h18"/><path d="M6 18v-7"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><svg class="lucide lucide-layers" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /> <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /> <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" /></symbol>
+  <symbol id="i-panel-left-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><svg class="lucide lucide-plus" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M5 12h14" /> <path d="M12 5v14" /></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><svg class="lucide lucide-search" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="11" cy="11" r="8" /> <path d="m21 21-4.3-4.3" /></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><svg class="lucide lucide-settings" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /> <circle cx="12" cy="12" r="3" /></symbol>
+  <symbol id="i-trash-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-copy-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="15" x2="15" y1="12" y2="18"/><line x1="12" x2="18" y1="15" y2="15"/><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-folder-plus" viewBox="0 0 24 24"><svg class="lucide lucide-folder-plus" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12 10v6" /> <path d="M9 13h6" /> <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></symbol>
+  <symbol id="i-file-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 18v-6"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><svg class="lucide lucide-pencil" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></symbol>
+  <symbol id="i-chevrons-down-up" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/></g></symbol>
+  <symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><svg class="lucide lucide-sliders-horizontal" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <line x1="21" x2="14" y1="4" y2="4" /> <line x1="10" x2="3" y1="4" y2="4" /> <line x1="21" x2="12" y1="12" y2="12" /> <line x1="8" x2="3" y1="12" y2="12" /> <line x1="21" x2="16" y1="20" y2="20" /> <line x1="12" x2="3" y1="20" y2="20" /> <line x1="14" x2="14" y1="2" y2="6" /> <line x1="8" x2="8" y1="10" y2="14" /> <line x1="16" x2="16" y1="18" y2="22" /></symbol>
+</svg>
+
+<header class="pv-bar">
+  <nav class="pv-screens" aria-label="Preview screens">
+    <a class="btn btn--quiet" href="./index.html" style="min-height:var(--control)">← Base preview</a>
+    <button type="button" data-screen="try" aria-pressed="true">Try it</button>
+    <button type="button" data-screen="selected" aria-pressed="false">3 selected</button>
+    <button type="button" data-screen="drag" aria-pressed="false">Dragging 3</button>
+    <button type="button" data-screen="moved" aria-pressed="false">Dropped</button>
+    <button type="button" data-screen="menu" aria-pressed="false">Right-click</button>
+    <button type="button" data-screen="confirm" aria-pressed="false">Delete 3</button>
+  </nav>
+  <div class="pv-theme" role="group" aria-label="Theme">
+    <button type="button" data-theme-set="light" aria-pressed="true">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<div class="pv-stage">
+<div class="app">
+  <div class="app-strip" data-tauri-drag-region>
+    <nav class="ptabs" aria-label="Projects">
+      <button type="button" class="ptab"><svg aria-hidden="true" class="ico"><use href="#i-house"/></svg>Home</button>
+      <span class="ptab-sep" aria-hidden="true"></span>
+      <div class="ptab ptab--project" aria-current="page">
+        <button type="button" class="ptab-main"><span class="proj-tile proj-tile--sm" style="--fg: var(--proj-1-fg); --bg: var(--proj-1-bg)"><svg aria-hidden="true" class="ico"><use href="#i-landmark"/></svg></span>Demo project</button>
+        <button type="button" class="icon-btn ptab-close" aria-label="Close Demo project"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button>
+      </div>
+    </nav>
+    <button type="button" class="icon-btn strip-settings" title="Settings  ⌘," aria-label="Settings"><svg aria-hidden="true" class="ico"><use href="#i-settings"/></svg></button>
+  </div>
+  <nav class="rail" aria-label="Sections">
+    <div class="rail-mark" aria-hidden="true">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke-width="2" style="stroke: var(--color-accent)"/><circle cx="8" cy="8" r="2.25" fill="none" stroke-width="1.5" style="stroke: var(--color-ok)"/></svg>
+    </div>
+    <button type="button" class="rail-item" aria-label="Collections" title="Collections" aria-current="page"><svg aria-hidden="true" class="ico ico-lg"><use href="#i-layers"/></svg></button>
+    <button type="button" class="rail-item" aria-label="History" title="History"><svg aria-hidden="true" class="ico ico-lg"><use href="#i-history"/></svg></button>
+    <button type="button" class="rail-item" aria-label="Variables" title="Variables"><svg aria-hidden="true" class="ico ico-lg"><use href="#i-braces"/></svg></button>
+  </nav>
+
+  <div class="panel">
+    <aside class="sidebar">
+      <div class="side-resize" role="separator" aria-orientation="vertical" aria-label="Resize sidebar"></div>
+      <div class="side-head">
+        <h2>Collections</h2>
+        <button type="button" class="icon-btn" title="Collapse all" aria-label="Collapse all"><svg aria-hidden="true" class="ico"><use href="#i-chevrons-down-up"/></svg></button>
+      </div>
+      <div class="side-tools">
+        <div class="search"><svg aria-hidden="true" class="ico"><use href="#i-search"/></svg><input class="field" placeholder="Search" aria-label="Search collections"></div>
+        <button type="button" class="icon-btn icon-btn--outline" title="Import" aria-label="Import"><svg aria-hidden="true" class="ico"><use href="#i-import"/></svg></button>
+        <button type="button" class="icon-btn icon-btn--filled" title="New collection" aria-label="New collection"><svg aria-hidden="true" class="ico"><use href="#i-plus"/></svg></button>
+      </div>
+      <div class="tree" role="tree" aria-multiselectable="true" aria-label="Collections" data-tree></div>
+    </aside>
+
+    <main class="work">
+      <div class="tabsbar">
+        <button type="button" class="icon-btn side-toggle" aria-label="Hide sidebar" title="Hide sidebar  ⌘\"><svg aria-hidden="true" class="ico"><use href="#i-panel-left-close"/></svg></button>
+        <div class="tabs"></div>
+      </div>
+      <div class="empty">
+        <strong>Select several rows, drag them together</strong>
+        <span>⌘-click adds or removes a row. ⇧-click selects a range. ⇧↑ / ⇧↓ extend from the keyboard, ⌘A selects every row.</span>
+        <span>Drag any selected row to move the whole selection: between rows, into a folder, or into another collection. Hold over a closed folder to open it.</span>
+        <span>Right-click the selection for Duplicate / Delete. Esc or a plain click clears it.</span>
+      </div>
+    </main>
+  </div>
+</div>
+</div>
+
+<div class="menu ms-menu" role="menu" hidden data-menu></div>
+<div data-dialog></div>
+
+<script>
+  const ico = (id, cls = "") => `<svg aria-hidden="true" class="ico ${cls}"><use href="#i-${id}"/></svg>`;
+  const LABEL = { DELETE: "DEL" };
+  const lbl = (m) => LABEL[m] ?? m;
+  let uid = 0;
+  const R = (method, name) => ({ id: `n${++uid}`, type: "request", method, name });
+  const F = (name, children, open = false) => ({ id: `n${++uid}`, type: "folder", name, children, open });
+  const C = (name, children, open = true) => ({ id: `n${++uid}`, type: "collection", name, children, open });
+  const seed = () => {
+    uid = 0;
+    return [
+      C("trx-service", [
+        F("Customers", [R("GET", "List customers"), R("GET", "Get a customer"), R("PATCH", "Update customer"), R("DELETE", "Delete customer")], true),
+        F("Invoices", [R("GET", "List invoices"), R("POST", "Create invoice")]),
+        R("POST", "Create customer"),
+        R("POST", "Create refund"),
+        R("GET", "Get refund"),
+        R("GET", "Health check"),
+      ]),
+      C("Centralized Login", [R("POST", "Login"), R("POST", "Refresh token"), R("POST", "Logout")], false),
+      C("notification-service", [R("POST", "Send email"), R("POST", "Send SMS")], false),
+    ];
+  };
+
+  let cols = seed();
+  let sel = new Set(), anchor = null, active = null;
+  let drag = null; // { ids: [...] } while dragging
+  let drop = null; // { target, where }
+  let ghost = null; // { x, y }
+  const tree = document.querySelector("[data-tree]");
+  const menu = document.querySelector("[data-menu]");
+  const dlg = document.querySelector("[data-dialog]");
+
+  // ---- tree helpers ----
+  const walk = (nodes, fn, parent = null, depth = 0) => nodes.forEach((n) => { fn(n, parent, depth); if (n.children) walk(n.children, fn, n, depth + 1); });
+  const find = (id) => { let hit = null; walk(cols, (n, p) => { if (n.id === id) hit = { n, p }; }); return hit; };
+  const holds = (n, id) => !!n.children && n.children.some((c) => c.id === id || holds(c, id));
+  /** Visible rows in screen order. */
+  const visible = () => { const out = []; const go = (nodes, d) => nodes.forEach((n) => { out.push({ n, d }); if (n.children && n.open) go(n.children, d + 1); }); go(cols, 0); return out; };
+  /** The selection as it would move: tree order, and a row inside a selected folder goes with its folder. */
+  const topLevel = (ids) => { const out = []; walk(cols, (n) => { if (ids.has(n.id) && ![...ids].some((o) => o !== n.id && find(o) && holds(find(o).n, n.id))) out.push(n); }); return out; };
+
+  function render() {
+    tree.innerHTML = visible().map(({ n, d }) => {
+      const container = n.type !== "request";
+      const indent = n.type === "collection" ? 0 : d * 16 + (container ? 0 : 24);
+      const cls = ["row", n.type === "collection" && "collection", drag?.ids.includes(n.id) && "dragging", drop?.target === n.id && `drop-${drop.where}`].filter(Boolean).join(" ");
+      const count = container ? `<span class="count">(${countReq(n)})</span>` : "";
+      return `<div class="${cls}" role="treeitem" data-id="${n.id}" data-kind="${n.type}" style="--indent:${indent}px"${sel.has(n.id) ? ` aria-selected="true"` : ""}${active === n.id ? ` aria-current="page"` : ""}>` +
+        `<button type="button" class="row-main"${container ? ` aria-expanded="${!!n.open}"` : ""}>` +
+        (container ? ico(n.open ? "chevron-down" : "chevron-right", "caret") : "") +
+        (n.type === "folder" ? ico("folder", "folder") : "") +
+        (n.method ? `<span class="m m-${n.method}">${lbl(n.method)}</span>` : "") +
+        `<span class="name">${n.name}</span>${count}</button>` +
+        `<button type="button" class="icon-btn row-more" aria-label="More actions for ${n.name}" title="More actions">${ico("ellipsis")}</button></div>`;
+    }).join("");
+    let g = document.querySelector(".drag-ghost");
+    if (drag && ghost) {
+      if (!g) { g = document.createElement("div"); g.className = "drag-ghost"; g.setAttribute("aria-hidden", "true"); document.body.append(g); }
+      const first = find(drag.ids[0]).n;
+      g.classList.toggle("ms-stack", drag.ids.length > 1);
+      g.innerHTML = (first.method ? `<span class="m m-${first.method}">${lbl(first.method)}</span>` : ico("folder")) + `<span class="ms-name">${first.name}</span>` + (drag.ids.length > 1 ? `<span class="ms-count">${drag.ids.length}</span>` : "");
+      g.style.transform = `translate(${ghost.x}px, ${ghost.y}px) rotate(-1.5deg)`;
+    } else g?.remove();
+  }
+  const countReq = (n) => (n.children ?? []).reduce((a, c) => a + (c.type === "request" ? 1 : countReq(c)), 0);
+  const rowOf = (id) => tree.querySelector(`.row[data-id="${id}"] > .row-main`);
+  const focusRow = (id) => requestAnimationFrame(() => rowOf(id)?.focus());
+
+  // ---- selection ----
+  const selectable = (id) => find(id)?.n.type !== "collection";
+  function clickRow(id, e) {
+    const n = find(id).n;
+    if ((e.metaKey || e.ctrlKey) && selectable(id)) {
+      // ⌘-click: add or remove, nothing opens
+      sel.has(id) ? sel.delete(id) : sel.add(id);
+      anchor = id;
+    } else if (e.shiftKey && anchor && selectable(id)) {
+      const rows = visible().map((r) => r.n.id);
+      const [a, b] = [rows.indexOf(anchor), rows.indexOf(id)].sort((x, y) => x - y);
+      sel = new Set(rows.slice(a, b + 1).filter(selectable));
+    } else {
+      sel = selectable(id) ? new Set([id]) : new Set();
+      anchor = id;
+      if (n.type === "request") active = id; else n.open = !n.open;
+    }
+    render(); focusRow(id);
+  }
+
+  // ---- drag ----
+  function dropAt(x, y) {
+    const el = document.elementFromPoint(x, y)?.closest(".tree .row[data-id]");
+    if (!el) return null;
+    const id = el.dataset.id, kind = el.dataset.kind, n = find(id).n;
+    const r = el.getBoundingClientRect(), f = (y - r.top) / r.height;
+    if (drag.ids.includes(id)) return null;
+    // nothing lands inside a folder that is itself being moved
+    if (drag.ids.some((d) => holds(find(d).n, id))) return null;
+    if (drag.collection) return kind === "collection" ? { target: id, where: f < 0.5 ? "before" : "after" } : null;
+    if (kind === "collection") return { target: id, where: "inside" };
+    if (kind === "folder") return { target: id, where: f < 0.25 ? "before" : f > 0.75 ? "after" : "inside" };
+    return { target: id, where: f < 0.5 ? "before" : "after" };
+  }
+  function applyDrop() {
+    if (!drop) return;
+    if (drag.collection) {
+      const c = cols.find((x) => x.id === drag.ids[0]);
+      cols = cols.filter((x) => x !== c);
+      const i = cols.findIndex((x) => x.id === drop.target);
+      cols.splice(drop.where === "before" ? i : i + 1, 0, c);
+      return;
+    }
+    const moving = topLevel(new Set(drag.ids));
+    for (const m of moving) { const { p } = find(m.id); p.children = p.children.filter((c) => c !== m); }
+    const t = find(drop.target);
+    if (drop.where === "inside") t.n.children.push(...moving);
+    else { const arr = t.p ? t.p.children : cols; const i = arr.indexOf(t.n); arr.splice(drop.where === "before" ? i : i + 1, 0, ...moving); }
+  }
+  let spring = null;
+  tree.addEventListener("mousedown", (e) => {
+    const row = e.target.closest(".row[data-id]");
+    if (!row || e.button !== 0 || e.target.closest(".row-more")) return;
+    const id = row.dataset.id, x0 = e.clientX, y0 = e.clientY;
+    let started = false;
+    const move = (ev) => {
+      if (!started) {
+        if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 5) return;
+        started = true;
+        if (!selectable(id)) drag = { ids: [id], collection: true };
+        else {
+          // dragging an unselected row takes just that row (and selects it), like Finder
+          if (!sel.has(id)) { sel = new Set([id]); anchor = id; }
+          drag = { ids: topLevel(sel).map((n) => n.id) };
+        }
+        document.body.classList.add("tree-dragging");
+      }
+      ghost = { x: ev.clientX + 14, y: ev.clientY + 10 };
+      const next = dropAt(ev.clientX, ev.clientY);
+      if (JSON.stringify(next) !== JSON.stringify(drop)) {
+        drop = next; clearTimeout(spring);
+        const t = drop?.where === "inside" && find(drop.target).n;
+        // hold over a closed folder: it opens
+        if (t && !t.open) spring = setTimeout(() => { t.open = true; render(); }, 600);
+      }
+      render();
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up);
+      clearTimeout(spring);
+      document.body.classList.remove("tree-dragging");
+      if (started) {
+        applyDrop();
+        drag = null; drop = null; ghost = null; render();
+      } else clickRow(id, e);
+    };
+    window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
+  });
+  tree.addEventListener("click", (e) => {
+    if (e.target.closest(".row-more")) openMenu(e.target.closest(".row").dataset.id, e.target.getBoundingClientRect());
+    else if (!e.target.closest(".row")) { sel.clear(); render(); }
+  });
+
+  // ---- keys ----
+  tree.addEventListener("keydown", (e) => {
+    const id = e.target.closest(".row")?.dataset.id;
+    if (!id) return;
+    const rows = visible().map((r) => r.n.id), i = rows.indexOf(id);
+    const mod = e.metaKey || e.ctrlKey;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = rows[i + (e.key === "ArrowDown" ? 1 : -1)];
+      if (!next) return;
+      if (e.shiftKey) {
+        if (!anchor) anchor = id;
+        const [a, b] = [rows.indexOf(anchor), rows.indexOf(next)].sort((x, y) => x - y);
+        sel = new Set(rows.slice(a, b + 1).filter(selectable)); render();
+      }
+      focusRow(next);
+    } else if (mod && e.key.toLowerCase() === "a") {
+      e.preventDefault(); sel = new Set(rows.filter(selectable)); render(); focusRow(id);
+    } else if (e.key === "Escape" && sel.size) {
+      sel.clear(); render(); focusRow(id);
+    } else if (mod && (e.key === "Backspace" || e.key === "Delete") && sel.size > 1) {
+      e.preventDefault(); confirmDelete();
+    }
+  });
+
+  // ---- right-click ----
+  function openMenu(id, at) {
+    if (!sel.has(id)) { sel = selectable(id) ? new Set([id]) : new Set(); anchor = id; render(); }
+    const many = sel.size > 1;
+    const n = find(id).n;
+    const items = many
+      ? `<div class="ms-head">${summary()}</div>` +
+        `<button type="button" role="menuitem" data-act="dup">${ico("copy-plus")}Duplicate ${sel.size} items</button><hr>` +
+        `<button type="button" role="menuitem" class="danger" data-act="del">${ico("trash-2")}Delete ${sel.size} items</button>`
+      : (n.type !== "request" ? `<button type="button" role="menuitem">${ico("file-plus")}Add request</button><button type="button" role="menuitem">${ico("folder-plus")}Add folder</button><hr>` : "") +
+        `<button type="button" role="menuitem">${ico("pencil")}Rename</button><button type="button" role="menuitem">${ico("copy-plus")}Duplicate</button><hr>` +
+        `<button type="button" role="menuitem" class="danger">${ico("trash-2")}Delete</button>`;
+    menu.innerHTML = items;
+    menu.hidden = false;
+    menu.style.transform = `translate(${Math.min(at.left ?? at.x, innerWidth - 220)}px, ${(at.bottom ?? at.y) + 4}px)`;
+    menu.querySelector("[data-act=del]")?.addEventListener("click", () => { closeMenu(); confirmDelete(); });
+    menu.querySelector("[data-act=dup]")?.addEventListener("click", () => { closeMenu(); duplicate(); });
+  }
+  const closeMenu = () => { menu.hidden = true; };
+  tree.addEventListener("contextmenu", (e) => {
+    const row = e.target.closest(".row[data-id]");
+    if (!row) return;
+    e.preventDefault(); openMenu(row.dataset.id, { x: e.clientX, y: e.clientY });
+  });
+  document.addEventListener("mousedown", (e) => { if (!menu.hidden && !e.target.closest(".ms-menu")) closeMenu(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeMenu(); dlg.innerHTML = ""; } });
+
+  /** "2 requests, 1 folder" */
+  function summary() {
+    const ns = [...sel].map((id) => find(id).n);
+    const r = ns.filter((n) => n.type === "request").length, f = ns.length - r;
+    return [r && `${r} request${r > 1 ? "s" : ""}`, f && `${f} folder${f > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+  }
+  function duplicate() {
+    const copies = new Set();
+    for (const m of topLevel(sel)) {
+      const { p } = find(m.id); const arr = p.children;
+      const c = structuredClone(m); walk([c], (x) => (x.id = `n${++uid}`)); c.name += " copy";
+      arr.splice(arr.indexOf(m) + 1, 0, c); copies.add(c.id);
+    }
+    sel = copies; render();
+  }
+  function confirmDelete() {
+    const folders = [...sel].some((id) => find(id).n.type === "folder");
+    dlg.innerHTML = `<div class="backdrop"><div class="dialog" role="dialog" aria-modal="true" aria-label="Delete ${sel.size} items?">
+      <h3>Delete ${sel.size} items?</h3>
+      <p>${summary()}. ${folders ? "Everything inside the folders is deleted too. " : ""}This cannot be undone.</p>
+      <footer><button type="button" class="btn" data-no>Cancel</button><button type="button" class="btn btn--danger" data-yes>Delete</button></footer></div></div>`;
+    dlg.querySelector("[data-no]").onclick = () => (dlg.innerHTML = "");
+    dlg.querySelector("[data-yes]").onclick = () => {
+      for (const m of topLevel(sel)) { const { p } = find(m.id); p.children = p.children.filter((c) => c !== m); }
+      sel.clear(); dlg.innerHTML = ""; render();
+    };
+    dlg.querySelector("[data-yes]").focus();
+  }
+
+  // ---- preview screens ----
+  const byName = (name) => { let id; walk(cols, (n) => { if (n.name === name) id = n.id; }); return id; };
+  const pick = (...names) => { sel = new Set(names.map(byName)); anchor = byName(names[0]); };
+  const screens = {
+    try: () => {},
+    selected: () => pick("Create customer", "Create refund", "Get refund"),
+    drag: () => {
+      pick("Create customer", "Create refund", "Get refund");
+      drag = { ids: [...sel] }; drop = { target: byName("Customers"), where: "inside" };
+      render();
+      const r = rowOf(drop.target).getBoundingClientRect();
+      ghost = { x: r.left + 120, y: r.top + 18 };
+    },
+    moved: () => {
+      pick("Create customer", "Create refund", "Get refund");
+      drag = { ids: [...sel] }; drop = { target: byName("Customers"), where: "inside" };
+      applyDrop(); drag = null; drop = null;
+    },
+    menu: () => {
+      pick("Create customer", "Create refund", "Customers");
+      render();
+      const r = rowOf(byName("Create refund")).getBoundingClientRect();
+      openMenu(byName("Create refund"), { x: r.left + 90, y: r.top + 14 });
+    },
+    confirm: () => { pick("Create customer", "Create refund", "Customers"); render(); confirmDelete(); },
+  };
+  const setScreen = (s) => {
+    cols = seed(); sel = new Set(); anchor = null; active = byName("Create customer"); drag = drop = ghost = null;
+    closeMenu(); dlg.innerHTML = "";
+    screens[s](); render();
+    document.querySelectorAll("[data-screen]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.screen === s)));
+    history.replaceState(null, "", `#${s}`);
+  };
+  document.querySelectorAll("[data-screen]").forEach((b) => b.addEventListener("click", () => setScreen(b.dataset.screen)));
+  const setTheme = (t) => {
+    document.documentElement.dataset.theme = t;
+    document.querySelectorAll("[data-theme-set]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.themeSet === t)));
+  };
+  document.querySelectorAll("[data-theme-set]").forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.themeSet)));
+  setTheme(new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light");
+  setScreen(location.hash.slice(1) in screens ? location.hash.slice(1) : "try");
+</script>
+</body>
+</html>

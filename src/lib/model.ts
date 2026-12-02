@@ -249,6 +249,13 @@ export function pathTo(nodes: TreeNode[], id: string, trail: string[] = []): str
   return null;
 }
 
+/** "2 requests, 1 folder": what a multi-select holds. */
+export function rowsSummary(nodes: TreeNode[]): string {
+  const r = nodes.filter((n) => n.type === "request").length;
+  const f = nodes.length - r;
+  return [r && `${r} request${r > 1 ? "s" : ""}`, f && `${f} folder${f > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+}
+
 /** Requests below a node, recursively (the count shown beside folders). */
 export function countRequests(nodes: TreeNode[]): number {
   return nodes.reduce((n, c) => n + (c.type === "request" ? 1 : countRequests(c.children)), 0);

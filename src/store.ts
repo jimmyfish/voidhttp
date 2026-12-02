@@ -19,6 +19,7 @@ import type {
   SavedRef,
   Settings,
   SettingsRef,
+  Tab,
   TreeNode,
   WsResult,
 } from "./types";
@@ -89,6 +90,8 @@ export type Modal =
   | { kind: "import"; source?: Source }
   /** export a collection to a file */
   | { kind: "export"; collectionId: string }
+  /** sidebar "Move to…": pick a collection or folder for one or more rows */
+  | { kind: "move"; items: SavedRef[] }
   /** save a response (or an ended gRPC call) as an example; target is the request it goes under when known */
   | { kind: "example"; request: RequestDef; response: HttpResponse | GrpcResult; target?: SavedRef };
 
@@ -265,6 +268,9 @@ export interface State extends ProjectData {
   deleteNode(collectionId: string, nodeId: string): void;
   /** Drag and drop in the tree. targetId is a node, or a collection id with "inside" for its root. */
   moveNode(fromCollectionId: string, nodeId: string, toCollectionId: string, targetId: string, where: DropWhere): void;
+  /** Several rows at once (a multi-select drag, or Move to…): they keep their order, a row inside a moved folder goes with it.
+   * The toast offers Undo. */
+  moveNodes(items: SavedRef[], toCollectionId: string, targetId: string, where: DropWhere): void;
   moveCollection(collectionId: string, targetCollectionId: string, where: "before" | "after"): void;
   /** Copy a node (or a whole collection when nodeId is the collection id) right after the original. */
   duplicateNode(collectionId: string, nodeId: string): void;
@@ -281,6 +287,20 @@ export interface State extends ProjectData {
   setActiveEnvironment(id: string | null): void;
   setSettings(s: Partial<Settings>): void;
   clearHistory(): void;
+}
+
+/** Open tabs of moved rows follow them: `colOf` gives a moved id's new collection (undefined = did not move). */
+function followTabs(tabs: Tab[], colOf: (nodeId: string) => string | undefined): Tab[] {
+  return tabs.map((t) => {
+    if (t.kind === "settings") {
+      const c = t.settings.folderId && colOf(t.settings.folderId);
+      return c ? { ...t, settings: { ...t.settings, collectionId: c } } : t;
+    }
+    const saved = t.savedRef && colOf(t.savedRef.nodeId);
+    if (saved) return { ...t, savedRef: { ...t.savedRef!, collectionId: saved } };
+    const ex = t.example && colOf(t.example.nodeId);
+    return ex ? { ...t, example: { ...t.example!, collectionId: ex } } : t;
+  });
 }
 
 function mapExamples(collections: Collection[], ref: ExampleRef, fn: (list: Example[]) => Example[]): Collection[] {
@@ -766,20 +786,49 @@ export const useStore = create<State>((set, get) => {
           c.id === toId ? { ...c, children: placed! } : c.id === fromId ? { ...c, children: removeFromTree(c.children, nodeId) } : c,
         ),
         // open tabs follow their request into the other collection
-        tabs:
-          fromId === toId
-            ? s.tabs
-            : s.tabs.map((t) =>
-                t.kind === "settings"
-                  ? t.settings.folderId && moved.has(t.settings.folderId)
-                    ? { ...t, settings: { ...t.settings, collectionId: toId } }
-                    : t
-                  : t.savedRef && moved.has(t.savedRef.nodeId)
-                    ? { ...t, savedRef: { ...t.savedRef, collectionId: toId } }
-                    : t.example && moved.has(t.example.nodeId)
-                      ? { ...t, example: { ...t.example, collectionId: toId } }
-                      : t,
-              ),
+        tabs: fromId === toId ? s.tabs : followTabs(s.tabs, (id) => (moved.has(id) ? toId : undefined)),
+      });
+    },
+
+    moveNodes(items, toId, targetId, where) {
+      const s = get();
+      const dest = s.collections.find((c) => c.id === toId);
+      if (!dest) return;
+      const found = items.flatMap((ref) => {
+        const c = s.collections.find((x) => x.id === ref.collectionId);
+        const node = c && findNode(c.children, ref.nodeId);
+        return node ? [{ from: ref.collectionId, node }] : [];
+      });
+      // a row inside a folder that also moves goes with its folder, not on its own
+      const moving = found.filter((a) => !found.some((b) => b !== a && b.node.type === "folder" && findNode(b.node.children, a.node.id)));
+      // nothing lands on itself or inside a folder that is moving
+      if (!moving.length || moving.some((m) => m.node.id === targetId || (m.node.type === "folder" && findNode(m.node.children, targetId)))) return;
+      const out = (c: Collection) => moving.reduce((kids, m) => (m.from === c.id ? removeFromTree(kids, m.node.id) : kids), c.children);
+      let kids = out(dest);
+      let anchor = targetId;
+      for (const m of moving) {
+        const placed = anchor === toId ? [...kids, m.node] : placeNode(kids, anchor, where, m.node);
+        if (!placed) return;
+        kids = placed;
+        // each next row goes after the one just placed, so they keep their order
+        if (where === "after") anchor = m.node.id;
+      }
+      const collections = s.collections.map((c) => (c.id === toId ? { ...c, children: kids } : moving.some((m) => m.from === c.id) ? { ...c, children: out(c) } : c));
+      // where each moved id lived before, for the open tabs and for Undo
+      const home = new Map(moving.flatMap((m) => nodeIds(m.node).map((id) => [id, m.from] as const)));
+      set({ collections, tabs: followTabs(s.tabs, (id) => (home.has(id) ? toId : undefined)) });
+
+      const into = where === "inside" ? (targetId === toId ? dest.name : findNode(dest.children, targetId)?.name) : pathTo(dest.children, targetId)?.slice(-1)[0];
+      const what = moving.length === 1 ? `“${moving[0].node.name}”` : `${moving.length} items`;
+      const after = get().collections;
+      get().notify(`Moved ${what} to ${into ?? dest.name}`, {
+        label: "Undo",
+        run: () => {
+          const st = get();
+          // Undo puts back the whole tree as it was: only safe while nothing else has changed it
+          if (st.collections !== after) return st.notify("Cannot undo: the collections changed since the move");
+          set({ collections: s.collections, tabs: followTabs(st.tabs, (id) => home.get(id)), toast: null, toastAction: null });
+        },
       });
     },
 

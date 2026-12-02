@@ -2,6 +2,17 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Select several rows in the sidebar.** ⌘-click adds or removes a request or folder, ⇧-click selects a range, ⇧↑ / ⇧↓ grow the selection from the keyboard, ⌘A selects every row shown and Esc clears it. Selected rows are tinted, and rows side by side join into one block. Dragging any selected row moves the whole selection, in its order, between rows, into a folder or into another collection; a row inside a selected folder goes with its folder. Hold a drag over a closed folder and it opens. After a move a toast says where the rows went and offers Undo. Right-clicking the selection (or its "…" button) offers Move to…, Duplicate and Delete for all of it, and ⌘D / ⌘⌫ do the same. Collections still move one at a time.
+- **Move to….** The "…" menu of a request or folder has Move to…, which picks a collection or folder from a list instead of dragging.
+
+### Changed
+
+- **Under the hood.** A strict review pass restructured the code without changing what the app does. The app state (`src/store.ts`) and the data model (`src/types.ts`) are split into smaller modules under `src/store/` and `src/types/`. The biggest components (Settings, Variables, the import and export dialogs, the request and response panes) are broken into their own files. The live responses (gRPC streams, WebSocket, Socket.IO, GraphQL subscriptions, Kafka, MQTT, Pub/Sub) build on one shared set of stream parts. Import and export share one place for blanking secrets and building files, and the Bruno reader and writer are split by job. On the Rust side, Digest, NTLM and AWS Signature hang off one auth type the HTTP engine asks, and the import and export file commands share one set of read and write helpers. Saved data and settings stay as they were.
+
 ## [0.1.10] - 2026-12-01
 
 ### Added

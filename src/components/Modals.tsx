@@ -4,14 +4,15 @@ import { VariablesModal } from "./VariablesModal";
 import { Fragment, useEffect, useId, useState } from "react";
 import { Select } from "./Select";
 import { useStore, type PromptPlace } from "../store";
-import { listFolders, methodLabel } from "../lib/model";
+import type { SavedRef } from "../types";
+import { findNode, listFolders, methodLabel, rowsSummary } from "../lib/model";
 import { requestTab } from "../lib/tabs";
 import { ExampleModal } from "./ExampleModal";
 import { CodeModal } from "./CodeModal";
 import { ImportModal } from "./ImportModal";
 import { ExportModal } from "./ExportModal";
 import { SettingsModal } from "./SettingsModal";
-import { BookmarkPlus, Check, ChevronDown, ChevronRight, CircleAlert, Folder, FolderPlus, HistoryIcon, LibraryBig, Plus, Trash2, ico } from "./Icon";
+import { BookmarkPlus, Check, ChevronDown, ChevronRight, CircleAlert, Folder, FolderInput, FolderPlus, HistoryIcon, LibraryBig, Plus, Trash2, ico } from "./Icon";
 import { AboutModal } from "./AboutModal";
 import { QuickOpen } from "./QuickOpen";
 import { PROJECT_COLORS, PROJECT_ICONS, ProjectTile, tileStyle } from "./ProjectIcon";
@@ -64,6 +65,8 @@ export function Modals() {
       return <ExampleModal request={modal.request} response={modal.response} target={modal.target} onClose={close} />;
     case "code":
       return <CodeModal tabId={modal.tabId} onClose={close} />;
+    case "move":
+      return <MoveModal items={modal.items} onClose={close} />;
   }
 }
 
@@ -272,6 +275,73 @@ function SaveModal({ tabId, onClose }: { tabId: string; onClose: () => void }) {
         <button type="button" className="btn btn--primary" onClick={submit}>
           <Check {...ico} />
           Save
+        </button>
+      </footer>
+    </Shell>
+  );
+}
+
+/** Sidebar "Move to…": one or more rows go to the end of a collection or folder picked from a list. */
+function MoveModal({ items, onClose }: { items: SavedRef[]; onClose: () => void }) {
+  const s = useStore.getState();
+  const nodes = items.flatMap((r) => {
+    const n = findNode(s.collections.find((c) => c.id === r.collectionId)?.children ?? [], r.nodeId);
+    return n ? [n] : [];
+  });
+  // a folder cannot go into itself or a folder inside it
+  const blocked = (id: string) => nodes.some((n) => n.id === id || (n.type === "folder" && !!findNode(n.children, id)));
+  const [target, setTarget] = useState(() => (s.collections[0] ? `${s.collections[0].id}|` : ""));
+  const one = nodes.length === 1 ? nodes[0] : null;
+
+  const submit = () => {
+    const [collectionId, folderId] = target.split("|");
+    if (!collectionId) return;
+    s.moveNodes(items, collectionId, folderId || collectionId, "inside");
+    onClose();
+  };
+
+  return (
+    <Shell
+      title={one ? "Move" : `Move ${nodes.length} items`}
+      tone="create"
+      icon={<FolderInput {...ico} />}
+      sub={
+        one ? (
+          <>
+            {one.type === "request" ? <span className={`m m-${one.method}`}>{methodLabel(one.method)}</span> : <Folder {...ico} />}
+            <b>{one.name}</b>
+          </>
+        ) : (
+          rowsSummary(nodes)
+        )
+      }
+      onClose={onClose}
+    >
+      <div className="sh-body">
+        <label>
+          Move to
+          <Select className="field" autoFocus value={target} onChange={(e) => setTarget(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()}>
+            {s.collections.map((c) => [
+              <option key={c.id} value={`${c.id}|`}>
+                {c.name}
+              </option>,
+              ...listFolders(c.children).map(({ folder, depth }) => (
+                <option key={folder.id} value={`${c.id}|${folder.id}`} disabled={blocked(folder.id)}>
+                  {"  ".repeat(depth + 1)}
+                  {folder.name}
+                </option>
+              )),
+            ])}
+          </Select>
+        </label>
+      </div>
+      <footer className="sh-foot">
+        <button type="button" className="btn btn--quiet" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="btn btn--primary" onClick={submit}>
+          <FolderInput {...ico} />
+          Move
         </button>
       </footer>
     </Shell>

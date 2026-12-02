@@ -4,6 +4,14 @@
 .side-tools { display: flex; gap: var(--space-xs); padding: var(--space-2xs) var(--space-md) var(--space-xs); }
 .tree { flex: 1; overflow: auto; padding: 0 var(--space-xs) var(--space-md); }
 .row.dragging { opacity: 0.4; }
+/* multi-select: tinted rows; .tree raises them over the shared .row:hover and .row[aria-current] in styles.css */
+.tree .row.selected { background: var(--color-accent-soft); }
+.tree .row.selected:hover { background: color-mix(in srgb, var(--color-accent) 12%, var(--color-accent-soft)); }
+/* neighbouring selected rows join into one block */
+.tree .row.selected:has(+ .row.selected) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.tree .row.selected + .row.selected { border-top-left-radius: 0; border-top-right-radius: 0; }
+/* the open tab's request inside a selection keeps reading as open */
+.tree .row.selected[aria-current="page"] .name { font-weight: 600; }
 .row.drop-inside { background: var(--color-accent-soft); box-shadow: inset 0 0 0 1px var(--color-accent); }
 .row.drop-before::before, .row.drop-after::after {
   content: ""; position: absolute; left: calc(var(--indent, 0px) + 2px); right: var(--space-2xs); height: 8px; pointer-events: none;
@@ -14,6 +22,17 @@
 .row.drop-before::before { top: -5px; }
 .row.drop-after::after { bottom: -5px; }
 .drag-ghost .m { width: auto; }
+.drag-ghost .ms-name { overflow: hidden; text-overflow: ellipsis; }
+/* a multi-select drag: the ghost is a small stack with the count */
+.drag-ghost.ms-stack {
+  overflow: visible;
+  box-shadow: 0 0 0 1px var(--color-rule), 3px 3px 0 0 var(--color-paper), 3px 3px 0 1px var(--color-rule), 0 10px 28px var(--color-shadow);
+}
+.drag-ghost .ms-count {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: var(--space-2xs); padding: 0 5px;
+  border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-accent-ink);
+  font: 600 var(--text-xs) var(--font-mono); font-variant-numeric: tabular-nums;
+}
 .day { padding: var(--space-xs) var(--space-xs) var(--space-3xs); font-size: var(--text-sm); font-weight: 600; color: var(--color-muted); }
 .hstatus { margin-left: auto; padding-right: var(--space-xs); font: 600 var(--text-xs) var(--font-mono); }
 .hstatus.ok { color: var(--color-ok); }

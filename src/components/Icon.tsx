@@ -52,6 +52,7 @@ export {
   FileX,
   Filter,
   Folder,
+  FolderInput,
   FolderOpen,
   FolderPlus,
   GitCompareArrows,
