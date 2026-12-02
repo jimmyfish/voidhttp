@@ -124,6 +124,10 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            store::move_old_app_data(app.handle());
+            Ok(())
+        })
         .manage(http::HttpState::default())
         .manage(auth::oauth::OAuthState::default())
         .manage(grpc::GrpcState::default())

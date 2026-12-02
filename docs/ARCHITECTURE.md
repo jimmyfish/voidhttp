@@ -68,7 +68,7 @@ All app state lives in one zustand store (`src/store.ts`). Writes to disk are de
 | `~/.config/voidhttp/` (or `$XDG_CONFIG_HOME/voidhttp/`) | `workspace.json` | settings, and every project's collections and environments |
 | | `history.json` | the last 200 requests per project |
 | | `responses/` | response bodies kept for history, runs and examples |
-| App data dir (`~/Library/Application Support/dev.voidhttp.app/`) | `session.json` | open projects and tabs, layout (per device) |
+| App data dir (`~/Library/Application Support/io.github.jimmyfish.voidhttp/`) | `session.json` | open projects and tabs, layout (per device) |
 
 The first folder is portable: copy it to another Mac to move everything. Stored responses that no history entry points to any more are removed with `prune_responses`.
 

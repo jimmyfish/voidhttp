@@ -30,9 +30,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/lib.rs": {
-    "mtime": 1796198760.2944267,
-    "seen": 1796198762.57883,
-    "ast_hash": "0cefa09e3e0ffd83e3de9f91be36e80b",
+    "mtime": 1796212070.510484,
+    "seen": 1796212072.9928162,
+    "ast_hash": "a7332c0d43e8c9419251094fa91de25f",
     "semantic_hash": ""
   },
   "src-tauri/src/main.rs": {
@@ -42,15 +42,15 @@
     "semantic_hash": "e0b7a0ba73fe39f187281ac38f03aa40"
   },
   "src-tauri/src/store.rs": {
-    "mtime": 1796125927.326453,
-    "seen": 1796192650.191287,
-    "ast_hash": "1f37b9443ec060566f07a61f22a70a67",
+    "mtime": 1796212070.490604,
+    "seen": 1796212072.992824,
+    "ast_hash": "8fc5a9fe5e7eb1a1c1035d3567beadd9",
     "semantic_hash": ""
   },
   "src-tauri/tauri.conf.json": {
-    "mtime": 1796125927.3268986,
-    "seen": 1796192650.1912901,
-    "ast_hash": "25b655e6d03b6034204b97a928394bd2",
+    "mtime": 1796212070.2923512,
+    "seen": 1796212072.992827,
+    "ast_hash": "d3da8ef49bf47b98512fc819aeb80903",
     "semantic_hash": ""
   },
   "src/App.tsx": {
@@ -162,9 +162,9 @@
     "semantic_hash": "c757ecb2632d169616e3e1c63ea1a3eb"
   },
   "README.md": {
-    "mtime": 1796203824.7506037,
-    "seen": 1796204047.120367,
-    "ast_hash": "b61f473eb401a5be88a03ed53be3e3ad",
+    "mtime": 1796212070.2965384,
+    "seen": 1796212072.99297,
+    "ast_hash": "40e0244d37d518999e7c79691a4a8cd8",
     "semantic_hash": ""
   },
   "index.html": {
@@ -726,9 +726,9 @@
     "semantic_hash": "9e7797b1dd0efb0f42f14c108196b8f2"
   },
   "docs/ARCHITECTURE.md": {
-    "mtime": 1796125927.3154025,
-    "seen": 1796192650.191392,
-    "ast_hash": "5c3ca2503887f7f034b5e1522fcbac7c",
+    "mtime": 1796212070.2973611,
+    "seen": 1796212072.9929721,
+    "ast_hash": "1abd1b51edfe03634c9377a5bbf24099",
     "semantic_hash": ""
   },
   "src/components/AboutModal.tsx": {

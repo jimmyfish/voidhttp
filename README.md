@@ -296,7 +296,7 @@ Every shortcut is also listed in **Settings › Shortcuts** (`⌘/Ctrl + /`). Th
 Right here, in plain JSON:
 
 - **`~/.config/voidhttp/`** (or `$XDG_CONFIG_HOME/voidhttp/`) holds `workspace.json` (settings, plus every project's collections and environments), `history.json`, and `responses/`. New laptop? Copy this folder to the same path there. Done.
-- **Per-device state** (open projects and tabs, layout) lives in `session.json` in the app data dir: `~/Library/Application Support/dev.voidhttp.app/` on macOS.
+- **Per-device state** (open projects and tabs, layout) lives in `session.json` in the app data dir: `~/Library/Application Support/io.github.jimmyfish.voidhttp/` on macOS.
 
 Upgrading from an older version? On first launch, any older data found in the app data dir gets copied into `~/.config/voidhttp/` once, and the originals stay put as a backup. A workspace saved before projects existed becomes one project on first load.
 

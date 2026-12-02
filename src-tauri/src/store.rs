@@ -4,7 +4,7 @@
 //! Two folders:
 //! - the vault, `$XDG_CONFIG_HOME/voidhttp` or `~/.config/voidhttp`: workspace, history and
 //!   stored responses. Copy this one folder to move everything to another device.
-//! - the app data dir (`~/Library/Application Support/dev.voidhttp.app` on macOS): per-device
+//! - the app data dir (`~/Library/Application Support/io.github.jimmyfish.voidhttp` on macOS): per-device
 //!   session state (open tabs, layout) and write-only backups.
 //!
 //! Debug builds (`bun tauri dev`) keep their own copy of both, so development never touches real
@@ -40,6 +40,23 @@ fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
         .map_err(|e| format!("cannot resolve app data dir: {e}"))
+}
+
+/// The app data folder's name up to 0.1.10, when the bundle id was `dev.voidhttp.app`.
+const OLD_APP_DATA: &str = "dev.voidhttp.app";
+
+/// One time, at startup: renames the app data folder of the old bundle id to the current one,
+/// so session, tokens and backups carry over. Runs before any command can create the new folder.
+/// Does nothing when the new folder already exists or the old one does not.
+pub(crate) fn move_old_app_data(app: &AppHandle) {
+    let Ok(dir) = app_data_dir(app) else { return };
+    let Some(old) = dir.parent().map(|p| p.join(OLD_APP_DATA)) else { return };
+    if old == dir || dir.exists() || !old.is_dir() {
+        return;
+    }
+    if let Err(e) = std::fs::rename(&old, &dir) {
+        eprintln!("voidHTTP: cannot move {old:?} to {dir:?}: {e}");
+    }
 }
 
 pub(crate) fn vault_dir(app: &AppHandle) -> Result<PathBuf, String> {
