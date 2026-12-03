@@ -2,7 +2,7 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.11] - 2026-12-03
 
 ### Added
 
@@ -12,6 +12,7 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 - **Auto brackets and quotes.** In script, JSON and GraphQL editors, typing `(`, `[` or `{` adds its closer after the caret, and so does a quote: `'`, `"` and `` ` `` in scripts, `"` in JSON and GraphQL. With text selected, the pair goes around it. Typing a closer or quote that is already next steps over it, and Backspace between an empty pair removes both. A pair is only added where the closer would not stick to the next word, and a quote right after a letter (`don't`) types alone.
 - **Console on failed sends.** When a send or gRPC call fails with an error box, what the pre-request scripts logged shows under it in a Console section, instead of being hidden.
 - **gRPC scripts.** gRPC requests get a Scripts tab (between Auth and Schema) and the response gets Tests and Console tabs, as for HTTP. Scripts use Postman's gRPC `pm` names. The pre-request script runs once before Invoke. It can change the server, `pm.request.metadata` (or `pm.request.headers`) and the message through `pm.request.messages.idx(0).data`; on a client or bidi stream that is the first message only. `pm.request.methodPath` reads `package.Service.Method`. The post-response script runs once when the call ends, including a cancelled call (status 1 `CANCELLED`). It gets `pm.response.statusCode` (also `code`), `status` (e.g. `"NOT_FOUND"`), `statusMessage`, `metadata`, `trailers`, `responseTime` and every received message still kept in `pm.response.messages` (`idx`, `each`, `filter`, `count`), and `pm.response.json()` returns the first one. Checks: `pm.response.to.have.statusCode(0)`, `to.be.ok` (status 0), `to.have.metadata(k, v)`, `to.have.trailer(k, v)`, `to.have.message({…})`, `to.have.responseTime.below(n)`, `pm.response.messages.to.include({…})` and `.to.have.property(path, v)`. The Snippets menu has a gRPC set. Collection and folder scripts now run around gRPC calls too. A failing pre-request script stops the call, with **Invoke without scripts** beside the error. The Assert tab stays HTTP-only.
+- **Dev build Dock icon.** Under `bun tauri dev` the Dock and ⌘Tab show the app icon with a yellow DEV badge, so a dev build and the installed app are easy to tell apart. Release builds keep the normal icon.
 
 ### Changed
 
@@ -19,6 +20,8 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 - **Unresolved variables link to the fix.** The hint under Send lists missing variables by name (`Unresolved: BASE_URL`, no braces), and each name is a link. It opens the Variables dialog on the picked environment (or the collection's variables, or Globals) with that variable ready to add, like "Add to …" in the address bar's tooltip.
 - **Under the hood.** A strict review pass restructured the code without changing what the app does. The app state (`src/store.ts`) and the data model (`src/types.ts`) are split into smaller modules under `src/store/` and `src/types/`. The biggest components (Settings, Variables, the import and export dialogs, the request and response panes) are broken into their own files. The live responses (gRPC streams, WebSocket, Socket.IO, GraphQL subscriptions, Kafka, MQTT, Pub/Sub) build on one shared set of stream parts. Import and export share one place for blanking secrets and building files, and the Bruno reader and writer are split by job. On the Rust side, Digest, NTLM and AWS Signature hang off one auth type the HTTP engine asks, and the import and export file commands share one set of read and write helpers. Saved data and settings stay as they were.
 - **New bundle id.** The app's bundle id is now `io.github.jimmyfish.voidhttp` (was `dev.voidhttp.app`, which macOS warns about because it ends in `.app`). On first launch the app data folder moves to `~/Library/Application Support/io.github.jimmyfish.voidhttp/`, so open tabs, layout and sign-in tokens carry over. The vault in `~/.config/voidhttp` is unchanged. macOS may ask once more for permissions it had already granted to the old id.
+- **About voidHTTP.** The About dialog is drawn as a request: `GET voidhttp://about` in an address bar with its `200 OK`, then the name, the tagline and the version (click to copy), and a response viewer with three tabs. **Updates** shows the update check as a response: `304 Not Modified` when you're on the latest version, `200 OK` with the release notes and Install update when a new one is out, `206 Partial Content` with a progress bar while it downloads, and `205 Reset Content` with Restart now once it is installed. **License** shows the license in short as pretty JSON, and **Headers** lists what voidHTTP says about itself (no account, no cloud sync, no telemetry). Opening About checks for updates if nothing has been checked yet. In a dev build the first tab is **Build**, with the version, branch and commit, and says updates are off.
+- **Settings › Updates.** The update is drawn like the Timing waterfall. Only a Check row shows until a check finds a new version; then the whole pipeline does (Check, Download, Verify, Install, Restart), each step done, running, next, skipped or failed. A failed install shows where it stopped (the download, the signature, or replacing the app) and says the installed version is unchanged. Below it are the Check automatically switch and a link to the release notes on GitHub. In a dev build only the Check row shows, switched off, with the branch and commit. Long release notes, here and in About, show the first three changes and fold the rest behind "Show all n changes".
 
 ## [0.1.10] - 2026-12-01
 
@@ -201,6 +204,7 @@ First tagged release.
 - Import from voidHTTP, Postman v2.x, OpenAPI 3 / Swagger 2, HAR, and cURL / grpcurl commands. Export to voidHTTP, Postman v2.1 and HAR.
 - Light and dark themes with colour schemes, system fonts, and compact mode.
 
+[0.1.11]: https://github.com/jimmyfish/voidhttp/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/jimmyfish/voidhttp/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/jimmyfish/voidhttp/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/jimmyfish/voidhttp/compare/v0.1.7...v0.1.8

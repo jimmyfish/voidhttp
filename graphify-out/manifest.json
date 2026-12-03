@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "src-tauri/tauri.conf.json": {
-    "mtime": 1796212070.2923512,
-    "seen": 1796212072.992827,
-    "ast_hash": "d3da8ef49bf47b98512fc819aeb80903",
+    "mtime": 1796278999.2915132,
+    "seen": 1796279004.7262561,
+    "ast_hash": "15f664a66679f5dcb6f26af85a658c83",
     "semantic_hash": ""
   },
   "src/App.tsx": {
@@ -684,9 +684,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1796204228.3299131,
-    "seen": 1796204230.587884,
-    "ast_hash": "39e3a5088c38089b5b04c79262dfdf30",
+    "mtime": 1796278999.2883542,
+    "seen": 1796279004.726393,
+    "ast_hash": "fa403cfee4c730de449e55d1005bcd4e",
     "semantic_hash": ""
   },
   "CODE_OF_CONDUCT.md": {
