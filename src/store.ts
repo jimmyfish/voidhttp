@@ -114,6 +114,9 @@ export interface State extends ProjectData {
   /** Set when loading failed: saving now would write an empty state over the real files. */
   saveBlocked: boolean;
   settings: Settings;
+  /** A colour scheme shown in place of the saved one while the Settings picker highlights it; never saved. */
+  themePeek: string | null;
+  setThemePeek(id: string | null): void;
   modal: Modal | null;
   toast: string | null;
   /** a button on the toast, e.g. Undo after an import */
@@ -353,6 +356,7 @@ export const useStore = create<State>((set, get) => {
     appGlobals: [],
     appEnvironments: [],
     settings: DEFAULT_SETTINGS,
+    themePeek: null,
     modal: null,
     toast: null,
     toastAction: null,
@@ -895,6 +899,10 @@ export const useStore = create<State>((set, get) => {
 
     setSettings(patch) {
       set((s) => ({ settings: { ...s.settings, ...patch } }));
+    },
+
+    setThemePeek(id) {
+      set({ themePeek: id });
     },
 
     clearHistory() {

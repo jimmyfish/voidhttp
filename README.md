@@ -233,7 +233,7 @@ Someone sent you a collection? Cool. voidHTTP still doesn't trust it:
 
 ### <img src="docs/assets/icons/palette.svg" width="20" height="20" align="top" alt="" /> Make it yours
 
-- **Light, dark, or follow the OS**, with a separate colour scheme for each: Ayu, Atom One, Everforest and Gruvbox families, straight from Ghostty theme files.
+- **Light, dark, or follow the OS**, with a separate colour scheme for each: Ayu, Atom One, Everforest, Gruvbox, Monokai, Dracula, Darcula and Solarized families, straight from Ghostty theme files. The picker is searchable and offers light schemes for the light slot and dark ones for the dark.
 - **Fonts:** pick the UI and code fonts from what's installed, each with its own size.
 - **Compact mode:** fewer icons, methods as little coloured dots.
 - **Soft wrap** for request and response bodies.

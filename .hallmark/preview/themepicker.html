@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>voidHTTP theme picker</title>
+<meta name="description" content="Settings > Appearance: the colour scheme dropdown as a searchable menu. The light slot lists light schemes, the dark slot dark ones. Type to filter by name or family, arrows move, Enter picks, Esc puts the old scheme back. The highlighted scheme previews live.">
+<link rel="stylesheet" href="../../src/styles.css">
+<link rel="stylesheet" href="../../src/components/Modals.css">
+<link rel="stylesheet" href="../../src/components/SettingsModal.css">
+<link rel="stylesheet" href="./preview.css">
+<script src="./themes.js"></script>
+</head>
+<body>
+<!-- icons: Lucide v0.460.0 (ISC), inlined from lucide-static -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-type" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></symbol>
+  <symbol id="i-file-badge" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22h6a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M5 17a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M7 16.5 8 22l-3-1-3 1 1-5.5"/></g></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
+  <symbol id="i-circle-arrow-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="m8 12 4 4 4-4"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+</svg>
+
+<header class="pv-bar">
+  <strong>voidHTTP preview · settings › appearance › theme picker</strong>
+  <div class="pv-theme" role="group" aria-label="Mac appearance">
+    <button type="button" data-os="light" aria-pressed="true">Mac light</button>
+    <button type="button" data-os="dark" aria-pressed="false">Mac dark</button>
+  </div>
+</header>
+
+<div class="pv-stage">
+  <div class="backdrop" id="stage"></div>
+</div>
+
+<script>
+(() => {
+  // mirrors what src/components/SettingsModal.tsx SchemeRow will render: same classes
+  const { SCHEMES, tokens, isDark, swatch } = window.VoidThemes;
+  const $ = (id) => document.getElementById(id);
+  const icon = (id) => `<svg aria-hidden="true" class="ico"><use href="#i-${id}"/></svg>`;
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  const BUILTIN = [
+    { id: "void-light", name: "voidHTTP Light", family: "voidHTTP", dark: false, sw: ["#ffffff", "#01804a", "#c74200", "#2e67e5", "#d00000"] },
+    { id: "void-dark", name: "voidHTTP Dark", family: "voidHTTP", dark: true, sw: ["#161b25", "#01bf71", "#ff7a33", "#4f85fc", "#ff5c5c"] },
+  ];
+  const ALL = [...BUILTIN, ...SCHEMES.map((s) => ({ id: s.id, name: s.name, family: s.family, dark: isDark(s), sw: swatch(s), s }))];
+  const byId = (id) => ALL.find((x) => x.id === id);
+
+  const st = { mode: "auto", os: "light", light: "void-light", dark: "monokai-pro", open: null, q: "", active: 0, peek: null };
+
+  // which slot each row edits, and the scheme on screen right now (the peeked one while a menu is open)
+  const slotsShown = () => (st.mode === "auto" ? ["light", "dark"] : [st.mode]);
+  const onScreen = () => st.peek ?? st[st.mode === "auto" ? st.os : st.mode];
+
+  let set = [];
+  function paint() {
+    const root = document.documentElement;
+    const x = byId(onScreen());
+    set.forEach((k) => root.style.removeProperty(k)); set = [];
+    root.dataset.theme = x.dark ? "dark" : "light";
+    if (x.s) Object.entries(tokens(x.s)).forEach(([k, v]) => { root.style.setProperty(k, v); set.push(k); });
+  }
+
+  // the light slot lists light schemes only, the dark slot dark ones; a saved pick of the other tone stays listed so it can be seen
+  const pool = () => ALL.filter((x) => x.dark === (st.open === "dark") || x.id === st[st.open]);
+  // every word must hit the name or the family: "mono", "gruv", "pro spec"
+  const matches = () => {
+    const words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return pool().filter((x) => words.every((w) => `${x.name} ${x.family}`.toLowerCase().includes(w)));
+  };
+  const hl = (name) => {
+    const w = st.q.trim().toLowerCase().split(/\s+/)[0];
+    const i = w ? name.toLowerCase().indexOf(w) : -1;
+    return i < 0 ? esc(name) : `${esc(name.slice(0, i))}<mark>${esc(name.slice(i, i + w.length))}</mark>${esc(name.slice(i + w.length))}`;
+  };
+  const dots = (sw) => { const [bg, ...d] = sw; return `<span class="scheme-dots" aria-hidden="true" style="background:${bg}">${d.map((c) => `<i style="background:${c}"></i>`).join("")}</span>`; };
+
+  function menu(slot) {
+    const list = matches();
+    if (!list.length) return `<div class="menu ths-menu" role="dialog" aria-label="Pick a colour scheme">${search()}<div class="ths-empty">No scheme matches</div></div>`;
+    let html = "", fam = null;
+    list.forEach((x, i) => {
+      if (x.family !== fam) { if (fam !== null) html += "</div>"; fam = x.family; html += `<div role="group" aria-label="${esc(fam)}"><div class="ths-group">${esc(fam)}</div>`; }
+      const cur = x.id === st[slot];
+      html += `<button type="button" role="option" id="ths-opt-${i}" data-pick="${x.id}" data-i="${i}" aria-selected="${cur}" class="${i === st.active ? "active" : ""}">
+        ${cur ? icon("check") : '<span class="tick-gap"></span>'}${dots(x.sw)}<span class="name">${hl(x.name)}</span></button>`;
+    });
+    return `<div class="menu ths-menu" role="dialog" aria-label="Pick a colour scheme">${search()}<div class="ths-list" id="ths-list" role="listbox" aria-label="Colour schemes">${html}</div></div></div>`;
+  }
+  const search = () => `<div class="search">${icon("search")}<input class="field" id="ths-q" placeholder="Search themes" aria-label="Search themes" aria-controls="ths-list" aria-activedescendant="ths-opt-${st.active}" spellcheck="false" autocomplete="off" value="${esc(st.q)}"></div>`;
+
+  function row(slot) {
+    const auto = st.mode === "auto";
+    const x = byId(st[slot]);
+    const label = slot === "light" ? "Light theme" : "Dark theme";
+    const desc = auto ? `Used while your Mac is ${slot}` : `Any ${slot} scheme`;
+    const open = st.open === slot;
+    return `<div class="set-item"><div class="set-text"><span class="set-label" id="lbl-${slot}">${label}</span><span class="desc">${desc}</span></div>
+      <div class="set-ctl">${dots(x.sw)}<div class="ths">
+        <button type="button" class="field ths-trigger" data-open="${slot}" aria-haspopup="listbox" aria-expanded="${open}" aria-labelledby="lbl-${slot}">
+          <span class="name">${esc(x.name)}</span>${icon("chevron-down")}</button>
+        ${open ? menu(slot) : ""}</div></div></div>`;
+  }
+
+  const NAV = [["type", "Appearance"], ["send", "Requests"], ["network", "Network"], ["file-badge", "Certificates"], ["keyboard", "Shortcuts"], ["circle-arrow-down", "Updates"]];
+  function render() {
+    const caret = $("ths-q")?.selectionStart;
+    $("stage").innerHTML = `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="Settings">
+      <h3>Settings</h3>
+      <div class="vars settings">
+        <ul>${NAV.map(([ic, l]) => `<li><button type="button" aria-current="${l === "Appearance"}">${icon(ic)}${l}</button></li>`).join("")}</ul>
+        <div class="set-pane"><h4>Appearance</h4><div class="set-list">
+          <div class="set-item"><div class="set-text"><span class="set-label" id="set-theme">Theme</span><span class="desc">Auto follows your Mac's appearance</span></div>
+            <div class="set-ctl"><div class="seg seg--lg" role="group" aria-labelledby="set-theme">${["auto", "light", "dark"].map((t) => `<button type="button" data-mode="${t}" aria-pressed="${st.mode === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</div></div></div>
+          ${slotsShown().map(row).join("")}
+          <div class="set-item"><div class="set-text"><label for="set-compact">Compact mode</label><span class="desc">UI elements take up less screen space</span></div>
+            <div class="set-ctl"><input id="set-compact" class="switch" type="checkbox" role="switch"></div></div>
+        </div></div>
+      </div>
+      <footer><button type="button" class="btn btn--primary">Done</button></footer>
+    </div>`;
+    document.querySelectorAll("[data-os]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.os === st.os)));
+    // fixed to the window as in SettingsModal.tsx: below the trigger, or above when only that side has room
+    const menuEl = document.querySelector(".ths-menu");
+    if (menuEl) {
+      const a = document.querySelector(`[data-open="${st.open}"]`).getBoundingClientRect();
+      const m = menuEl.getBoundingClientRect();
+      const room = innerHeight - a.bottom - 12;
+      menuEl.style.left = `${Math.max(8, a.right - m.width)}px`;
+      if (m.height > room && a.top - 12 > room) menuEl.style.bottom = `${innerHeight - a.top + 4}px`;
+      else menuEl.style.top = `${a.bottom + 4}px`;
+    }
+    const q = $("ths-q");
+    if (q) { q.focus(); if (caret != null) q.setSelectionRange(caret, caret); document.querySelector(".ths-list .active")?.scrollIntoView({ block: "nearest" }); }
+    paint();
+  }
+
+  // opening puts the highlight on the current scheme; the highlighted one previews live until Enter, a click or Esc
+  function open(slot) {
+    st.open = slot; st.q = "";
+    st.active = Math.max(0, pool().findIndex((x) => x.id === st[slot]));
+    st.peek = null; render();
+  }
+  function close(pick) {
+    if (pick) st[st.open] = pick;
+    const slot = st.open;
+    st.open = null; st.peek = null; st.q = ""; render();
+    document.querySelector(`[data-open="${slot}"]`)?.focus();
+  }
+  const peekActive = () => { const x = matches()[st.active]; st.peek = x ? x.id : null; };
+
+  document.addEventListener("mousedown", (e) => {
+    if (st.open && !e.target.closest(".ths")) close();
+  });
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    const os = t.closest("[data-os]"); if (os) { st.os = os.dataset.os; render(); return; }
+    const m = t.closest("[data-mode]"); if (m) { st.mode = m.dataset.mode; render(); return; }
+    const p = t.closest("[data-pick]"); if (p) { close(p.dataset.pick); return; }
+    const o = t.closest("[data-open]"); if (o) { st.open === o.dataset.open ? close() : open(o.dataset.open); }
+  });
+  document.addEventListener("mouseover", (e) => {
+    const b = e.target.closest(".ths-list [data-i]");
+    if (!b || Number(b.dataset.i) === st.active) return;
+    document.querySelector(".ths-list .active")?.classList.remove("active");
+    b.classList.add("active"); st.active = Number(b.dataset.i);
+    peekActive(); paint();
+  });
+  document.addEventListener("input", (e) => {
+    if (e.target.id !== "ths-q") return;
+    st.q = e.target.value; st.active = 0; st.peek = null; render();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!st.open) return;
+    const n = matches().length;
+    if (e.key === "Escape") { e.preventDefault(); close(); return; }
+    if (e.key === "Enter") { e.preventDefault(); const x = matches()[st.active]; if (x) close(x.id); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); if (!n) return;
+      st.active = (st.active + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+      peekActive(); render();
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
