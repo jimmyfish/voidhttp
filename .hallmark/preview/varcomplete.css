@@ -1,0 +1,57 @@
+/* Hallmark · {{ autocomplete · preview of the styles that port into src/components/CodeArea.css
+ * reuses the Scripts autocomplete list as is (.ca-complete, copied below from CodeArea.css so the preview draws it)
+ * new: a variable row's badge (a dot in its environment's colour, hollow for collection and globals), a dynamic
+ * row's "$" badge, the typed text in bold inside a name, and a value in the description at the foot.
+ * No new colour tokens: the dot takes the environment's tag colour, the same one the environment picker shows. */
+
+/* ---- copied from src/components/CodeArea.css (already shipped) ---- */
+.editor .ca-complete { right: auto; width: min(340px, calc(100% - 8px)); min-width: 0; max-height: 260px; padding: var(--space-2xs); gap: 0; }
+.editor .ca-complete-list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.editor .ca-complete button { min-height: 28px; gap: var(--space-xs); font: var(--text-code) var(--font-mono); }
+.editor .ca-complete button[aria-selected="true"] { background: var(--color-paper-3); }
+.ca-complete-type { flex: none; width: 16px; text-align: center; font-size: var(--text-xs); color: var(--color-muted); }
+.ca-complete-type.fn { color: var(--j-key); }
+.ca-complete-name { flex: none; color: var(--color-ink); }
+.ca-complete-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-muted); font-size: var(--text-xs); }
+.ca-complete-doc { flex: none; margin-top: var(--space-2xs); padding: var(--space-2xs) var(--space-sm) 2px; border-top: 1px solid var(--color-rule); color: var(--color-ink-2); font-size: var(--text-sm); white-space: normal; }
+
+/* ---- new ---- */
+/* fixed, not absolute: the editor clips (overflow: hidden), so a list near its foot was cut off by the pane below.
+   Placed in window coordinates under the caret's line, or above it when there is more room there; max-height is set
+   to the room on that side (never past the window), so it floats over the response pane instead of hiding under it */
+.editor .ca-complete { position: fixed; }
+
+/* a variable: a dot, filled with the environment's colour; a collection or globals variable is a hollow ring */
+.ca-complete-type.var { display: inline-grid; place-items: center; }
+.ca-complete-type.var::before { content: ""; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--color-muted); }
+.ca-complete-type.var.env::before { background: var(--vc-c); box-shadow: none; }
+/* a dynamic one: $ in the variable colour the address bar uses for {{tokens}} */
+.ca-complete-type.dyn { color: var(--color-link); font-weight: 600; }
+/* the grey detail (source, description, signature) sits at the row's right edge, apart from the name;
+   a long one still cuts with an ellipsis before it reaches the name */
+.ca-complete-detail { margin-left: auto; padding-left: var(--space-sm); text-align: right; }
+/* the typed part of a name */
+.ca-complete-name b { font-weight: 700; color: var(--color-link); }
+/* the foot: a variable's value in mono, one line, cut with an ellipsis */
+.ca-complete-doc code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-code) var(--font-mono); color: var(--color-ink); }
+.ca-complete-doc code.muted { color: var(--color-muted); }
+
+/* preview only: the caret in the drawn body */
+.pv-caret { display: inline-block; width: 1.5px; height: 1.2em; margin: 0 -0.75px; vertical-align: text-bottom; background: var(--color-ink); }
+
+/* ---- {{variable}} tokens in a code editor ----
+   The address bar's token, minus its padding and margin: the coloured text sits under a transparent textarea and has
+   to keep its character grid, so nothing here may change a width (no padding, margin, border or weight). The tint is
+   a background plus a 2px box-shadow ring in the same colour, drawn outside the glyphs without moving them. */
+.code .tok-var {
+  --tok-bg: color-mix(in srgb, var(--color-link) 12%, transparent);
+  color: var(--color-link); background: var(--tok-bg); box-shadow: 0 0 0 2px var(--tok-bg); border-radius: 3px;
+}
+.code .tok-var i { font-style: normal; opacity: 0.55; }
+.code .tok-var.is-missing {
+  --tok-bg: color-mix(in srgb, var(--color-unresolved) 14%, transparent);
+  color: var(--color-unresolved);
+  text-decoration: underline wavy var(--color-unresolved); text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+/* option B (preview only): colour, no tint */
+.code.tok-plain .tok-var { background: none; box-shadow: none; }

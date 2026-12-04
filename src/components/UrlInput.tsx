@@ -415,7 +415,8 @@ function PathTip({ s, info }: { s: string; info?: PathInfo }) {
   );
 }
 
-function VarTip({ name, info }: { name: string; info: VarInfo }) {
+/** The card for one {{variable}}: its value and where it comes from, or how to add it. Also CodeArea's hover card. */
+export function VarTip({ name, info }: { name: string; info: VarInfo }) {
   if (info.kind === "dynamic")
     return (
       <>

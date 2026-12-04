@@ -32,6 +32,7 @@ import { subProtocol, wsAddress } from "../lib/gqlSub";
  * Variables or the schema's Docs on the right.
  */
 export function GqlQueryEditor({ tab }: { tab: RequestTab }) {
+  const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -138,6 +139,7 @@ export function GqlQueryEditor({ tab }: { tab: RequestTab }) {
             value={def.variables}
             json
             label="Variables"
+            vars={varLayers}
             wrap={wrap}
             onChange={(variables) => set({ variables })}
             placeholder={'{\n  "id": "{{customerId}}"\n}'}
@@ -268,6 +270,7 @@ function OperationPicker({ ops, picked, locked, onPick }: { ops: Op[]; picked?: 
  * subscriptions live, keep-alive and connection_init's payload. Headers and Auth go on the upgrade request.
  */
 export function GqlSubSettings({ tab }: { tab: RequestTab }) {
+  const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -373,6 +376,7 @@ export function GqlSubSettings({ tab }: { tab: RequestTab }) {
             value={sub.payload ?? ""}
             json
             label="Connection payload"
+            vars={varLayers}
             wrap={wrap}
             onChange={(payload) => put({ payload })}
             placeholder={'{\n  "authorization": "Bearer {{accessToken}}"\n}'}

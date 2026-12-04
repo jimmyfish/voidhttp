@@ -171,6 +171,36 @@ export function highlightGraphql(src: string): string {
   return out + esc(src.slice(last));
 }
 
+/** A `{{name}}` in highlighted HTML (escaped text, so no `<` or `>` inside); spans never cross a line. */
+const VAR_HTML = /\{\{([^{}<>\n]*)\}\}/g;
+const unesc = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+/**
+ * Wraps each `{{name}}` as one token, braces in `<i>` so they can be dimmed; a name `known` says has no value is
+ * flagged missing. Adds markup only, never characters: the layer under CodeArea's textarea keeps its character grid.
+ */
+function markVars(html: string, known: (name: string) => boolean): string {
+  // a comment (`// "token": "{{x}}"` in JSONC, a script's `//`) is left as written: commented out is not sent
+  return html
+    .split(COMMENT_HTML)
+    .map((part) =>
+      part.startsWith('<span class="j-com">')
+        ? part
+        : part.replace(VAR_HTML, (m, raw: string) => {
+            const name = unesc(raw).trim();
+            if (!name) return m;
+            return `<span class="ca-var${known(name) ? "" : " is-missing"}"><i>{{</i>${raw}<i>}}</i></span>`;
+          }),
+    )
+    .join("");
+}
+
+/** A comment's span, kept whole by `split` (the capture group) so markVars can pass it over. */
+const COMMENT_HTML = /(<span class="j-com">[^<]*<\/span>)/;
+
+/** A JavaScript string's span: a `{{name}}` means something only in a string, not in code or a comment. */
+const STR_HTML = /(<span class="j-str">)([^<]*)(<\/span>)/g;
+
 const line = (lead: string, body: string, cls = "l") => `<span class="${cls}">${lead ? `<span class="ind">${lead}</span>` : ""}${body}</span>`;
 
 /**
@@ -187,12 +217,20 @@ export function highlightEnv(line: string): string {
   return `${esc(lead)}${exp ? `<span class="j-kw">${esc(exp)}</span>` : ""}<span class="j-key">${esc(key)}</span><span class="j-p">${esc(eq)}</span>${value ? `<span class="j-str">${esc(value)}</span>` : ""}`;
 }
 
-export function highlightLines(src: string, lang: boolean | "json" | "js" | "graphql" | "xml" | "env", mark?: number): string {
+export function highlightLines(
+  src: string,
+  lang: boolean | "json" | "js" | "graphql" | "xml" | "env",
+  mark?: number,
+  /** marks `{{variables}}` (in JavaScript only inside strings): whether a name has a value; unset leaves them as text */
+  known?: (name: string) => boolean,
+): string {
   const cls = (i: number) => (i + 1 === mark ? "l err-line" : "l");
+  const vars = (html: string) => (known ? markVars(html, known) : html);
   if (lang === "js" || lang === "xml") {
     // indentation is plain text at the start of a line: peel it off the rendered line
     return runLines(lang === "js" ? jsRuns(src) : xmlRuns(src))
-      .map((html, i) => {
+      .map((h, i) => {
+        const html = !known ? h : lang === "js" ? h.replace(STR_HTML, (_, open: string, text: string, close: string) => open + markVars(text, known) + close) : markVars(h, known);
         const m = /^ +/.exec(html);
         return line(m ? m[0] : "", m ? html.slice(m[0].length) : html, cls(i));
       })
@@ -205,7 +243,7 @@ export function highlightLines(src: string, lang: boolean | "json" | "js" | "gra
       const m = /^ +/.exec(text);
       const lead = m ? m[0] : "";
       const rest = text.slice(lead.length);
-      return line(lead, json ? highlightJson(rest) : lang === "graphql" ? highlightGraphql(rest) : lang === "env" ? highlightEnv(rest) : esc(rest), cls(i));
+      return line(lead, vars(json ? highlightJson(rest) : lang === "graphql" ? highlightGraphql(rest) : lang === "env" ? highlightEnv(rest) : esc(rest)), cls(i));
     })
     .join("");
 }

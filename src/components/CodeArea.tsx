@@ -4,6 +4,12 @@ import { highlightLines } from "../lib/highlight";
 import { closerEdit, newlineEdit, pairEdit, tabEdit, unpairEdit, type IndentEdit, type IndentLang } from "../lib/indent";
 import { toggleLineComments } from "../lib/jsonc";
 import { completionsAt, type CompleteContext, type Completion, type CompletionItem } from "../lib/pmComplete";
+import { envStyle } from "../lib/tags";
+import { varCompletionsAt } from "../lib/varComplete";
+import { isSecretKey } from "../lib/mask";
+import { DYNAMIC, GLOBALS_ID, buildScope, resolve, sourceOf, type VarLayer } from "../lib/vars";
+import { useStore } from "../store";
+import { VarTip, type VarInfo } from "./UrlInput";
 
 interface Props {
   value: string;
@@ -30,16 +36,23 @@ interface Props {
   wrap?: boolean;
   /** scripts: offer `pm.` and `console.` names as you type (⌃Space asks); where the script runs picks which */
   complete?: CompleteContext;
+  /**
+   * the tab's variable layers: typing `{{` offers them and the dynamic `$` names. With `complete` (a script) only
+   * inside a string, plus the name argument of `pm.environment.get("` and its kin
+   */
+  vars?: VarLayer[];
 }
 
-/** The open list: what it offers, the highlighted row, and where it sits in the editor. */
+/** The open list: what it offers, the highlighted row, and where it sits in the window (it is position: fixed). */
 interface Popup {
   c: Completion;
   i: number;
   left: number;
-  /** below the caret's line, or (near the bottom) above it */
+  /** below the caret's line, or (when there is more room) above it */
   top?: number;
   bottom?: number;
+  /** the room on that side, at most LIST_MAX */
+  maxHeight: number;
 }
 
 /** One monospace character's width in a font, measured once per font. */
@@ -57,6 +70,9 @@ function charWidth(font: string): number {
 }
 
 const LIST_MAX = 260;
+/** between the caret's line and the list, and the least the list keeps from the window's edges */
+const GAP = 4;
+const EDGE = 8;
 
 /** Above this the highlight layer is skipped: plain text, still line-numbered. */
 const HIGHLIGHT_LIMIT = 200 * 1024;
@@ -66,20 +82,28 @@ const HIGHLIGHT_LIMIT = 200 * 1024;
  * a highlighted, line-numbered <pre> sits under a transparent <textarea> in one grid cell,
  * so both share one scroll and the caret, selection and typing stay native.
  */
-export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml, env, mark, empty, tools, label = "Request body", wrap = false, complete }: Props) {
+export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml, env, mark, empty, tools, label = "Request body", wrap = false, complete, vars }: Props) {
   const editorRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
   const [pop, setPop] = useState<Popup | null>(null);
   const listId = useId();
+  /** the hover card over a {{variable}}: its name and where it sits in the window (fixed, like the list) */
+  const [tip, setTip] = useState<{ name: string; left: number; top: number } | null>(null);
+  const openModal = useStore((s) => s.openModal);
   useEffect(() => activeRef.current?.scrollIntoView({ block: "nearest" }), [pop?.i]);
   // the script moved to another phase or request kind: the open list is for the old one
   useEffect(() => setPop(null), [complete?.phase, complete?.kind]);
 
+  const completing = !!complete || !!vars;
+
+  /** {{variables}} first (in a script, only where varCompletionsAt finds a string), then the script's `pm.` names. */
+  const completionAt = (text: string, caret: number, force: boolean): Completion | null =>
+    (vars ? varCompletionsAt(text, caret, vars, complete || js ? "js" : json ? "json" : "text") : null) ?? (complete ? completionsAt(text, caret, complete, force) : null);
+
   /** Opens (or refreshes, or closes) the list for the caret in `el`; `force` is ⌃Space. */
   const suggest = (el: HTMLTextAreaElement, force = false) => {
-    const ed = editorRef.current;
-    const c = complete && ed && el.selectionStart === el.selectionEnd ? completionsAt(el.value, el.selectionStart, complete, force) : null;
-    if (!c || !ed) return setPop(null);
+    const c = completing && el.selectionStart === el.selectionEnd ? completionAt(el.value, el.selectionStart, force) : null;
+    if (!c) return setPop(null);
     // the caret's place: monospace, so its line and column times the line height and character width
     const before = el.value.slice(0, c.from);
     const line = before.split("\n").length - 1;
@@ -87,30 +111,90 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
     const st = getComputedStyle(el);
     const lh = parseFloat(st.lineHeight) || 20;
     const ta = el.getBoundingClientRect();
-    const box = ed.getBoundingClientRect();
-    const left = Math.max(4, Math.min(ta.left - box.left + parseFloat(st.paddingLeft) + col * charWidth(st.font) - 8, box.width - 340));
-    const y = ta.top - box.top + parseFloat(st.paddingTop) + line * lh;
-    const room = box.height - (y + lh);
+    // in the window: the list is fixed, so the editor's overflow does not cut it off and it can float over the pane below
+    const x = ta.left + parseFloat(st.paddingLeft) + col * charWidth(st.font);
+    const y = ta.top + parseFloat(st.paddingTop) + line * lh;
+    const w = Math.min(340, innerWidth - 2 * EDGE);
+    const below = innerHeight - (y + lh) - GAP - EDGE;
+    const above = y - GAP - EDGE;
+    // above the line only when below has less than a full list and above has more
+    const up = below < LIST_MAX && above > below;
     setPop((p) => ({
       c,
       // keep the highlighted name while typing narrows the list
       i: Math.max(0, p ? c.items.findIndex((it) => it.label === p.c.items[p.i]?.label) : 0),
-      left,
-      ...(room < Math.min(LIST_MAX, 140) && y > room ? { bottom: box.height - y } : { top: y + lh }),
+      left: Math.max(EDGE, Math.min(x - 8, innerWidth - w - EDGE)),
+      maxHeight: Math.max(0, Math.min(LIST_MAX, up ? above : below)),
+      ...(up ? { bottom: innerHeight - y + GAP } : { top: y + lh + GAP }),
     }));
   };
 
-  /** Puts the picked name in place of the partial one; a function lands with the caret between its brackets. */
+  /**
+   * Puts the picked name in place of the partial one (and of what the completion says follows it, e.g. a `}}`);
+   * a function lands with the caret between its brackets.
+   */
   const accept = (el: HTMLTextAreaElement, item: CompletionItem) => {
     if (!pop) return;
-    const at = item.insert.indexOf("$");
-    const text = item.insert.replace("$", "");
+    const at = item.literal ? -1 : item.insert.indexOf("$");
+    const text = item.literal ? item.insert : item.insert.replace("$", "");
     setPop(null);
-    apply(el, { from: pop.c.from, to: el.selectionStart, text, caret: pop.c.from + (at < 0 ? text.length : at) });
+    apply(el, { from: pop.c.from, to: Math.max(el.selectionStart, pop.c.to), text, caret: pop.c.from + (at < 0 ? text.length : at) });
   };
+  /** whether a {{name}} has a value: a variable some layer has on, or a dynamic name; unset without `vars` */
+  const known = useMemo(() => {
+    if (!vars) return undefined;
+    const names = new Set<string>(DYNAMIC);
+    for (const l of vars) for (const v of l.vars ?? []) if (v.enabled && v.key) names.add(v.key);
+    return (name: string) => names.has(name);
+  }, [vars]);
+  const scope = useMemo(() => (vars ? buildScope(...vars.map((l) => l.vars)) : undefined), [vars]);
+
+  /**
+   * What the hover card says about `name`, as the address bar's: its value (nested {{vars}} filled in, a secret
+   * hidden) and the layer it comes from, or how to add it. Null for a dynamic name: its value is new on every send.
+   */
+  const lookupVar = (name: string): VarInfo | null => {
+    if (!vars || !scope) return null;
+    const hit = sourceOf(name, vars);
+    // a small budget: a variable that grows on expansion stays cheap to show
+    if (hit) return { kind: "value", value: resolve(hit.v.value, scope, 0, 1 << 12), source: hit.layer.source, secret: isSecretKey(name) };
+    if (DYNAMIC.includes(name)) return null;
+    // where "Add to …" puts it: the environment, else the collection, else the project's globals
+    const target = vars.find((l) => l.role === "environment" && l.id) ?? vars.find((l) => l.role === "collection" && l.id);
+    return {
+      kind: "missing",
+      addLabel: `Add to ${target?.name ?? "Globals"}`,
+      onAdd: () => {
+        setTip(null);
+        openModal({ kind: "environments", select: target?.id ?? GLOBALS_ID, addVar: name });
+      },
+    };
+  };
+
+  /** Shows the card for the {{variable}} under the pointer (the text layer takes no pointer events, so by its boxes). */
+  const hoverVar = (e: React.MouseEvent) => {
+    if (!known || pop || e.buttons) return setTip(null);
+    // on the card itself: keep it, so its link can be clicked
+    if ((e.target as HTMLElement).closest(".ca-tip")) return;
+    let hit: { el: HTMLElement; r: DOMRect } | undefined;
+    for (const el of editorRef.current?.querySelectorAll<HTMLElement>("pre.code .ca-var") ?? []) {
+      // a token can wrap: each of its line boxes counts
+      for (const r of el.getClientRects()) if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) hit = { el, r };
+      if (hit) break;
+    }
+    const name = hit?.el.textContent?.slice(2, -2).trim();
+    if (!hit || !name || !lookupVar(name)) return setTip(null);
+    const left = Math.max(EDGE, Math.min(hit.r.left, innerWidth - 360 - EDGE));
+    const top = hit.r.bottom + 6;
+    if (tip?.name === name && tip.left === left && tip.top === top) return;
+    setTip({ name, left, top });
+  };
+  const tipInfo = tip && lookupVar(tip.name);
+
+  const big = value.length > HIGHLIGHT_LIMIT;
   const html = useMemo(
-    () => highlightLines(value, value.length > HIGHLIGHT_LIMIT ? false : js ? "js" : graphql ? "graphql" : xml ? "xml" : env ? "env" : !!json, mark),
-    [value, json, js, graphql, xml, env, mark],
+    () => highlightLines(value, big ? false : js ? "js" : graphql ? "graphql" : xml ? "xml" : env ? "env" : !!json, mark, big ? undefined : known),
+    [value, big, json, js, graphql, xml, env, mark, known],
   );
 
   const lang: IndentLang = js ? "js" : graphql ? "graphql" : xml ? "xml" : json ? "json" : "plain";
@@ -127,8 +211,9 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (tip) setTip(null);
     if (e.nativeEvent.isComposing) return;
-    if (complete && e.ctrlKey && !e.metaKey && (e.key === " " || e.code === "Space")) {
+    if (completing && e.ctrlKey && !e.metaKey && (e.key === " " || e.code === "Space")) {
       e.preventDefault();
       suggest(e.currentTarget, true);
       return;
@@ -199,10 +284,17 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
   };
 
   return (
-    <div className="editor" ref={editorRef}>
+    <div className="editor" ref={editorRef} onMouseMove={vars ? hoverVar : undefined} onMouseLeave={() => tip && setTip(null)}>
       {tools && <div className="editor-bar">{tools}</div>}
       {empty && !value && <div className="editor-empty">{empty}</div>}
-      <div className={`code-edit${wrap ? " wrap" : ""}`}>
+      {/* the list is fixed in the window: when the editor scrolls under it, it moves with the caret */}
+      <div
+        className={`code-edit${wrap ? " wrap" : ""}`}
+        onScroll={(e) => {
+          if (tip) setTip(null);
+          if (pop) suggest(e.currentTarget.querySelector("textarea")!);
+        }}
+      >
         <div className="code-edit-grid">
           <pre className="code" aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />
           <textarea
@@ -219,12 +311,13 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
               // typing a name or a dot opens the list; deleting refreshes one already open, or opens it back at a dot
               const el = e.target;
               const typed = (e.nativeEvent as InputEvent).inputType?.startsWith("insert");
-              if (complete && (typed || pop || el.value[el.selectionStart - 1] === ".")) suggest(el);
+              if (completing && (typed || pop || el.value[el.selectionStart - 1] === ".")) suggest(el);
             }}
             onKeyDown={onKeyDown}
             onBlur={() => setPop(null)}
+            onInput={() => tip && setTip(null)}
             onMouseDown={() => setPop(null)}
-            {...(complete && {
+            {...(completing && {
               role: "combobox",
               "aria-autocomplete": "list" as const,
               "aria-expanded": !!pop,
@@ -235,7 +328,13 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
         </div>
       </div>
       {pop && (
-        <div className="menu ca-complete" id={listId} role="listbox" aria-label="Suggestions" style={{ left: pop.left, top: pop.top ?? "auto", bottom: pop.bottom ?? "auto" }}>
+        <div
+          className="menu ca-complete"
+          id={listId}
+          role="listbox"
+          aria-label="Suggestions"
+          style={{ left: pop.left, top: pop.top ?? "auto", bottom: pop.bottom ?? "auto", maxHeight: pop.maxHeight }}
+        >
           <div className="ca-complete-list">
             {pop.c.items.map((it, k) => (
               <button
@@ -254,15 +353,42 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
                 }}
                 onMouseMove={() => k !== pop.i && setPop({ ...pop, i: k })}
               >
-                <span className={`ca-complete-type ${it.type}`} aria-hidden="true">
-                  {it.type === "fn" ? "ƒ" : it.type === "obj" ? "{}" : it.type === "word" ? "ab" : "·"}
+                <span
+                  className={`ca-complete-type ${it.type}${it.color && envStyle(it.color) ? " env" : ""}`}
+                  style={it.type === "var" ? envStyle(it.color) : undefined}
+                  aria-hidden="true"
+                >
+                  {it.type === "fn" ? "ƒ" : it.type === "obj" ? "{}" : it.type === "word" ? "ab" : it.type === "dyn" ? "$" : it.type === "var" ? null : "·"}
                 </span>
-                <span className="ca-complete-name">{it.label}</span>
+                <span className="ca-complete-name">
+                  {it.match && it.match[1] > it.match[0] ? (
+                    <>
+                      {it.label.slice(0, it.match[0])}
+                      <b>{it.label.slice(it.match[0], it.match[1])}</b>
+                      {it.label.slice(it.match[1])}
+                    </>
+                  ) : (
+                    it.label
+                  )}
+                </span>
                 <span className="ca-complete-detail">{it.detail}</span>
               </button>
             ))}
           </div>
-          {pop.c.items[pop.i]?.doc && <div className="ca-complete-doc">{pop.c.items[pop.i].doc}</div>}
+          {pop.c.items[pop.i]?.doc && (
+            <div className="ca-complete-doc">
+              {pop.c.items[pop.i].type === "var" ? (
+                <code className={pop.c.items[pop.i].secret ? "muted" : undefined}>{pop.c.items[pop.i].doc}</code>
+              ) : (
+                pop.c.items[pop.i].doc
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {tip && tipInfo && (
+        <div className="url-tip ca-tip" role="tooltip" style={{ left: tip.left, top: tip.top }}>
+          <VarTip name={tip.name} info={tipInfo} />
         </div>
       )}
     </div>

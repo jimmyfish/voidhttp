@@ -1,6 +1,6 @@
 import "./InheritPane.css";
 import { useMemo, useState } from "react";
-import { useStore } from "../store";
+import { useScope, useStore } from "../store";
 import type { Auth, SettingsTab } from "../types";
 import { countRequests, findNode, pathTo } from "../lib/model";
 import { authCount, levelsAbove } from "../lib/inherit";
@@ -27,6 +27,8 @@ export function InheritPane({ tab }: { tab: SettingsTab }) {
   const [section, setSection] = useState<Section>("auth");
   const [phase, setPhase] = useState<"pre" | "post">(hasScript(draft.scripts?.pre) || !hasScript(draft.scripts?.post) ? "pre" : "post");
   const levels = useMemo(() => levelsAbove(collections, ref), [collections, ref]);
+  // the collection's variables under the active environment, for the scripts' {{ and pm.*.get(" autocomplete
+  const { layers } = useScope(tab.id);
 
   const col = collections.find((c) => c.id === ref.collectionId);
   const folder = ref.folderId && col ? findNode(col.children, ref.folderId) : undefined;
@@ -94,6 +96,7 @@ export function InheritPane({ tab }: { tab: SettingsTab }) {
             onChange={(scripts) => set({ scripts })}
             phase={phase}
             setPhase={setPhase}
+            vars={layers}
             order={<ScriptOrder levels={levels} phase={phase} self={name} after="each request" />}
             hint={
               runScripts ? (

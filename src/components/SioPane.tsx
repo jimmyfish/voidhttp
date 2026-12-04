@@ -1,7 +1,7 @@
 import "./SioPane.css";
 import { RequestTitle } from "./RequestTitle";
 import { useMemo, useState } from "react";
-import { useStore } from "../store";
+import { useScope, useStore } from "../store";
 import type { SioDef, RequestTab } from "../types";
 import { defaultSio } from "../lib/sio";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
@@ -159,6 +159,7 @@ export function SioRequestPane({ tab, grow, lookup, missing, path, saveControls,
 // ---------- the next emit ----------
 
 function EmitEditor({ tab, def, onChange }: { tab: RequestTab; def: SioDef; onChange: (patch: Partial<SioDef>) => void }) {
+  const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -225,6 +226,7 @@ function EmitEditor({ tab, def, onChange }: { tab: RequestTab; def: SioDef; onCh
         value={body.raw}
         json={json}
         label="Argument"
+        vars={varLayers}
         onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
         placeholder={json ? '{ "room": "lobby" }  (empty emits no argument)' : "Text argument; empty emits none"}
         wrap={wrap}

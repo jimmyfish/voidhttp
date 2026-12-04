@@ -4,7 +4,14 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- **Variable autocomplete.** Typing `{{` in a request body (JSON, Text, XML) or a message editor (WebSocket, Socket.IO, MQTT, Kafka, Pub/Sub, gRPC, and GraphQL variables and connection payload) opens a list of the variables the request can reach, then the dynamic names (`$guid`, `$timestamp`, `$isoTimestamp`, `$randomInt` and the faker set). Variables come first, in the order their values win: the environment, the collection, Globals, then the globals every project shares, each name once. Each row says where its value comes from, and the highlighted variable's value shows at the foot; one with a secret-looking name shows `•••••••• hidden`. An environment variable has a dot in the environment's colour. Typing more narrows the list by any part of the name, so `{{email` finds `$randomEmail`, with the typed part in bold. Enter or Tab puts in `name}}`; a `}}` already after the caret is reused, not doubled. In scripts the list opens for `{{` inside a string (`pm.variables.replaceIn("{{`), and the first argument of `pm.environment.get("`, `pm.collectionVariables.get("`, `pm.globals.get("` and `pm.variables.get("` (and `has`, `set`, `unset`) offers the names that scope holds, without braces.
+- **Variables stand out in editors.** In the same body, message and script editors, each `{{name}}` is drawn in the variable colour with its braces dimmed, as in the address bar. A name with no value (no layer has it on, and it isn't a dynamic name) is red with a wavy underline. Commented-out lines (`//`, `/* */`) are left as they are, and in scripts only strings count. Hovering one shows the address bar's card: its value (a secret hidden) and where it comes from, or for a missing one an Add to … link that opens the Variables dialog with it ready to add. Dynamic names get no card.
+
 ### Fixed
+
+- Autocomplete lists no longer get cut off by the pane under the editor. The list floats over it, opens above the caret's line when there is more room there, and fits its height to the room. The grey detail beside each name now sits at the right edge.
 
 - Tab and Shift+Tab in code editors (request body, scripts, GraphQL and the rest). Shift+Tab used to indent like Tab; it now takes one level (two spaces or a tab) off the front of the caret's line, or of every line a selection touches. Tab with a selection across lines indents each of those lines, skipping blank ones, and the selection follows the text. ⌘Z now undoes both; before, neither could be undone.
 

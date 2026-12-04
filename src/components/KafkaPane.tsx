@@ -2,7 +2,7 @@ import "./KafkaPane.css";
 import { RequestTitle } from "./RequestTitle";
 import { useEffect, useState } from "react";
 import { useDismiss } from "./useDismiss";
-import { useStore } from "../store";
+import { useScope, useStore } from "../store";
 import type { KafkaDef, RequestTab } from "../types";
 import { KEY_TYPES, defaultKafka } from "../lib/kafka";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
@@ -144,6 +144,7 @@ export function KafkaRequestPane({ tab, grow, lookup, missing, path, saveControl
 // ---------- the next record ----------
 
 function RecordEditor({ tab, def, onChange }: { tab: RequestTab; def: KafkaDef; onChange: (patch: Partial<KafkaDef>) => void }) {
+  const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -198,6 +199,7 @@ function RecordEditor({ tab, def, onChange }: { tab: RequestTab; def: KafkaDef; 
         value={body.raw}
         json={json}
         label="Record value"
+        vars={varLayers}
         onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
         placeholder={json ? '{ "transfer_id": "trf_77a0c3" }' : "Text value"}
         wrap={wrap}

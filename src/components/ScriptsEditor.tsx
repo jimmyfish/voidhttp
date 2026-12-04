@@ -4,6 +4,7 @@ import { envOf, useStore } from "../store";
 import type { RequestScripts } from "../types";
 import { GRPC_SNIPPETS, SNIPPETS, hasScript } from "../lib/script";
 import type { ScriptKind } from "../lib/pmComplete";
+import type { VarLayer } from "../lib/vars";
 import { CodeArea } from "./CodeArea";
 import { ChevronDown, FileCode, ico, icoLg } from "./Icon";
 
@@ -54,6 +55,7 @@ export function ScriptsEditor({
   hint,
   grpc,
   kind,
+  vars,
 }: {
   scripts: RequestScripts;
   onChange: (s: RequestScripts) => void;
@@ -69,6 +71,8 @@ export function ScriptsEditor({
   grpc?: boolean;
   /** the request kind autocomplete offers names for; unset (a collection's or folder's scripts) offers both */
   kind?: ScriptKind;
+  /** the variables the script can reach: `{{` in a string and `pm.environment.get("` (and kin) offer them */
+  vars?: VarLayer[];
 }) {
   const runScripts = useStore((s) => s.settings.runScripts !== false);
   const envName = useStore((s) => envOf(s, s.activeEnvironmentId)?.name);
@@ -137,6 +141,7 @@ export function ScriptsEditor({
         js
         mark={mark}
         complete={{ phase, kind: grpc ? "grpc" : kind }}
+        vars={vars}
         label={t.label}
         onChange={set}
         empty={

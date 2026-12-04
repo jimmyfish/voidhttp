@@ -192,6 +192,7 @@ function NumField({
 // ---------- message ----------
 
 function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
+  const { layers: varLayers } = useScope(tab.id);
   const [part, setPart] = useState<"payload" | "props">("payload");
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
@@ -255,6 +256,7 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; 
           value={body.raw}
           json={json}
           label="Payload"
+          vars={varLayers}
           onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
           placeholder={json ? '{ "reason": "cash_jam" }' : "Text payload"}
           wrap={wrap}

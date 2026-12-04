@@ -1,7 +1,7 @@
 import "./WsPane.css";
 import { RequestTitle } from "./RequestTitle";
 import { useState } from "react";
-import { useStore } from "../store";
+import { useScope, useStore } from "../store";
 import type { RequestTab, WsDef } from "../types";
 import { defaultWs } from "../lib/ws";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
@@ -145,6 +145,7 @@ export function WsRequestPane({ tab, grow, lookup, missing, path, saveControls, 
 // ---------- message ----------
 
 function MessageEditor({ tab, open }: { tab: RequestTab; open: boolean }) {
+  const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -180,6 +181,7 @@ function MessageEditor({ tab, open }: { tab: RequestTab; open: boolean }) {
         value={body.raw}
         json={json}
         label="Message"
+        vars={varLayers}
         onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
         placeholder={json ? '{ "type": "ping" }' : "Text to send"}
         wrap={wrap}

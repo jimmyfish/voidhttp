@@ -85,7 +85,7 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
   const settings = useStore((s) => s.settings);
   const scopeFor = useStore((s) => s.scopeFor);
   // re-renders when variables change, so a {{var}} in the address resolves to the right schema
-  const { scope } = useScope(tab.id);
+  const { scope, layers } = useScope(tab.id);
   const st = useStore.getState(); // actions only
 
   const req = tab.request;
@@ -315,6 +315,7 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
               onChange={(scripts) => update(tab.id, { scripts })}
               phase={phase}
               setPhase={(p) => st.openSection(tab.id, "scripts", { phase: p })}
+              vars={layers}
               // the line the last run failed on, while the failing script is this one (not one above)
               mark={tab.scripts?.failed?.src === phase && !tab.scripts.failed.from ? tab.scripts.failed.line : undefined}
               order={<ScriptOrder levels={levels} phase={phase} self="this request" />}
@@ -504,6 +505,7 @@ function MessageEditor({
   canFill: boolean;
   onFill: () => void;
 }) {
+  const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -535,6 +537,7 @@ function MessageEditor({
         value={body.raw}
         json
         label={streamsOut ? "Next message" : "Request message"}
+        vars={varLayers}
         onChange={(raw) => update(tab.id, { body: { ...body, mode: "json", raw } })}
         placeholder="{ }"
         wrap={wrap}

@@ -339,6 +339,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
               // the line the last run failed on, while the failing script is this one (not one above)
               mark={tab.scripts?.failed?.src === phase && !tab.scripts.failed.from ? tab.scripts.failed.line : undefined}
               order={<ScriptOrder levels={levels} phase={phase} self="this request" />}
+              vars={layers}
             />
           )}
         </fieldset>
@@ -358,6 +359,7 @@ const BODY_MODES: { mode: BodyMode; label: string }[] = [
 ];
 
 function BodyEditor({ tab }: { tab: RequestTab }) {
+  const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -389,6 +391,7 @@ function BodyEditor({ tab }: { tab: RequestTab }) {
           json={body.mode === "json"}
           xml={body.mode === "xml"}
           onChange={(raw) => set({ raw })}
+          vars={varLayers}
           placeholder={body.mode === "json" ? '{ "hello": "world" }' : ""}
           wrap={wrap}
           tools={

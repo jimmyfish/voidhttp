@@ -5,6 +5,8 @@
  * Pure: it reads the text before the caret and hands back what to offer; CodeArea draws the list.
  */
 
+import type { TagColor } from "./tags";
+
 export type ScriptKind = "http" | "grpc";
 
 /** Where a script runs: `kind` undefined means a collection's or folder's script, which runs around both. */
@@ -20,8 +22,19 @@ export interface CompletionItem {
   /** the signature or type beside the name, e.g. `get(key): string` */
   detail: string;
   doc: string;
-  /** `word`: a name used after a dot elsewhere in the script, for a receiver the API does not know */
-  type: "fn" | "prop" | "obj" | "word";
+  /**
+   * `word`: a name used after a dot elsewhere in the script, for a receiver the API does not know;
+   * `var` / `dyn`: a {{variable}} or a dynamic `$` name (varComplete.ts)
+   */
+  type: "fn" | "prop" | "obj" | "word" | "var" | "dyn";
+  /** `insert` goes in as written: no `$` caret mark (a {{$guid}} name has a real `$`) */
+  literal?: boolean;
+  /** [start, end) of the typed text in `label`, drawn bold */
+  match?: [number, number];
+  /** a variable's environment tag colour: its dot */
+  color?: TagColor;
+  /** `doc` is a hidden secret's placeholder, drawn muted */
+  secret?: boolean;
 }
 
 export interface Completion {

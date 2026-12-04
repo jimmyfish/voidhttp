@@ -1,4 +1,5 @@
 import type { Collection, Environment, KV } from "../types";
+import type { TagColor } from "./tags";
 import { uid } from "./model";
 import { FAKE_NAMES } from "./fakeNames";
 
@@ -38,6 +39,13 @@ export const envOf = (src: Pick<VarSources, "environments" | "appEnvironments">,
 export interface VarLayer {
   source: string;
   vars: KV[] | undefined;
+  /** which scope it is: what `pm.environment`, `pm.collectionVariables` and `pm.globals` read in a script */
+  role: "appGlobals" | "globals" | "collection" | "environment";
+  /** the environment's tag colour, for its dot in the {{ autocomplete list */
+  color?: TagColor;
+  /** the Variables dialog's id for it and its plain name ("Add to …"); unset when there is no such collection or environment */
+  id?: string;
+  name?: string;
 }
 
 /** A tab's variables: the collection and environment they come from, the layers lowest first, and the scope they make. */
@@ -56,10 +64,10 @@ export function varContext(src: VarSources, colId: string | undefined, envId: st
   const col = colId ? src.collections.find((c) => c.id === colId) : undefined;
   const env = envOf(src, envId);
   const layers: VarLayer[] = [
-    { source: "Globals · All projects", vars: src.appGlobals },
-    { source: "Globals", vars: src.globals },
-    { source: `Collection · ${col?.name}`, vars: col?.variables },
-    { source: env?.name ?? "", vars: env?.variables },
+    { source: "Globals · All projects", vars: src.appGlobals, role: "appGlobals", id: APP_GLOBALS_ID, name: "Globals · All projects" },
+    { source: "Globals", vars: src.globals, role: "globals", id: GLOBALS_ID, name: "Globals" },
+    { source: `Collection · ${col?.name}`, vars: col?.variables, role: "collection", id: col?.id, name: col?.name },
+    { source: env?.name ?? "", vars: env?.variables, role: "environment", color: env?.color, id: env?.id, name: env?.name },
   ];
   return { col, env, layers, scope: buildScope(...layers.map((l) => l.vars)) };
 }

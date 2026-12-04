@@ -3,7 +3,7 @@ import { RequestTitle } from "./RequestTitle";
 import { useEffect, useState, type ReactNode } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useDismiss } from "./useDismiss";
-import { useStore } from "../store";
+import { useScope, useStore } from "../store";
 import type { PubsubDef, RequestTab } from "../types";
 import { AUTH_KINDS, MODES, authLabel, authOf, defaultPubsub, pubsubInspect, pubsubList, shortName, type ListArgs, type PubsubInspect, type PubsubListItem } from "../lib/pubsub";
 import { resolve } from "../lib/vars";
@@ -133,6 +133,7 @@ export function PubsubRequestPane({ tab, grow, lookup, missing, path, saveContro
 // ---------- the next message ----------
 
 function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: PubsubDef; onChange: (patch: Partial<PubsubDef>) => void }) {
+  const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
   const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -182,6 +183,7 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: PubsubDef
         value={body.raw}
         json={json}
         label="Message data"
+        vars={varLayers}
         onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
         placeholder={json ? '{ "transfer_id": "trf_77a0c3" }' : "Text data"}
         wrap={wrap}
