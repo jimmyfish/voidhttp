@@ -7,8 +7,10 @@ export interface IndentEdit {
   from: number;
   to: number;
   text: string;
-  /** caret position after the edit */
+  /** caret position after the edit (the selection's end when `anchor` is set) */
   caret: number;
+  /** selection start after the edit; unset means a collapsed caret */
+  anchor?: number;
 }
 
 /** One level; matches what Tab inserts. */
@@ -109,6 +111,58 @@ export function pairEdit(value: string, start: number, end: number, key: string,
     if (/[\w$\\]/.test(prev) || prev === key) return null;
   }
   return { from: start, to: start, text: key + PAIRS[key], caret: start + 1 };
+}
+
+/**
+ * Tab and Shift+Tab. Tab with no selection, or one inside a single line, types one INDENT in place of it;
+ * a selection across lines indents every line it touches. Shift+Tab takes one level (INDENT or a tab)
+ * off the front of every touched line, the caret's line included. The selection follows the text.
+ * Returns null when nothing would change.
+ */
+export function tabEdit(value: string, start: number, end: number, outdent: boolean): IndentEdit | null {
+  const multi = value.slice(start, end).includes("\n");
+  if (!outdent && !multi) return { from: start, to: end, text: INDENT, caret: start + INDENT.length };
+
+  const from = value.lastIndexOf("\n", start - 1) + 1;
+  // a selection ending right after a newline leaves that next line alone
+  const last = end > start && value[end - 1] === "\n" ? end - 1 : end;
+  const nl = value.indexOf("\n", last);
+  const to = nl < 0 ? value.length : nl;
+  const lines = value.slice(from, to).split("\n");
+
+  // per line: where it starts in the old text, and how many characters it gains (+) or loses (-) at its front
+  const shifts: { at: number; d: number }[] = [];
+  let at = from;
+  const out = lines.map((line) => {
+    let d: number;
+    let next: string;
+    if (outdent) {
+      const cut = line.startsWith(INDENT) ? INDENT.length : /^[ \t]/.test(line) ? 1 : 0;
+      d = -cut;
+      next = line.slice(cut);
+    } else {
+      // blank lines stay blank
+      d = line.trim() ? INDENT.length : 0;
+      next = d ? INDENT + line : line;
+    }
+    shifts.push({ at, d });
+    at += line.length + 1;
+    return next;
+  });
+  if (shifts.every((s) => s.d === 0)) return null;
+
+  /** Where an old position lands; `keepLineStart` leaves a position at a line's very start in place. */
+  const map = (pos: number, keepLineStart: boolean) => {
+    let moved = 0;
+    for (const s of shifts) {
+      if (s.at > pos) break;
+      if (s.at === pos && keepLineStart && s.d > 0) break;
+      // outdent: a position inside the removed characters sits at the line start
+      moved += s.d < 0 ? -Math.min(-s.d, pos - s.at) : s.d;
+    }
+    return pos + moved;
+  };
+  return { from, to, text: out.join("\n"), anchor: map(start, multi), caret: map(end, false) };
 }
 
 /** Backspace between an empty pair, `(|)` or `"|"`, takes both out. Null otherwise. */

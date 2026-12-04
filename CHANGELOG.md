@@ -2,6 +2,12 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Tab and Shift+Tab in code editors (request body, scripts, GraphQL and the rest). Shift+Tab used to indent like Tab; it now takes one level (two spaces or a tab) off the front of the caret's line, or of every line a selection touches. Tab with a selection across lines indents each of those lines, skipping blank ones, and the selection follows the text. ⌘Z now undoes both; before, neither could be undone.
+
 ## [0.1.11] - 2026-12-03
 
 ### Added

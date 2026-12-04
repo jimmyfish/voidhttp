@@ -1,7 +1,7 @@
 import "./CodeArea.css";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { highlightLines } from "../lib/highlight";
-import { closerEdit, newlineEdit, pairEdit, unpairEdit, type IndentEdit, type IndentLang } from "../lib/indent";
+import { closerEdit, newlineEdit, pairEdit, tabEdit, unpairEdit, type IndentEdit, type IndentLang } from "../lib/indent";
 import { toggleLineComments } from "../lib/jsonc";
 import { completionsAt, type CompleteContext, type Completion, type CompletionItem } from "../lib/pmComplete";
 
@@ -120,10 +120,10 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
     el.setSelectionRange(edit.from, edit.to);
     if (!document.execCommand("insertText", false, edit.text)) {
       onChange(value.slice(0, edit.from) + edit.text + value.slice(edit.to));
-      requestAnimationFrame(() => el.setSelectionRange(edit.caret, edit.caret));
+      requestAnimationFrame(() => el.setSelectionRange(edit.anchor ?? edit.caret, edit.caret));
       return;
     }
-    el.setSelectionRange(edit.caret, edit.caret);
+    el.setSelectionRange(edit.anchor ?? edit.caret, edit.caret);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -190,12 +190,12 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
       requestAnimationFrame(() => el.setSelectionRange(edit.selStart, edit.selEnd));
       return;
     }
-    if (e.key !== "Tab") return;
+    if (e.key !== "Tab" || e.metaKey || e.ctrlKey || e.altKey) return;
+    // Tab never leaves the editor; Shift+Tab outdents (both stay on the ⌘Z stack via insertText)
     e.preventDefault();
     const el = e.currentTarget;
-    const { selectionStart: s, selectionEnd: end } = el;
-    onChange(value.slice(0, s) + "  " + value.slice(end));
-    requestAnimationFrame(() => el.setSelectionRange(s + 2, s + 2));
+    const edit = tabEdit(value, el.selectionStart, el.selectionEnd, e.shiftKey);
+    if (edit) apply(el, edit);
   };
 
   return (
