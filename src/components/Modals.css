@@ -25,13 +25,9 @@
 .vars li { margin-bottom: var(--space-3xs); }
 .vars li > button:not(.icon-btn):hover { background: var(--color-paper-3); }
 .dialog label.check input { accent-color: var(--color-accent); width: 16px; height: 16px; margin: 0; }
-.pick-label { display: block; margin-bottom: var(--space-2xs); color: var(--color-muted); font-size: var(--text-sm); }
-.icon-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--space-2xs); }
-.icon-grid { --fg: var(--proj-1-fg); --bg: var(--proj-1-bg); }
-.icon-grid button:focus-visible, .swatches button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-.swatches { display: flex; gap: var(--space-xs); }
-.swatches button .ico { width: 14px; height: 14px; opacity: 0; }
-.swatches button[aria-checked="true"] .ico { opacity: 1; }
+/* project dialog: [mark][name], both 40px; the mark opens IconPicker's popover */
+.proj-ident { display: flex; gap: var(--space-xs); }
+.proj-ident .sh-input { flex: 1; min-width: 0; height: 40px; font-size: var(--text-md); font-weight: 500; border-radius: 10px; }
 .unit-field { position: relative; display: inline-flex; }
 .unit-field .unit { position: absolute; right: var(--space-sm); top: 50%; transform: translateY(-50%); color: var(--color-muted); font-size: var(--text-sm); pointer-events: none; }
 .switch--warn:checked { background: var(--color-warn); }

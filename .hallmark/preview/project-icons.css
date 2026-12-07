@@ -1,0 +1,102 @@
+/* Project dialog rework: a bigger, searchable icon picker. Ports to the ProjectModal's own CSS file; prefix pi-. */
+
+/* preview chrome: the dialog sits in the stage, not over the bar */
+.pv-stage .backdrop { position: absolute; }
+.pv-bar select { min-height: 28px; border: 1px solid var(--color-field-edge); border-radius: 6px; background: var(--color-paper); color: var(--color-ink); padding: 0 var(--space-2xs); }
+
+/* ---------- shared by both directions ---------- */
+.dialog.sh.pi { width: 600px; }
+.dialog.sh.pi--b { width: 680px; }
+
+/* Name and Colour share one row, so the icons get the height */
+.pi-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-md); align-items: end; margin-bottom: var(--space-md); }
+.dialog .pi-top label { margin: 0; }
+.pi-top .field { width: 100%; }
+.pi-colour .swatches { height: var(--control); align-items: center; gap: var(--space-2xs); }
+.pi-colour .swatches button { width: 26px; height: 26px; }
+
+.pi-browser { --fg: var(--proj-1-fg); --bg: var(--proj-1-bg); display: flex; flex-direction: column; border: 1px solid var(--color-rule); border-radius: 10px; background: var(--color-paper); overflow: hidden; }
+.pi-head { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs); border-bottom: 1px solid var(--color-rule); }
+
+.pi-search { position: relative; flex: 1; min-width: 0; }
+.pi-search > .ico { position: absolute; left: var(--space-xs); top: 50%; translate: 0 -50%; width: 15px; height: 15px; color: var(--color-muted); pointer-events: none; }
+.pi-search .field { width: 100%; padding-left: 30px; padding-right: 30px; background: var(--color-paper-2); border-color: transparent; }
+.pi-search .field:focus { background: var(--color-paper); }
+.pi-search .icon-btn { position: absolute; right: 2px; top: 50%; translate: 0 -50%; min-width: 24px; min-height: 24px; }
+
+.pi-scroll { position: relative; height: 288px; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--space-xs) var(--space-xs); scroll-padding-top: 30px; }
+.pi-sec h4 {
+  position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--space-xs) var(--space-2xs) var(--space-2xs);
+  background: var(--color-paper); color: var(--color-muted); font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.02em;
+}
+.pi-sec h4 span { margin-left: var(--space-2xs); color: var(--color-placeholder); font-weight: 400; }
+.pi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 2px; }
+.pi-grid button {
+  display: grid; place-items: center; aspect-ratio: 1; border: 1px solid transparent; border-radius: var(--radius-control);
+  background: none; color: var(--color-ink-2); transition: background-color var(--dur-micro) var(--ease-out);
+}
+.pi-grid button .ico { width: 18px; height: 18px; }
+.pi-grid button:hover { background: var(--color-paper-3); color: var(--color-ink); }
+.pi-grid button[aria-checked="true"] { background: var(--bg); color: var(--fg); border-color: currentColor; }
+.pi-grid button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+
+.pi-empty { display: grid; justify-items: center; gap: var(--space-2xs); padding: var(--space-xl) var(--space-md); color: var(--color-muted); font-size: var(--text-sm); text-align: center; }
+.pi-empty .ico { width: 22px; height: 22px; color: var(--color-placeholder); }
+.pi-empty b { color: var(--color-ink); font-weight: 600; }
+
+/* the line under the grid names what the pointer is on, else what is picked */
+.pi-foot { display: flex; align-items: center; gap: var(--space-xs); min-height: 34px; padding: 0 var(--space-sm); border-top: 1px solid var(--color-rule); background: var(--color-paper-2); font-size: var(--text-sm); color: var(--color-muted); }
+.pi-foot .ico { width: 15px; height: 15px; color: var(--fg); }
+.pi-foot b { color: var(--color-ink); font-weight: 600; }
+.pi-foot .pi-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+/* ---------- A: one list, section headings stick while you scroll ---------- */
+.pi--a .pi-cats { display: none; }
+
+/* ---------- B: a category rail beside the grid ---------- */
+.pi-body { display: flex; min-height: 0; }
+.pi--b .pi-cats { flex: 0 0 150px; height: 288px; overflow-y: auto; margin: 0; padding: var(--space-2xs); list-style: none; border-right: 1px solid var(--color-rule); background: var(--color-paper-2); }
+.pi-cats button {
+  display: flex; align-items: center; gap: var(--space-xs); width: 100%; min-height: 28px; padding: 0 var(--space-xs); border: none; border-radius: 6px;
+  background: none; color: var(--color-ink-2); font-size: var(--text-sm); text-align: left;
+}
+.pi-cats button .ico { width: 14px; height: 14px; flex-shrink: 0; color: var(--color-muted); }
+.pi-cats button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pi-cats button small { color: var(--color-placeholder); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.pi-cats button:hover { background: var(--color-paper-3); color: var(--color-ink); }
+.pi-cats button[aria-current="true"] { background: var(--color-paper); color: var(--color-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--color-rule); }
+.pi-cats button[aria-current="true"] .ico { color: var(--fg); }
+.pi-cats button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.pi-cats button:disabled { opacity: 0.45; }
+.pi-body .pi-scroll { flex: 1; min-width: 0; }
+
+/* ---------- C: [mark][name]; the icons open from the mark ---------- */
+.dialog.sh.pi--c { width: 460px; }
+.pi-ident { display: flex; gap: var(--space-xs); }
+.pi-ident .sh-input { flex: 1; min-width: 0; height: 40px; font-size: var(--text-md); font-weight: 500; border-radius: 10px; }
+.pi-mark { position: relative; flex-shrink: 0; padding: 0; border: none; border-radius: 10px; background: none; }
+.pi-mark .proj-tile { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--fg) 22%, transparent); transition: box-shadow var(--dur-micro) var(--ease-out); }
+.pi-mark:hover .proj-tile, .pi-mark[aria-expanded="true"] .proj-tile { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.pi-mark:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+/* a small chevron on the corner says the tile opens something */
+.pi-mark-chev {
+  position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--color-paper); color: var(--color-muted); box-shadow: 0 0 0 1px var(--color-edge-soft);
+}
+.pi-mark-chev .ico { width: 11px; height: 11px; stroke-width: 2.25; }
+.pi-mark[aria-expanded="true"] .pi-mark-chev .ico { rotate: 180deg; }
+
+.pi-pop {
+  position: absolute; z-index: 2; display: flex; flex-direction: column; width: 392px; overflow: hidden;
+  border: 1px solid var(--color-edge-soft); border-radius: 12px; background: var(--color-paper);
+  box-shadow: 0 1px 2px var(--color-shadow), 0 12px 32px -8px var(--color-shadow);
+  animation: pi-pop var(--dur-short) var(--ease-out);
+}
+@keyframes pi-pop { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .pi-pop { animation: none; } }
+.pi-pop .pi-scroll { height: 252px; }
+.pi-pop .pi-grid { grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); }
+.pi-colour-row { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-2xs) var(--space-sm); border-bottom: 1px solid var(--color-rule); color: var(--color-muted); font-size: var(--text-sm); }
+.pi-colour-row .swatches { gap: var(--space-2xs); margin-left: auto; }
+.pi-colour-row .swatches button { width: 22px; height: 22px; }
+.pi-colour-row .swatches button .ico { width: 12px; height: 12px; }

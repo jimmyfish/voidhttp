@@ -12,10 +12,11 @@ import { CodeModal } from "./CodeModal";
 import { ImportModal } from "./ImportModal";
 import { ExportModal } from "./ExportModal";
 import { SettingsModal } from "./SettingsModal";
-import { BookmarkPlus, Check, ChevronDown, ChevronRight, CircleAlert, Folder, FolderInput, FolderPlus, HistoryIcon, LibraryBig, Plus, Trash2, ico } from "./Icon";
+import { BookmarkPlus, Check, ChevronDown, ChevronRight, CircleAlert, Folder, FolderInput, FolderPlus, HistoryIcon, LibraryBig, Pencil, Plus, Trash2, ico } from "./Icon";
 import { AboutModal } from "./AboutModal";
 import { QuickOpen } from "./QuickOpen";
-import { PROJECT_COLORS, PROJECT_ICONS, ProjectTile, tileStyle } from "./ProjectIcon";
+import { PROJECT_ICONS, randomMark } from "./ProjectIcon";
+import { IconPicker } from "./IconPicker";
 
 export function Modals() {
   const modal = useStore((s) => s.modal);
@@ -348,76 +349,47 @@ function MoveModal({ items, onClose }: { items: SavedRef[]; onClose: () => void 
   );
 }
 
-/** Create a project, or edit one: name, a Lucide icon and a colour, with a live preview. */
+/** Create a project, or edit one: [mark][name]. The mark opens the icon and colour picker; a new project starts on a random one. */
 function ProjectModal({ projectId, onClose }: { projectId?: string; onClose: () => void }) {
   const s = useStore.getState();
   const existing = projectId ? s.projects.find((p) => p.id === projectId) : undefined;
   const [name, setName] = useState(existing?.name ?? "");
-  const [icon, setIcon] = useState(existing?.icon && PROJECT_ICONS[existing.icon] ? existing.icon : "landmark");
-  const [color, setColor] = useState(existing?.color ?? 1);
+  const [mark, setMark] = useState(() =>
+    existing ? { icon: existing.icon && PROJECT_ICONS[existing.icon] ? existing.icon : "landmark", color: existing.color ?? 1 } : randomMark(),
+  );
   const title = existing ? "Edit project" : "New project";
 
   const submit = () => {
     const n = name.trim();
     if (!n) return;
-    if (existing) s.updateProject(existing.id, { name: n, icon, color });
-    else s.openProject(s.createProject({ name: n, icon, color }));
+    if (existing) s.updateProject(existing.id, { name: n, ...mark });
+    else s.openProject(s.createProject({ name: n, ...mark }));
     onClose();
   };
 
   return (
-    <Shell title={title} sub={existing ? existing.name : "Collections, environments and history of its own"} tile={<ProjectTile icon={icon} color={color} />} onClose={onClose}>
-      <div className="sh-body">
-        <label>
+    <Shell
+      title={title}
+      sub={existing ? existing.name : "Collections, environments and history of its own"}
+      tone={existing ? "plain" : "create"}
+      icon={existing ? <Pencil {...ico} /> : <FolderPlus {...ico} />}
+      onClose={onClose}
+    >
+      <div className="sh-body sh-body--end">
+        <label className="sh-label" htmlFor="proj-name">
           Name
+        </label>
+        <div className="proj-ident">
+          <IconPicker value={mark} onChange={setMark} />
           <input
-            className="field"
+            id="proj-name"
+            className="field sh-input"
             autoFocus
             placeholder="e.g. Amarbank"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && submit()}
           />
-        </label>
-        <div className="pick">
-          <span className="pick-label" id="lbl-icon">
-            Icon
-          </span>
-          <div className="icon-grid" role="radiogroup" aria-labelledby="lbl-icon" style={tileStyle(color)}>
-            {Object.entries(PROJECT_ICONS).map(([key, I]) => (
-              <button
-                key={key}
-                type="button"
-                role="radio"
-                aria-checked={icon === key}
-                aria-label={key.replace(/-/g, " ")}
-                title={key.replace(/-/g, " ")}
-                onClick={() => setIcon(key)}
-              >
-                <I {...ico} />
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="pick">
-          <span className="pick-label" id="lbl-colour">
-            Colour
-          </span>
-          <div className="swatches" role="radiogroup" aria-labelledby="lbl-colour">
-            {PROJECT_COLORS.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                role="radio"
-                aria-checked={color === c.id}
-                aria-label={c.name}
-                style={tileStyle(c.id)}
-                onClick={() => setColor(c.id)}
-              >
-                <Check {...ico} />
-              </button>
-            ))}
-          </div>
         </div>
       </div>
       <footer className="sh-foot">

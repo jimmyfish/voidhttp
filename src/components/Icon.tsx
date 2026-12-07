@@ -95,6 +95,7 @@ export {
   Send,
   SendHorizontal,
   ShieldOff,
+  Shuffle,
   Server,
   Settings2,
   SlidersHorizontal,

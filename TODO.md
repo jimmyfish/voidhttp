@@ -1,11 +1,5 @@
 # TODO
 
-Features that [ApiArk](https://github.com/berbicanes/apiark) has and voidHTTP doesn't, checked against their source code (commit on `main` as of 2026-11-29), not just their README. Their README overstates a few things; where the code is thinner than the claim, the note says so.
-
-Left out on purpose: anything on our "Never on the wishlist" list (accounts, cloud sync, team features), their license/pricing code, their marketing website, their Git panel (use your own Git client), translations (UI and README), and AI features (their AI assistant and MCP server). Things we already do better (Kafka, Pub/Sub, network settings, JSON table, masking, `pm.*` compatibility) aren't listed.
-
-Paths in brackets point into the ApiArk repo.
-
 ## HTTP requests
 
 - [x] **More auth types.** We had Bearer, Basic and API key. They add:
