@@ -196,3 +196,26 @@ export const kafkaSeek = (id: string, from: KafkaSeek) => invoke<void>("kafka_se
 export const kafkaPause = (id: string, paused: boolean) => invoke<void>("kafka_pause", { id, paused });
 export const kafkaRefresh = (id: string) => invoke<void>("kafka_refresh", { id });
 export const kafkaClose = (id: string) => invoke<void>("kafka_close", { id });
+
+/** A list row: a record, the ack under the produce it answers (`recN` is the produce's number), or a wait line. */
+export type RecordRow = { m: WsMessage; n: number; slot: "msg" | "ack" | "wait"; recN?: number };
+
+/**
+ * Records in order (Kafka records, Pub/Sub messages), each ack moved under the produce or publish it answers,
+ * with a wait line while it has none. An ack whose record is no longer in the list still shows its error.
+ */
+export function threadRecords(shown: { m: WsMessage; n: number }[], all: { m: WsMessage; n: number }[], live: boolean): RecordRow[] {
+  const acks = new Map<number, { m: WsMessage; n: number }>();
+  for (const x of all) if (x.m.kind === "ack" && x.m.ackId !== undefined) acks.set(x.m.ackId, x);
+  const rows: RecordRow[] = [];
+  for (const x of shown) {
+    if (x.m.kind === "ack") continue;
+    rows.push({ ...x, slot: "msg" });
+    if (x.m.dir !== "out" || x.m.ackId === undefined) continue;
+    const a = acks.get(x.m.ackId);
+    if (a) rows.push({ ...a, slot: "ack", recN: x.n });
+    else if (live) rows.push({ ...x, slot: "wait" });
+  }
+  for (const x of shown) if (x.m.kind === "ack" && x.m.error && !all.some((y) => y.m.kind === "record" && y.m.ackId === x.m.ackId)) rows.push({ ...x, slot: "ack" });
+  return rows;
+}

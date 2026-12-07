@@ -1,19 +1,17 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { PubsubInfo, PubsubMode, PubsubSession, RequestTab, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
-import { highlightLines } from "../lib/highlight";
 import { duration, seconds } from "../lib/time";
-import { hexDump, hexPreview } from "../lib/ws";
-import { b64ToHex, recordTime } from "../lib/kafka";
+import { hexDump, hexPreview, parseMaybe } from "../lib/ws";
+import { recordTime, threadRecords } from "../lib/kafka";
 import { defaultPubsub } from "../lib/pubsub";
 import { useStore } from "../store";
 import { RunBanner, RunsButton } from "./Runs";
-import { FailBox, Idle, Pending, ResponseShell } from "./StreamKit";
-import { useStickToBottom, useTicker } from "./useStream";
-import { ArrowDown, ArrowUp, Copy, CornerDownLeft, Download, Eye, Pause, Play, Plug, RefreshCw, Search, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
+import { AckRow as AckShell, DirFilter, type Dir, FailBox, HeaderRows, Idle, MsgBody, Pending, PauseToggle, ResponseShell, jsonBody } from "./StreamKit";
+import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
+import { ArrowDown, ArrowUp, Copy, Download, Eye, Pause, Plug, RefreshCw, Search, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
 
 type Sub = "messages" | "topic";
-type Show = "all" | "in" | "out";
 
 const num = (n: number) => n.toLocaleString("en-US").replace(/,/g, " ");
 /** "sa-qa-pubsub@acme.iam.gserviceaccount.com" → "sa-qa-pubsub" */
@@ -117,26 +115,6 @@ function StatusLine({ w, p, live }: { w: WsResult; p: PubsubSession; live: boole
 
 // ---------- messages ----------
 
-type Row = { m: WsMessage; n: number; slot: "msg" | "ack" | "wait"; recN?: number };
-
-/** Messages in order, each publish answer moved under the publish it answers, with a wait line while it has none. */
-function thread(shown: { m: WsMessage; n: number }[], all: { m: WsMessage; n: number }[], live: boolean): Row[] {
-  const acks = new Map<number, { m: WsMessage; n: number }>();
-  for (const x of all) if (x.m.kind === "ack" && x.m.ackId !== undefined) acks.set(x.m.ackId, x);
-  const rows: Row[] = [];
-  for (const x of shown) {
-    if (x.m.kind === "ack") continue;
-    rows.push({ ...x, slot: "msg" });
-    if (x.m.dir !== "out" || x.m.ackId === undefined) continue;
-    const a = acks.get(x.m.ackId);
-    if (a) rows.push({ ...a, slot: "ack", recN: x.n });
-    else if (live) rows.push({ ...x, slot: "wait" });
-  }
-  // an answer whose publish is no longer in the list still shows its error
-  for (const x of shown) if (x.m.kind === "ack" && x.m.error && !all.some((y) => y.m.kind === "record" && y.m.ackId === x.m.ackId)) rows.push({ ...x, slot: "ack" });
-  return rows;
-}
-
 const dataText = (m: WsMessage) => (m.valueBin ? hexPreview(m.data) : m.data);
 const attrText = (m: WsMessage) => (m.headers ?? []).map((h) => `${h.key}=${h.value}`).join(" ");
 
@@ -178,9 +156,9 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
   const pause = useStore((s) => s.pausePubsub);
   const pull = useStore((s) => s.pullPubsub);
   const reconnect = useStore((s) => s.openSocket);
-  const [show, setShow] = useState<Show>("all");
+  const [show, setShow] = useState<Dir>("all");
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const [open, toggle] = useOpenRows();
   const base = w.dropped ?? 0;
   const info = p.info!;
   const pullMax = Math.min(1000, Math.max(1, Math.floor(tab.request.pubsub?.pullMax || defaultPubsub().pullMax)));
@@ -194,7 +172,7 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
     m.kind === "ack" ||
     ((show === "all" || m.dir === show) && (!q || dataText(m).toLowerCase().includes(q) || attrText(m).toLowerCase().includes(q) || (m.key ?? "").toLowerCase().includes(q)));
   const shown = all.filter(keep);
-  const rows = thread(shown, all, live);
+  const rows = threadRecords(shown, all, live);
   const records = shown.filter(({ m }) => m.kind === "record");
   // Peek: each pull's line sits above the first message it brought
   const pullsBefore = (n: number) => (p.pulls ?? []).filter((x) => x.after === n - 1);
@@ -231,31 +209,11 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
     }
   };
 
-  const toggle = (n: number) =>
-    setOpen((s) => {
-      const next = new Set(s);
-      if (next.has(n)) next.delete(n);
-      else next.add(n);
-      return next;
-    });
-
   const reading = p.mode === "temp" || p.mode === "consume";
   return (
     <>
       <div className="res-tools">
-        <div className="seg" role="group" aria-label="Show">
-          {(
-            [
-              ["all", "All"],
-              ["in", "Received"],
-              ["out", "Published"],
-            ] as [Show, string][]
-          ).map(([v, label]) => (
-            <button key={v} type="button" aria-pressed={show === v} onClick={() => setShow(v)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <DirFilter show={show} onChange={setShow} inLabel="Received" outLabel="Published" />
         <label className="res-search">
           <Search {...ico} />
           <input placeholder="Data or attribute contains" aria-label="Filter by data or attribute" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -267,17 +225,7 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
             Pull {pullMax}
           </button>
         )}
-        {live &&
-          reading &&
-          (p.paused ? (
-            <button type="button" className="icon-btn" title="Resume reading" aria-label="Resume" onClick={() => pause(tab.id, false)}>
-              <Play {...ico} />
-            </button>
-          ) : (
-            <button type="button" className="icon-btn" title="Pause reading" aria-label="Pause" onClick={() => pause(tab.id, true)}>
-              <Pause {...ico} />
-            </button>
-          ))}
+        {live && reading && <PauseToggle paused={!!p.paused} onChange={(v) => pause(tab.id, v)} />}
         <button type="button" className="icon-btn" title="Copy messages as JSON" aria-label="Copy messages" disabled={!records.length} onClick={copyAll}>
           <Copy {...ico} />
         </button>
@@ -354,22 +302,10 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
   );
 }
 
-const parseMaybe = (s: string): unknown => {
-  const t = s.trimStart();
-  if (!t.startsWith("{") && !t.startsWith("[")) return s;
-  try {
-    return JSON.parse(s);
-  } catch {
-    return s;
-  }
-};
-
 function MessageRow({ n, m, info, open, onToggle }: { n: number; m: WsMessage; info: PubsubInfo; open: boolean; onToggle: () => void }) {
   const body = useMemo(() => {
     if (!open) return null;
-    if (m.valueBin) return { hex: hexDump(m.data) };
-    const p = parseMaybe(m.data);
-    return typeof p === "string" ? { text: m.data } : { html: highlightLines(JSON.stringify(p, null, 2), true) };
+    return m.valueBin ? { hex: hexDump(m.data) } : jsonBody(m.data);
   }, [open, m.valueBin, m.data]);
   const max = info.deadLetter?.maxAttempts;
   return (
@@ -406,11 +342,7 @@ function MessageRow({ n, m, info, open, onToggle }: { n: number; m: WsMessage; i
               <>
                 <dt>Attributes</dt>
                 <dd>
-                  {m.headers.map((h, i) => (
-                    <span key={i} className="hrow">
-                      <span className="hk">{h.key}:</span> {h.bin ? `${b64ToHex(h.value)} (hex)` : h.value}
-                    </span>
-                  ))}
+                  <HeaderRows headers={m.headers} />
                 </dd>
               </>
             )}
@@ -437,13 +369,7 @@ function MessageRow({ n, m, info, open, onToggle }: { n: number; m: WsMessage; i
             )}
           </dl>
           <p className="kvalue-h">Data · {formatBytes(m.size)}</p>
-          {"html" in body ? (
-            <pre className="code" dangerouslySetInnerHTML={{ __html: body.html! }} />
-          ) : "hex" in body ? (
-            <pre className="hex">{body.hex}</pre>
-          ) : (
-            <pre className="code ws-text">{body.text}</pre>
-          )}
+          <MsgBody body={body} />
         </div>
       )}
     </>
@@ -453,25 +379,11 @@ function MessageRow({ n, m, info, open, onToggle }: { n: number; m: WsMessage; i
 /** Pub/Sub's answer to a publish: the message ID it gave, or why it refused. */
 function AckRow({ n, m }: { n: number; m: WsMessage }) {
   return (
-    <div className={`smsg ack${m.error ? " ack-fail" : ""}`} role="status">
-      <CornerDownLeft {...ico} />
-      <span className="n">{n}</span>
-      <span className="t">{seconds(m.atMs)}</span>
-      <span className="p">
-        {m.error ? (
-          <>
-            <span className="ack-tag">failed</span>
-            {m.error}
-          </>
-        ) : (
-          <>
-            <span className="ack-tag">published</span>
-            message ID <b>{m.messageId}</b>
-            {m.ackMs !== undefined && ` · ${m.ackMs} ms`}
-          </>
-        )}
-      </span>
-    </div>
+    <AckShell n={n} m={m}>
+      <span className="ack-tag">published</span>
+      message ID <b>{m.messageId}</b>
+      {m.ackMs !== undefined && ` · ${m.ackMs} ms`}
+    </AckShell>
   );
 }
 

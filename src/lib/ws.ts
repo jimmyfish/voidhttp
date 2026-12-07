@@ -114,3 +114,14 @@ export function hexDump(b64: string, maxBytes = 4096): string {
   if (bin.length > n) lines.push(`… ${bin.length - n} more bytes`);
   return lines.join("\n");
 }
+
+/** A payload as JSON when it looks like an object or array and parses, else the text itself. */
+export const parseMaybe = (s: string): unknown => {
+  const t = s.trimStart();
+  if (!t.startsWith("{") && !t.startsWith("[")) return s;
+  try {
+    return JSON.parse(s);
+  } catch {
+    return s;
+  }
+};

@@ -2,20 +2,17 @@ import "./MqttResponse.css";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { MqttConnInfo, MqttSession, RequestTab, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
-import { highlightLines } from "../lib/highlight";
 import { duration, seconds } from "../lib/time";
-import { hexDump, hexPreview } from "../lib/ws";
+import { hexDump, hexPreview, parseMaybe } from "../lib/ws";
 import { recordTime } from "../lib/kafka";
 import { reasonWords, topicMatches } from "../lib/mqtt";
 import { useStore } from "../store";
 import { RunBanner, RunsButton } from "./Runs";
-import { FailBox, Idle, Pending, ResponseShell } from "./StreamKit";
-import { useStickToBottom, useTicker } from "./useStream";
-import { useDismiss } from "./useDismiss";
-import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, CornerDownLeft, ListFilter, Pause, Play, Plug, Search, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
+import { AckRow as AckShell, DirFilter, type Dir, FailBox, FilterMenu, Idle, MsgBody, Pending, PauseToggle, ResponseShell, jsonBody } from "./StreamKit";
+import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
+import { ArrowDown, ArrowUp, Check, Copy, CornerDownLeft, Pause, Plug, Search, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
 
 type Sub = "messages" | "connection";
-type Show = "all" | "in" | "out";
 
 const num = (n: number) => n.toLocaleString("en-US").replace(/,/g, " ");
 const hex = (c: number) => `0x${c.toString(16).toUpperCase().padStart(2, "0")}`;
@@ -141,10 +138,10 @@ function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: Mqt
   const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearSocketMessages);
   const reconnect = useStore((s) => s.openSocket);
-  const [show, setShow] = useState<Show>("all");
+  const [show, setShow] = useState<Dir>("all");
   const [only, setOnly] = useState<Set<string> | null>(null);
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const [open, toggle] = useOpenRows();
   // paused: the list stops growing here (messages still arrive and are kept)
   const [pausedAt, setPausedAt] = useState<number | null>(null);
   const base = w.dropped ?? 0;
@@ -187,14 +184,6 @@ function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: Mqt
     }
   };
 
-  const toggle = (n: number) =>
-    setOpen((s) => {
-      const next = new Set(s);
-      if (next.has(n)) next.delete(n);
-      else next.add(n);
-      return next;
-    });
-
   const conn = m.conn;
   const subs = Object.entries(m.subs);
   const denied = subs.filter(([, s]) => s.error);
@@ -207,35 +196,29 @@ function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: Mqt
   return (
     <>
       <div className="res-tools">
-        <div className="seg" role="group" aria-label="Show">
-          {(
-            [
-              ["all", "All"],
-              ["in", "Received"],
-              ["out", "Published"],
-            ] as [Show, string][]
-          ).map(([v, label]) => (
-            <button key={v} type="button" aria-pressed={show === v} onClick={() => setShow(v)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <TopicFilter topics={topics} only={only} onChange={setOnly} />
+        <DirFilter show={show} onChange={setShow} inLabel="Received" outLabel="Published" />
+        <FilterMenu
+          label="Topics"
+          items={topics.map(([t, count]) => ({ key: t, name: t, count }))}
+          only={only}
+          onChange={setOnly}
+          allLabel="Show all topics"
+          note="Only the list is filtered; the subscriptions stay as they are."
+          disabled={!topics.length}
+        />
         <label className="res-search">
           <Search {...ico} />
           <input placeholder="Topic or payload contains" aria-label="Filter by topic or payload" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <span style={{ marginLeft: "auto" }} />
-        {live &&
-          (pausedAt !== null ? (
-            <button type="button" className="icon-btn" title="Resume the list" aria-label="Resume" onClick={() => setPausedAt(null)}>
-              <Play {...ico} />
-            </button>
-          ) : (
-            <button type="button" className="icon-btn" title="Pause the list (messages are still received)" aria-label="Pause" onClick={() => setPausedAt(total)}>
-              <Pause {...ico} />
-            </button>
-          ))}
+        {live && (
+          <PauseToggle
+            paused={pausedAt !== null}
+            onChange={(v) => setPausedAt(v ? total : null)}
+            pauseTitle="Pause the list (messages are still received)"
+            resumeTitle="Resume the list"
+          />
+        )}
         <button type="button" className="icon-btn" title="Copy messages as JSON" aria-label="Copy messages" disabled={!pubs.length} onClick={copyAll}>
           <Copy {...ico} />
         </button>
@@ -368,16 +351,6 @@ function CloseRow({ tab, w, conn, live, onReconnect }: { tab: RequestTab; w: WsR
   );
 }
 
-const parseMaybe = (s: string): unknown => {
-  const t = s.trimStart();
-  if (!t.startsWith("{") && !t.startsWith("[")) return s;
-  try {
-    return JSON.parse(s);
-  } catch {
-    return s;
-  }
-};
-
 function MessageRow({
   n,
   m,
@@ -396,10 +369,7 @@ function MessageRow({
   const text = payloadText(m);
   const body = useMemo(() => {
     if (!open) return null;
-    if (m.valueBin) return { hex: hexDump(m.data) };
-    if (!m.data) return { text: "" };
-    const p = parseMaybe(m.data);
-    return typeof p === "string" ? { text: m.data } : { html: highlightLines(JSON.stringify(p, null, 2), true) };
+    return m.valueBin ? { hex: hexDump(m.data) } : jsonBody(m.data);
   }, [open, m.valueBin, m.data]);
   const p = m.props;
   const from = m.dir === "in" ? matched(m.topic) : [];
@@ -492,13 +462,7 @@ function MessageRow({
             Payload · {formatBytes(m.size)}
             {m.valueBin && " · not text, shown as hex"}
           </p>
-          {"html" in body ? (
-            <pre className="code" dangerouslySetInnerHTML={{ __html: body.html! }} />
-          ) : "hex" in body ? (
-            <pre className="hex">{body.hex}</pre>
-          ) : (
-            <pre className="code ws-text">{body.text || <i className="null">empty</i>}</pre>
-          )}
+          <MsgBody body={body} empty={<i className="null">empty</i>} />
         </div>
       )}
     </>
@@ -508,76 +472,13 @@ function MessageRow({
 /** The broker's answer to a publish, or why it never left. */
 function AckRow({ n, m }: { n: number; m: WsMessage }) {
   return (
-    <div className={`smsg ack${m.error ? " ack-fail" : ""}`} role="status">
-      <CornerDownLeft {...ico} />
-      <span className="n">{n}</span>
-      <span className="t">{seconds(m.atMs)}</span>
-      <span className="p">
-        {m.error ? (
-          <>
-            <span className="ack-tag">failed</span>
-            {m.error}
-          </>
-        ) : (
-          <>
-            <span className="ack-tag">{m.ack === "PUBACK" ? "acked" : "delivered"}</span>
-            <b>{m.ack}</b>
-            {m.packetId !== undefined && ` · packet ${m.packetId}`}
-            {m.reason ? ` · ${m.reason}` : " · 0x00 Success"}
-            {m.ackMs !== undefined && ` · ${m.ackMs} ms`}
-          </>
-        )}
-      </span>
-    </div>
-  );
-}
-
-/** Which topics the list shows. */
-function TopicFilter({ topics, only, onChange }: { topics: [string, number][]; only: Set<string> | null; onChange: (s: Set<string> | null) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useDismiss(open, () => setOpen(false));
-  const names = topics.map(([t]) => t);
-  const toggle = (t: string) => {
-    const next = new Set(only ?? names);
-    if (next.has(t)) next.delete(t);
-    else next.add(t);
-    onChange(names.every((x) => next.has(x)) ? null : next);
-  };
-  const shown = only ? names.filter((t) => only.has(t)).length : names.length;
-  return (
-    <div className="ev-filter-wrap" ref={ref}>
-      <button type="button" className="ev-filter" aria-haspopup="menu" aria-expanded={open} disabled={!topics.length} onClick={() => setOpen(!open)}>
-        <ListFilter {...ico} />
-        {only ? (
-          <span className="on">
-            Topics: {shown} of {names.length}
-          </span>
-        ) : (
-          "Topics: all"
-        )}
-        <ChevronDown {...ico} />
-      </button>
-      {open && (
-        <div className="menu ev-menu" role="menu" aria-label="Topics to show">
-          {topics.map(([t, count]) => {
-            const on = !only || only.has(t);
-            return (
-              <button key={t} type="button" role="menuitemcheckbox" aria-checked={on} onClick={() => toggle(t)}>
-                {on ? <Check {...ico} /> : <span className="tick-gap" />}
-                <code>{t}</code>
-                <span className="cnt">{count}</span>
-              </button>
-            );
-          })}
-          <hr />
-          <button type="button" role="menuitem" disabled={!only} onClick={() => onChange(null)}>
-            <span className="tick-gap" />
-            Show all topics
-          </button>
-          <p className="menu-note">Only the list is filtered; the subscriptions stay as they are.</p>
-        </div>
-      )}
-    </div>
+    <AckShell n={n} m={m}>
+      <span className="ack-tag">{m.ack === "PUBACK" ? "acked" : "delivered"}</span>
+      <b>{m.ack}</b>
+      {m.packetId !== undefined && ` · packet ${m.packetId}`}
+      {m.reason ? ` · ${m.reason}` : " · 0x00 Success"}
+      {m.ackMs !== undefined && ` · ${m.ackMs} ms`}
+    </AckShell>
   );
 }
 

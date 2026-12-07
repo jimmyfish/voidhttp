@@ -29,3 +29,19 @@ export function useTicker(ms: number, active: boolean) {
     return () => clearInterval(t);
   }, [ms, active]);
 }
+
+/** Which rows of a list are open: the set of open row numbers and a toggle for one. */
+export function useOpenRows() {
+  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const toggle = useCallback(
+    (n: number) =>
+      setOpen((s) => {
+        const next = new Set(s);
+        if (next.has(n)) next.delete(n);
+        else next.add(n);
+        return next;
+      }),
+    [],
+  );
+  return [open, toggle, setOpen] as const;
+}

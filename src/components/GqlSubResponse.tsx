@@ -11,8 +11,8 @@ import { resolve } from "../lib/vars";
 import { isSecretKey } from "../lib/mask";
 import { subscribing, useStore } from "../store";
 import { RunBanner, RunsButton } from "./Runs";
-import { ConsoleList, FailBox, GqlErrCount, GqlErrorList, Handshake, Idle, Pending, Refused, ResponseShell, ScriptBlocked } from "./StreamKit";
-import { useStickToBottom, useTicker } from "./useStream";
+import { ConsoleList, FailBox, GqlErrCount, GqlErrorList, Handshake, Idle, MsgBody, Pending, Refused, ResponseShell, ScriptBlocked } from "./StreamKit";
+import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
 import { ArrowDown, ArrowUp, Copy, Plug, Radio, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
 
 type Sub = "events" | "handshake" | "console";
@@ -196,7 +196,7 @@ function EventList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boole
   const clear = useStore((s) => s.clearSocketMessages);
   const subscribe = useStore((s) => s.sendTab);
   const [show, setShow] = useState<Show>("events");
-  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const [open, toggle, setOpen] = useOpenRows();
   const gql = w.gql!;
   const hs = w.handshake!;
 
@@ -222,13 +222,6 @@ function EventList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boole
       notify(`Copy failed: ${e}`);
     }
   };
-  const toggle = (i: number) =>
-    setOpen((s) => {
-      const next = new Set(s);
-      if (next.has(i)) next.delete(i);
-      else next.add(i);
-      return next;
-    });
 
   return (
     <>
@@ -334,7 +327,7 @@ function EventRow({ r, all, open, onToggle }: { r: Row; all: boolean; open: bool
       </button>
       {body && (
         <div className="smsg-open">
-          {"html" in body ? <pre className="code" dangerouslySetInnerHTML={{ __html: body.html! }} /> : <pre className="code ws-text">{body.text}</pre>}
+          <MsgBody body={body} />
         </div>
       )}
     </>

@@ -12,7 +12,7 @@ import { Comparable, CompareButton } from "./ResponseDiff";
 import { ConsoleView, FailBox, FailConsole, Idle, Pending, ResponseShell, ScriptBlocked, TestsView } from "./StreamKit";
 import { useLevels } from "./Inherit";
 import { scriptChain } from "../lib/inherit";
-import { useStickToBottom, useTicker } from "./useStream";
+import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
 import { ArrowDown, ArrowUp, BookmarkPlus, Copy, Trash2, ico } from "./Icon";
 
 type Sub = "body" | "metadata" | "trailers" | "tests" | "console";
@@ -239,7 +239,7 @@ function UnaryBody({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
 function MessageList({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
   const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearGrpcMessages);
-  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const [open, toggle] = useOpenRows();
   const base = g.dropped ?? 0;
 
   // follow new messages while the list is scrolled to the bottom
@@ -260,14 +260,6 @@ function MessageList({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
       notify(`Copy failed: ${e}`);
     }
   };
-
-  const toggle = (n: number) =>
-    setOpen((s) => {
-      const next = new Set(s);
-      if (next.has(n)) next.delete(n);
-      else next.add(n);
-      return next;
-    });
 
   const end = g.end;
   const live = !!tab.inflightId && !end;

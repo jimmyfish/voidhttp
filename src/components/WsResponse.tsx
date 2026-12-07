@@ -1,5 +1,5 @@
 import "./WsResponse.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SioSession, RequestTab, WsClose, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { highlightLines, prettyJson } from "../lib/highlight";
@@ -8,12 +8,11 @@ import { CLOSE_NAMES, closeOk, hexDump, hexPreview } from "../lib/ws";
 import { argsPreview } from "../lib/sio";
 import { useStore } from "../store";
 import { RunBanner, RunsButton } from "./Runs";
-import { FailBox, Handshake, Idle, Pending, Refused, ResponseShell } from "./StreamKit";
-import { useStickToBottom, useTicker } from "./useStream";
-import { ArrowDown, ArrowUp, Check, ChevronDown, Clock, Copy, CornerDownLeft, ListFilter, Plug, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
+import { DirFilter, type Dir, FailBox, FilterMenu, Handshake, Idle, MsgBody, Pending, Refused, ResponseShell } from "./StreamKit";
+import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
+import { ArrowDown, ArrowUp, Clock, Copy, CornerDownLeft, Plug, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
 
 type Sub = "messages" | "handshake";
-type Show = "all" | "in" | "out";
 
 const closeLabel = (c: Pick<WsClose, "code">) => `${c.code} ${CLOSE_NAMES[c.code] ?? ""}`.trim();
 
@@ -149,8 +148,8 @@ function MessageList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boo
   const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearSocketMessages);
   const reconnect = useStore((s) => s.openSocket);
-  const [show, setShow] = useState<Show>("all");
-  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const [show, setShow] = useState<Dir>("all");
+  const [open, toggle] = useOpenRows();
   const base = w.dropped ?? 0;
   const hs = w.handshake!;
 
@@ -191,30 +190,10 @@ function MessageList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boo
     }
   };
 
-  const toggle = (n: number) =>
-    setOpen((s) => {
-      const next = new Set(s);
-      if (next.has(n)) next.delete(n);
-      else next.add(n);
-      return next;
-    });
-
   return (
     <>
       <div className="res-tools">
-        <div className="seg" role="group" aria-label="Show">
-          {(
-            [
-              ["all", "All"],
-              ["in", "Received"],
-              ["out", "Sent"],
-            ] as [Show, string][]
-          ).map(([v, label]) => (
-            <button key={v} type="button" aria-pressed={show === v} onClick={() => setShow(v)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <DirFilter show={show} onChange={setShow} inLabel="Received" outLabel="Sent" />
         {sio && <EventFilter messages={w.messages} only={only} onChange={setOnly} />}
         <span style={{ marginLeft: "auto" }} />
         <button
@@ -343,13 +322,7 @@ function MessageRow({ n, m, open, onToggle }: { n: number; m: WsMessage; open: b
       </button>
       {body && (
         <div className="smsg-open">
-          {"html" in body ? (
-            <pre className="code" dangerouslySetInnerHTML={{ __html: body.html! }} />
-          ) : "hex" in body ? (
-            <pre className="hex">{body.hex}</pre>
-          ) : (
-            <pre className="code ws-text">{body.text}</pre>
-          )}
+          <MsgBody body={body} />
         </div>
       )}
     </>
@@ -470,8 +443,6 @@ function AckWait({ m, w }: { m: WsMessage; w: WsResult }) {
 
 /** Which event names the list shows: a menu of the names seen so far, with counts. */
 function EventFilter({ messages, only, onChange }: { messages: WsMessage[]; only: Set<string> | null; onChange: (s: Set<string> | null) => void }) {
-  const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
   const names = useMemo(() => {
     const m = new Map<string, { in: number; out: number }>();
     for (const x of messages) {
@@ -482,58 +453,15 @@ function EventFilter({ messages, only, onChange }: { messages: WsMessage[]; only
     }
     return [...m.entries()];
   }, [messages]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const shownCount = only ? names.filter(([n]) => only.has(n)).length : names.length;
-  const toggle = (name: string) => {
-    const next = new Set(only ?? names.map(([n]) => n));
-    if (next.has(name)) next.delete(name);
-    else next.add(name);
-    onChange(next.size === names.length && names.every(([n]) => next.has(n)) ? null : next);
-  };
-
   return (
-    <div className="ev-filter-wrap" ref={wrap}>
-      <button type="button" className="ev-filter" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <ListFilter {...ico} />
-        {only ? <span className="on">Events: {shownCount} of {names.length}</span> : "Events: all"}
-        <ChevronDown {...ico} />
-      </button>
-      {open && (
-        <div className="menu ev-menu" role="menu" aria-label="Events to show">
-          {names.map(([name, c]) => {
-            const on = !only || only.has(name);
-            return (
-              <button key={name} type="button" role="menuitemcheckbox" aria-checked={on} onClick={() => toggle(name)}>
-                {on ? <Check {...ico} /> : <span className="tick-gap" />}
-                <code>{name}</code>
-                <span className="cnt">{c.in ? c.in : `${c.out} sent`}</span>
-              </button>
-            );
-          })}
-          {names.length > 0 && <hr />}
-          <button type="button" role="menuitem" disabled={!only} onClick={() => onChange(null)}>
-            <span className="tick-gap" />
-            Show all events
-          </button>
-          <p className="menu-note">Names appear as events arrive.</p>
-        </div>
-      )}
-    </div>
+    <FilterMenu
+      label="Events"
+      items={names.map(([name, c]) => ({ key: name, name, count: c.in ? c.in : `${c.out} sent` }))}
+      only={only}
+      onChange={onChange}
+      allLabel="Show all events"
+      note="Names appear as events arrive."
+      exact
+    />
   );
 }

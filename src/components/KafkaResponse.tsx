@@ -2,14 +2,13 @@ import "./KafkaResponse.css";
 import { useEffect, useMemo, useState } from "react";
 import type { KafkaCluster, KafkaSeek, KafkaSession, RequestTab, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
-import { highlightLines } from "../lib/highlight";
 import { duration, seconds } from "../lib/time";
-import { hexDump, hexPreview } from "../lib/ws";
-import { b64ToHex, recordTime, seekLabel } from "../lib/kafka";
+import { hexDump, hexPreview, parseMaybe } from "../lib/ws";
+import { b64ToHex, recordTime, seekLabel, threadRecords } from "../lib/kafka";
 import { useStore } from "../store";
 import { RunBanner, RunsButton } from "./Runs";
-import { FailBox, Idle, Pending, ResponseShell } from "./StreamKit";
-import { useStickToBottom, useTicker } from "./useStream";
+import { AckRow as AckShell, DirFilter, type Dir, FailBox, FilterMenu, HeaderRows, Idle, MsgBody, Pending, PauseToggle, ResponseShell, jsonBody } from "./StreamKit";
+import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
 import { useDismiss } from "./useDismiss";
 import {
   ArrowDown,
@@ -17,11 +16,8 @@ import {
   Check,
   ChevronDown,
   Copy,
-  CornerDownLeft,
   HistoryIcon,
-  ListFilter,
   Pause,
-  Play,
   Plug,
   RefreshCw,
   Search,
@@ -32,7 +28,6 @@ import {
 } from "./Icon";
 
 type Sub = "messages" | "topic";
-type Show = "all" | "in" | "out";
 
 const num = (n: number) => n.toLocaleString("en-US").replace(/,/g, " ");
 const ACKS: Record<number, string> = { 0: "none", 1: "leader", [-1]: "all" };
@@ -138,26 +133,6 @@ function StatusLine({ w, k, live }: { w: WsResult; k: KafkaSession; live: boolea
 
 // ---------- records ----------
 
-type Row = { m: WsMessage; n: number; slot: "msg" | "ack" | "wait"; recN?: number };
-
-/** Records in order, each ack moved under the produce it answers, with a wait line while it has none. */
-function thread(shown: { m: WsMessage; n: number }[], all: { m: WsMessage; n: number }[], live: boolean): Row[] {
-  const acks = new Map<number, { m: WsMessage; n: number }>();
-  for (const x of all) if (x.m.kind === "ack" && x.m.ackId !== undefined) acks.set(x.m.ackId, x);
-  const rows: Row[] = [];
-  for (const x of shown) {
-    if (x.m.kind === "ack") continue;
-    rows.push({ ...x, slot: "msg" });
-    if (x.m.dir !== "out" || x.m.ackId === undefined) continue;
-    const a = acks.get(x.m.ackId);
-    if (a) rows.push({ ...a, slot: "ack", recN: x.n });
-    else if (live) rows.push({ ...x, slot: "wait" });
-  }
-  // an ack whose produce is no longer in the list (a seek, or dropped off the top) still shows its error
-  for (const x of shown) if (x.m.kind === "ack" && x.m.error && !all.some((y) => y.m.kind === "record" && y.m.ackId === x.m.ackId)) rows.push({ ...x, slot: "ack" });
-  return rows;
-}
-
 const keyText = (m: WsMessage) => (m.key === undefined ? null : m.keyBin ? b64ToHex(m.key, 24) : m.key);
 const valueText = (m: WsMessage) => (m.valueNull ? null : m.valueBin ? hexPreview(m.data) : m.data);
 
@@ -166,10 +141,10 @@ function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: Kafk
   const clear = useStore((s) => s.clearSocketMessages);
   const pause = useStore((s) => s.pauseKafka);
   const reconnect = useStore((s) => s.openSocket);
-  const [show, setShow] = useState<Show>("all");
+  const [show, setShow] = useState<Dir>("all");
   const [only, setOnly] = useState<Set<number> | null>(null);
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const [open, toggle] = useOpenRows();
   const base = w.dropped ?? 0;
   const cluster = k.cluster!;
 
@@ -184,7 +159,7 @@ function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: Kafk
       (!only || only.has(m.partition ?? -1)) &&
       (!q || (keyText(m) ?? "").toLowerCase().includes(q) || (valueText(m) ?? "").toLowerCase().includes(q)));
   const shown = all.filter(keep);
-  const rows = thread(shown, all, live);
+  const rows = threadRecords(shown, all, live);
   const records = shown.filter(({ m }) => m.kind === "record");
 
   const copyAll = async () => {
@@ -205,48 +180,26 @@ function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: Kafk
     }
   };
 
-  const toggle = (n: number) =>
-    setOpen((s) => {
-      const next = new Set(s);
-      if (next.has(n)) next.delete(n);
-      else next.add(n);
-      return next;
-    });
-
   const ended = !live;
   return (
     <>
       <div className="res-tools">
-        <div className="seg" role="group" aria-label="Show">
-          {(
-            [
-              ["all", "All"],
-              ["in", "Read"],
-              ["out", "Produced"],
-            ] as [Show, string][]
-          ).map(([v, label]) => (
-            <button key={v} type="button" aria-pressed={show === v} onClick={() => setShow(v)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <DirFilter show={show} onChange={setShow} inLabel="Read" outLabel="Produced" />
         <SeekMenu tab={tab} k={k} disabled={ended} />
-        <PartitionFilter partitions={cluster.partitions.map((p) => p.partition)} only={only} onChange={setOnly} />
+        <FilterMenu
+          label="Partitions"
+          items={cluster.partitions.map((p) => ({ key: p.partition, name: `Partition ${p.partition}` }))}
+          only={only}
+          onChange={setOnly}
+          allLabel="Show all partitions"
+          note="Only the list is filtered; every partition is still read."
+        />
         <label className="res-search">
           <Search {...ico} />
           <input placeholder="Key or value contains" aria-label="Filter by key or value" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <span style={{ marginLeft: "auto" }} />
-        {live &&
-          (k.paused ? (
-            <button type="button" className="icon-btn" title="Resume reading" aria-label="Resume" onClick={() => pause(tab.id, false)}>
-              <Play {...ico} />
-            </button>
-          ) : (
-            <button type="button" className="icon-btn" title="Pause reading" aria-label="Pause" onClick={() => pause(tab.id, true)}>
-              <Pause {...ico} />
-            </button>
-          ))}
+        {live && <PauseToggle paused={!!k.paused} onChange={(v) => pause(tab.id, v)} />}
         <button type="button" className="icon-btn" title="Copy records as JSON" aria-label="Copy records" disabled={!records.length} onClick={copyAll}>
           <Copy {...ico} />
         </button>
@@ -320,16 +273,6 @@ function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: Kafk
   );
 }
 
-const parseMaybe = (s: string): unknown => {
-  const t = s.trimStart();
-  if (!t.startsWith("{") && !t.startsWith("[")) return s;
-  try {
-    return JSON.parse(s);
-  } catch {
-    return s;
-  }
-};
-
 function RecordRow({ n, m, open, onToggle }: { n: number; m: WsMessage; open: boolean; onToggle: () => void }) {
   const key = keyText(m);
   const value = valueText(m);
@@ -337,8 +280,7 @@ function RecordRow({ n, m, open, onToggle }: { n: number; m: WsMessage; open: bo
     if (!open) return null;
     if (m.valueNull) return { text: "null (a tombstone: the record has no value)" };
     if (m.valueBin) return { hex: hexDump(m.data) };
-    const p = parseMaybe(m.data);
-    return typeof p === "string" ? { text: m.data } : { html: highlightLines(JSON.stringify(p, null, 2), true) };
+    return jsonBody(m.data);
   }, [open, m.valueNull, m.valueBin, m.data]);
   return (
     <>
@@ -388,23 +330,13 @@ function RecordRow({ n, m, open, onToggle }: { n: number; m: WsMessage; open: bo
               <>
                 <dt>Headers</dt>
                 <dd>
-                  {m.headers.map((h, i) => (
-                    <span key={i} className="hrow">
-                      <span className="hk">{h.key}:</span> {h.bin ? `${b64ToHex(h.value)} (hex)` : h.value}
-                    </span>
-                  ))}
+                  <HeaderRows headers={m.headers} />
                 </dd>
               </>
             )}
           </dl>
           <p className="kvalue-h">Value · {formatBytes(m.size)}</p>
-          {"html" in body ? (
-            <pre className="code" dangerouslySetInnerHTML={{ __html: body.html! }} />
-          ) : "hex" in body ? (
-            <pre className="hex">{body.hex}</pre>
-          ) : (
-            <pre className="code ws-text">{body.text}</pre>
-          )}
+          <MsgBody body={body} />
         </div>
       )}
     </>
@@ -415,30 +347,20 @@ function RecordRow({ n, m, open, onToggle }: { n: number; m: WsMessage; open: bo
 function AckRow({ n, m }: { n: number; m: WsMessage }) {
   const acks = ACKS[m.acks ?? -1] ?? "all";
   return (
-    <div className={`smsg ack${m.error ? " ack-fail" : ""}`} role="status">
-      <CornerDownLeft {...ico} />
-      <span className="n">{n}</span>
-      <span className="t">{seconds(m.atMs)}</span>
-      <span className="p">
-        {m.error ? (
-          <>
-            <span className="ack-tag">failed</span>
-            {m.error}
-          </>
-        ) : m.offset === undefined ? (
-          <>
-            <span className="ack-tag">sent</span>
-            partition <b>{m.partition}</b> · acks none, so the broker doesn’t confirm
-          </>
-        ) : (
-          <>
-            <span className="ack-tag">stored</span>
-            partition <b>{m.partition}</b> · offset <b>{m.offset}</b> · acks {acks}
-            {m.ackMs !== undefined && ` · ${m.ackMs} ms`}
-          </>
-        )}
-      </span>
-    </div>
+    <AckShell n={n} m={m}>
+      {m.offset === undefined ? (
+        <>
+          <span className="ack-tag">sent</span>
+          partition <b>{m.partition}</b> · acks none, so the broker doesn’t confirm
+        </>
+      ) : (
+        <>
+          <span className="ack-tag">stored</span>
+          partition <b>{m.partition}</b> · offset <b>{m.offset}</b> · acks {acks}
+          {m.ackMs !== undefined && ` · ${m.ackMs} ms`}
+        </>
+      )}
+    </AckShell>
   );
 }
 
@@ -540,53 +462,6 @@ function SeekMenu({ tab, k, disabled }: { tab: RequestTab; k: KafkaSession; disa
 }
 
 /** Which partitions the list shows. */
-function PartitionFilter({ partitions, only, onChange }: { partitions: number[]; only: Set<number> | null; onChange: (s: Set<number> | null) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useDismiss(open, () => setOpen(false));
-  const toggle = (p: number) => {
-    const next = new Set(only ?? partitions);
-    if (next.has(p)) next.delete(p);
-    else next.add(p);
-    onChange(partitions.every((x) => next.has(x)) ? null : next);
-  };
-  const shown = only ? partitions.filter((p) => only.has(p)).length : partitions.length;
-  return (
-    <div className="ev-filter-wrap" ref={ref}>
-      <button type="button" className="ev-filter" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <ListFilter {...ico} />
-        {only ? (
-          <span className="on">
-            Partitions: {shown} of {partitions.length}
-          </span>
-        ) : (
-          "Partitions: all"
-        )}
-        <ChevronDown {...ico} />
-      </button>
-      {open && (
-        <div className="menu ev-menu" role="menu" aria-label="Partitions to show">
-          {partitions.map((p) => {
-            const on = !only || only.has(p);
-            return (
-              <button key={p} type="button" role="menuitemcheckbox" aria-checked={on} onClick={() => toggle(p)}>
-                {on ? <Check {...ico} /> : <span className="tick-gap" />}
-                <code>Partition {p}</code>
-                <span className="cnt" />
-              </button>
-            );
-          })}
-          <hr />
-          <button type="button" role="menuitem" disabled={!only} onClick={() => onChange(null)}>
-            <span className="tick-gap" />
-            Show all partitions
-          </button>
-          <p className="menu-note">Only the list is filtered; every partition is still read.</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ---------- topic ----------
 
 function TopicView({ tab, cluster, live }: { tab: RequestTab; cluster: KafkaCluster; live: boolean }) {
