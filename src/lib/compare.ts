@@ -75,11 +75,14 @@ export function grpcSide(g: GrpcResult, dropped = false): Side | null {
 }
 
 /** The saved examples of the tab's request. */
+/** One shared empty list: store selectors must return the same reference when nothing changed. */
+const NO_EXAMPLES: Example[] = [];
+
 export function examplesOf(collections: Collection[], tab: RequestTab): Example[] {
   const ref = tab.savedRef;
   const col = ref && collections.find((c) => c.id === ref.collectionId);
   const node = col && findNode(col.children, ref.nodeId);
-  return node?.type === "request" ? (node.examples ?? []) : [];
+  return (node?.type === "request" && node.examples) || NO_EXAMPLES;
 }
 
 export const exampleSide = (ex: Example): Side | null => (ex.grpc ? grpcSide(ex.grpc) : ex.response ? httpSide(ex.response) : null);
