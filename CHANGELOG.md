@@ -18,6 +18,8 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 
 - Autocomplete lists no longer get cut off by the pane under the editor. The list floats over it, opens above the caret's line when there is more room there, and fits its height to the room. The grey detail beside each name now sits at the right edge.
 
+- Commands from Copy as cURL and Generate code now send what voidHTTP sends. A header with an empty value is written as `-H 'Name;'` (HTTPie: `'Name;'`); before, `Name:` told curl and HTTPie to drop the header. A multipart text field that starts with `@` or `<`, or holds `;type=` and the like, goes as `--form-string`, so curl no longer reads it as a file to attach. A form field's name is URL-encoded too, not just its value.
+
 - Tab and Shift+Tab in code editors (request body, scripts, GraphQL and the rest). Shift+Tab used to indent like Tab; it now takes one level (two spaces or a tab) off the front of the caret's line, or of every line a selection touches. Tab with a selection across lines indents each of those lines, skipping blank ones, and the selection follows the text. ⌘Z now undoes both; before, neither could be undone.
 
 ## [0.1.11] - 2026-12-03

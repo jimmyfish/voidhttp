@@ -88,7 +88,8 @@ function httpie(p: Prepared, o: Opts): string {
   if (note) notes.push(note);
   head.push(p.method, q(p.url));
   const parts = [head.join(" ")];
-  for (const h of headersOf(p)) parts.push(q(`${h.key}:${h.value}`));
+  // as in curl, "Name:" with no value drops the header; "Name;" sends it empty
+  for (const h of headersOf(p)) parts.push(q(h.value.trim() ? `${h.key}:${h.value}` : `${h.key};`));
   if (b?.type === "formUrlEncoded" || b?.type === "multipart") for (const f of b.fields) parts.push(q("kind" in f && f.kind === "file" ? `${f.key}@${f.value}` : `${f.key}=${f.value}`));
   if (b?.type === "text" && b.content) parts.push(`--raw ${q(b.content)}`);
   if (b?.type === "file" && b.path) parts.push(`< ${q(b.path)}`);

@@ -6,13 +6,17 @@ import { shellQuote as q } from "./shell";
 /** NTLM's user as curl, HTTPie and requests_ntlm take it: `DOMAIN\user`, or the bare user when no domain is set. */
 export const ntlmUser = (a: { domain: string; username: string }) => `${a.domain ? `${a.domain}\\` : ""}${a.username}`;
 
+/** -F reads a leading @ or < as a file to attach and `;type=` and the like as part options: such text goes as --form-string, which takes it as written. */
+const formFlag = (value: string) => (/^[@<]|;\s*(type|filename|headers|encoder)=/i.test(value) ? "--form-string" : "-F");
+
 /** `o`: the timeout, redirects and TLS check the send would use, as -L, -k and --max-time. */
 export function toCurl(p: Prepared, o?: Required<RequestOptions>): string {
   const parts = [`curl -X ${p.method} ${q(p.url)}`];
   if (o?.followRedirects) parts.push("-L");
   if (o?.insecure) parts.push("-k");
   if (o) parts.push(`--max-time ${Math.round(o.timeoutMs / 100) / 10}`);
-  for (const h of p.headers) parts.push(`-H ${q(`${h.key}: ${h.value}`)}`);
+  // "Name:" with nothing after it tells curl to drop the header; "Name;" sends it empty
+  for (const h of p.headers) parts.push(`-H ${q(h.value.trim() ? `${h.key}: ${h.value}` : `${h.key};`)}`);
   // what the engine applies itself, in curl's own words
   const a = p.auth;
   if (a?.type === "digest") parts.push("--digest", `-u ${q(`${a.username}:${a.password}`)}`);
@@ -22,10 +26,12 @@ export function toCurl(p: Prepared, o?: Required<RequestOptions>): string {
     if (a.sessionToken) parts.push(`-H ${q(`x-amz-security-token: ${a.sessionToken}`)}`);
   }
   if (p.body?.type === "text") parts.push(`--data-raw ${q(p.body.content)}`);
+  // curl encodes only the part after "=": the name has to arrive encoded already
   if (p.body?.type === "formUrlEncoded")
-    for (const f of p.body.fields) parts.push(`--data-urlencode ${q(`${f.key}=${f.value}`)}`);
+    for (const f of p.body.fields) parts.push(`--data-urlencode ${q(`${encodeURIComponent(f.key)}=${f.value}`)}`);
   if (p.body?.type === "multipart")
-    for (const f of p.body.fields) parts.push(`-F ${q(f.kind === "file" ? `${f.key}=@${f.value}` : `${f.key}=${f.value}`)}`);
+    for (const f of p.body.fields)
+      parts.push(f.kind === "file" ? `-F ${q(`${f.key}=@${f.value}`)}` : `${formFlag(f.value)} ${q(`${f.key}=${f.value}`)}`);
   if (p.body?.type === "file" && p.body.path) parts.push(`--data-binary ${q(`@${p.body.path}`)}`);
   return parts.join(" \\\n  ");
 }
