@@ -30,7 +30,7 @@ export function RowMenu({
   onClose,
   at,
 }: {
-  anchor: React.RefObject<HTMLButtonElement>;
+  anchor: React.RefObject<HTMLButtonElement | null>;
   /** where a right-click opened it; without one the menu hangs off the anchor */
   at?: MenuState;
   label: string;
