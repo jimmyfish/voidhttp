@@ -68,7 +68,7 @@ function keepWs(id: string, result: WsResult, settings: Settings, notify: (msg: 
 
 // ---------- reducers: one batch of engine events into a copy of the tab's result ----------
 
-function reduceGrpc(prev: GrpcResult, batch: GrpcEvent[]): Reduced<GrpcResult> {
+export function reduceGrpc(prev: GrpcResult, batch: GrpcEvent[]): Reduced<GrpcResult> {
   const g: GrpcResult = { ...prev };
   const incoming: GrpcMessage[] = [];
   let ended = false;
@@ -86,7 +86,7 @@ function reduceGrpc(prev: GrpcResult, batch: GrpcEvent[]): Reduced<GrpcResult> {
 }
 
 /** WebSocket and Socket.IO; a GraphQL subscription's frames are plain WebSocket events. */
-function reduceSocket(prev: WsResult, batch: (WsEvent | SioEvent)[]): Reduced<WsResult> {
+export function reduceSocket(prev: WsResult, batch: (WsEvent | SioEvent)[]): Reduced<WsResult> {
   const w: WsResult = { ...prev };
   const incoming: WsMessage[] = [];
   let ended = false;
@@ -116,7 +116,7 @@ function reduceSocket(prev: WsResult, batch: (WsEvent | SioEvent)[]): Reduced<Ws
   return { next: w, incoming, ended };
 }
 
-function reduceKafka(prev: WsResult, batch: KafkaEvent[], notices: string[]): Reduced<WsResult> {
+export function reduceKafka(prev: WsResult, batch: KafkaEvent[], notices: string[]): Reduced<WsResult> {
   const w: WsResult = { ...prev, kafka: { ...prev.kafka! } };
   const k = w.kafka!;
   let incoming: WsMessage[] = [];
@@ -156,7 +156,7 @@ function reduceKafka(prev: WsResult, batch: KafkaEvent[], notices: string[]): Re
   return { next: w, incoming, ended };
 }
 
-function reducePubsub(prev: WsResult, batch: PubsubEvent[], notices: string[]): Reduced<WsResult> {
+export function reducePubsub(prev: WsResult, batch: PubsubEvent[], notices: string[]): Reduced<WsResult> {
   const w: WsResult = { ...prev, pubsub: { ...prev.pubsub! } };
   const p = w.pubsub!;
   const incoming: WsMessage[] = [];
@@ -187,7 +187,7 @@ function reducePubsub(prev: WsResult, batch: PubsubEvent[], notices: string[]): 
   return { next: w, incoming, ended };
 }
 
-function reduceMqtt(prev: WsResult, batch: MqttEvent[]): Reduced<WsResult> {
+export function reduceMqtt(prev: WsResult, batch: MqttEvent[]): Reduced<WsResult> {
   const w: WsResult = { ...prev, mqtt: { ...prev.mqtt!, subs: { ...prev.mqtt!.subs } } };
   const m = w.mqtt!;
   const incoming: WsMessage[] = [];
