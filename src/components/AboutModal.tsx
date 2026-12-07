@@ -15,6 +15,7 @@ type Tab = "updates" | "license" | "headers";
 const HEADERS: [string, ReactNode][] = [
   ["X-Account", "none"],
   ["X-Cloud-Sync", "none"],
+  // biome-ignore lint/correctness/useJsxKeyInIterable: a tuple field, rendered inside a keyed element
   ["X-Telemetry", <span className="ok">none, zero, nada</span>],
   ["Content-Location", "plain JSON on your disk"],
   ["X-Built-With", "Tauri 2, Rust, React"],
@@ -81,6 +82,7 @@ export function AboutModal({ onClose }: { onClose: () => void }) {
   const tabs: [Tab, string, ReactNode][] = [
     ["updates", DEV_BUILD ? "Build" : "Updates", dot !== null && <span className={`dot ${dot}`} />],
     ["license", "License", null],
+    // biome-ignore lint/correctness/useJsxKeyInIterable: a tuple field, rendered inside a keyed element
     ["headers", "Headers", <span className="count">{HEADERS.length}</span>],
   ];
 

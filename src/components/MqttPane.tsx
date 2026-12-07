@@ -53,6 +53,7 @@ export function MqttRequestPane({ tab, grow, lookup, missing, path, saveControls
     ["message", "Message", null],
     ["topics", "Topics", n(def.subs.filter((s) => s.enabled && s.filter.trim()).length)],
     ["auth", "Auth", n(def.username ? 1 : 0)],
+    // biome-ignore lint/correctness/useJsxKeyInIterable: a tuple field, rendered inside a keyed element
     ["will", "Last Will", def.will.enabled ? <span className="mq-has" aria-label="on" /> : null],
     ["settings", "Settings", n(changed)],
   ];

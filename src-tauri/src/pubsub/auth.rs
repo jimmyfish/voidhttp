@@ -14,7 +14,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use super::{google_error, Clients};
+use super::client::{google_error, Clients};
 use crate::util::{b64url, expand, home};
 
 pub const SCOPE: &str = "https://www.googleapis.com/auth/cloud-platform";

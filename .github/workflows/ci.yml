@@ -1,0 +1,57 @@
+# Checks every push and pull request: the frontend typechecks, lints and passes its tests;
+# the Rust side passes clippy and its tests; package.json, Cargo.toml and tauri.conf.json
+# agree on the version. Nothing is built or uploaded here (release.yml does that on a tag).
+
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/check-version.mjs
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run test
+
+  # macOS, like the release: on Linux the Tauri crates need the WebKitGTK dev packages.
+  rust:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      # Its own cache (debug profile), apart from the release caches cache.yml keeps.
+      # Saved from master only, so pull requests read it without each leaving one behind.
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: ci
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      # tauri::generate_context! embeds the frontend's dist/; an empty one is enough to compile
+      - run: mkdir -p ../dist
+
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked

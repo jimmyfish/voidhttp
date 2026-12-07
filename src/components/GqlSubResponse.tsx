@@ -6,7 +6,7 @@ import { highlightLines, prettyJson } from "../lib/highlight";
 import { duration, seconds } from "../lib/time";
 import { plural } from "../lib/text";
 import { CLOSE_NAMES, closeOk } from "../lib/ws";
-import { GQL_CLOSE_NAMES, eventPayload, framePayload, frameType, isEventType, subProtocol, wsAddress } from "../lib/gqlSub";
+import { GQL_CLOSE_NAMES, eventPayload, framePayload, frameType, isEventType, type subProtocol, wsAddress } from "../lib/gqlSub";
 import { resolve } from "../lib/vars";
 import { isSecretKey } from "../lib/mask";
 import { subscribing, useStore } from "../store";

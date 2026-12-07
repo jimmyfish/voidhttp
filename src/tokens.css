@@ -98,7 +98,6 @@
     --color-hit: rgb(245 184 75 / 0.22); --color-hit-cur: rgb(245 184 75 / 0.5); --color-hit-edge: #f5b84b;
     --color-overlay: rgb(0 0 0 / 0.55); --color-shadow: rgb(0 0 0 / 0.3);
     --m-gql: #ff4fb8;
-  --m-kafka: var(--tag-clouds);
     --m-kafka: var(--tag-clouds);
     --m-mqtt: #e08ee6;
     --m-pubsub: #8ab4f8;

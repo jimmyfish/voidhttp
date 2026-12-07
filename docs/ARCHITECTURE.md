@@ -61,7 +61,7 @@ Every engine opens connections through the same two modules, so Settings apply t
 
 ## State and persistence
 
-All app state lives in one zustand store (`src/store.ts`). Writes to disk are debounced (about 400 ms) and happen only when the slice a file depends on has changed. Rust writes each file atomically: it writes a temporary file beside it, then renames it into place, so a crash never leaves a half-written file.
+All app state lives in one zustand store (`src/store.ts`), its actions grouped by area in `src/store/`. Writes to disk are debounced (about 400 ms) and happen only when the slice a file depends on has changed. Rust writes each file atomically: it writes a temporary file beside it, then renames it into place, so a crash never leaves a half-written file.
 
 | Where | File | Holds |
 | --- | --- | --- |

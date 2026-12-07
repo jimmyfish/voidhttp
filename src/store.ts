@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { create } from "zustand";
-import { invoke } from "@tauri-apps/api/core";
 import type {
   Collection,
   Environment,
@@ -19,43 +18,27 @@ import type {
   SavedRef,
   Settings,
   SettingsRef,
-  Tab,
-  TreeNode,
-  WsResult,
 } from "./types";
 import type { CompareRef, OAuth2Auth, OAuth2Token } from "./types";
-import {
-  cloneNode,
-  findNode,
-  insertNode,
-  mapTree,
-  newRequest,
-  nodeIds,
-  pathTo,
-  placeNode,
-  removeFromTree,
-  sameRequest,
-  toRequestDef,
-  uid,
-  type DropWhere,
-} from "./lib/model";
+import { findNode, pathTo, sameRequest, type DropWhere } from "./lib/model";
 import { envOf, fakeReady, varContext, type VarContext, type VarScope, type VarSources } from "./lib/vars";
 import { prepare, type Prepared } from "./lib/http";
 import { levelsFor, withInherited, type Level } from "./lib/inherit";
-import { type OAuthFailure } from "./lib/auth";
-import { capEnvironments, capRows, type Source } from "./lib/formats/common";
-import { isGrpc } from "./lib/grpc";
-import { isStreaming } from "./lib/kinds";
+import type { OAuthFailure } from "./lib/auth";
+import type { Source } from "./lib/formats/common";
 import { collectionIdOf, requestTab } from "./lib/tabs";
-import { emptyData, liveData, loadingRun, patchSettingsTab, patchTab, type Deps } from "./store/common";
+import { emptyData, liveData, patchTab, type Deps } from "./store/common";
 import { stopInflight } from "./store/inflight";
 import { createSessions } from "./store/sessions";
 import { createOAuth } from "./store/oauth";
-import { createTabs, pristine, retireTab, sameExample, settingsExist, withoutTabs } from "./store/tabs";
-import { createSettingsTabs, savedSettings } from "./store/settingsTabs";
+import { createTabs } from "./store/tabs";
+import { createSettingsTabs } from "./store/settingsTabs";
 import { createSend } from "./store/send";
 import { createPaneUi, type PaneUi, type RequestSection, type ScriptPhase } from "./store/paneUi";
 import { DEFAULT_SETTINGS, loadState, persistStore } from "./store/persist";
+import { createProjects } from "./store/projects";
+import { createHistory } from "./store/history";
+import { createTree } from "./store/tree";
 
 // the environment lookup lives with the other variable helpers; importers keep reading it from the store
 export { envOf };
@@ -292,27 +275,6 @@ export interface State extends ProjectData {
   clearHistory(): void;
 }
 
-/** Open tabs of moved rows follow them: `colOf` gives a moved id's new collection (undefined = did not move). */
-function followTabs(tabs: Tab[], colOf: (nodeId: string) => string | undefined): Tab[] {
-  return tabs.map((t) => {
-    if (t.kind === "settings") {
-      const c = t.settings.folderId && colOf(t.settings.folderId);
-      return c ? { ...t, settings: { ...t.settings, collectionId: c } } : t;
-    }
-    const saved = t.savedRef && colOf(t.savedRef.nodeId);
-    if (saved) return { ...t, savedRef: { ...t.savedRef!, collectionId: saved } };
-    const ex = t.example && colOf(t.example.nodeId);
-    return ex ? { ...t, example: { ...t.example!, collectionId: ex } } : t;
-  });
-}
-
-function mapExamples(collections: Collection[], ref: ExampleRef, fn: (list: Example[]) => Example[]): Collection[] {
-  return collections.map((c) =>
-    c.id !== ref.collectionId
-      ? c
-      : { ...c, children: mapTree(c.children, ref.nodeId, (n) => (n.type === "request" ? { ...n, examples: fn(n.examples ?? []) } : n)) },
-  );
-}
 
 /** A tab whose GraphQL subscription is connecting or open (its pre-request scripts are done). */
 export const subscribing = (t: Pick<RequestTab, "inflightId" | "ws">) => !!t.inflightId && !!t.ws?.gql && t.ws.connId === t.inflightId;
@@ -372,6 +334,9 @@ export const useStore = create<State>((set, get) => {
     ...createTabs(set, get),
     ...createSettingsTabs(set),
     ...createPaneUi(set),
+    ...createProjects(set, get),
+    ...createHistory(set, get, deps),
+    ...createTree(set, get),
 
     init() {
       return loadState(set, get);
@@ -385,107 +350,6 @@ export const useStore = create<State>((set, get) => {
 
     openModal(m) {
       set({ modal: m });
-    },
-
-    // ---------- projects ----------
-
-    projectData(id) {
-      const s = get();
-      return s.currentProjectId === id ? liveData(s) : (s.stash[id] ?? emptyData());
-    },
-
-    openProject(id) {
-      const s = get();
-      if (!s.projects.some((p) => p.id === id)) return;
-      let swap: Partial<State> = {};
-      if (s.currentProjectId !== id) {
-        const stash = { ...s.stash };
-        if (s.currentProjectId) stash[s.currentProjectId] = liveData(s);
-        const next = stash[id] ?? emptyData();
-        delete stash[id];
-        swap = { ...next, stash, currentProjectId: id };
-      }
-      set({
-        ...swap,
-        view: "project",
-        openProjectIds: s.openProjectIds.includes(id) ? s.openProjectIds : [...s.openProjectIds, id],
-        projects: s.projects.map((p) => (p.id === id ? { ...p, openedAt: Date.now() } : p)),
-      });
-      if (get().tabs.length === 0) get().newTab();
-    },
-
-    goHome() {
-      set({ view: "home" });
-    },
-
-    closeProject(id) {
-      const s = get();
-      const openProjectIds = s.openProjectIds.filter((p) => p !== id);
-      set({ openProjectIds });
-      // closing only hides the tab; the project and its data stay
-      if (s.view === "project" && s.currentProjectId === id) {
-        const next = openProjectIds[openProjectIds.length - 1];
-        if (next) get().openProject(next);
-        else set({ view: "home" });
-      }
-    },
-
-    createProject({ name, icon, color }) {
-      const id = uid();
-      const now = Date.now();
-      set((s) => ({
-        projects: [...s.projects, { id, name, icon, color, createdAt: now, openedAt: now }],
-        stash: { ...s.stash, [id]: emptyData() },
-      }));
-      return id;
-    },
-
-    updateProject(id, patch) {
-      set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
-    },
-
-    deleteProject(id) {
-      const s = get();
-      if (s.currentProjectId === id) for (const t of s.tabs) stopInflight(t);
-      const stash = { ...s.stash };
-      delete stash[id];
-      const openProjectIds = s.openProjectIds.filter((p) => p !== id);
-      set({
-        projects: s.projects.filter((p) => p.id !== id),
-        stash,
-        openProjectIds,
-        ...(s.currentProjectId === id ? { ...emptyData(), currentProjectId: null } : {}),
-      });
-      if (s.currentProjectId === id && s.view === "project") {
-        const next = openProjectIds[openProjectIds.length - 1];
-        if (next) get().openProject(next);
-        else set({ view: "home" });
-      }
-    },
-
-    applyImport(projectId, imported, importedEnvs, message) {
-      const collections = capRows(imported);
-      const environments = capEnvironments(importedEnvs);
-      const s = get();
-      if (s.currentProjectId !== projectId || s.view !== "project") get().openProject(projectId);
-      set((st) => ({ collections: [...st.collections, ...collections], environments: [...st.environments, ...environments] }));
-      const cIds = new Set(collections.map((c) => c.id));
-      const eIds = new Set(environments.map((e) => e.id));
-      const strip = <T extends Pick<ProjectData, "collections" | "environments" | "activeEnvironmentId">>(d: T): T => ({
-        ...d,
-        collections: d.collections.filter((c) => !cIds.has(c.id)),
-        environments: d.environments.filter((e) => !eIds.has(e.id)),
-        activeEnvironmentId: d.activeEnvironmentId && eIds.has(d.activeEnvironmentId) ? null : d.activeEnvironmentId,
-      });
-      get().notify(message, {
-        label: "Undo",
-        run: () => {
-          const st = get();
-          if (st.currentProjectId === projectId) set(strip(liveData(st)));
-          else if (st.stash[projectId]) set({ stash: { ...st.stash, [projectId]: strip(st.stash[projectId]) } });
-          set({ toast: null, toastAction: null });
-        },
-      });
     },
 
     // ---------- tabs and requests (current project) ----------
@@ -538,337 +402,6 @@ export const useStore = create<State>((set, get) => {
       set((s) => ({ tabs: patchTab(s.tabs, tabId, (t) => (t.scripts ? { ...t, scripts: { ...t.scripts, logs: [] } } : t)) }));
     },
 
-    async historyResponse(entryId) {
-      const entry = get().history.find((h) => h.id === entryId);
-      if (!entry?.kept) return null;
-      try {
-        return (await invoke<HttpResponse | null>("load_response", { id: entryId })) ?? null;
-      } catch {
-        return null;
-      }
-    },
-
-    async openHistory(entryId) {
-      const entry = get().history.find((h) => h.id === entryId);
-      if (!entry) return;
-      get().newTab({ ...toRequestDef(entry.request), name: entry.request.url || entry.request.name });
-      const tabId = get().activeTabId!;
-      if (!entry.kept) return;
-      const pid = get().currentProjectId;
-      const response = await get().historyResponse(entryId);
-      if (!response) return get().notify("The saved response is missing");
-      const fromHistory = { at: entry.at, bodyDropped: entry.kept === "meta", entryId };
-      // a gRPC entry keeps its call (messages, status, metadata) in the same file
-      const grpc = isGrpc(entry.request) ? (response as unknown as GrpcResult) : undefined;
-      // a WebSocket or Socket.IO entry keeps its session (handshake, messages, close) the same way
-      const ws = isStreaming(entry.request) ? (response as unknown as WsResult) : undefined;
-      // the tab may have been sent (or closed) while the file was read
-      applyToProject(pid, (d) => ({
-        tabs: patchTab(d.tabs, tabId, (t) =>
-          t.response || t.grpc || t.ws || t.inflightId || t.error
-            ? t
-            : grpc
-              ? { ...t, grpc, fromHistory }
-              : ws
-                ? { ...t, ws, fromHistory }
-                : { ...t, response, fromHistory },
-        ),
-      }));
-    },
-
-    async showRun(tabId, entryId) {
-      const entry = get().history.find((h) => h.id === entryId);
-      const tab = requestTab(get().tabs, tabId);
-      if (!entry?.kept || !tab || tab.inflightId) return;
-      const pid = get().currentProjectId;
-      loadingRun.set(tabId, entryId);
-      const response = await get().historyResponse(entryId);
-      // a later pick (or a send) in the same tab wins
-      if (loadingRun.get(tabId) !== entryId) return;
-      loadingRun.delete(tabId);
-      if (!response) return get().notify("The saved response is missing");
-      const fromHistory = { at: entry.at, bodyDropped: entry.kept === "meta", entryId };
-      const grpc = isGrpc(entry.request) ? (response as unknown as GrpcResult) : undefined;
-      const ws = isStreaming(entry.request) ? (response as unknown as WsResult) : undefined;
-      applyToProject(pid, (d) => ({
-        tabs: patchTab(d.tabs, tabId, (t) =>
-          t.inflightId
-            ? t
-            : {
-                ...t,
-                error: undefined,
-                fromHistory,
-                ...(grpc
-                  ? { grpc, response: undefined, ws: undefined }
-                  : ws
-                    ? { ws, response: undefined, grpc: undefined }
-                    : { response, grpc: undefined, ws: undefined }),
-              },
-        ),
-      }));
-    },
-
-    setCompare(tabId, ref) {
-      set((s) => ({ tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, compare: ref })) }));
-    },
-
-    deleteHistory(entryId) {
-      // the stored response goes with it on the next prune (see the history persist below)
-      set((s) => ({ history: s.history.filter((h) => h.id !== entryId) }));
-    },
-
-    saveExample(target, example) {
-      set((s) => ({
-        collections: s.collections.map((c) =>
-          c.id !== target.collectionId
-            ? c
-            : {
-                ...c,
-                children: mapTree(c.children, target.nodeId, (n) =>
-                  n.type === "request" ? { ...n, examples: [...(n.examples ?? []), example] } : n,
-                ),
-              },
-        ),
-      }));
-      get().notify(`Example “${example.name}” saved`);
-    },
-
-    renameExample(ref, name) {
-      set((s) => ({
-        collections: mapExamples(s.collections, ref, (list) => list.map((e) => (e.id === ref.exampleId ? { ...e, name } : e))),
-        tabs: s.tabs.map((t) => (t.kind === "request" && sameExample(t.example, ref) ? { ...t, request: { ...t.request, name } } : t)),
-      }));
-    },
-
-    deleteExample(ref) {
-      const s = get();
-      // its open tabs close with it, in the same change
-      const open = s.tabs.filter((t) => t.kind === "request" && sameExample(t.example, ref));
-      for (const t of open) retireTab(s.currentProjectId, t);
-      set({ collections: mapExamples(s.collections, ref, (list) => list.filter((e) => e.id !== ref.exampleId)), ...withoutTabs(s, open.map((t) => t.id)) });
-    },
-
-    saveTab(tabId) {
-      const tab = get().tabs.find((t) => t.id === tabId);
-      if (tab?.kind === "settings") {
-        const collections = savedSettings(get().collections, tab);
-        if (collections) set((s) => ({ collections, tabs: patchSettingsTab(s.tabs, tabId, (t) => ({ ...t, dirty: false })) }));
-        return;
-      }
-      if (!tab || tab.example) return;
-      const ref = tab.savedRef;
-      const col = ref && get().collections.find((c) => c.id === ref.collectionId);
-      if (!ref || !col || !findNode(col.children, ref.nodeId)) {
-        get().openModal({ kind: "save", tabId });
-        return;
-      }
-      set((s) => ({
-        collections: s.collections.map((c) =>
-          c.id !== ref.collectionId
-            ? c
-            : {
-                ...c,
-                children: mapTree(c.children, ref.nodeId, (n) => ({
-                  type: "request",
-                  ...toRequestDef(tab.request),
-                  id: ref.nodeId,
-                  examples: n.type === "request" ? n.examples : undefined,
-                })),
-              },
-        ),
-        tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, dirty: false })),
-      }));
-    },
-
-    saveTabAs(tabId, collectionId, parentId, name) {
-      const tab = requestTab(get().tabs, tabId);
-      if (!tab) return;
-      const nodeId = uid();
-      const node: TreeNode = { type: "request", ...toRequestDef(tab.request), id: nodeId, name };
-      set((s) => ({
-        collections: s.collections.map((c) => (c.id === collectionId ? insertNode(c, parentId, node) : c)),
-        tabs: patchTab(s.tabs, tabId, (t) => ({
-          ...t,
-          request: { ...t.request, name },
-          savedRef: { collectionId, nodeId },
-          dirty: false,
-        })),
-      }));
-    },
-
-    openSaved(collectionId, nodeId) {
-      const existing = get().tabs.find((t) => t.kind === "request" && t.savedRef?.nodeId === nodeId);
-      if (existing) return set({ activeTabId: existing.id });
-      const col = get().collections.find((c) => c.id === collectionId);
-      const node = col && findNode(col.children, nodeId);
-      if (node?.type !== "request") return;
-      // Replace the active tab if it is a pristine, empty scratch tab.
-      const active = get().tabs.find((t) => t.id === get().activeTabId);
-      if (active && pristine(active)) {
-        set((s) => ({
-          tabs: patchTab(s.tabs, active.id, (t) => ({ ...t, request: toRequestDef(node), savedRef: { collectionId, nodeId } })),
-        }));
-        return;
-      }
-      get().newTab(toRequestDef(node), { collectionId, nodeId });
-    },
-
-    deleteSaved(tabId) {
-      const ref = requestTab(get().tabs, tabId)?.savedRef;
-      if (!ref) return;
-      get().deleteNode(ref.collectionId, ref.nodeId);
-      // the tab stays open as an unsaved request, so nothing typed is lost
-      set((s) => ({ tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, savedRef: undefined, dirty: false })) }));
-    },
-
-    createCollection(name) {
-      const id = uid();
-      set((s) => ({ collections: [...s.collections, { id, name, children: [], variables: [] }] }));
-      return id;
-    },
-
-    addFolder(collectionId, parentId, name) {
-      const node: TreeNode = { type: "folder", id: uid(), name, children: [] };
-      set((s) => ({ collections: s.collections.map((c) => (c.id === collectionId ? insertNode(c, parentId, node) : c)) }));
-    },
-
-    addRequest(collectionId, parentId) {
-      const req = newRequest();
-      const node: TreeNode = { type: "request", ...req };
-      set((s) => ({ collections: s.collections.map((c) => (c.id === collectionId ? insertNode(c, parentId, node) : c)) }));
-      get().newTab(toRequestDef(node), { collectionId, nodeId: node.id });
-    },
-
-    renameNode(collectionId, nodeId, name) {
-      set((s) => ({
-        collections: s.collections.map((c) => {
-          if (c.id !== collectionId) return c;
-          if (nodeId === c.id) return { ...c, name };
-          return { ...c, children: mapTree(c.children, nodeId, (n) => ({ ...n, name })) };
-        }),
-        tabs: s.tabs.map((t) =>
-          t.kind === "settings"
-            ? (t.settings.folderId ?? t.settings.collectionId) === nodeId
-              ? { ...t, name }
-              : t
-            : t.savedRef?.nodeId === nodeId
-              ? { ...t, request: { ...t.request, name } }
-              : t,
-        ),
-      }));
-    },
-
-    deleteNode(collectionId, nodeId) {
-      const s = get();
-      const collections =
-        nodeId === collectionId
-          ? s.collections.filter((c) => c.id !== collectionId)
-          : s.collections.map((c) => (c.id === collectionId ? { ...c, children: removeFromTree(c.children, nodeId) } : c));
-      // the settings of a deleted collection or folder (or one inside it) have nothing left to edit: they close in the same change
-      const orphans = s.tabs.filter((t) => t.kind === "settings" && !settingsExist(collections, t.settings));
-      for (const t of orphans) retireTab(s.currentProjectId, t);
-      set({ collections, ...withoutTabs(s, orphans.map((t) => t.id)) });
-    },
-
-    moveNode(fromId, nodeId, toId, targetId, where) {
-      if (nodeId === targetId) return;
-      const s = get();
-      const from = s.collections.find((c) => c.id === fromId);
-      const to = s.collections.find((c) => c.id === toId);
-      const node = from && findNode(from.children, nodeId);
-      if (!from || !to || !node) return;
-      // a folder cannot go inside itself or one of its own folders
-      if (node.type === "folder" && findNode(node.children, targetId)) return;
-      const children = (c: typeof from) => (c.id === fromId ? removeFromTree(c.children, nodeId) : c.children);
-      let placed: typeof from.children | null;
-      if (targetId === toId) placed = [...children(to), node]; // the collection's root
-      else placed = placeNode(children(to), targetId, where, node);
-      if (!placed) return;
-      const moved = new Set(nodeIds(node));
-      set({
-        collections: s.collections.map((c) =>
-          c.id === toId ? { ...c, children: placed! } : c.id === fromId ? { ...c, children: removeFromTree(c.children, nodeId) } : c,
-        ),
-        // open tabs follow their request into the other collection
-        tabs: fromId === toId ? s.tabs : followTabs(s.tabs, (id) => (moved.has(id) ? toId : undefined)),
-      });
-    },
-
-    moveNodes(items, toId, targetId, where) {
-      const s = get();
-      const dest = s.collections.find((c) => c.id === toId);
-      if (!dest) return;
-      const found = items.flatMap((ref) => {
-        const c = s.collections.find((x) => x.id === ref.collectionId);
-        const node = c && findNode(c.children, ref.nodeId);
-        return node ? [{ from: ref.collectionId, node }] : [];
-      });
-      // a row inside a folder that also moves goes with its folder, not on its own
-      const moving = found.filter((a) => !found.some((b) => b !== a && b.node.type === "folder" && findNode(b.node.children, a.node.id)));
-      // nothing lands on itself or inside a folder that is moving
-      if (!moving.length || moving.some((m) => m.node.id === targetId || (m.node.type === "folder" && findNode(m.node.children, targetId)))) return;
-      const out = (c: Collection) => moving.reduce((kids, m) => (m.from === c.id ? removeFromTree(kids, m.node.id) : kids), c.children);
-      let kids = out(dest);
-      let anchor = targetId;
-      for (const m of moving) {
-        const placed = anchor === toId ? [...kids, m.node] : placeNode(kids, anchor, where, m.node);
-        if (!placed) return;
-        kids = placed;
-        // each next row goes after the one just placed, so they keep their order
-        if (where === "after") anchor = m.node.id;
-      }
-      const collections = s.collections.map((c) => (c.id === toId ? { ...c, children: kids } : moving.some((m) => m.from === c.id) ? { ...c, children: out(c) } : c));
-      // where each moved id lived before, for the open tabs and for Undo
-      const home = new Map(moving.flatMap((m) => nodeIds(m.node).map((id) => [id, m.from] as const)));
-      set({ collections, tabs: followTabs(s.tabs, (id) => (home.has(id) ? toId : undefined)) });
-
-      const into = where === "inside" ? (targetId === toId ? dest.name : findNode(dest.children, targetId)?.name) : pathTo(dest.children, targetId)?.slice(-1)[0];
-      const what = moving.length === 1 ? `“${moving[0].node.name}”` : `${moving.length} items`;
-      const after = get().collections;
-      get().notify(`Moved ${what} to ${into ?? dest.name}`, {
-        label: "Undo",
-        run: () => {
-          const st = get();
-          // Undo puts back the whole tree as it was: only safe while nothing else has changed it
-          if (st.collections !== after) return st.notify("Cannot undo: the collections changed since the move");
-          set({ collections: s.collections, tabs: followTabs(st.tabs, (id) => home.get(id)), toast: null, toastAction: null });
-        },
-      });
-    },
-
-    moveCollection(collectionId, targetId, where) {
-      if (collectionId === targetId) return;
-      const s = get();
-      const c = s.collections.find((x) => x.id === collectionId);
-      if (!c) return;
-      const rest = s.collections.filter((x) => x.id !== collectionId);
-      const i = rest.findIndex((x) => x.id === targetId);
-      if (i < 0) return;
-      rest.splice(where === "before" ? i : i + 1, 0, c);
-      set({ collections: rest });
-    },
-
-    duplicateNode(collectionId, nodeId) {
-      const s = get();
-      const col = s.collections.find((c) => c.id === collectionId);
-      if (!col) return;
-      if (nodeId === collectionId) {
-        const copy = { ...structuredClone(col), id: uid(), name: `${col.name} copy`, children: col.children.map(cloneNode) };
-        const i = s.collections.indexOf(col);
-        set({ collections: [...s.collections.slice(0, i + 1), copy, ...s.collections.slice(i + 1)] });
-        return;
-      }
-      const node = findNode(col.children, nodeId);
-      if (!node) return;
-      const copy = { ...cloneNode(node), name: `${node.name} copy` };
-      const children = placeNode(col.children, nodeId, "after", copy);
-      if (children) set({ collections: s.collections.map((c) => (c.id === collectionId ? { ...c, children } : c)) });
-    },
-
-    updateCollection(collectionId, patch) {
-      set((s) => ({ collections: s.collections.map((c) => (c.id === collectionId ? { ...c, ...patch } : c)) }));
-    },
-
     setEnvironments(environments) {
       set((s) => ({
         environments,
@@ -903,10 +436,6 @@ export const useStore = create<State>((set, get) => {
 
     setThemePeek(id) {
       set({ themePeek: id });
-    },
-
-    clearHistory() {
-      set({ history: [] });
     },
   };
 });

@@ -83,7 +83,7 @@ function jwtOf(j: Any[], seen: ImportTally): Auth {
 }
 
 function convertAuth(a: Any, seen: ImportTally): Auth | undefined {
-  if (!a || !a.type) return undefined;
+  if (!a?.type) return undefined;
   switch (a.type) {
     case "noauth":
       return { type: "none" };

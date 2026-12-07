@@ -36,9 +36,11 @@ The app reads and writes its data in `~/.config/voidhttp/`. Back that folder up 
 Run these before opening a pull request:
 
 ```sh
-bun run typecheck                 # TypeScript
-cd src-tauri && cargo test        # Rust unit tests
+bun run check                     # versions agree, TypeScript, Biome lint, frontend tests
+cd src-tauri && cargo clippy --all-targets -- -D warnings && cargo test   # Rust lint and unit tests
 ```
+
+CI (`.github/workflows/ci.yml`) runs the same on every push and pull request. Biome is set up to lint only, not format (see Code style); `biome.jsonc` says why each rule it turns off is off. Frontend tests use Bun's runner and sit next to the module as `foo.test.ts`.
 
 Live tests that need the network (for example the gRPC test against grpcb.in) are skipped by default. Run them with `cargo test -- --ignored live_`. The MQTT and Pub/Sub live tests also need a local broker or emulator: set `MQTT_LIVE=<broker host>` (Mosquitto) or `PUBSUB_LIVE=<host:port>` (the Pub/Sub emulator). The setup is in the comments above the tests in `src-tauri/src/mqtt/tests.rs` and `src-tauri/src/pubsub/tests.rs`.
 
@@ -52,7 +54,7 @@ Add a test when you fix a bug in the Rust side or in parsing code (import format
 - `src/lib/`: request preparation, variables, protocol clients, masking, themes
 - `src/lib/formats/`: import and export
 - `src/components/`: UI
-- `src/store.ts`: app state (zustand)
+- `src/store.ts`: app state (zustand): the `State` type and the store; its actions are built in `src/store/` (`projects.ts`, `tree.ts`, `history.ts`, `tabs.ts`, `send.ts`, `sessions.ts`, …)
 
 ## UI changes
 
@@ -77,6 +79,7 @@ Keep colours in tokens (`tokens.css`), use `lucide-react` for icons, and check b
 - One topic per pull request. Describe what changed, why, and how you tested it. Add screenshots for UI changes.
 - Update the README when you add or change a feature, and add a line under the unreleased version in [CHANGELOG.md](CHANGELOG.md).
 - Don't bump versions or edit release workflows in a feature pull request; releases are cut by the maintainer.
+- A release bumps the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` together; `bun scripts/check-version.mjs v0.x.y` must pass before the tag is pushed, and release.yml stops if it doesn't.
 
 ## AI agents
 

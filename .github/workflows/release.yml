@@ -29,6 +29,9 @@ jobs:
     steps:
       # CHANGELOG.md is read for the release notes
       - uses: actions/checkout@v5
+      # a tag on a commit whose package.json / Cargo.toml / tauri.conf.json say another version
+      # would ship an app that reports the wrong version and confuses the updater: stop here
+      - run: node scripts/check-version.mjs "$GITHUB_REF_NAME"
       - id: release
         uses: actions/github-script@v8
         with:

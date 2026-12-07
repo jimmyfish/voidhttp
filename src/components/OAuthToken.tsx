@@ -27,7 +27,7 @@ export function useOAuthToken(key: string) {
 
 /** The token card's frame; in the inherit card the parts sit in that card instead. */
 const Card = ({ compact, cls = "", children }: { compact?: boolean; cls?: string; children: ReactNode }) =>
-  compact ? <>{children}</> : <div className={`inh-card auth-tok${cls}`}>{children}</div>;
+  compact ? children : <div className={`inh-card auth-tok${cls}`}>{children}</div>;
 
 /** What Send will use: the token and its state, signing in, or why the last try failed. */
 export function TokenCard({

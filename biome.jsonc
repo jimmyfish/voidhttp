@@ -1,0 +1,56 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+	"files": { "includes": ["src/**", "scripts/**"] },
+	// Lint only. The code is hand-formatted; a formatter pass would rewrite most files.
+	"formatter": { "enabled": false },
+	"assist": { "enabled": false },
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "recommended",
+			// Rules turned off below fight a pattern the code uses on purpose. Keep the
+			// reason next to each one so the next person can tell noise from a real gap.
+			"style": {
+				// CLAUDE.md: CSS cascade order between component files is deliberate
+				"noDescendingSpecificity": "off",
+				// `!` after a check the compiler can't follow (Map.get after has, etc.)
+				"noNonNullAssertion": "off",
+				"useTemplate": "off"
+			},
+			"complexity": {
+				// `!important` only beats inline styles set by drag-to-resize
+				"noImportantStyles": "off",
+				// house style: `onClick={() => (a(), b())}` for two-step handlers
+				"noCommaOperator": "off"
+			},
+			"correctness": {
+				// effects list their deps by hand; adding every reference causes refetch loops
+				"useExhaustiveDependencies": "off"
+			},
+			"suspicious": {
+				// fixed lists that never reorder (menu items, table columns)
+				"noArrayIndexKey": "off",
+				// `xs.forEach((x) => set.add(x))`: the returned value is ignored on purpose
+				"useIterableCallbackReturn": "off",
+				// house style: `(x ??= {})[k] = v`, `while ((n = walk.nextNode()))`
+				"noAssignInExpressions": "off",
+				// target is ES2021, which has no Object.hasOwn
+				"noPrototypeBuiltins": "off",
+				// `let x; try { x = f() } catch …`: TypeScript narrows these by control flow
+				"noImplicitAnyLet": "off",
+				// file-name sanitizers strip control characters on purpose
+				"noControlCharactersInRegex": "off",
+				// formats/common.ts `Any`: the one alias for walking foreign import files
+				"noExplicitAny": "off"
+			},
+			"security": {
+				// every __html comes from src/lib/highlight.ts, which escapes all text it wraps
+				"noDangerouslySetInnerHtml": "off"
+			},
+			// The UI is a desktop app built from div/role widgets; reworking it for these
+			// rules is a design change, not a lint fix.
+			"a11y": "off"
+		}
+	}
+}
