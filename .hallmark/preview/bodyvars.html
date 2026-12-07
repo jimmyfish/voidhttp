@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>voidHTTP body variables</title>
+<meta name="description" content="Design preview of the {{variable}} pill in the request body editor, before it is applied to the app.">
+<link rel="stylesheet" href="./app.css">
+<link rel="stylesheet" href="./preview.css">
+<link rel="stylesheet" href="./bodyvars.css">
+</head>
+<body>
+<header class="pv-bar">
+  <div class="pv-theme" role="group" aria-label="Theme">
+    <button type="button" data-t="light" aria-pressed="true">Light</button>
+    <button type="button" data-t="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<main class="bv-stage">
+<section class="bv-col bv-cur"><h2>Current</h2><div class="editor"><pre class="code" aria-label="Request body"><span class="l"><span class="j-p">{</span></span><span class="l"><span class="ind">  </span><span class="j-key">"customerId"</span><span class="j-p">:</span> <span class="j-str">"<span class="ca-var"><i>{{</i>customerId<i>}}</i></span>"</span><span class="j-p">,</span></span><span class="l"><span class="ind">  </span><span class="j-key">"email"</span><span class="j-p">:</span> <span class="j-str">"ada@example.com"</span><span class="j-p">,</span></span><span class="l"><span class="ind">  </span><span class="j-key">"callbackUrl"</span><span class="j-p">:</span> <span class="j-str">"<span class="ca-var"><i>{{</i>baseUrl<i>}}</i></span>/hooks/<span class="ca-var"><i>{{</i>tenant<i>}}</i></span>"</span><span class="j-p">,</span></span><span class="l"><span class="ind">  </span><span class="j-key">"amount"</span><span class="j-p">:</span> <span class="ca-var is-missing"><i>{{</i>amount<i>}}</i></span><span class="j-p">,</span></span><span class="l"><span class="ind">  </span><span class="j-key">"metadata"</span><span class="j-p">:</span> <span class="j-p">{</span></span><span class="l"><span class="ind">  </span><span class="ind">  </span><span class="j-key">"requestId"</span><span class="j-p">:</span> <span class="j-str">"<span class="ca-var"><i>{{</i>$guid<i>}}</i></span>"</span><span class="j-p">,</span></span><span class="l"><span class="ind">  </span><span class="ind">  </span><span class="j-key">"campaign"</span><span class="j-p">:</span> <span class="j-str">"<span class="ca-var is-missing"><i>{{</i>campaignId<i>}}</i></span>"</span></span><span class="l"><span class="ind">  </span><span class="j-p">}</span></span><span class="l"><span class="j-p">}</span></span></pre></div></section>
+<section class="bv-col bv-new"><h2>Proposed</h2><div class="editor"><pre class="code" aria-label="Request body"><span class="l"><span class="j-p">{</span></span><span class="l"><span class="ind">  </span><span class="j-key">"customerId"</span><span class="j-p">:</span> <span class="j-str">"<span class="ca-var"><i>{{</i>customerId<i>}}</i></span>"</span><span class="j-p">,</span></span><span class="l"><span class="ind">  </span><span class="j-key">"email"</span><span class="j-p">:</span> <span class="j-str">"ada@example.com"</span><span class="j-p">,</span></span><span class="l"><span class="ind">  </span><span class="j-key">"callbackUrl"</span><span class="j-p">:</span> <span class="j-str">"<span class="ca-var"><i>{{</i>baseUrl<i>}}</i></span>/hooks/<span class="ca-var"><i>{{</i>tenant<i>}}</i></span>"</span><span class="j-p">,</span></span><span class="l"><span class="ind">  </span><span class="j-key">"amount"</span><span class="j-p">:</span> <span class="ca-var is-missing"><i>{{</i>amount<i>}}</i></span><span class="j-p">,</span></span><span class="l"><span class="ind">  </span><span class="j-key">"metadata"</span><span class="j-p">:</span> <span class="j-p">{</span></span><span class="l"><span class="ind">  </span><span class="ind">  </span><span class="j-key">"requestId"</span><span class="j-p">:</span> <span class="j-str">"<span class="ca-var"><i>{{</i>$guid<i>}}</i></span>"</span><span class="j-p">,</span></span><span class="l"><span class="ind">  </span><span class="ind">  </span><span class="j-key">"campaign"</span><span class="j-p">:</span> <span class="j-str">"<span class="ca-var is-missing"><i>{{</i>campaignId<i>}}</i></span>"</span></span><span class="l"><span class="ind">  </span><span class="j-p">}</span></span><span class="l"><span class="j-p">}</span></span></pre></div></section>
+</main>
+<script>
+  const set = (t) => { document.documentElement.dataset.theme = t; document.querySelectorAll("[data-t]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.t === t))); };
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b) set(b.dataset.t); });
+  set(new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light");
+</script>
+</body>
+</html>

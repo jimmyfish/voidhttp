@@ -31,12 +31,18 @@
 /* a variable's value at the foot: mono, one line, cut with an ellipsis; a hidden secret muted */
 .ca-complete-doc code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-code) var(--font-mono); color: var(--color-ink); }
 .ca-complete-doc code.muted { color: var(--color-muted); }
-/* a {{variable}} in the text: the variable colour, braces dimmed; one with no value red with a wavy underline, as in the
-   address bar. Not .tok-var: that one has padding and margin, and this layer sits under the textarea, so nothing here
-   may change a width (padding, margin, border, weight) or the text drifts from the caret */
-.code .ca-var { color: var(--color-link); }
+/* a {{variable}} in the text: the whole token in a soft pill of the variable colour with a darker bar along its foot,
+   braces dimmed inside it; one with no value the same pill in red (owner pick, 2026-12-07). Not .tok-var: this layer
+   sits under the textarea, so nothing here may change a width or the text drifts from the caret. The pill's side room
+   is padding cancelled by a negative margin, and its height is block padding, which an inline box never adds to a line */
+.code .ca-var {
+  --v: var(--color-link); color: var(--v);
+  padding: 1px 2px; margin-inline: -2px; border-radius: 4px;
+  background: color-mix(in srgb, var(--v) 11%, transparent);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--v) 50%, transparent);
+}
+.code .ca-var.is-missing { --v: var(--color-unresolved); }
 .code .ca-var i { font-style: normal; opacity: 0.55; }
-.code .ca-var.is-missing { color: var(--color-unresolved); text-decoration: underline wavy var(--color-unresolved); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 
 /* the hover card over a {{variable}}: the address bar's .url-tip, fixed in the window (the editor clips) under the token */
 .editor .ca-tip { position: fixed; z-index: var(--z-dropdown); }
