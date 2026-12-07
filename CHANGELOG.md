@@ -2,6 +2,12 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.13] - 2026-12-07
+
+### Fixed
+
+- The window no longer goes blank when a reply arrives for a request with no saved examples, such as a gRPC call. In 0.1.12 the Compare button next to the reply got a new empty list of examples on every redraw, so it redrew without end until the app stopped.
+
 ## [0.1.12] - 2026-12-07
 
 ### Added
@@ -224,6 +230,7 @@ First tagged release.
 - Import from voidHTTP, Postman v2.x, OpenAPI 3 / Swagger 2, HAR, and cURL / grpcurl commands. Export to voidHTTP, Postman v2.1 and HAR.
 - Light and dark themes with colour schemes, system fonts, and compact mode.
 
+[0.1.13]: https://github.com/jimmyfish/voidhttp/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/jimmyfish/voidhttp/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/jimmyfish/voidhttp/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/jimmyfish/voidhttp/compare/v0.1.9...v0.1.10
