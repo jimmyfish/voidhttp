@@ -59,11 +59,6 @@
 - [x] **Export to Insomnia** [`exporter/insomnia.rs`]
 - [x] **Export to Bruno** [`exporter/bruno.rs`]
 
-## Outside the desktop app
-
-- [ ] **CLI runner.** `apiark run <collection> --env <name> --data users.csv --iterations N --delay ms --reporter junit|json|cli`, plus `import` and `export`. Needs the collection runner first. Ships as a Rust binary with an npm wrapper. [`apps/cli/`]
-
 ## Distribution
 
-- [ ] **Windows and Linux builds.** They ship `.exe`, `.msi`, `.AppImage`, `.deb`, `.rpm`. Our release workflow builds macOS only.
-- [ ] **CI docs** for running collections in pipelines (depends on the CLI). [`docs/ci-integration.md`]
+- [x] **Windows and Linux builds.** They ship `.exe`, `.msi`, `.AppImage`, `.deb`, `.rpm`. Our release workflow builds macOS only.

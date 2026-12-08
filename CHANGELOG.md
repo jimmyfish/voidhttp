@@ -13,6 +13,9 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 ### Changed
 
 - **Colour scheme chips.** In Settings › Appearance each scheme shows as a small chip of three code lines in the scheme's own text and syntax colours on its background, instead of a row of dots. The chip sits beside the picker and before each scheme in its menu. The picker's border tints on hover and takes the focus colour while the menu is open, and its chevron turns.
+- **Font and size pickers.** In Settings › Appearance the Interface font and Code font fields are now a menu with a search field, like the colour scheme picker. Each family shows in its own face under Installed or Monospaced, with the default at the top. Every word you type must match the name. A family the scan missed can still be used: type it and pick its Use row. The size beside each font is a menu too, with the default size marked. While a font or size menu is open, the highlighted choice shows on the Sample. The saved one comes back when the menu closes.
+- **DNS provider picker.** In Settings › Network the provider is the same kind of menu, and each provider shows its address beside its name: Cloudflare 1.1.1.1, Google 8.8.8.8, Quad9 9.9.9.9, AdGuard 94.140.14.14.
+- **Settings fields.** The text fields in Settings › Network (DoH URL, system domains, proxy address, proxy bypass list, the connection check's host) have an icon inside them. Timeout and the largest response to keep are each one field, with an icon at the start and the unit (ms, MB) at the end.
 - **Brackets over a selection.** In script, JSON and GraphQL editors, typing `(`, `[` or `{` with text selected now replaces the text, like any other key. Quotes still wrap the selection.
 
 ### Fixed
