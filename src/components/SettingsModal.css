@@ -1,6 +1,36 @@
 /* SettingsModal.tsx: its own rules, moved out of Modals.css in their original order. */
-.set-font { width: 180px; }
-.set-size { width: 76px; }
+/* Every field in a Settings row is drawn like the New collection name field (.sh-field / .sh-input in styles.css):
+ * 40px, 10px corners, medium weight, a muted glyph inside on the left, the kit's focus outline; the border tints on
+ * hover as the theme picker's does. Dropdowns are SetPicker / SchemeRow. Preview .hallmark/preview/settings-fields.html */
+.settings .set-ctl .field { height: 40px; min-height: 40px; border-radius: 10px; font-size: var(--text-md); font-weight: 500; transition: border-color 0.12s; }
+.settings .set-ctl .field:hover:not(:disabled):not(:focus-within):not([aria-disabled="true"]) { border-color: color-mix(in srgb, var(--color-link) 35%, var(--color-rule)); }
+.settings .set-ctl .field:disabled, .settings .set-ctl .field[aria-disabled="true"] { background: var(--color-paper-3); color: var(--color-muted); cursor: not-allowed; }
+.settings .set-ctl .field.ths-trigger { padding-left: var(--space-sm); padding-right: 12px; gap: var(--space-xs); }
+.settings .net-test .btn { min-height: 40px; border-radius: 10px; }
+@media (prefers-reduced-motion: reduce) { .settings .set-ctl .field { transition: none; } }
+/* a menu's own search field sits inside the row too: it keeps the menu's look */
+.settings .set-ctl .search .field { height: auto; min-height: var(--control); border-radius: var(--radius-control); font-weight: 400; }
+.settings .set-ctl .search .field:hover:not(:disabled):not(:focus-within) { border-color: var(--color-field-edge); }
+/* a text field with its glyph inside, as .sh-field */
+.set-fld { position: relative; display: inline-flex; }
+.set-fld > .ico { position: absolute; left: var(--space-sm); top: 50%; translate: 0 -50%; width: 16px; height: 16px; color: var(--color-muted); pointer-events: none; }
+.settings .set-fld .field { padding-left: var(--space-xl); }
+/* number + unit: glyph, the value, the unit as a tinted tail cell. A <label> (a click anywhere focuses the number),
+ * so it must out-rank `.dialog label` (grid, gap, margin). Focus outlines the whole box, as on .field. */
+.settings .set-ctl .set-num { display: inline-flex; align-items: stretch; gap: 0; width: 150px; margin: 0; padding: 0; overflow: hidden; color: var(--color-ink); cursor: text; }
+.settings .set-ctl .set-num:focus-within { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.set-num > .ico { align-self: center; flex-shrink: 0; width: 16px; height: 16px; margin-left: var(--space-sm); color: var(--color-muted); }
+.set-num input { flex: 1; min-width: 0; padding: 0 var(--space-xs); border: 0; background: none; color: inherit; text-align: right; font: 500 var(--text-code) var(--font-mono); font-variant-numeric: tabular-nums; }
+.set-num input:focus { outline: none; }
+.set-num input:disabled { cursor: not-allowed; }
+.set-num input::-webkit-inner-spin-button, .set-num input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.set-num .unit { display: grid; place-items: center; min-width: 40px; padding: 0 var(--space-xs); border-left: 1px solid var(--color-rule); background: var(--color-paper-3); color: var(--color-muted); font-size: var(--text-sm); font-weight: 400; }
+/* font and size pickers: the font trigger and rows show each family in its own face */
+.settings .ths-trigger.set-font { width: 220px; }
+.settings .ths-trigger.set-size { width: 72px; font-variant-numeric: tabular-nums; }
+.menu.ths-menu.set-size-menu { width: 112px; }
+.set-size-menu .ths-list { padding-top: var(--space-2xs); }
+.set-font-menu .ths-list .name { font-size: var(--text-md); }
 .set-sample { display: grid; gap: var(--space-2xs); padding: var(--space-sm) var(--space-md); background: var(--color-paper-3); border-radius: 0 0 9px 9px; }
 .set-sample-ui { color: var(--color-ink); }
 .set-sample-ui .muted { color: var(--color-muted); margin-left: var(--space-xs); }

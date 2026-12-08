@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>voidHTTP settings fields</title>
+<meta name="description" content="Settings: every dropdown and input in a row takes the theme picker's taste. Font pickers are searchable menus that show each family in its own face and preview it live; size and DNS provider use the same trigger; number fields carry their unit as a tail cell; all fields tint on hover and get the focus border with a soft halo.">
+<link rel="stylesheet" href="./bundle.css">
+<link rel="stylesheet" href="./preview.css">
+<link rel="stylesheet" href="./settings-fields.css">
+</head>
+<body>
+<!-- icons: Lucide v0.460.0 (ISC), inlined from lucide-static -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-type" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></symbol>
+  <symbol id="i-file-badge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22h6a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M5 17a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M7 16.5 8 22l-3-1-3 1 1-5.5"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
+  <symbol id="i-circle-arrow-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="m8 12 4 4 4-4"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-settings-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></symbol>
+  <symbol id="i-hard-drive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+</svg>
+
+<header class="pv-bar">
+  <strong>voidHTTP preview · settings › fields</strong>
+  <div class="pv-screens" role="group" aria-label="Screen">
+    <button type="button" data-screen="Appearance" aria-pressed="true">Appearance</button>
+    <button type="button" data-screen="Requests" aria-pressed="false">Requests</button>
+    <button type="button" data-screen="Network" aria-pressed="false">Network</button>
+  </div>
+  <div class="pv-theme" role="group" aria-label="Theme">
+    <button type="button" data-theme-btn="light" aria-pressed="true">Light</button>
+    <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<div class="pv-stage">
+  <div class="backdrop" id="stage"></div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const icon = (id) => `<svg aria-hidden="true" class="ico"><use href="#i-${id}"/></svg>`;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  // stands in for systemFonts(): the Mac's families, monospaced ones flagged
+  const ALL_FONTS = ["Avenir Next", "Futura", "Georgia", "Gill Sans", "Helvetica Neue", "Inter", "Optima", "Palatino", "Times New Roman", "Trebuchet MS", "Verdana"];
+  const MONO_FONTS = ["Andale Mono", "Courier New", "JetBrains Mono", "Menlo", "Monaco", "PT Mono", "SF Mono"];
+  const PROVIDERS = [["cloudflare", "Cloudflare", "1.1.1.1"], ["google", "Google", "8.8.8.8"], ["quad9", "Quad9", "9.9.9.9"], ["adguard", "AdGuard", "94.140.14.14"], ["custom", "Custom", "your URL"]];
+
+  const st = {
+    screen: "Appearance", theme: "light",
+    fontUi: undefined, fontMono: "JetBrains Mono", sizeUi: 14, sizeCode: 13,
+    timeout: 30000, keep: true, keepMb: 1,
+    dns: true, provider: "cloudflare", dohUrl: "", systemDomains: "*.corp.local",
+    open: null, q: "", active: 0, peek: null,
+  };
+
+  // the menus: one spec per trigger. items(q) → rows { v, label, html, meta, group, style }
+  const fontItems = (slot) => (q) => {
+    const fonts = slot === "fontUi" ? ALL_FONTS : MONO_FONTS;
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = (n) => words.every((w) => n.toLowerCase().includes(w));
+    const rows = [];
+    if (!words.length) rows.push({ v: "", label: slot === "fontUi" ? "System default" : "System monospace", group: "Default", unset: true });
+    fonts.filter(hit).forEach((f) => rows.push({ v: f, label: f, group: slot === "fontUi" ? "Installed" : "Monospaced", style: `font-family:'${f}'` }));
+    // a family the scan missed can still be typed in
+    if (q.trim() && !fonts.some((f) => f.toLowerCase() === q.trim().toLowerCase())) rows.push({ v: q.trim(), label: q.trim(), use: true, group: rows.length ? "" : "" });
+    return rows;
+  };
+  const MENUS = {
+    fontUi: { search: "Search fonts", items: fontItems("fontUi"), peek: true },
+    fontMono: { search: "Search fonts", items: fontItems("fontMono"), peek: true },
+    sizeUi: { items: () => [12, 13, 14, 15, 16, 17, 18].map((n) => ({ v: n, label: String(n), meta: n === 14 ? "default" : "" })), cls: "set-size-menu" },
+    sizeCode: { items: () => [11, 12, 13, 14, 15, 16].map((n) => ({ v: n, label: String(n), meta: n === 13 ? "default" : "" })), cls: "set-size-menu" },
+    provider: { items: () => PROVIDERS.map(([v, l, m]) => ({ v, label: l, meta: m })), cls: "set-provider-menu" },
+  };
+  const cur = (k) => (k === "fontUi" || k === "fontMono" ? st[k] ?? "" : st[k]);
+  const shown = (k) => (st.open === k && st.peek !== null ? st.peek : cur(k));
+
+  const hl = (name) => {
+    const w = st.q.trim().toLowerCase().split(/\s+/)[0];
+    const i = w ? name.toLowerCase().indexOf(w) : -1;
+    return i < 0 ? esc(name) : `${esc(name.slice(0, i))}<mark>${esc(name.slice(i, i + w.length))}</mark>${esc(name.slice(i + w.length))}`;
+  };
+
+  function menu(k) {
+    const m = MENUS[k];
+    const rows = m.items(st.q);
+    const search = m.search ? `<div class="search">${icon("search")}<input class="field" id="m-q" placeholder="${m.search}" aria-label="${m.search}" aria-controls="m-list" aria-activedescendant="m-o${st.active}" spellcheck="false" autocomplete="off" value="${esc(st.q)}"></div>` : "";
+    let html = "", grp = null;
+    rows.forEach((r, i) => {
+      if (r.group && r.group !== grp) { grp = r.group; html += `<div class="ths-group">${esc(grp)}</div>`; }
+      const sel = !r.use && String(r.v) === String(cur(k));
+      const body = r.use
+        ? `${icon("plus")}<span class="name use">Use <q>${esc(r.label)}</q></span>`
+        : `${sel ? icon("check") : '<span class="tick-gap"></span>'}<span class="name${m.peek ? " fam" : ""}${r.unset ? " unset" : ""}" style="${r.style ?? ""}">${m.search ? hl(r.label) : esc(r.label)}</span>${r.meta ? `<span class="meta">${esc(r.meta)}</span>` : ""}`;
+      html += `<button type="button" role="option" id="m-o${i}" data-pick="${esc(r.v)}" data-i="${i}" aria-selected="${sel}" class="${i === st.active ? "active" : ""}">${body}</button>`;
+    });
+    if (!rows.length) html = `<div class="ths-empty">No font matches</div>`;
+    return `<div class="menu ths-menu ${m.cls ?? ""}" role="dialog">${search}<div class="ths-list" id="m-list" role="listbox">${html}</div></div>`;
+  }
+
+  // the trigger: same as the theme picker's, the value drawn as it will look
+  function trigger(k, cls, inner, label, lead) {
+    const open = st.open === k;
+    return `<div class="ths"><button type="button" class="field ths-trigger ${cls}" data-open="${k}" aria-haspopup="listbox" aria-expanded="${open}" aria-label="${label}">${lead ? `<span class="lead">${icon(lead)}</span>` : ""}${inner}${icon("chevron-down")}</button>${open ? menu(k) : ""}</div>`;
+  }
+  function fontRow(k, sizeK, label, desc, unset) {
+    const f = shown(k);
+    const name = f ? `<span class="name" style="font-family:'${esc(f)}'">${esc(f)}</span>` : `<span class="name unset">${unset}</span>`;
+    return `<div class="set-item"><div class="set-text"><span class="set-label">${label}</span><span class="desc">${desc}</span></div>
+      <div class="set-ctl">${trigger(k, "set-font", name, label, k === "fontUi" ? "type" : "code")}${trigger(sizeK, "set-size", `<span class="name">${shown(sizeK)}</span>`, `${label} size`)}</div></div>`;
+  }
+  // SchemePicker.tsx SchemeRow as it already ships (not part of this change; its menu is in themepicker.html)
+  const scheme = (label, desc, name, ink, [bg, g, y, b, r]) => `<div class="set-item"><div class="set-text"><span class="set-label">${label}</span><span class="desc">${desc}</span></div>
+    <div class="set-ctl"><span class="scheme-chip" aria-hidden="true" style="--sw-bg:${bg};--sw-fg:${ink};--sw-1:${g};--sw-2:${y};--sw-3:${b};--sw-4:${r}"><span><b class="k"></b><b class="t"></b></span><span><b class="t2"></b><b class="s"></b></span><span><b class="n"></b><b class="e"></b></span></span>
+    <div class="ths"><button type="button" class="field ths-trigger" aria-haspopup="listbox" aria-expanded="false"><span class="name">${name}</span>${icon("chevron-down")}</button></div></div></div>`;
+  const item = (label, desc, ctl, sub) => `<div class="set-item${sub ? " set-item--sub" : ""}"><div class="set-text"><label>${label}</label><span class="desc">${desc}</span></div><div class="set-ctl">${ctl}</div></div>`;
+  const sw = (on, key) => `<input class="switch" type="checkbox" role="switch" data-sw="${key}" ${on ? "checked" : ""}>`;
+  // a text field as .sh-field: the glyph inside on the left
+  const fld = (lead, input) => `<span class="set-fld">${icon(lead)}${input}</span>`;
+  const num = (key, val, unit, off, lead) => `<label class="field set-num"${off ? ' aria-disabled="true"' : ""}>${icon(lead)}<input type="number" min="1" data-num="${key}" value="${val}" ${off ? "disabled" : ""}><span class="unit">${unit}</span></label>`;
+
+  function appearance() {
+    const ui = shown("fontUi"), mono = shown("fontMono");
+    return `<div class="set-pane"><h4>Appearance</h4><div class="set-list">
+      ${item("Theme", "Auto follows your Mac's appearance", `<div class="seg seg--lg">${["Auto", "Light", "Dark"].map((t) => `<button type="button" aria-pressed="${t === "Auto"}">${t}</button>`).join("")}</div>`)}
+      ${scheme("Light theme", "Used while your Mac is light", "voidHTTP Light", "#0e2949", ["#ffffff", "#01804a", "#c74200", "#2e67e5", "#d00000"])}
+      ${scheme("Dark theme", "Used while your Mac is dark", "voidHTTP Dark", "#e3e8f2", ["#161b25", "#01bf71", "#ff7a33", "#4f85fc", "#ff5c5c"])}
+      ${item("Compact mode", "UI elements take up less screen space", sw(false))}
+      ${fontRow("fontUi", "sizeUi", "Interface font", "Menus, tabs and dialogs", "System default")}
+      ${fontRow("fontMono", "sizeCode", "Code font", "URLs, bodies and responses", "System monospace")}
+      <div class="set-sample" aria-label="Sample">
+        <span class="set-sample-ui" style="${ui ? `font-family:'${esc(ui)}';` : ""}font-size:${shown("sizeUi")}px">Create customer <span class="muted">trx-service / Customers</span></span>
+        <code style="${mono ? `font-family:'${esc(mono)}';` : ""}font-size:${shown("sizeCode")}px"><span class="m m-POST">POST</span> {{baseUrl}}/v1/customers</code>
+      </div></div>
+      <button type="button" class="link set-reset">Reset to defaults</button></div>`;
+  }
+  function requests() {
+    return `<div class="set-pane"><h4>Requests</h4><div class="set-list">
+      ${item("Timeout", "How long to wait for a response before giving up", num("timeout", st.timeout, "ms", false, "timer"))}
+      ${item("Follow redirects", "Follow 3xx responses to their Location", sw(true))}
+      ${item("Skip TLS verification", "Accept self-signed or invalid certificates. Use only for local servers.", `<input class="switch switch--warn" type="checkbox" role="switch">`)}
+      ${item("Run scripts", "Run pre-request and post-response scripts on each send, including those from imported collections", sw(true))}
+      ${item("Keep responses in history", "Status, headers and body of each send, stored on this Mac as received", sw(st.keep, "keep"))}
+      ${item("Largest body kept", "Bigger responses keep only status and headers", num("keepMb", st.keepMb, "MB", !st.keep, "hard-drive"))}
+    </div></div>`;
+  }
+  function network() {
+    const p = PROVIDERS.find((x) => x[0] === shown("provider"));
+    return `<div class="set-pane"><h4>Network</h4><div class="set-group">DNS</div><div class="set-list">
+      ${item("Secure DNS", "Look up hostnames over HTTPS, like Chrome's secure DNS. Gets past DNS blocking by your ISP.", sw(st.dns, "dns"))}
+      ${st.dns ? `
+        ${item("Provider", "Who answers the lookups", trigger("provider", "set-provider", `<span class="name">${p[1]}</span><span class="meta">${p[2]}</span>`, "Provider", "server"), true)}
+        ${st.provider === "custom" ? item("Server URL", "A DNS-over-HTTPS endpoint (RFC 8484)", fld("link", `<input class="field set-wide" placeholder="https://dns.example.com/dns-query" spellcheck="false" value="${esc(st.dohUrl)}">`), true) : ""}
+        ${item("Fall back to system DNS", "When secure DNS has no answer, ask your Mac's DNS. Keeps intranet hosts on your VPN working.", sw(true), true)}
+        ${item("Always use system DNS for", "Intranet domains, comma separated. Lookups for them never leave your Mac.", fld("globe", `<input class="field set-wide" placeholder="*.corp.local, *.internal" spellcheck="false" value="${esc(st.systemDomains)}">`), true)}` : ""}
+    </div>
+    <div class="set-group">Proxy</div><div class="set-list">
+      ${item("Proxy", "Send HTTP, WebSocket and gRPC traffic through a proxy", `<div class="seg seg--lg">${["None", "SOCKS5", "HTTP"].map((t) => `<button type="button" aria-pressed="${t === "None"}">${t}</button>`).join("")}</div>`)}
+    </div>
+    <div class="set-group">Test</div><div class="set-list">
+      ${item("Check a host", "Look up, connect and finish a TLS handshake with the settings above", `<form class="net-test" onsubmit="return false">${fld("globe", `<input class="field" placeholder="api.example.com" spellcheck="false">`)}<button type="submit" class="btn" disabled>Test</button></form>`)}
+    </div></div>`;
+  }
+
+  const NAV = [["type", "Appearance"], ["send", "Requests"], ["network", "Network"], ["file-badge", "Certificates"], ["keyboard", "Shortcuts"], ["circle-arrow-down", "Updates"]];
+  function render() {
+    const caret = $("m-q")?.selectionStart;
+    const scrolled = document.querySelector(".ths-list")?.scrollTop ?? 0;
+    const pane = st.screen === "Appearance" ? appearance() : st.screen === "Requests" ? requests() : network();
+    $("stage").innerHTML = `<div class="dialog sh wide" role="dialog" aria-modal="true" aria-labelledby="sh-t" aria-describedby="sh-s">
+      <div class="sh-head">
+        <span class="sh-tile sh-tile--plain">${icon("settings-2")}</span>
+        <div class="sh-title"><h3 id="sh-t">Settings</h3><p class="sh-sub" id="sh-s">Applies to every project</p></div>
+        <button type="button" class="icon-btn sh-close" aria-label="Close" title="Close">${icon("x")}</button>
+      </div>
+      <div class="sh-body sh-body--end">
+        <div class="vars settings">
+          <ul>${NAV.map(([ic, l]) => `<li><button type="button" data-screen="${l}" aria-current="${l === st.screen}">${icon(ic)}${l}</button></li>`).join("")}</ul>
+          ${pane}
+        </div>
+      </div>
+    </div>`;
+    document.querySelectorAll(".pv-bar [data-screen]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.screen === st.screen)));
+    document.querySelectorAll("[data-theme-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeBtn === st.theme)));
+    document.documentElement.dataset.theme = st.theme;
+    // fixed to the window as SchemePicker.tsx: below the trigger, right edges lined up, above when only that side has room
+    const menuEl = document.querySelector(".ths-menu");
+    if (menuEl) {
+      const a = document.querySelector(`[data-open="${st.open}"]`).getBoundingClientRect();
+      const m = menuEl.getBoundingClientRect();
+      const room = innerHeight - a.bottom - 12;
+      menuEl.style.left = `${Math.max(8, a.right - m.width)}px`;
+      if (m.height > room && a.top - 12 > room) menuEl.style.bottom = `${innerHeight - a.top + 4}px`;
+      else menuEl.style.top = `${a.bottom + 4}px`;
+      const l = menuEl.querySelector(".ths-list");
+      if (l) l.scrollTop = scrolled;
+      document.querySelector(".ths-list .active")?.scrollIntoView({ block: "nearest" });
+    }
+    const q = $("m-q");
+    if (q) { q.focus(); if (caret != null) q.setSelectionRange(caret, caret); }
+  }
+
+  const rows = () => (st.open ? MENUS[st.open].items(st.q) : []);
+  function open(k) {
+    st.open = k; st.q = ""; st.peek = null;
+    st.active = Math.max(0, rows().findIndex((r) => String(r.v) === String(cur(k))));
+    render();
+  }
+  function close(pick) {
+    const k = st.open;
+    if (pick !== undefined) {
+      if (k === "sizeUi" || k === "sizeCode") st[k] = Number(pick);
+      else if (k === "fontUi" || k === "fontMono") st[k] = pick || undefined;
+      else st[k] = pick;
+    }
+    st.open = null; st.peek = null; st.q = ""; render();
+    document.querySelector(`[data-open="${k}"]`)?.focus();
+  }
+  // fonts and sizes preview live on the sample while highlighted, as schemes do on the app
+  const peekActive = () => { const r = rows()[st.active]; st.peek = MENUS[st.open].peek || st.open.startsWith("size") ? (r ? (st.open.startsWith("size") ? Number(r.v) : r.v) : null) : null; };
+
+  document.addEventListener("mousedown", (e) => { if (st.open && !e.target.closest(".ths")) close(); });
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    const th = t.closest("[data-theme-btn]"); if (th) { st.theme = th.dataset.themeBtn; render(); return; }
+    const sc = t.closest("[data-screen]"); if (sc) { st.screen = sc.dataset.screen; st.open = null; render(); return; }
+    const p = t.closest("[data-pick]"); if (p) { close(p.dataset.pick); return; }
+    const o = t.closest("[data-open]"); if (o) { st.open === o.dataset.open ? close() : open(o.dataset.open); }
+  });
+  document.addEventListener("change", (e) => {
+    const k = e.target.dataset.sw; if (k) { st[k] = e.target.checked; render(); }
+  });
+  document.addEventListener("mouseover", (e) => {
+    const b = e.target.closest(".ths-list [data-i]");
+    if (!b || Number(b.dataset.i) === st.active) return;
+    st.active = Number(b.dataset.i); peekActive(); render();
+  });
+  document.addEventListener("input", (e) => {
+    if (e.target.id !== "m-q") return;
+    st.q = e.target.value; st.active = 0; st.peek = null; render();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!st.open) return;
+    const n = rows().length;
+    if (e.key === "Escape") { e.preventDefault(); close(); return; }
+    if (e.key === "Enter") { e.preventDefault(); const r = rows()[st.active]; if (r) close(String(r.v)); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); if (!n) return;
+      st.active = (st.active + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+      peekActive(); render();
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

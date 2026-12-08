@@ -1,0 +1,14 @@
+/* SetPicker.tsx: a Settings dropdown on the theme picker's .ths-trigger / .ths-menu (SchemePicker.css); only what differs.
+ * Preview .hallmark/preview/settings-fields.html. */
+/* trigger: glyph, value, chevron */
+.ths-trigger .lead { display: grid; place-items: center; flex-shrink: 0; }
+.ths-trigger .lead .ico { width: 16px; height: 16px; color: var(--color-muted); }
+.ths-trigger .name.unset { color: var(--color-muted); font-weight: 400; }
+.ths-trigger .meta { color: var(--color-muted); font: 400 var(--text-xs) var(--font-mono); white-space: nowrap; }
+/* rows: muted text on the right, the unset row muted, a "Use "…"" row in the link colour */
+.ths-list button .meta { margin-left: auto; padding-left: var(--space-sm); color: var(--color-muted); font: var(--text-xs) var(--font-mono); white-space: nowrap; }
+.ths-list button .name.unset { color: var(--color-muted); }
+.ths-list button .name.use { color: var(--color-link); }
+.ths-list button .name.use q { color: var(--color-ink); font-weight: 600; }
+.ths-list button .name.use q::before { content: "\201C"; }
+.ths-list button .name.use q::after { content: "\201D"; }

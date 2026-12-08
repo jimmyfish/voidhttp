@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import { NetworkPane } from "./NetworkPane";
 import { SchemeRow } from "./SchemePicker";
 import { Shell } from "./Shell";
-import { Select } from "./Select";
+import { SetPicker, type PickItem } from "./SetPicker";
 import { useStore, type SettingsSection } from "../store";
-import { CircleArrowDown, FileBadge, Keyboard, Network, Send, Settings2 as Gear, Type, ico } from "./Icon";
+import { CircleArrowDown, CodeXml, FileBadge, HardDrive, Keyboard, Network, Send, Settings2 as Gear, Timer, Type, ico } from "./Icon";
 import { CertificatesPane } from "./CertificatesPane";
 import { ShortcutsPane } from "./ShortcutsPane";
 import { UpdatesPane } from "./UpdatesPane";
@@ -18,6 +18,12 @@ const MONO_FONTS = ["JetBrains Mono", "SF Mono", "Menlo", "Monaco", "Fira Code",
 const UI_SIZES = [12, 13, 14, 15, 16, 17, 18];
 const CODE_SIZES = [11, 12, 13, 14, 15, 16];
 
+/** A font family as a CSS font-family value: the family quoted, then the fallback stack. */
+const face = (f: string, fallback: "sans-serif" | "monospace") => `"${f.replace(/"/g, "")}", ${fallback}`;
+
+/** What a font or size menu has highlighted, shown on the sample until the menu closes. */
+type Peek = { fontUi?: string; fontMono?: string; sizeUi?: number; sizeCode?: number };
+
 /** The one app-wide settings dialog: appearance (theme, fonts), request defaults, network, certificates and updates. */
 export function SettingsModal({ onClose, section: initial }: { onClose: () => void; section?: SettingsSection }) {
   const settings = useStore((s) => s.settings);
@@ -28,6 +34,8 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
     if (initial) setSection(initial);
   }, [initial]);
   const theme = settings.theme ?? "auto";
+  const [peek, setPeek] = useState<Peek>({});
+  const peekKey = <K extends keyof Peek>(k: K) => (v: Peek[K] | null) => setPeek((p) => ({ ...p, [k]: v ?? undefined }));
   const [fonts, setFonts] = useState({ all: UI_FONTS, mono: MONO_FONTS });
   useEffect(() => {
     let live = true;
@@ -139,30 +147,43 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
                   label="Interface font"
                   desc="Menus, tabs and dialogs"
                   placeholder="System default"
+                  heading="Installed"
+                  mono={false}
                   fonts={fonts.all}
                   font={settings.fontUi}
                   size={settings.fontSizeUi ?? 14}
                   sizes={UI_SIZES}
+                  defaultSize={14}
                   onFont={(fontUi) => setSettings({ fontUi })}
                   onSize={(n) => setSettings({ fontSizeUi: n === 14 ? undefined : n })}
+                  onPeekFont={peekKey("fontUi")}
+                  onPeekSize={(n) => peekKey("sizeUi")(n)}
                 />
                 <FontRow
                   id="set-code-font"
                   label="Code font"
                   desc="URLs, bodies and responses"
                   placeholder="System monospace"
+                  heading="Monospaced"
+                  mono
                   fonts={fonts.mono}
                   font={settings.fontMono}
                   size={settings.fontSizeCode ?? 13}
                   sizes={CODE_SIZES}
+                  defaultSize={13}
                   onFont={(fontMono) => setSettings({ fontMono })}
                   onSize={(n) => setSettings({ fontSizeCode: n === 13 ? undefined : n })}
+                  onPeekFont={peekKey("fontMono")}
+                  onPeekSize={(n) => peekKey("sizeCode")(n)}
                 />
                 <div className="set-sample" aria-label="Sample">
-                  <span className="set-sample-ui">
+                  <span
+                    className="set-sample-ui"
+                    style={{ fontFamily: peek.fontUi ? face(peek.fontUi, "sans-serif") : undefined, fontSize: peek.sizeUi ? `${peek.sizeUi}px` : undefined }}
+                  >
                     Create customer <span className="muted">trx-service / Customers</span>
                   </span>
-                  <code>
+                  <code style={{ fontFamily: peek.fontMono ? face(peek.fontMono, "monospace") : undefined, fontSize: peek.sizeCode ? `${peek.sizeCode}px` : undefined }}>
                     <span className="m m-POST">POST</span> {"{{baseUrl}}"}/v1/customers
                   </code>
                 </div>
@@ -193,17 +214,17 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
                     <span className="desc">How long to wait for a response before giving up</span>
                   </div>
                   <div className="set-ctl">
-                    <span className="unit-field">
+                    <label className="field set-num">
+                      <Timer {...ico} />
                       <input
                         id="set-timeout"
-                        className="field"
                         type="number"
                         min={1}
                         value={settings.timeoutMs}
                         onChange={(e) => setSettings({ timeoutMs: Math.max(1, Number(e.target.value) || 30000) })}
                       />
                       <span className="unit">ms</span>
-                    </span>
+                    </label>
                   </div>
                 </div>
                 <div className="set-item">
@@ -276,10 +297,10 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
                     <span className="desc">Bigger responses keep only status and headers</span>
                   </div>
                   <div className="set-ctl">
-                    <span className="unit-field">
+                    <label className="field set-num" aria-disabled={settings.keepResponses === false || undefined}>
+                      <HardDrive {...ico} />
                       <input
                         id="set-keep-max"
-                        className="field"
                         type="number"
                         min={1}
                         disabled={settings.keepResponses === false}
@@ -287,7 +308,7 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
                         onChange={(e) => setSettings({ keepResponseMaxMb: Math.max(1, Number(e.target.value) || 1) })}
                       />
                       <span className="unit">MB</span>
-                    </span>
+                    </label>
                   </div>
                 </div>
               </div>
@@ -304,13 +325,29 @@ function FontRow(p: {
   label: string;
   desc: string;
   placeholder: string;
+  /** group heading over the installed families */
+  heading: string;
+  mono: boolean;
   fonts: string[];
   font?: string;
   size: number;
   sizes: number[];
+  defaultSize: number;
   onFont: (v: string | undefined) => void;
   onSize: (n: number) => void;
+  onPeekFont: (v: string | null) => void;
+  onPeekSize: (n: number | null) => void;
 }) {
+  const fallback = p.mono ? "monospace" : "sans-serif";
+  // every word must hit the family; no search shows the default first. A family the scan missed can be typed in.
+  const fontItems = (q: string): PickItem[] => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const rows: PickItem[] = words.length ? [] : [{ value: "", label: p.placeholder, group: "Default", unset: true }];
+    for (const f of p.fonts) if (words.every((w) => f.toLowerCase().includes(w))) rows.push({ value: f, label: f, group: p.heading, style: { fontFamily: face(f, fallback) } });
+    const typed = q.trim();
+    if (typed && !p.fonts.some((f) => f.toLowerCase() === typed.toLowerCase())) rows.push({ value: typed, label: typed, use: true });
+    return rows;
+  };
   return (
     <div className="set-item">
       <div className="set-text">
@@ -318,27 +355,39 @@ function FontRow(p: {
         <span className="desc">{p.desc}</span>
       </div>
       <div className="set-ctl">
-        <input
+        <SetPicker
           id={p.id}
-          className="field set-font"
-          list={`${p.id}-list`}
-          placeholder={p.placeholder}
-          spellCheck={false}
+          label={p.label}
+          className="set-font"
+          menuClass="set-font-menu"
+          lead={p.mono ? <CodeXml {...ico} /> : <Type {...ico} />}
+          face={
+            p.font ? (
+              <span className="name" style={{ fontFamily: face(p.font, fallback) }}>
+                {p.font}
+              </span>
+            ) : (
+              <span className="name unset">{p.placeholder}</span>
+            )
+          }
           value={p.font ?? ""}
-          onChange={(e) => p.onFont(e.target.value.trim() ? e.target.value : undefined)}
+          items={fontItems}
+          search="Search fonts"
+          empty="No font matches"
+          onPick={(v) => p.onFont(v.trim() ? v.trim() : undefined)}
+          onPeek={(v) => p.onPeekFont(v === null ? null : v || null)}
         />
-        <datalist id={`${p.id}-list`}>
-          {p.fonts.map((f) => (
-            <option key={f} value={f} />
-          ))}
-        </datalist>
-        <Select className="field set-size" aria-label={`${p.label} size`} value={p.size} onChange={(e) => p.onSize(Number(e.target.value))}>
-          {p.sizes.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </Select>
+        <SetPicker
+          id={`${p.id}-size`}
+          label={`${p.label} size`}
+          className="set-size"
+          menuClass="set-size-menu"
+          face={<span className="name">{p.size}</span>}
+          value={String(p.size)}
+          items={() => p.sizes.map((n) => ({ value: String(n), label: String(n), meta: n === p.defaultSize ? "default" : undefined }))}
+          onPick={(v) => p.onSize(Number(v))}
+          onPeek={(v) => p.onPeekSize(v === null ? null : Number(v))}
+        />
       </div>
     </div>
   );

@@ -8,12 +8,13 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useStore } from "../store";
 import type { NetSettings } from "../types";
 
+/** `where` is what Settings shows beside the name: the resolver's first address (src-tauri/src/net.rs). */
 export const DNS_PROVIDERS = [
-  { id: "cloudflare", name: "Cloudflare (1.1.1.1)" },
-  { id: "google", name: "Google (8.8.8.8)" },
-  { id: "quad9", name: "Quad9 (9.9.9.9)" },
-  { id: "adguard", name: "AdGuard" },
-  { id: "custom", name: "Custom…" },
+  { id: "cloudflare", name: "Cloudflare", where: "1.1.1.1" },
+  { id: "google", name: "Google", where: "8.8.8.8" },
+  { id: "quad9", name: "Quad9", where: "9.9.9.9" },
+  { id: "adguard", name: "AdGuard", where: "94.140.14.14" },
+  { id: "custom", name: "Custom", where: "your URL" },
 ] as const;
 
 /** Everything off: hostnames go to the Mac's resolver, connections are direct. */

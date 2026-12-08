@@ -1,9 +1,9 @@
 import "./NetworkPane.css";
 import { useState } from "react";
-import { Select } from "./Select";
+import { SetPicker } from "./SetPicker";
 import { useStore } from "../store";
 import type { NetSettings } from "../types";
-import { CircleCheck, TriangleAlert, ico } from "./Icon";
+import { CircleCheck, Globe, Link, Server, TriangleAlert, ico } from "./Icon";
 import { DNS_PROVIDERS, checkHost, netSettings, useNetProblems, type NetCheck } from "../lib/net";
 
 /** Settings > Network: secure DNS, a proxy (Cloudflare WARP in proxy mode) and a connection check.
@@ -17,6 +17,7 @@ export function NetworkPane() {
   const dnsProblem = problems.find((p) => p.startsWith("Secure DNS"));
   const proxyProblem = problems.find((p) => p.startsWith("Proxy"));
   const other = problems.filter((p) => p !== dnsProblem && p !== proxyProblem);
+  const provider = DNS_PROVIDERS.find((p) => p.id === n.provider);
 
   const [host, setHost] = useState("");
   const [testing, setTesting] = useState(false);
@@ -55,13 +56,22 @@ export function NetworkPane() {
                 <span className="desc">Who answers the lookups</span>
               </div>
               <div className="set-ctl">
-                <Select id="set-dns-provider" className="field set-wide" value={n.provider} onChange={(e) => set({ provider: e.target.value })}>
-                  {DNS_PROVIDERS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </Select>
+                <SetPicker
+                  id="set-dns-provider"
+                  label="Provider"
+                  className="set-provider"
+                  menuClass="set-provider-menu"
+                  lead={<Server {...ico} />}
+                  face={
+                    <>
+                      <span className="name">{provider?.name ?? n.provider}</span>
+                      {provider && <span className="meta">{provider.where}</span>}
+                    </>
+                  }
+                  value={n.provider}
+                  items={() => DNS_PROVIDERS.map((p) => ({ value: p.id, label: p.name, meta: p.where }))}
+                  onPick={(provider) => set({ provider })}
+                />
               </div>
             </div>
             {n.provider === "custom" && (
@@ -71,14 +81,17 @@ export function NetworkPane() {
                   <span className="desc">A DNS-over-HTTPS endpoint (RFC 8484)</span>
                 </div>
                 <div className="set-ctl">
-                  <input
-                    id="set-dns-url"
-                    className="field set-wide"
-                    placeholder="https://dns.example.com/dns-query"
-                    spellCheck={false}
-                    value={n.dohUrl}
-                    onChange={(e) => set({ dohUrl: e.target.value })}
-                  />
+                  <span className="set-fld">
+                    <Link {...ico} />
+                    <input
+                      id="set-dns-url"
+                      className="field set-wide"
+                      placeholder="https://dns.example.com/dns-query"
+                      spellCheck={false}
+                      value={n.dohUrl}
+                      onChange={(e) => set({ dohUrl: e.target.value })}
+                    />
+                  </span>
                 </div>
               </div>
             )}
@@ -97,14 +110,17 @@ export function NetworkPane() {
                 <span className="desc">Intranet domains, comma separated. Lookups for them never leave your Mac.</span>
               </div>
               <div className="set-ctl">
-                <input
-                  id="set-dns-system"
-                  className="field set-wide"
-                  placeholder="*.corp.local, *.internal"
-                  spellCheck={false}
-                  value={n.systemDomains}
-                  onChange={(e) => set({ systemDomains: e.target.value })}
-                />
+                <span className="set-fld">
+                  <Globe {...ico} />
+                  <input
+                    id="set-dns-system"
+                    className="field set-wide"
+                    placeholder="*.corp.local, *.internal"
+                    spellCheck={false}
+                    value={n.systemDomains}
+                    onChange={(e) => set({ systemDomains: e.target.value })}
+                  />
+                </span>
               </div>
             </div>
           </>
@@ -150,14 +166,17 @@ export function NetworkPane() {
                 <span className="desc">Cloudflare WARP in proxy mode listens on 127.0.0.1:40000. The proxy looks up hostnames itself.</span>
               </div>
               <div className="set-ctl">
-                <input
-                  id="set-proxy-addr"
-                  className="field set-wide"
-                  placeholder="127.0.0.1:40000"
-                  spellCheck={false}
-                  value={n.proxyAddr}
-                  onChange={(e) => set({ proxyAddr: e.target.value })}
-                />
+                <span className="set-fld">
+                  <Server {...ico} />
+                  <input
+                    id="set-proxy-addr"
+                    className="field set-wide"
+                    placeholder="127.0.0.1:40000"
+                    spellCheck={false}
+                    value={n.proxyAddr}
+                    onChange={(e) => set({ proxyAddr: e.target.value })}
+                  />
+                </span>
               </div>
             </div>
             <div className="set-item set-item--sub">
@@ -166,14 +185,17 @@ export function NetworkPane() {
                 <span className="desc">Hosts reached directly, comma separated. localhost always is.</span>
               </div>
               <div className="set-ctl">
-                <input
-                  id="set-proxy-skip"
-                  className="field set-wide"
-                  placeholder="*.corp.local, 10.0.0.5"
-                  spellCheck={false}
-                  value={n.proxySkip}
-                  onChange={(e) => set({ proxySkip: e.target.value })}
-                />
+                <span className="set-fld">
+                  <Globe {...ico} />
+                  <input
+                    id="set-proxy-skip"
+                    className="field set-wide"
+                    placeholder="*.corp.local, 10.0.0.5"
+                    spellCheck={false}
+                    value={n.proxySkip}
+                    onChange={(e) => set({ proxySkip: e.target.value })}
+                  />
+                </span>
               </div>
             </div>
           </>
@@ -207,14 +229,17 @@ export function NetworkPane() {
                 void test();
               }}
             >
-              <input
-                id="set-net-host"
-                className="field"
-                placeholder="api.example.com"
-                spellCheck={false}
-                value={host}
-                onChange={(e) => setHost(e.target.value)}
-              />
+              <span className="set-fld">
+                <Globe {...ico} />
+                <input
+                  id="set-net-host"
+                  className="field"
+                  placeholder="api.example.com"
+                  spellCheck={false}
+                  value={host}
+                  onChange={(e) => setHost(e.target.value)}
+                />
+              </span>
               <button type="submit" className="btn" disabled={testing || !host.trim()}>
                 {testing ? "Testing…" : "Test"}
               </button>

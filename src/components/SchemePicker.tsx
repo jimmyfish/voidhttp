@@ -32,8 +32,8 @@ function SchemeChip({ id }: { id: string }) {
   );
 }
 
-/** `name` with the first search word underlined where it occurs. */
-function Hit({ name, q }: { name: string; q: string }) {
+/** `name` with the first search word underlined where it occurs. Also used by SetPicker. */
+export function Hit({ name, q }: { name: string; q: string }) {
   const w = q.trim().toLowerCase().split(/\s+/)[0];
   const i = w ? name.toLowerCase().indexOf(w) : -1;
   if (i < 0) return <>{name}</>;
