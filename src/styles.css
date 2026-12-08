@@ -545,8 +545,6 @@ body.tree-dragging, body.tree-dragging * { cursor: grabbing !important; user-sel
 .seg--lg button { min-height: 28px; min-width: 64px; padding: 0 var(--space-sm); font-size: var(--text-md); }
 .set-text .desc { color: var(--color-muted); font-size: var(--text-sm); }
 .set-ctl { display: flex; align-items: center; gap: var(--space-xs); flex-shrink: 0; }
-.scheme-dots { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--color-rule); }
-.scheme-dots i { width: 8px; height: 8px; border-radius: 50%; }
 .unit-field .field { width: 128px; padding-right: 40px; text-align: right; font-variant-numeric: tabular-nums; }
 /* on/off switch: a real checkbox, drawn as a track and knob */
 .switch {

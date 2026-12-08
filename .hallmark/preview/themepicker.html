@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="../../src/styles.css">
 <link rel="stylesheet" href="../../src/components/Modals.css">
 <link rel="stylesheet" href="../../src/components/SettingsModal.css">
+<link rel="stylesheet" href="../../src/components/SchemePicker.css">
 <link rel="stylesheet" href="./preview.css">
 <script src="./themes.js"></script>
 </head>
@@ -39,17 +40,17 @@
 
 <script>
 (() => {
-  // mirrors what src/components/SettingsModal.tsx SchemeRow will render: same classes
+  // mirrors what src/components/SchemePicker.tsx SchemeRow renders: same classes
   const { SCHEMES, tokens, isDark, swatch } = window.VoidThemes;
   const $ = (id) => document.getElementById(id);
   const icon = (id) => `<svg aria-hidden="true" class="ico"><use href="#i-${id}"/></svg>`;
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
   const BUILTIN = [
-    { id: "void-light", name: "voidHTTP Light", family: "voidHTTP", dark: false, sw: ["#ffffff", "#01804a", "#c74200", "#2e67e5", "#d00000"] },
-    { id: "void-dark", name: "voidHTTP Dark", family: "voidHTTP", dark: true, sw: ["#161b25", "#01bf71", "#ff7a33", "#4f85fc", "#ff5c5c"] },
+    { id: "void-light", name: "voidHTTP Light", family: "voidHTTP", dark: false, ink: "#0e2949", sw: ["#ffffff", "#01804a", "#c74200", "#2e67e5", "#d00000"] },
+    { id: "void-dark", name: "voidHTTP Dark", family: "voidHTTP", dark: true, ink: "#e3e8f2", sw: ["#161b25", "#01bf71", "#ff7a33", "#4f85fc", "#ff5c5c"] },
   ];
-  const ALL = [...BUILTIN, ...SCHEMES.map((s) => ({ id: s.id, name: s.name, family: s.family, dark: isDark(s), sw: swatch(s), s }))];
+  const ALL = [...BUILTIN, ...SCHEMES.map((s) => ({ id: s.id, name: s.name, family: s.family, dark: isDark(s), ink: s.g.fg, sw: swatch(s), s }))];
   const byId = (id) => ALL.find((x) => x.id === id);
 
   const st = { mode: "auto", os: "light", light: "void-light", dark: "monokai-pro", open: null, q: "", active: 0, peek: null };
@@ -79,7 +80,8 @@
     const i = w ? name.toLowerCase().indexOf(w) : -1;
     return i < 0 ? esc(name) : `${esc(name.slice(0, i))}<mark>${esc(name.slice(i, i + w.length))}</mark>${esc(name.slice(i + w.length))}`;
   };
-  const dots = (sw) => { const [bg, ...d] = sw; return `<span class="scheme-dots" aria-hidden="true" style="background:${bg}">${d.map((c) => `<i style="background:${c}"></i>`).join("")}</span>`; };
+  // SchemePicker.tsx SchemeChip: three lines of code in the scheme's colours on its background
+  const chip = (x) => { const [bg, g, y, b, r] = x.sw; return `<span class="scheme-chip" aria-hidden="true" style="--sw-bg:${bg};--sw-fg:${x.ink};--sw-1:${g};--sw-2:${y};--sw-3:${b};--sw-4:${r}"><span><b class="k"></b><b class="t"></b></span><span><b class="t2"></b><b class="s"></b></span><span><b class="n"></b><b class="e"></b></span></span>`; };
 
   function menu(slot) {
     const list = matches();
@@ -89,7 +91,7 @@
       if (x.family !== fam) { if (fam !== null) html += "</div>"; fam = x.family; html += `<div role="group" aria-label="${esc(fam)}"><div class="ths-group">${esc(fam)}</div>`; }
       const cur = x.id === st[slot];
       html += `<button type="button" role="option" id="ths-opt-${i}" data-pick="${x.id}" data-i="${i}" aria-selected="${cur}" class="${i === st.active ? "active" : ""}">
-        ${cur ? icon("check") : '<span class="tick-gap"></span>'}${dots(x.sw)}<span class="name">${hl(x.name)}</span></button>`;
+        ${cur ? icon("check") : '<span class="tick-gap"></span>'}${chip(x)}<span class="name">${hl(x.name)}</span></button>`;
     });
     return `<div class="menu ths-menu" role="dialog" aria-label="Pick a colour scheme">${search()}<div class="ths-list" id="ths-list" role="listbox" aria-label="Colour schemes">${html}</div></div></div>`;
   }
@@ -102,7 +104,7 @@
     const desc = auto ? `Used while your Mac is ${slot}` : `Any ${slot} scheme`;
     const open = st.open === slot;
     return `<div class="set-item"><div class="set-text"><span class="set-label" id="lbl-${slot}">${label}</span><span class="desc">${desc}</span></div>
-      <div class="set-ctl">${dots(x.sw)}<div class="ths">
+      <div class="set-ctl">${chip(x)}<div class="ths">
         <button type="button" class="field ths-trigger" data-open="${slot}" aria-haspopup="listbox" aria-expanded="${open}" aria-labelledby="lbl-${slot}">
           <span class="name">${esc(x.name)}</span>${icon("chevron-down")}</button>
         ${open ? menu(slot) : ""}</div></div></div>`;

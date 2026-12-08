@@ -86,8 +86,8 @@ const CLOSERS = new Set([")", "]", "}"]);
 const quotesOf = (lang: IndentLang) => (lang === "js" ? "\"'`" : lang === "json" || lang === "graphql" ? '"' : "");
 
 /**
- * Auto brackets and quotes (JSON, JavaScript, GraphQL). Typing an opener puts its closer after the caret, or around the
- * selection; typing a closer or quote that is already next steps over it. An opener only pairs where nothing would
+ * Auto brackets and quotes (JSON, JavaScript, GraphQL). Typing an opener puts its closer after the caret; a quote typed
+ * over a selection wraps it, a bracket replaces it. Typing a closer or quote that is already next steps over it. An opener only pairs where nothing would
  * stick to the closer (before whitespace, the end, a closer, or `,;:`), and a quote not right after a letter (`don't`).
  * Returns null when the key should type normally.
  */
@@ -97,8 +97,8 @@ export function pairEdit(value: string, start: number, end: number, key: string,
   if (!quote && !"([{".includes(key) && !CLOSERS.has(key)) return null;
   const next = value[end] ?? "";
   if (start !== end) {
-    // wrap the selection: (sel) "sel"
-    if (CLOSERS.has(key)) return null;
+    // only quotes wrap the selection ("sel"); a bracket types over it like any other key
+    if (!quote) return null;
     const text = key + value.slice(start, end) + PAIRS[key];
     return { from: start, to: end, text, caret: start + text.length - 1 };
   }
