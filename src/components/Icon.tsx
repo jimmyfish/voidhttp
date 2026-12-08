@@ -57,6 +57,8 @@ export {
   FolderOpen,
   FolderPlus,
   GitCompareArrows,
+  // About: the Support us note
+  HandHeart,
   HardDrive,
   Globe,
   History as HistoryIcon,

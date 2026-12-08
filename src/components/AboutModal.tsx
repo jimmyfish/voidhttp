@@ -7,7 +7,7 @@ import { ago } from "../lib/time";
 import { DEV_BUILD, type DevBuild } from "../build";
 import { BuildBadge } from "./BuildTag";
 import { ReleaseNotes } from "./ReleaseNotes";
-import { CircleArrowDown, CircleDot, Copy, ExternalLink, Github, LoaderCircle, RefreshCw, Scale, X, ico } from "./Icon";
+import { CircleArrowDown, CircleDot, Copy, ExternalLink, Github, HandHeart, LoaderCircle, RefreshCw, Scale, X, ico } from "./Icon";
 
 type Tab = "updates" | "license" | "headers";
 
@@ -138,6 +138,17 @@ export function AboutModal({ onClose }: { onClose: () => void }) {
         <div className="about-panel" id="about-panel" role="tabpanel" aria-labelledby={`about-tab-${tab}`} aria-live="polite">
           {tab === "updates" ? DEV_BUILD ? <BuildPanel b={DEV_BUILD} /> : <UpdatePanel /> : tab === "license" ? <LicenseJson /> : <Headers />}
         </div>
+        {/* no donation link: the owner asks people to give to a charity near them, in voidHTTP's or the OSS community's name */}
+        <section className="about-support" aria-labelledby="about-support-h">
+          <h3 className="about-support-h" id="about-support-h">
+            <HandHeart {...ico} />
+            Support us
+          </h3>
+          <p>
+            voidHTTP is free, no tip jar. If it's been good to you, give to a charity near you in voidHTTP's name or the open-source
+            community's. How much? Whatever your soul asks. No request needed, no response expected.
+          </p>
+        </section>
         <footer className="about-foot">
           <nav className="about-links" aria-label="Links">
             <button type="button" className="btn btn--quiet" onClick={() => void openUrl(REPO_URL)}>
