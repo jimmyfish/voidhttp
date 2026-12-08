@@ -2,6 +2,21 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Variable autocomplete in the address bar.** Typing `{{` in the address bar opens the same list the body editor has: the variables the request can reach, each with where its value comes from, then the dynamic `$` names. It works in every protocol's address field: the URL (HTTP, GraphQL, gRPC, WebSocket, Socket.IO), the MQTT and Kafka brokers and the Pub/Sub project ID. Typing more narrows the list, ↑ / ↓ move, Enter or Tab puts in `name}}`, Esc closes only the list, and ⌃Space asks for it anywhere. The list sits under the field at the name's start, or above it when there is more room there. The address bar and the code editors now draw the list from one shared component.
+
+### Changed
+
+- **Colour scheme chips.** In Settings › Appearance each scheme shows as a small chip of three code lines in the scheme's own text and syntax colours on its background, instead of a row of dots. The chip sits beside the picker and before each scheme in its menu. The picker's border tints on hover and takes the focus colour while the menu is open, and its chevron turns.
+- **Brackets over a selection.** In script, JSON and GraphQL editors, typing `(`, `[` or `{` with text selected now replaces the text, like any other key. Quotes still wrap the selection.
+
+### Fixed
+
+- In an empty address bar the caret now sits on the placeholder's line, not above it.
+
 ## [0.1.13] - 2026-12-07
 
 ### Fixed
