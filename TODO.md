@@ -44,7 +44,6 @@
 ## Local tools (no cloud, fits our rules)
 
 - [ ] **Local mock server.** Serve a collection's saved responses from a local port (axum), with simulated latency and an error rate. [`src-tauri/src/mock/server.rs`, `components/mock/mock-server-dialog.tsx`]
-- [ ] **API docs generation.** Render a collection as HTML and Markdown documentation, with a preview. [`src-tauri/src/docs/generator.rs`, `components/docs/docs-preview-dialog.tsx`]
 
 ## Storage and files
 

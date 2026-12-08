@@ -19,6 +19,7 @@ import { LayoutSwitch } from "./components/LayoutSwitch";
 import { useUpdates } from "./updates";
 import { useNetwork } from "./lib/net";
 import { useCerts } from "./lib/certs";
+import { MONO_FALLBACK, UI_FALLBACK, stack } from "./lib/fonts";
 import { act, applyZoom, onGlobalKey } from "./shortcuts";
 
 export const SIDEBAR_DEFAULT = 296;
@@ -26,15 +27,6 @@ const SIDEBAR_MIN = 220;
 const SIDEBAR_MAX = 560;
 /** dragging the edge this far below the minimum hides the sidebar */
 const SIDEBAR_HIDE_AT = SIDEBAR_MIN - 80;
-
-const UI_FALLBACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-const MONO_FALLBACK = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
-/** A family typed in Settings ("JetBrains Mono") becomes a quoted stack with system fallbacks; a full stack is used as is. */
-function stack(font: string | undefined, fallback: string): string | undefined {
-  const f = font?.trim();
-  if (!f) return undefined;
-  return f.includes(",") ? f : `"${f.replace(/"/g, "")}", ${fallback}`;
-}
 
 /**
  * Theme picks the look (Auto follows the OS), the look picks a slot, the slot holds a colour scheme.

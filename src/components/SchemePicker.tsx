@@ -152,7 +152,7 @@ export function SchemeRow(p: { id: string; label: string; desc: string; tone: "l
             id={p.id}
             type="button"
             className="field ths-trigger"
-            aria-haspopup="listbox"
+            aria-haspopup="dialog"
             aria-expanded={open}
             aria-labelledby={labelId}
             onClick={() => {

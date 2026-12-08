@@ -1,7 +1,7 @@
 /** Loading the saved files at start, and writing them back as the state changes. */
 import { invoke } from "@tauri-apps/api/core";
 import type { StoreApi, UseBoundStore } from "zustand";
-import type { ProjectData, ProjectMeta, SessionV2, Settings, Tab, WorkspaceV2 } from "../types";
+import type { Environment, KV, ProjectData, ProjectMeta, SessionV2, Settings, Tab, WorkspaceV2 } from "../types";
 import type { State } from "../store";
 import { uid } from "../lib/model";
 import { snapshotTab } from "../lib/tabs";
@@ -24,6 +24,83 @@ function migrateTab(t: any): Tab {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const migrateTabs = (tabs: any): Tab[] => (Array.isArray(tabs) ? tabs.map(migrateTab) : []);
 
+/** What `load_state` hands back: the four files as JSON, each missing on a fresh install, none of them checked yet. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type RawState = { workspace: any; history: any; session: any; tokens: any };
+
+/** The saved files read into the store's shape: projects, each project's data, the session to reopen, and the app-wide parts. */
+export interface ReadState {
+  projects: ProjectMeta[];
+  data: Record<string, ProjectData>;
+  session: SessionV2;
+  settings: Settings;
+  appGlobals: KV[];
+  appEnvironments: Environment[];
+  /** OAuth 2.0 tokens, when the tokens file has them */
+  tokens?: State["oauthTokens"];
+}
+
+/**
+ * Reads the saved files without touching the store. Version 2 keeps its projects; version 1 (one flat workspace) or a
+ * fresh install becomes one project, "My project". Tabs saved before 0.1.11 are brought up to date either way.
+ */
+export function readState(raw: RawState): ReadState {
+  const ws = raw.workspace;
+  const projects: ProjectMeta[] = [];
+  const data: Record<string, ProjectData> = {};
+  let session: SessionV2;
+
+  if (ws?.version === 2) {
+    const sess = (raw.session ?? {}) as Partial<SessionV2>;
+    for (const p of (ws as WorkspaceV2).projects) {
+      const { collections, environments, activeEnvironmentId, globals, ...meta } = p;
+      projects.push(meta);
+      const per = sess.perProject?.[p.id];
+      data[p.id] = {
+        collections,
+        environments,
+        globals: Array.isArray(globals) ? globals : [],
+        activeEnvironmentId,
+        history: raw.history?.[p.id] ?? [],
+        tabs: restoreTabs(migrateTabs(per?.tabs), collections),
+        activeTabId: per?.activeTabId ?? null,
+      };
+    }
+    session = {
+      view: sess.view ?? "home",
+      currentProjectId: sess.currentProjectId ?? null,
+      openProjectIds: sess.openProjectIds ?? [],
+      perProject: {},
+    };
+  } else {
+    // Version 1 (one flat workspace) or a fresh install: everything becomes "My project".
+    const id = uid();
+    const now = Date.now();
+    projects.push({ id, name: "My project", icon: "layers", color: 1, createdAt: now, openedAt: now });
+    const tabs = migrateTabs(raw.session?.tabs);
+    data[id] = {
+      collections: ws?.collections ?? [],
+      environments: ws?.environments ?? [],
+      globals: [],
+      activeEnvironmentId: ws?.activeEnvironmentId ?? null,
+      history: Array.isArray(raw.history) ? raw.history : [],
+      tabs,
+      activeTabId: raw.session?.activeTabId ?? tabs[0]?.id ?? null,
+    };
+    session = { view: "project", currentProjectId: id, openProjectIds: [id], perProject: {} };
+  }
+
+  return {
+    projects,
+    data,
+    session,
+    settings: { ...DEFAULT_SETTINGS, ...ws?.settings },
+    appGlobals: Array.isArray(ws?.appGlobals) ? ws.appGlobals : [],
+    appEnvironments: Array.isArray(ws?.appEnvironments) ? ws.appEnvironments : [],
+    ...(raw.tokens?.tokens && typeof raw.tokens.tokens === "object" && { tokens: raw.tokens.tokens }),
+  };
+}
+
 let initStarted = false;
 
 /** `init`: reads workspace, history, session and tokens, and opens the project the last session had open. */
@@ -31,65 +108,18 @@ export async function loadState(set: SetState, get: GetState) {
   if (initStarted) return; // React StrictMode runs effects twice in dev
   initStarted = true;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const raw = await invoke<{ workspace: any; history: any; session: any; tokens: any }>("load_state");
-    if (raw.tokens?.tokens && typeof raw.tokens.tokens === "object") set({ oauthTokens: raw.tokens.tokens });
-    const ws = raw.workspace;
-    const projects: ProjectMeta[] = [];
-    const data: Record<string, ProjectData> = {};
-    let session: SessionV2;
-
-    if (ws?.version === 2) {
-      const sess = (raw.session ?? {}) as Partial<SessionV2>;
-      for (const p of (ws as WorkspaceV2).projects) {
-        const { collections, environments, activeEnvironmentId, globals, ...meta } = p;
-        projects.push(meta);
-        const per = sess.perProject?.[p.id];
-        data[p.id] = {
-          collections,
-          environments,
-          globals: Array.isArray(globals) ? globals : [],
-          activeEnvironmentId,
-          history: raw.history?.[p.id] ?? [],
-          tabs: restoreTabs(migrateTabs(per?.tabs), collections),
-          activeTabId: per?.activeTabId ?? null,
-        };
-      }
-      session = {
-        view: sess.view ?? "home",
-        currentProjectId: sess.currentProjectId ?? null,
-        openProjectIds: sess.openProjectIds ?? [],
-        perProject: {},
-      };
-    } else {
-      // Version 1 (one flat workspace) or a fresh install: everything becomes "My project".
-      if (ws) {
-        // keep the untouched v1 files once, before anything is rewritten in v2 shape
-        await invoke("save_state", { name: "backup-v1", data: raw }).catch(() => undefined);
-      }
-      const id = uid();
-      const now = Date.now();
-      projects.push({ id, name: "My project", icon: "layers", color: 1, createdAt: now, openedAt: now });
-      const tabs = migrateTabs(raw.session?.tabs);
-      data[id] = {
-        collections: ws?.collections ?? [],
-        environments: ws?.environments ?? [],
-        globals: [],
-        activeEnvironmentId: ws?.activeEnvironmentId ?? null,
-        history: Array.isArray(raw.history) ? raw.history : [],
-        tabs,
-        activeTabId: raw.session?.activeTabId ?? tabs[0]?.id ?? null,
-      };
-      session = { view: "project", currentProjectId: id, openProjectIds: [id], perProject: {} };
-    }
-
+    const raw = await invoke<RawState>("load_state");
+    // keep the untouched v1 files once, before anything is rewritten in v2 shape
+    if (raw.workspace && raw.workspace.version !== 2) await invoke("save_state", { name: "backup-v1", data: raw }).catch(() => undefined);
+    const { projects, data, session, settings, appGlobals, appEnvironments, tokens } = readState(raw);
+    if (tokens) set({ oauthTokens: tokens });
     const known = new Set(projects.map((p) => p.id));
     set({
       projects,
       stash: data,
-      settings: { ...DEFAULT_SETTINGS, ...ws?.settings },
-      appGlobals: Array.isArray(ws?.appGlobals) ? ws.appGlobals : [],
-      appEnvironments: Array.isArray(ws?.appEnvironments) ? ws.appEnvironments : [],
+      settings,
+      appGlobals,
+      appEnvironments,
       openProjectIds: session.openProjectIds.filter((id) => known.has(id)),
     });
     const target = session.currentProjectId && known.has(session.currentProjectId) ? session.currentProjectId : null;

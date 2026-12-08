@@ -9,7 +9,7 @@ import { CircleArrowDown, CodeXml, FileBadge, HardDrive, Keyboard, Network, Send
 import { CertificatesPane } from "./CertificatesPane";
 import { ShortcutsPane } from "./ShortcutsPane";
 import { UpdatesPane } from "./UpdatesPane";
-import { systemFonts } from "../lib/fonts";
+import { MONO_FALLBACK, UI_FALLBACK, stack, systemFonts } from "../lib/fonts";
 import { DEFAULT_SCHEME } from "../lib/themes";
 
 /** Fallback suggestions when the system font list is unavailable (browser dev build). */
@@ -21,7 +21,7 @@ const CODE_SIZES = [11, 12, 13, 14, 15, 16];
 /** A font family as a CSS font-family value: the family quoted, then the fallback stack. */
 const face = (f: string, fallback: "sans-serif" | "monospace") => `"${f.replace(/"/g, "")}", ${fallback}`;
 
-/** What a font or size menu has highlighted, shown on the sample until the menu closes. */
+/** What a font or size menu has highlighted, shown on the sample until the menu closes. A font of "" is the default. */
 type Peek = { fontUi?: string; fontMono?: string; sizeUi?: number; sizeCode?: number };
 
 /** The one app-wide settings dialog: appearance (theme, fonts), request defaults, network, certificates and updates. */
@@ -179,11 +179,11 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
                 <div className="set-sample" aria-label="Sample">
                   <span
                     className="set-sample-ui"
-                    style={{ fontFamily: peek.fontUi ? face(peek.fontUi, "sans-serif") : undefined, fontSize: peek.sizeUi ? `${peek.sizeUi}px` : undefined }}
+                    style={{ fontFamily: peek.fontUi === undefined ? undefined : (stack(peek.fontUi, UI_FALLBACK) ?? UI_FALLBACK), fontSize: peek.sizeUi ? `${peek.sizeUi}px` : undefined }}
                   >
                     Create customer <span className="muted">trx-service / Customers</span>
                   </span>
-                  <code style={{ fontFamily: peek.fontMono ? face(peek.fontMono, "monospace") : undefined, fontSize: peek.sizeCode ? `${peek.sizeCode}px` : undefined }}>
+                  <code style={{ fontFamily: peek.fontMono === undefined ? undefined : (stack(peek.fontMono, MONO_FALLBACK) ?? MONO_FALLBACK), fontSize: peek.sizeCode ? `${peek.sizeCode}px` : undefined }}>
                     <span className="m m-POST">POST</span> {"{{baseUrl}}"}/v1/customers
                   </code>
                 </div>
@@ -335,6 +335,7 @@ function FontRow(p: {
   defaultSize: number;
   onFont: (v: string | undefined) => void;
   onSize: (n: number) => void;
+  /** the highlighted family, "" for the default, null when nothing is highlighted */
   onPeekFont: (v: string | null) => void;
   onPeekSize: (n: number | null) => void;
 }) {
@@ -375,7 +376,7 @@ function FontRow(p: {
           search="Search fonts"
           empty="No font matches"
           onPick={(v) => p.onFont(v.trim() ? v.trim() : undefined)}
-          onPeek={(v) => p.onPeekFont(v === null ? null : v || null)}
+          onPeek={p.onPeekFont}
         />
         <SetPicker
           id={`${p.id}-size`}

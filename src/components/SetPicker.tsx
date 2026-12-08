@@ -131,7 +131,7 @@ export function SetPicker(p: {
         id={p.id}
         type="button"
         className={`field ths-trigger${p.className ? ` ${p.className}` : ""}`}
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={p.label}
         onClick={() => {
