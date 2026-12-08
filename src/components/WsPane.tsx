@@ -21,7 +21,7 @@ type Section = "message" | "params" | "headers" | "auth" | "settings";
 type Props = PaneProps & SwitchProps & InheritProps;
 
 /** The request side of a WebSocket tab: URL, Connect / Disconnect, the next message, handshake headers and settings. */
-export function WsRequestPane({ tab, grow, lookup, missing, path, saveControls, authEditor, levels, onKind }: Props) {
+export function WsRequestPane({ tab, grow, lookup, vars, missing, path, saveControls, authEditor, levels, onKind }: Props) {
   const [section, setSection] = useState<Section>("message");
   const update = useStore((s) => s.updateRequest);
   const st = useStore.getState(); // actions only
@@ -65,6 +65,7 @@ export function WsRequestPane({ tab, grow, lookup, missing, path, saveControls, 
           </MethodMenu>
           <UrlInput
             lookup={lookup}
+            vars={vars}
             aria-label="URL"
             spellCheck={false}
             autoFocus={!ex}

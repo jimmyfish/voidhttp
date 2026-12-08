@@ -183,7 +183,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
                 : set({ method: m });
 
   // what every protocol's pane gets; the ones that inherit auth and headers also get the editor and the levels
-  const pane = { tab, grow, lookup, missing, path: titlePath, saveControls };
+  const pane = { tab, grow, lookup, vars: layers, missing, path: titlePath, saveControls };
   if (isGrpc(req)) return <GrpcRequestPane {...pane} authEditor={authEditor} levels={levels} />;
   if (isWs(req)) return <WsRequestPane {...pane} authEditor={authEditor} levels={levels} onKind={pickMethod} />;
   if (isMqtt(req)) return <MqttRequestPane {...pane} onKind={pickMethod} />;
@@ -233,6 +233,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
           <UrlInput
             lookup={lookup}
             pathLookup={pathLookup}
+            vars={layers}
             aria-label="URL"
             spellCheck={false}
             autoFocus={!ex}

@@ -1,10 +1,14 @@
 /* UrlInput.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
 /* Address bar (UrlInput): a single-line contenteditable, so tokens can take real padding and space
    around them. Font and padding match the old <input>. */
-.url-input { position: relative; flex: 1; min-width: 0; align-self: stretch; display: flex; }
+/* The line is one text line tall, centred in the field, not stretched to it: an empty contenteditable draws its caret at
+   the top of its content box, so a stretched line put the caret above the placeholder. Its padding keeps the field's
+   height clickable and gives the pills' background room inside the overflow clip */
+.url-input { position: relative; flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; }
 .url-edit {
   flex: 1; min-width: 0; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden;
-  padding: 0 var(--space-sm) 0 var(--space-2xs); font: var(--text-md) var(--font-ui); color: var(--color-ink);
+  box-sizing: border-box; min-height: calc(1.4em + 10px);
+  padding: 5px var(--space-sm) 5px var(--space-2xs); font: var(--text-md) var(--font-ui); line-height: 1.4; color: var(--color-ink);
   white-space: pre; outline: none; caret-color: var(--color-ink); cursor: text; scrollbar-width: none;
   user-select: text; -webkit-user-select: text; /* body is none; an editable line must be selectable */
 }

@@ -18,7 +18,7 @@ type Section = "message" | "headers" | "auth" | "settings";
 type Props = PaneProps & SwitchProps;
 
 /** The request side of a Kafka tab: brokers and topic, Connect / Disconnect, the next record, auth and settings. */
-export function KafkaRequestPane({ tab, grow, lookup, missing, path, saveControls, onKind }: Props) {
+export function KafkaRequestPane({ tab, grow, lookup, vars, missing, path, saveControls, onKind }: Props) {
   const [section, setSection] = useState<Section>("message");
   const update = useStore((s) => s.updateRequest);
   const st = useStore.getState(); // actions only
@@ -70,6 +70,7 @@ export function KafkaRequestPane({ tab, grow, lookup, missing, path, saveControl
           </MethodMenu>
           <UrlInput
             lookup={lookup}
+            vars={vars}
             aria-label="Bootstrap brokers"
             spellCheck={false}
             autoFocus={!ex}

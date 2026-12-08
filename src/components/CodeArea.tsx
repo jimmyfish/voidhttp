@@ -4,11 +4,11 @@ import { highlightLines } from "../lib/highlight";
 import { closerEdit, newlineEdit, pairEdit, tabEdit, unpairEdit, type IndentEdit, type IndentLang } from "../lib/indent";
 import { toggleLineComments } from "../lib/jsonc";
 import { completionsAt, type CompleteContext, type Completion, type CompletionItem } from "../lib/pmComplete";
-import { envStyle } from "../lib/tags";
 import { varCompletionsAt } from "../lib/varComplete";
 import { isSecretKey } from "../lib/mask";
 import { DYNAMIC, GLOBALS_ID, buildScope, resolve, sourceOf, type VarLayer } from "../lib/vars";
 import { useStore } from "../store";
+import { CompleteMenu, EDGE, GAP, LIST_MAX, type Popup } from "./CompleteMenu";
 import { VarTip, type VarInfo } from "./UrlInput";
 
 interface Props {
@@ -43,18 +43,6 @@ interface Props {
   vars?: VarLayer[];
 }
 
-/** The open list: what it offers, the highlighted row, and where it sits in the window (it is position: fixed). */
-interface Popup {
-  c: Completion;
-  i: number;
-  left: number;
-  /** below the caret's line, or (when there is more room) above it */
-  top?: number;
-  bottom?: number;
-  /** the room on that side, at most LIST_MAX */
-  maxHeight: number;
-}
-
 /** One monospace character's width in a font, measured once per font. */
 const charWidths = new Map<string, number>();
 function charWidth(font: string): number {
@@ -69,11 +57,6 @@ function charWidth(font: string): number {
   return w;
 }
 
-const LIST_MAX = 260;
-/** between the caret's line and the list, and the least the list keeps from the window's edges */
-const GAP = 4;
-const EDGE = 8;
-
 /** Above this the highlight layer is skipped: plain text, still line-numbered. */
 const HIGHLIGHT_LIMIT = 200 * 1024;
 
@@ -84,13 +67,11 @@ const HIGHLIGHT_LIMIT = 200 * 1024;
  */
 export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml, env, mark, empty, tools, label = "Request body", wrap = false, complete, vars }: Props) {
   const editorRef = useRef<HTMLDivElement>(null);
-  const activeRef = useRef<HTMLButtonElement>(null);
   const [pop, setPop] = useState<Popup | null>(null);
   const listId = useId();
   /** the hover card over a {{variable}}: its name and where it sits in the window (fixed, like the list) */
   const [tip, setTip] = useState<{ name: string; left: number; top: number } | null>(null);
   const openModal = useStore((s) => s.openModal);
-  useEffect(() => activeRef.current?.scrollIntoView({ block: "nearest" }), [pop?.i]);
   // the script moved to another phase or request kind: the open list is for the old one
   useEffect(() => setPop(null), [complete?.phase, complete?.kind]);
 
@@ -328,63 +309,15 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
         </div>
       </div>
       {pop && (
-        <div
-          className="menu ca-complete"
+        <CompleteMenu
+          pop={pop}
           id={listId}
-          role="listbox"
-          aria-label="Suggestions"
-          style={{ left: pop.left, top: pop.top ?? "auto", bottom: pop.bottom ?? "auto", maxHeight: pop.maxHeight }}
-        >
-          <div className="ca-complete-list">
-            {pop.c.items.map((it, k) => (
-              <button
-                key={it.label}
-                ref={k === pop.i ? activeRef : undefined}
-                id={`${listId}-${k}`}
-                type="button"
-                role="option"
-                aria-selected={k === pop.i}
-                tabIndex={-1}
-                // keep the focus (and the caret) in the editor
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  const el = editorRef.current?.querySelector("textarea");
-                  if (el) accept(el, it);
-                }}
-                onMouseMove={() => k !== pop.i && setPop({ ...pop, i: k })}
-              >
-                <span
-                  className={`ca-complete-type ${it.type}${it.color && envStyle(it.color) ? " env" : ""}`}
-                  style={it.type === "var" ? envStyle(it.color) : undefined}
-                  aria-hidden="true"
-                >
-                  {it.type === "fn" ? "ƒ" : it.type === "obj" ? "{}" : it.type === "word" ? "ab" : it.type === "dyn" ? "$" : it.type === "var" ? null : "·"}
-                </span>
-                <span className="ca-complete-name">
-                  {it.match && it.match[1] > it.match[0] ? (
-                    <>
-                      {it.label.slice(0, it.match[0])}
-                      <b>{it.label.slice(it.match[0], it.match[1])}</b>
-                      {it.label.slice(it.match[1])}
-                    </>
-                  ) : (
-                    it.label
-                  )}
-                </span>
-                <span className="ca-complete-detail">{it.detail}</span>
-              </button>
-            ))}
-          </div>
-          {pop.c.items[pop.i]?.doc && (
-            <div className="ca-complete-doc">
-              {pop.c.items[pop.i].type === "var" ? (
-                <code className={pop.c.items[pop.i].secret ? "muted" : undefined}>{pop.c.items[pop.i].doc}</code>
-              ) : (
-                pop.c.items[pop.i].doc
-              )}
-            </div>
-          )}
-        </div>
+          onPick={(it) => {
+            const el = editorRef.current?.querySelector("textarea");
+            if (el) accept(el, it);
+          }}
+          onHover={(i) => setPop({ ...pop, i })}
+        />
       )}
       {tip && tipInfo && (
         <div className="url-tip ca-tip" role="tooltip" style={{ left: tip.left, top: tip.top }}>

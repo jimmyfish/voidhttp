@@ -21,7 +21,7 @@ type Section = "message" | "topics" | "auth" | "will" | "settings";
 type Props = PaneProps & SwitchProps;
 
 /** The request side of an MQTT tab: broker URL, Connect / Disconnect, the next message, the subscriptions, auth, Last Will and settings. */
-export function MqttRequestPane({ tab, grow, lookup, missing, path, saveControls, onKind }: Props) {
+export function MqttRequestPane({ tab, grow, lookup, vars, missing, path, saveControls, onKind }: Props) {
   const [section, setSection] = useState<Section>("message");
   const update = useStore((s) => s.updateRequest);
   const st = useStore.getState(); // actions only
@@ -75,6 +75,7 @@ export function MqttRequestPane({ tab, grow, lookup, missing, path, saveControls
           </MethodMenu>
           <UrlInput
             lookup={lookup}
+            vars={vars}
             aria-label="Broker URL"
             spellCheck={false}
             autoFocus={!ex}

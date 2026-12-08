@@ -69,7 +69,7 @@ type Props = PaneProps & InheritProps;
 const time = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /** The request side of a gRPC tab: server, method, message, metadata, schema. */
-export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls, authEditor, levels }: Props) {
+export function GrpcRequestPane({ tab, grow, lookup, vars, missing, path, saveControls, authEditor, levels }: Props) {
   const [section, setSection] = useState<Section>("message");
   // the script open: in the store, so the response side can switch to it (Go to line, Open script)
   const [phase0] = useState<ScriptPhase>(() => (hasScript(tab.request.scripts?.pre) || !hasScript(tab.request.scripts?.post) ? "pre" : "post"));
@@ -194,6 +194,7 @@ export function GrpcRequestPane({ tab, grow, lookup, missing, path, saveControls
           </button>
           <UrlInput
             lookup={lookup}
+            vars={vars}
             aria-label="Server"
             spellCheck={false}
             autoFocus={!ex}

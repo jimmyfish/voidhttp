@@ -1,5 +1,9 @@
 import "./UrlInput.css";
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import type { CompletionItem } from "../lib/pmComplete";
+import { varCompletionsAt } from "../lib/varComplete";
+import type { VarLayer } from "../lib/vars";
+import { CompleteMenu, EDGE, GAP, LIST_MAX, type Popup } from "./CompleteMenu";
 
 /** What the address bar knows about one {{variable}}. */
 export type VarInfo =
@@ -43,6 +47,8 @@ type Props = {
   lookup: (name: string) => VarInfo;
   /** Path variables with values (HTTP); without it a :name is shown as sent as typed. */
   pathLookup?: (name: string) => PathInfo;
+  /** The tab's variable layers: typing `{{` offers them and the dynamic `$` names, as the body editor does (⌃Space asks). */
+  vars?: VarLayer[];
   /** Runs before the default plain-text paste; call preventDefault to take the paste over. */
   onPaste?: (e: ClipboardEvent<HTMLDivElement>) => void;
   placeholder?: string;
@@ -147,11 +153,15 @@ type Entry = { v: string; c: Caret };
  * every input re-tokenizes the text and rewrites the markup, putting the caret back by character offset.
  * Rewriting the markup clears the browser's undo stack, so undo and redo are kept here.
  */
-export function UrlInput({ value, onChange, lookup, pathLookup, onPaste, placeholder, readOnly, autoFocus, title, spellCheck, ...aria }: Props) {
+export function UrlInput({ value, onChange, lookup, pathLookup, vars, onPaste, placeholder, readOnly, autoFocus, title, spellCheck, ...aria }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<{ i: number; left: number } | null>(null);
   const [, bump] = useReducer((x: number) => x + 1, 0);
+  // the {{variable}} list, and whether to open (or refresh) it once the markup is back in the line
+  const [pop, setPop] = useState<Popup | null>(null);
+  const listId = useId();
+  const wantList = useRef(false);
   const toks = tokenizeUrl(value);
   const html = markup(toks, lookup, pathLookup);
 
@@ -181,6 +191,54 @@ export function UrlInput({ value, onChange, lookup, pathLookup, onPaste, placeho
     if (focused && c) setCaret(el, [Math.min(c[0], value.length), Math.min(c[1], value.length)]);
   });
 
+  // after the markup above, so the list is placed by the pill the text has become
+  useLayoutEffect(() => {
+    if (!wantList.current) return;
+    wantList.current = false;
+    suggest();
+  });
+
+  /** Opens (or refreshes, or closes) the {{variable}} list for the caret: under the field, at the name's start. */
+  const suggest = () => {
+    const el = line.current!;
+    const c = getCaret(el);
+    const comp = vars && !readOnly && document.activeElement === el && c && c[0] === c[1] ? varCompletionsAt(el.textContent ?? "", c[0], vars, "text") : null;
+    if (!comp) return setPop(null);
+    // the name starts after a `{` (or a space after `{{`): the right edge of that character, kept inside the field
+    const r = document.createRange();
+    r.setStart(...pointAt(el, comp.from - 1));
+    r.setEnd(...pointAt(el, comp.from));
+    const f = el.getBoundingClientRect();
+    const x = Math.max(f.left, Math.min(r.getBoundingClientRect().right, f.right));
+    const box = wrap.current!.getBoundingClientRect();
+    const w = Math.min(340, innerWidth - 2 * EDGE);
+    const below = innerHeight - box.bottom - GAP - EDGE;
+    const above = box.top - GAP - EDGE;
+    // above the field only when below has less than a full list and above has more
+    const up = below < LIST_MAX && above > below;
+    setPop((p) => ({
+      c: comp,
+      // keep the highlighted name while typing narrows the list
+      i: Math.max(0, p ? comp.items.findIndex((it) => it.label === p.c.items[p.i]?.label) : 0),
+      left: Math.max(EDGE, Math.min(x - 8, innerWidth - w - EDGE)),
+      maxHeight: Math.max(0, Math.min(LIST_MAX, up ? above : below)),
+      ...(up ? { bottom: innerHeight - box.top + GAP } : { top: box.bottom + GAP }),
+    }));
+  };
+
+  /** Puts the picked name (and its `}}`) in place of the partial one, and of the rest of a name already there. */
+  const accept = (item: CompletionItem) => {
+    if (!pop) return;
+    const c = getCaret(line.current!);
+    const caret = c ? c[1] : pop.c.to;
+    const at = pop.c.from + item.insert.length;
+    setPop(null);
+    record({ v: value, c: c ?? [caret, caret] }, null);
+    caretNext.current = [at, at];
+    dirty.current = true;
+    emit(value.slice(0, pop.c.from) + item.insert + value.slice(Math.max(caret, pop.c.to)));
+  };
+
   useEffect(() => {
     if (!autoFocus) return;
     const el = line.current!;
@@ -202,6 +260,7 @@ export function UrlInput({ value, onChange, lookup, pathLookup, onPaste, placeho
     if (!e) return;
     h[from === "past" ? "future" : "past"].push({ v: value, c: getCaret(line.current!) ?? [value.length, value.length] });
     h.kind = null;
+    setPop(null);
     caretNext.current = e.c;
     dirty.current = true;
     emit(e.v);
@@ -242,6 +301,8 @@ export function UrlInput({ value, onChange, lookup, pathLookup, onPaste, placeho
       if (a === b) return;
       record({ v: value, c }, e.inputType === "deleteContentBackward" || e.inputType === "deleteContentForward" ? "del" : null);
       setTip(null);
+      // deleting refreshes a list already open
+      if (pop) wantList.current = true;
       caretNext.current = [a, a];
       dirty.current = true;
       emit(value.slice(0, a) + value.slice(b));
@@ -256,6 +317,8 @@ export function UrlInput({ value, onChange, lookup, pathLookup, onPaste, placeho
     setTip(null);
     const text = line.current!.textContent ?? "";
     const typing = (e.nativeEvent as InputEvent).inputType === "insertText";
+    // typing opens the list after a `{{`; any other edit refreshes one already open
+    if ((e.nativeEvent as InputEvent).inputType?.startsWith("insert") || pop) wantList.current = true;
     if (before.current && text !== value) record(before.current, typing ? "type" : null);
     before.current = null;
     emit(text);
@@ -280,6 +343,32 @@ export function UrlInput({ value, onChange, lookup, pathLookup, onPaste, placeho
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (vars && !readOnly && e.ctrlKey && !e.metaKey && (e.key === " " || e.code === "Space")) {
+      e.preventDefault();
+      suggest();
+      return;
+    }
+    if (pop && !e.nativeEvent.isComposing) {
+      const n = pop.c.items.length;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setPop({ ...pop, i: (pop.i + (e.key === "ArrowDown" ? 1 : n - 1)) % n });
+        return;
+      }
+      if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        accept(pop.c.items[pop.i]);
+        return;
+      }
+      if (e.key === "Escape") {
+        // only the list closes, not what the field sits in
+        e.preventDefault();
+        e.stopPropagation();
+        setPop(null);
+        return;
+      }
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") setPop(null);
+    }
     if (e.key === "Enter") {
       // one line: Enter submits the surrounding form, as it did in an <input>
       e.preventDefault();
@@ -312,7 +401,7 @@ export function UrlInput({ value, onChange, lookup, pathLookup, onPaste, placeho
       return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top - 4 && e.clientY <= r.bottom + 4;
     });
     if (line.current) line.current.style.cursor = hit ? "help" : "";
-    if (!hit) {
+    if (!hit || pop) {
       if (!(e.target as HTMLElement).closest(".url-tip")) setTip(null);
       return;
     }
@@ -328,7 +417,8 @@ export function UrlInput({ value, onChange, lookup, pathLookup, onPaste, placeho
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const el = line.current;
-      if (!el || el.contains(e.target as Node)) return;
+      // a press on the {{variable}} list keeps the line focused: the row takes the pick on mousedown
+      if (!el || el.contains(e.target as Node) || document.getElementById(listId)?.contains(e.target as Node)) return;
       const sel = getSelection();
       const held = document.activeElement === el || (!!sel?.anchorNode && el.contains(sel.anchorNode));
       if (!held) return;
@@ -353,8 +443,8 @@ export function UrlInput({ value, onChange, lookup, pathLookup, onPaste, placeho
       <div
         ref={line}
         className="url-edit"
-        role="textbox"
-        aria-multiline="false"
+        role={vars ? "combobox" : "textbox"}
+        aria-multiline={vars ? undefined : "false"}
         aria-readonly={readOnly || undefined}
         aria-placeholder={placeholder}
         data-placeholder={placeholder}
@@ -367,14 +457,24 @@ export function UrlInput({ value, onChange, lookup, pathLookup, onPaste, placeho
         autoCapitalize="off"
         onInput={onInput}
         onKeyDown={onKeyDown}
+        onBlur={() => setPop(null)}
+        onMouseDown={() => setPop(null)}
+        onScroll={() => pop && suggest()}
         onPaste={paste}
         onCompositionStart={() => (composing.current = true)}
         onCompositionEnd={(e) => {
           composing.current = false;
           onInput(e as unknown as React.FormEvent<HTMLDivElement>);
         }}
+        {...(vars && {
+          "aria-autocomplete": "list" as const,
+          "aria-expanded": !!pop,
+          "aria-controls": listId,
+          "aria-activedescendant": pop ? `${listId}-${pop.i}` : undefined,
+        })}
         {...aria}
       />
+      {pop && <CompleteMenu pop={pop} id={listId} onPick={accept} onHover={(i) => setPop({ ...pop, i })} />}
       {shownTok && (shownTok.t === "var" || shownTok.t === "path") && (
         <div className="url-tip" style={{ left: tip.left }}>
           {shownTok.t === "path" ? (

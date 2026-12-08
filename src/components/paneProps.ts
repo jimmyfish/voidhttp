@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { RequestTab } from "../types";
 import type { Level } from "../lib/inherit";
+import type { VarLayer } from "../lib/vars";
 import type { VarInfo } from "./UrlInput";
 
 /** What RequestPane hands every protocol's request pane. */
@@ -8,6 +9,8 @@ export interface PaneProps {
   tab: RequestTab;
   grow: number;
   lookup: (name: string) => VarInfo;
+  /** the tab's variable layers, for the address bar's {{ list */
+  vars: VarLayer[];
   /** {{vars}} in the address (URL, brokers, project ID) with no value */
   missing: string[];
   /** where the request lives, for the title row */

@@ -21,7 +21,7 @@ type Section = "message" | "params" | "headers" | "auth" | "settings";
 type Props = PaneProps & SwitchProps & InheritProps;
 
 /** The request side of a Socket.IO tab: server URL and namespace, Connect / Disconnect, the next emit and the settings. */
-export function SioRequestPane({ tab, grow, lookup, missing, path, saveControls, authEditor, levels, onKind }: Props) {
+export function SioRequestPane({ tab, grow, lookup, vars, missing, path, saveControls, authEditor, levels, onKind }: Props) {
   const [section, setSection] = useState<Section>("message");
   const update = useStore((s) => s.updateRequest);
   const st = useStore.getState(); // actions only
@@ -67,6 +67,7 @@ export function SioRequestPane({ tab, grow, lookup, missing, path, saveControls,
           </MethodMenu>
           <UrlInput
             lookup={lookup}
+            vars={vars}
             aria-label="Server URL"
             spellCheck={false}
             autoFocus={!ex}

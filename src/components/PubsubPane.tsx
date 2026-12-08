@@ -19,7 +19,7 @@ type Section = "message" | "attributes" | "read" | "auth" | "settings";
 type Props = PaneProps & SwitchProps;
 
 /** The request side of a Pub/Sub tab: project and topic, Connect / Disconnect, the next message, how to read, auth and settings. */
-export function PubsubRequestPane({ tab, grow, lookup, missing, path, saveControls, onKind }: Props) {
+export function PubsubRequestPane({ tab, grow, lookup, vars, missing, path, saveControls, onKind }: Props) {
   const [section, setSection] = useState<Section>("message");
   const update = useStore((s) => s.updateRequest);
   const st = useStore.getState(); // actions only
@@ -60,6 +60,7 @@ export function PubsubRequestPane({ tab, grow, lookup, missing, path, saveContro
           <div className="rpc-anchor ps-anchor">
             <UrlInput
               lookup={lookup}
+              vars={vars}
               aria-label="Google Cloud project ID"
               spellCheck={false}
               autoFocus={!ex}
