@@ -6,8 +6,10 @@
   counter-increment: ln; content: counter(ln); position: absolute; left: 0; top: 0; width: 40px;
   text-align: right; color: var(--color-gutter); font-variant-numeric: tabular-nums;
 }
-/* with the number out of flow an empty line has nothing to hold its height: a zero-width space gives it one row,
-   or the layer under the code editor drifts up from the textarea's caret by one row per blank line */
-.code .l:empty::after { content: "\200b"; }
+/* with the number out of flow an empty line has nothing to hold its height: a no-break space gives it one row,
+   or the layer under the code editor drifts up from the textarea's caret by one row per blank line. Not a zero-width
+   space: the monospace fonts lack one, the fallback font's taller ascent and descent grew each blank line's box by a
+   fraction of a pixel, and by a dozen blank lines the text sat visibly below the caret */
+.code .l:empty::after { content: "\00a0"; }
 /* a binary frame: a small tag in front of the hex preview */
 .smsg .bin { display: inline-block; margin-right: var(--space-xs); padding: 0 var(--space-2xs); border-radius: var(--radius-pill); background: var(--color-paper-2); color: var(--color-ink-2); font: var(--text-xs)/1.6 var(--font-ui); }

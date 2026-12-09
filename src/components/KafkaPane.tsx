@@ -198,6 +198,7 @@ function RecordEditor({ tab, def, onChange }: { tab: RequestTab; def: KafkaDef; 
       </div>
       <CodeArea
         value={body.raw}
+        doc={tab.id}
         json={json}
         label="Record value"
         vars={varLayers}

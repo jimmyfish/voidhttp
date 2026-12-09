@@ -5,3 +5,6 @@
 .strip-end .layout-switch { padding: 2px; background: var(--color-paper-3); }
 .strip-end .layout-switch button { min-height: 22px; padding: 0 5px; }
 .strip-end .layout-switch button[aria-pressed="true"] { background: var(--color-paper); }
+/* with the sliding thumb (src/lib/tabSlide.ts) the thumb takes the paper colour and the button stays clear */
+.strip-end .layout-switch[data-slide]::before { background: var(--color-paper); }
+.strip-end .layout-switch[data-slide] > button[aria-pressed="true"] { background: none; }

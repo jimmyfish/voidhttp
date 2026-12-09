@@ -12,6 +12,7 @@ import { settingsRefOfScript } from "../lib/inherit";
 import type { GqlError } from "../lib/graphql";
 import { RunsButton } from "./Runs";
 import { useDismiss } from "./useDismiss";
+import { FoldingCode } from "./useCodeFold";
 import { Check, ChevronDown, CircleCheck, CircleX, Copy, CornerDownLeft, ListFilter, Pause, Play, Trash2, TriangleAlert, ico } from "./Icon";
 
 // The pieces every response pane shares: the pane itself, its waiting, failed and idle states, a script's failure
@@ -557,7 +558,7 @@ export function jsonBody(data: string): MsgBodyContent {
 
 /** An opened message's body. `empty` stands in for text that is empty. */
 export function MsgBody({ body, empty }: { body: MsgBodyContent; empty?: ReactNode }) {
-  if ("html" in body) return <pre className="code" dangerouslySetInnerHTML={{ __html: body.html }} />;
+  if ("html" in body) return <FoldingCode html={body.html} />;
   if ("hex" in body) return <pre className="hex">{body.hex}</pre>;
   return <pre className="code ws-text">{body.text || empty}</pre>;
 }

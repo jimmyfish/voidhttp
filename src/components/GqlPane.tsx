@@ -86,6 +86,7 @@ export function GqlQueryEditor({ tab }: { tab: RequestTab }) {
         </div>
         <CodeArea
           value={def.query}
+          doc={tab.id}
           graphql
           label="Query"
           mark={errLine}
@@ -119,6 +120,7 @@ export function GqlQueryEditor({ tab }: { tab: RequestTab }) {
         {side === "variables" ? (
           <CodeArea
             value={def.variables}
+            doc={tab.id}
             json
             label="Variables"
             vars={varLayers}
@@ -356,6 +358,7 @@ export function GqlSubSettings({ tab }: { tab: RequestTab }) {
           </div>
           <CodeArea
             value={sub.payload ?? ""}
+            doc={tab.id}
             json
             label="Connection payload"
             vars={varLayers}

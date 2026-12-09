@@ -181,6 +181,7 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: PubsubDef
       </div>
       <CodeArea
         value={body.raw}
+        doc={tab.id}
         json={json}
         label="Message data"
         vars={varLayers}

@@ -219,7 +219,12 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 /* the card's parts, shared by the address bar (UrlInput) and the code editors' hover card (CodeArea);
    ::before bridges the gap under the field (or the token), so the pointer can reach the card's link */
 .url-tip::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }
-.url-tip .tip-k { font: 600 var(--text-sm) var(--font-mono); color: var(--color-link); }
+.url-tip .tip-k { font: 600 var(--text-sm) var(--font-mono); color: var(--color-var); }
+/* the name, with the pencil that opens the Variables dialog on its layer at the far end */
+.url-tip .tip-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-width: 0; }
+.url-tip .tip-head .tip-k { min-width: 0; overflow-wrap: anywhere; }
+.url-tip .tip-edit { min-width: 22px; min-height: 22px; margin: -3px -4px -3px 0; }
+.url-tip .tip-edit .ico { width: 14px; height: 14px; }
 .url-tip .tip-k.is-missing { color: var(--color-unresolved); }
 .url-tip .tip-k.is-path { color: var(--m-patch); }
 .url-tip .tip-link {
@@ -254,6 +259,16 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .subtabs::-webkit-scrollbar { display: none; }
 .subtabs > * { flex-shrink: 0; }
 .subtabs .subtab:focus-visible { outline-offset: -2px; }
+/* the pressed tab's underline slides between tabs: src/lib/tabSlide.ts sets --ind-* to the pressed tab's box and
+   data-slide on the row; without it (nothing pressed, row hidden) each tab keeps its own border */
+.subtabs { position: relative; }
+.subtab { transition: color var(--dur-micro) var(--ease-out); }
+.subtabs[data-slide] > .subtab[aria-pressed="true"] { border-bottom-color: transparent; }
+.subtabs[data-slide]::after {
+  content: ""; position: absolute; top: 0; left: 0; width: var(--ind-w); height: 2px; background: var(--color-accent); pointer-events: none;
+  transform: translate(var(--ind-x), calc(var(--ind-y) + var(--ind-h) - 2px));
+}
+.subtabs[data-slide="on"]::after { transition: transform var(--dur-short) var(--ease-out), width var(--dur-short) var(--ease-out); }
 
 .section { flex: 1; min-height: 0; overflow: auto; padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
 .modes { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
@@ -284,6 +299,39 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .code .ind {
   display: inline-block; vertical-align: top; text-indent: 0; white-space: pre; height: 1.65em;
   background-image: linear-gradient(to right, var(--color-guide) 1px, transparent 1px); background-size: 2ch 100%; background-position: 0.5ch 0;
+}
+/* folding (src/lib/fold.ts paintFolds; the response, stream messages and the request editor): a chevron in the gutter, in
+   the 12px between the line number (right-aligned in 40px) and the text. Hidden until the pointer is over the code, so
+   the guides are the only marks at rest; a closed block keeps its chevron, pointing right. Owner-approved preview:
+   .hallmark/preview/folding.html (2026-12-08) */
+.code .fold-tg {
+  position: absolute; left: 39px; top: 0; z-index: 1; display: grid; place-items: center; width: 13px; height: 1.65em;
+  padding: 0; border: none; background: none; color: var(--color-muted); cursor: pointer; opacity: 0;
+  transition: opacity var(--dur-short) var(--ease-out), color var(--dur-micro) var(--ease-out);
+}
+.code .fold-tg .ico { width: 11px; height: 11px; stroke-width: 2.25; transition: transform var(--dur-short) var(--ease-out); }
+.code:hover .fold-tg, .code .l.is-folded .fold-tg { opacity: 1; }
+.code .fold-tg:hover { color: var(--color-ink); }
+.code .l.is-folded .fold-tg .ico { transform: rotate(-90deg); }
+/* a closed block: its label in a quiet pill, then the closing bracket on the same line. The pill's side room is padding
+   cancelled by a negative margin, so it is exactly its label wide: in the editor the textarea holds the same characters */
+.code .fold-pill {
+  padding: 0 0.5ch; margin-inline: -0.5ch; border-radius: 4px;
+  background: var(--color-paper-2); color: var(--color-muted); cursor: pointer;
+}
+.code .fold-pill:hover { background: var(--color-accent-soft); color: var(--color-link); }
+.code .l.fold-hidden { display: none; }
+/* the drawn selection (codeSelection.ts): one rounded box per line, from its first selected character to its last, as VS
+   Code draws it; WebKit's own fills each selected line out to the edge. In a read-only view the native highlight is
+   hidden (the text keeps its colours) and the boxes sit in a layer under the text: the pre is a stacking context, the
+   layer below its rows. The request editor draws the same boxes (.ca-sel, CodeArea.css) */
+.code[data-selpaint] { position: relative; z-index: 0; }
+.code[data-selpaint] ::selection { background: transparent; color: inherit; }
+.code-sel { position: absolute; top: 0; left: 0; z-index: -1; pointer-events: none; }
+.code-sel[hidden] { display: none; }
+.code-sel > div, .ca-sel > div {
+  position: absolute; top: 0; left: 0; border-radius: 3px;
+  background: color-mix(in oklab, var(--color-accent) 22%, transparent);
 }
 .j-key { color: var(--j-key); } .j-str { color: var(--j-str); } .j-num { color: var(--j-num); } .j-bool, .j-null { color: var(--j-bool); } .j-p { color: var(--j-punct); } .j-com { color: var(--color-muted); }
 
@@ -318,6 +366,18 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .seg button { min-height: 24px; padding: 0 var(--space-xs); border: none; border-radius: 4px; background: none; color: var(--color-muted); font-size: var(--text-sm); line-height: 1; }
 .seg button[aria-pressed="true"] { background: var(--color-thumb); color: var(--color-ink); font-weight: 600; box-shadow: 0 1px 2px var(--color-shadow); }
 .seg button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+/* the pressed thumb slides between options: src/lib/tabSlide.ts sets --ind-* and data-slide, the thumb is drawn
+   behind the buttons; without data-slide the pressed button keeps its own background */
+.seg { position: relative; isolation: isolate; }
+.seg button { transition: color var(--dur-micro) var(--ease-out); }
+.seg[data-slide] > button[aria-pressed="true"] { background: none; box-shadow: none; }
+.seg[data-slide]::before {
+  content: ""; position: absolute; top: 0; left: 0; z-index: -1; width: var(--ind-w); height: var(--ind-h); pointer-events: none;
+  border-radius: 4px; background: var(--color-thumb); box-shadow: 0 1px 2px var(--color-shadow);
+  transform: translate(var(--ind-x), var(--ind-y));
+}
+.seg[data-slide="on"]::before { transition: transform var(--dur-short) var(--ease-out), width var(--dur-short) var(--ease-out), height var(--dur-short) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .subtabs[data-slide]::after, .seg[data-slide]::before { transition: none; } }
 .response .code { margin: 0 var(--space-md) var(--space-md); }
 /* response body + filter bar (Insomnia-style): $.path filters with JSONPath, any other text searches */
 .res-body {
@@ -432,9 +492,13 @@ body.tree-dragging, body.tree-dragging * { cursor: grabbing !important; user-sel
   font: var(--text-code)/1.65 var(--font-mono); padding: var(--space-xs) var(--space-md) var(--space-xs) 52px;
 }
 .code-input::placeholder { color: var(--color-placeholder); }
-.code-input::selection { background: var(--color-accent-soft); color: transparent; }
+/* the textarea's own selection is not drawn: CodeArea lays one box per line under the text instead, ending where each
+   line's text ends (WebKit fills a selected line out to the right edge). Its text stays transparent: the layer reads */
+.code-input::selection { background: transparent; color: transparent; }
 /* the editor is a large typing surface: a thin, muted ring marks focus without framing the whole pane in blue */
-.editor:focus-within { outline: 1px solid color-mix(in srgb, var(--color-focus) 45%, transparent); outline-offset: -1px; }
+/* recolour the border, not an outline on top of it: an inset outline over the rounded border antialiases on its own curve, so
+   the corners doubled up and the edges looked uneven whenever the editor had focus */
+.editor:focus-within { border-color: color-mix(in srgb, var(--color-focus) 45%, var(--color-rule)); }
 .code.plain { white-space: pre-wrap; word-break: break-word; padding: var(--space-xs) var(--space-md); }
 /* Wrap off in the response: long lines scroll sideways */
 .code.nowrap .l, .code.plain.nowrap { white-space: pre; word-break: normal; }
@@ -620,6 +684,9 @@ fieldset.ro { display: contents; }
 
 /* ---------- message tab ---------- */
 .msg-head { display: flex; align-items: center; gap: var(--space-xs); min-height: var(--control); }
+/* the label and the message type share a baseline: centring them as separate flex items set the UI-font label higher
+   than the mono type, whose line box is taller */
+.msg-head .msg-title { display: inline-flex; align-items: baseline; gap: var(--space-xs); min-width: 0; }
 .msg-head .type { font: var(--text-sm) var(--font-mono); color: var(--color-ink-2); }
 .msg-head .lbl { color: var(--color-muted); font-size: var(--text-sm); }
 .msg-head .push { margin-left: auto; }

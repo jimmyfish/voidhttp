@@ -51,6 +51,9 @@
   /* each tag's text colour on its badge: white on the dark fills, Midnight Blue on the light ones */
   --tag-turquoise-ink: #2c3e50; --tag-emerald-ink: #2c3e50; --tag-cyan-ink: #2c3e50; --tag-river-ink: #2c3e50; --tag-amethyst-ink: #ffffff; --tag-asphalt-ink: #ffffff;
   --tag-sunflower-ink: #2c3e50; --tag-carrot-ink: #2c3e50; --tag-alizarin-ink: #ffffff; --tag-clouds-ink: #2c3e50; --tag-concrete-ink: #2c3e50;
+  /* resolved {{variables}}: blue in every theme and scheme, never the scheme's own blue slot (some schemes put a red there,
+     and red means unset). Only the lightness follows the background (owner request, 2026-12-08) */
+  --color-var: #2e67e5;
   /* unresolved {{variables}}: Alizarin in every theme and scheme, by owner request (stronger than --color-warn) */
   --color-unresolved: var(--tag-alizarin);
   /* gRPC is a protocol, not a scheme colour: the convention cyan in every theme and scheme, by owner request */
@@ -93,7 +96,7 @@
     --color-canvas: #0e1218; --color-paper: #161b25; --color-paper-2: #1f2633; --color-paper-3: #1b212c; --color-thumb: #2c3546;
     --color-ink: #e3e8f2; --color-ink-2: #c3cbd9; --color-muted: #8a9bb8; --color-placeholder: #8a96a8;
     --color-rule: #262e3c; --color-edge-soft: #2e3747; --color-edge-aa: #6b778c; --color-gutter: #7f9ad6; --color-bar: #4f85fc; --proj-1-fg: #8db0ff; --proj-1-bg: #1d2b4a; --proj-2-fg: #3fd18d; --proj-2-bg: #13302a; --proj-3-fg: #ffab70; --proj-3-bg: #3a2618; --proj-4-fg: #c0a6ff; --proj-4-bg: #2a2145; --proj-5-fg: #2bc2d6; --proj-5-bg: #10303a; --proj-6-fg: #ff7aa8; --proj-6-bg: #3d1a2a; --color-guide: #3a4457;
-    --color-accent: #2e67e5; --color-accent-ink: #ffffff; --color-accent-soft: #1d2b4a; --color-link: #6f9bff; --color-focus: #6f9bff;
+    --color-accent: #2e67e5; --color-accent-ink: #ffffff; --color-accent-soft: #1d2b4a; --color-link: #6f9bff; --color-focus: #6f9bff; --color-var: #6f9bff;
     --color-ok: #01bf71; --color-redir: #6cb6ff; --color-error: #ff5c5c; --color-warn: #f5b84b;
     --color-hit: rgb(245 184 75 / 0.22); --color-hit-cur: rgb(245 184 75 / 0.5); --color-hit-edge: #f5b84b;
     --color-overlay: rgb(0 0 0 / 0.55); --color-shadow: rgb(0 0 0 / 0.3);
@@ -110,7 +113,7 @@
   --color-canvas: #0e1218; --color-paper: #161b25; --color-paper-2: #1f2633; --color-paper-3: #1b212c; --color-thumb: #2c3546;
   --color-ink: #e3e8f2; --color-ink-2: #c3cbd9; --color-muted: #8a9bb8; --color-placeholder: #8a96a8;
   --color-rule: #262e3c; --color-edge-soft: #2e3747; --color-edge-aa: #6b778c; --color-gutter: #7f9ad6; --color-bar: #4f85fc; --proj-1-fg: #8db0ff; --proj-1-bg: #1d2b4a; --proj-2-fg: #3fd18d; --proj-2-bg: #13302a; --proj-3-fg: #ffab70; --proj-3-bg: #3a2618; --proj-4-fg: #c0a6ff; --proj-4-bg: #2a2145; --proj-5-fg: #2bc2d6; --proj-5-bg: #10303a; --proj-6-fg: #ff7aa8; --proj-6-bg: #3d1a2a; --color-guide: #3a4457;
-  --color-accent: #2e67e5; --color-accent-ink: #ffffff; --color-accent-soft: #1d2b4a; --color-link: #6f9bff; --color-focus: #6f9bff;
+  --color-accent: #2e67e5; --color-accent-ink: #ffffff; --color-accent-soft: #1d2b4a; --color-link: #6f9bff; --color-focus: #6f9bff; --color-var: #6f9bff;
   --color-ok: #01bf71; --color-redir: #6cb6ff; --color-error: #ff5c5c; --color-warn: #f5b84b;
     --color-hit: rgb(245 184 75 / 0.22); --color-hit-cur: rgb(245 184 75 / 0.5); --color-hit-edge: #f5b84b;
   --color-overlay: rgb(0 0 0 / 0.55); --color-shadow: rgb(0 0 0 / 0.3);

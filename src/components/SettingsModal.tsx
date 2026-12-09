@@ -5,18 +5,20 @@ import { SchemeRow } from "./SchemePicker";
 import { Shell } from "./Shell";
 import { SetPicker, type PickItem } from "./SetPicker";
 import { useStore, type SettingsSection } from "../store";
-import { CircleArrowDown, CodeXml, FileBadge, HardDrive, Keyboard, Network, Send, Settings2 as Gear, Timer, Type, ico } from "./Icon";
+import { CircleArrowDown, CodeXml, FileBadge, HardDrive, Keyboard, Network, RotateCcw, Send, Settings2 as Gear, Timer, Type, ZoomIn, ico } from "./Icon";
 import { CertificatesPane } from "./CertificatesPane";
 import { ShortcutsPane } from "./ShortcutsPane";
 import { UpdatesPane } from "./UpdatesPane";
 import { MONO_FALLBACK, UI_FALLBACK, stack, systemFonts } from "../lib/fonts";
 import { DEFAULT_SCHEME } from "../lib/themes";
+import { ZOOM_LEVELS } from "../shortcuts";
 
 /** Fallback suggestions when the system font list is unavailable (browser dev build). */
 const UI_FONTS = ["Inter", "SF Pro Text", "Helvetica Neue", "Avenir Next", "IBM Plex Sans", "Roboto", "Georgia"];
 const MONO_FONTS = ["JetBrains Mono", "SF Mono", "Menlo", "Monaco", "Fira Code", "IBM Plex Mono", "Cascadia Code", "Courier New"];
 const UI_SIZES = [12, 13, 14, 15, 16, 17, 18];
 const CODE_SIZES = [11, 12, 13, 14, 15, 16];
+const pct = (z: number) => `${Math.round(z * 100)}%`;
 
 /** A font family as a CSS font-family value: the family quoted, then the fallback stack. */
 const face = (f: string, fallback: "sans-serif" | "monospace") => `"${f.replace(/"/g, "")}", ${fallback}`;
@@ -142,6 +144,35 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
                     />
                   </div>
                 </div>
+                <div className="set-item">
+                  <div className="set-text">
+                    <label htmlFor="set-zoom">Zoom</label>
+                    <span className="desc">Scales the whole window</span>
+                  </div>
+                  <div className="set-ctl">
+                    <SetPicker
+                      id="set-zoom"
+                      label="Zoom"
+                      className="set-zoom"
+                      menuClass="set-zoom-menu"
+                      lead={<ZoomIn {...ico} />}
+                      face={<span className="name">{pct(settings.zoom ?? 1)}</span>}
+                      value={String(settings.zoom ?? 1)}
+                      items={() => ZOOM_LEVELS.map((z) => ({ value: String(z), label: pct(z), meta: z === 1 ? "default" : undefined }))}
+                      onPick={(v) => setSettings({ zoom: Number(v) === 1 ? undefined : Number(v) })}
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--outline set-zoom-reset"
+                      aria-label="Reset zoom"
+                      title="Reset to 100%"
+                      disabled={(settings.zoom ?? 1) === 1}
+                      onClick={() => setSettings({ zoom: undefined })}
+                    >
+                      <RotateCcw {...ico} />
+                    </button>
+                  </div>
+                </div>
                 <FontRow
                   id="set-ui-font"
                   label="Interface font"
@@ -191,7 +222,7 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
               <button
                 type="button"
                 className="link set-reset"
-                onClick={() => setSettings({ theme: undefined, lightScheme: undefined, darkScheme: undefined, compact: undefined, fontUi: undefined, fontMono: undefined, fontSizeUi: undefined, fontSizeCode: undefined })}
+                onClick={() => setSettings({ theme: undefined, lightScheme: undefined, darkScheme: undefined, compact: undefined, zoom: undefined, fontUi: undefined, fontMono: undefined, fontSizeUi: undefined, fontSizeCode: undefined })}
               >
                 Reset to defaults
               </button>

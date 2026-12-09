@@ -138,6 +138,7 @@ pub fn run() {
         .manage(pubsub::PubsubState::default())
         .invoke_handler(tauri::generate_handler![
             script::run_script,
+            script::check_script,
             http::send_request,
             http::cancel_request,
             auth::jwt::auth_jwt_sign,

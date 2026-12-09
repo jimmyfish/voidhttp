@@ -4,8 +4,10 @@ import ReactDOM from "react-dom/client";
 import "./styles.css";
 import App from "./App";
 import { installModalExit } from "./lib/modalExit";
+import { installTabSlide } from "./lib/tabSlide";
 
 installModalExit();
+installTabSlide();
 
 // The webview's own menu (Reload, and Inspect in dev builds) is not an app menu: rows open their "…" menu on
 // right-click instead (see RowMenu). Keep the native menu only where it edits or copies text.

@@ -4,10 +4,12 @@ import type { CompletionItem } from "../lib/pmComplete";
 import { varCompletionsAt } from "../lib/varComplete";
 import type { VarLayer } from "../lib/vars";
 import { CompleteMenu, EDGE, GAP, LIST_MAX, type Popup } from "./CompleteMenu";
+import { Pencil, ico } from "./Icon";
 
 /** What the address bar knows about one {{variable}}. */
 export type VarInfo =
-  | { kind: "value"; value: string; source: string; secret?: boolean }
+  /** onEdit: open the Variables dialog on the layer the value comes from (the card's pencil) */
+  | { kind: "value"; value: string; source: string; secret?: boolean; onEdit?: () => void }
   | { kind: "dynamic" }
   | { kind: "missing"; addLabel: string; onAdd: () => void };
 
@@ -536,7 +538,14 @@ export function VarTip({ name, info }: { name: string; info: VarInfo }) {
     );
   return (
     <>
-      <span className="tip-k">{name}</span>
+      <span className="tip-head">
+        <span className="tip-k">{name}</span>
+        {info.onEdit && (
+          <button type="button" className="icon-btn tip-edit" aria-label={`Edit ${name}`} title="Edit in Variables" onClick={info.onEdit}>
+            <Pencil {...ico} />
+          </button>
+        )}
+      </span>
       {info.secret ? <code className="muted">•••••••• hidden</code> : <code>{info.value || "(empty)"}</code>}
       <span className="tip-src">{info.source}</span>
     </>

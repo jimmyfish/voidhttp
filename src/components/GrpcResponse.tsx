@@ -13,6 +13,7 @@ import { ConsoleView, FailBox, FailConsole, Idle, Pending, ResponseShell, Script
 import { useLevels } from "./Inherit";
 import { scriptChain } from "../lib/inherit";
 import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
+import { FoldingCode } from "./useCodeFold";
 import { ArrowDown, ArrowUp, BookmarkPlus, Copy, Trash2, ico } from "./Icon";
 
 type Sub = "body" | "metadata" | "trailers" | "tests" | "console";
@@ -85,6 +86,9 @@ export function GrpcResponsePane({ tab, grow }: { tab: RequestTab; grow: number 
     );
 
   const streamed = g.stream !== "unary";
+  // History sits in the body's toolbar, where a narrow pane still shows it; only a view without one keeps it up here
+  const unaryEmpty = g.end?.code === 0 && !g.messages.some((m) => m.dir === "in");
+  const runsInTools = sub === "body" && (streamed || (!!g.end && !unaryEmpty));
   if (!streamed && !g.end)
     return (
       <ResponseShell grow={grow}>
@@ -139,7 +143,7 @@ export function GrpcResponsePane({ tab, grow }: { tab: RequestTab; grow: number 
             </button>
           )}
           <StatusLine g={g} live={!!tab.inflightId} />
-          {!tab.inflightId && <RunsButton tab={tab} />}
+          {!tab.inflightId && !runsInTools && <RunsButton tab={tab} />}
         </nav>
 
         {sub === "tests" && scripted ? (
@@ -225,6 +229,7 @@ function UnaryBody({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
       body={body}
       contentType="application/json"
       example={!!tab.example}
+      lead={!tab.inflightId && <RunsButton tab={tab} />}
       tools={
         <>
           <CompareButton tab={tab} />
@@ -277,6 +282,7 @@ function MessageList({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
           </span>
         </span>
         <span style={{ marginLeft: "auto" }} />
+        {!tab.inflightId && <RunsButton tab={tab} />}
         <SaveExampleButton tab={tab} g={g} />
         <button
           type="button"
@@ -335,7 +341,7 @@ function MessageRow({ n, m, open, onToggle }: { n: number; m: GrpcResult["messag
       </button>
       {open && (
         <div className="smsg-open">
-          <pre className="code" dangerouslySetInnerHTML={{ __html: html }} />
+          <FoldingCode html={html} />
         </div>
       )}
     </>
@@ -367,7 +373,7 @@ function EndRow({ end }: { end: NonNullable<GrpcResult["end"]> }) {
       </div>
       {showDetails && (
         <div className="smsg-open">
-          <pre className="code" dangerouslySetInnerHTML={{ __html: html }} />
+          <FoldingCode html={html} />
         </div>
       )}
     </>

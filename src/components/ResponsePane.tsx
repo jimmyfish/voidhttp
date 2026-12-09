@@ -167,7 +167,8 @@ function HttpResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
             </button>
           )}
           {meta}
-          <RunsButton tab={tab} />
+          {/* History sits in the body's toolbar, where a narrow pane still shows it; views without one keep it up here */}
+          {!(sub === "body" && !dropped) && <RunsButton tab={tab} />}
         </nav>
 
         {sub === "tests" && scripted ? (
@@ -187,6 +188,7 @@ function HttpResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
           <>
             <div className="res-tools">
               <span className="push" />
+              <RunsButton tab={tab} />
               {compareBtn}
               {saveExample}
               {saveFile}
@@ -205,7 +207,7 @@ function HttpResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
         ) : (
           <>
             {errors.length > 0 && <GqlErrorList errors={errors} tabId={tab.id} canJump={!tab.example} />}
-            <BodyViewer tabId={tab.id} body={res.body} contentType={contentType} example={!!tab.example} tools={<>{compareBtn}{saveExample}{saveFile}</>} />
+            <BodyViewer tabId={tab.id} body={res.body} contentType={contentType} example={!!tab.example} lead={<RunsButton tab={tab} />} tools={<>{compareBtn}{saveExample}{saveFile}</>} />
           </>
         )}
       </Comparable>

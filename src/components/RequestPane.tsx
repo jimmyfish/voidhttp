@@ -114,6 +114,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
         value: resolve(hit.v.value, scope, 0, 1 << 12),
         source: hit.layer.source,
         secret: isSecretKey(name),
+        onEdit: () => st.openModal({ kind: "environments", select: hit.layer.id }),
       };
     if (DYNAMIC.includes(name)) return { kind: "dynamic" };
     // no environment and no collection: it can still go in the project's globals
@@ -389,6 +390,7 @@ function BodyEditor({ tab }: { tab: RequestTab }) {
       {(body.mode === "json" || body.mode === "text" || body.mode === "xml") && (
         <CodeArea
           value={body.raw}
+          doc={tab.id}
           json={body.mode === "json"}
           xml={body.mode === "xml"}
           onChange={(raw) => set({ raw })}

@@ -29,6 +29,8 @@
   <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+  <symbol id="i-zoom-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/></symbol>
+  <symbol id="i-rotate-ccw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
 </svg>
 
@@ -61,7 +63,7 @@
 
   const st = {
     screen: "Appearance", theme: "light",
-    fontUi: undefined, fontMono: "JetBrains Mono", sizeUi: 14, sizeCode: 13,
+    fontUi: undefined, fontMono: "JetBrains Mono", sizeUi: 14, sizeCode: 13, zoom: 1.2,
     timeout: 30000, keep: true, keepMb: 1,
     dns: true, provider: "cloudflare", dohUrl: "", systemDomains: "*.corp.local",
     open: null, q: "", active: 0, peek: null,
@@ -84,6 +86,8 @@
     fontMono: { search: "Search fonts", items: fontItems("fontMono"), peek: true },
     sizeUi: { items: () => [12, 13, 14, 15, 16, 17, 18].map((n) => ({ v: n, label: String(n), meta: n === 14 ? "default" : "" })), cls: "set-size-menu" },
     sizeCode: { items: () => [11, 12, 13, 14, 15, 16].map((n) => ({ v: n, label: String(n), meta: n === 13 ? "default" : "" })), cls: "set-size-menu" },
+    // 50% to 200% in the ⌘+ / ⌘− steps, so a level set by keys is always on the list
+    zoom: { items: () => Array.from({ length: 16 }, (_, i) => (50 + i * 10) / 100).map((z) => ({ v: z, label: `${Math.round(z * 100)}%`, meta: z === 1 ? "default" : "" })), cls: "set-zoom-menu" },
     provider: { items: () => PROVIDERS.map(([v, l, m]) => ({ v, label: l, meta: m })), cls: "set-provider-menu" },
   };
   const cur = (k) => (k === "fontUi" || k === "fontMono" ? st[k] ?? "" : st[k]);
@@ -140,6 +144,7 @@
       ${scheme("Light theme", "Used while your Mac is light", "voidHTTP Light", "#0e2949", ["#ffffff", "#01804a", "#c74200", "#2e67e5", "#d00000"])}
       ${scheme("Dark theme", "Used while your Mac is dark", "voidHTTP Dark", "#e3e8f2", ["#161b25", "#01bf71", "#ff7a33", "#4f85fc", "#ff5c5c"])}
       ${item("Compact mode", "UI elements take up less screen space", sw(false))}
+      ${item("Zoom", "Scales the whole window", trigger("zoom", "set-zoom", `<span class="name">${Math.round(st.zoom * 100)}%</span>`, "Zoom", "zoom-in") + `<button type="button" class="icon-btn icon-btn--outline set-zoom-reset" data-zoom-reset aria-label="Reset zoom" title="Reset to 100%" ${st.zoom === 1 ? "disabled" : ""}>${icon("rotate-ccw")}</button>`)}
       ${fontRow("fontUi", "sizeUi", "Interface font", "Menus, tabs and dialogs", "System default")}
       ${fontRow("fontMono", "sizeCode", "Code font", "URLs, bodies and responses", "System monospace")}
       <div class="set-sample" aria-label="Sample">
@@ -223,7 +228,7 @@
   function close(pick) {
     const k = st.open;
     if (pick !== undefined) {
-      if (k === "sizeUi" || k === "sizeCode") st[k] = Number(pick);
+      if (k === "sizeUi" || k === "sizeCode" || k === "zoom") st[k] = Number(pick);
       else if (k === "fontUi" || k === "fontMono") st[k] = pick || undefined;
       else st[k] = pick;
     }
@@ -238,6 +243,7 @@
     const t = e.target;
     const th = t.closest("[data-theme-btn]"); if (th) { st.theme = th.dataset.themeBtn; render(); return; }
     const sc = t.closest("[data-screen]"); if (sc) { st.screen = sc.dataset.screen; st.open = null; render(); return; }
+    if (t.closest("[data-zoom-reset]")) { st.zoom = 1; render(); return; }
     const p = t.closest("[data-pick]"); if (p) { close(p.dataset.pick); return; }
     const o = t.closest("[data-open]"); if (o) { st.open === o.dataset.open ? close() : open(o.dataset.open); }
   });

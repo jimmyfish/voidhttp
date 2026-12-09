@@ -134,6 +134,8 @@ export function schemeTokens(s: Scheme): Record<string, string> {
     "--color-accent-ink": accentInk,
     "--color-accent-soft": mix(B, accent, 0.14),
     "--color-link": txt(blue),
+    // {{variables}} keep a fixed blue in every scheme, fitted to read on its background: a scheme's blue slot can be red
+    "--color-var": txt(dark ? "#6f9bff" : "#2e67e5"),
     "--color-focus": fit(blue, B, 3),
     "--color-bar": accent,
     "--color-ok": txt(green),

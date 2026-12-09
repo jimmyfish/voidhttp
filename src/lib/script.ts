@@ -24,6 +24,16 @@ export interface ScriptOutput {
 
 export const hasScript = (s: string | undefined) => !!s && s.trim().length > 0;
 
+/** A script's first syntax error: what it says, and its line when QuickJS gives one. */
+export interface ScriptProblem {
+  message: string;
+  line?: number;
+}
+
+/** Compiles a script in the sandbox without running it; null when it parses (or the check itself could not run). */
+export const checkScript = (code: string): Promise<ScriptProblem | null> =>
+  invoke<ScriptProblem | null>("check_script", { code }).then((p) => p && { message: p.message, line: p.line ?? undefined }).catch(() => null);
+
 /** How much of a response body a post-response script gets, in characters. */
 const SCRIPT_BODY_LIMIT = 8 << 20;
 

@@ -218,7 +218,9 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
       data-id={nodeId}
       data-col={collectionId}
       data-kind={kind}
-      style={{ "--indent": `${depth * 16 + (container || expandable ? 0 : 24)}px` } as React.CSSProperties}
+      // 24px a level: a folder's chevron sits under its parent's name, so a folder reads as nested in its collection; a
+      // request's method sits there too, and a request with examples hangs its chevron in the slot to the left (owner pick, 2026-12-08)
+      style={{ "--indent": `${Math.max(0, depth * 24 - (expandable ? 24 : 0))}px` } as React.CSSProperties}
       onMouseDown={(e) => start(e, item)}
     >
       <RowMain
@@ -335,7 +337,7 @@ function ExampleRow({ example, collectionId, nodeId, depth, active }: { example:
       className={`row example${menu ? " menu-open" : ""}`}
       onContextMenu={openAtPointer(setMenu)}
       aria-current={active ? "page" : undefined}
-      style={{ "--indent": `${depth * 16 + 40}px` } as React.CSSProperties}
+      style={{ "--indent": `${depth * 24 + 24}px` } as React.CSSProperties}
     >
       <RowMain
         editing={editing}

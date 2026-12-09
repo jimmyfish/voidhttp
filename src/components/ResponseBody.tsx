@@ -7,6 +7,8 @@ import { compile, query } from "../lib/jsonpath";
 import { isNested } from "../lib/jsonTable";
 import { useStore } from "../store";
 import { TableTrail, TableView, useJsonTable } from "./JsonTable";
+import { useCodeFold } from "./useCodeFold";
+import { useCodeSelection } from "./codeSelection";
 import { Bookmark, ChevronDown, ChevronUp, CircleHelp, Copy, EyeOff, Filter, Search, WrapText, X, ico } from "./Icon";
 
 /** Above this size lines are not split or highlighted, to keep the UI snappy. */
@@ -101,7 +103,7 @@ export function PairsTable({ rows, empty = "None" }: { rows: { key: string; valu
 
 /**
  * A text body with Pretty/Raw/Table, wrap, copy, and the search / JSONPath filter bar.
- * `tools` sit before Copy (Save as example). Only static responses use it (HTTP, GraphQL, gRPC unary),
+ * `lead` sits first on the right, before Wrap (History); `tools` sit before Copy (Save as example). Only static responses use it (HTTP, GraphQL, gRPC unary),
  * so only they get Table; live message lists (streams, WebSocket, Kafka, MQTT, Pub/Sub) never do.
  */
 export function BodyViewer({
@@ -109,6 +111,7 @@ export function BodyViewer({
   body,
   contentType = "",
   example = false,
+  lead,
   tools,
 }: {
   tabId: string;
@@ -116,6 +119,7 @@ export function BodyViewer({
   contentType?: string;
   /** tint the values that were masked when an example was saved */
   example?: boolean;
+  lead?: React.ReactNode;
   tools?: React.ReactNode;
 }) {
   const savedView = useStore((s) => s.settings.responseView ?? "pretty");
@@ -204,12 +208,18 @@ export function BodyViewer({
     setHits(marks.current.length);
     setCur(0);
   }, [rendered, search, example]);
+  // after the rows are written: a new body opens every block, a new search keeps what is closed
+  const reveal = useCodeFold(codeRef, rendered, `${search}\n${example}`);
+  // the selection drawn per line, as in the request editor; its layer goes when the rows are written again
+  useCodeSelection(codeRef, `${rendered.text.length}\n${rendered.html?.length}\n${search}\n${example}`);
 
   useEffect(() => {
     const pre = codeRef.current;
     marks.current.forEach((m) => m.forEach((x) => x.classList.remove("cur")));
     const m = marks.current[cur];
     if (!pre || !m?.length) return;
+    // a hit inside a closed block: open it first, or there is nothing to scroll to
+    reveal(m[0]);
     m.forEach((x) => x.classList.add("cur"));
     // scroll the body only; scrollIntoView would also shift the app's own panes
     const r = m[0].getBoundingClientRect();
@@ -298,6 +308,7 @@ export function BodyViewer({
         </div>
         {table && <TableTrail m={table} />}
         <span className="push" />
+        {lead}
         <button
           type="button"
           className="icon-btn"

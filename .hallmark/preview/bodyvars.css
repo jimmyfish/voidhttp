@@ -9,14 +9,13 @@ html, body { overflow: auto; }
 .bv-cur .code .ca-var i { font-style: normal; opacity: 0.55; }
 .bv-cur .code .ca-var.is-missing { color: var(--color-unresolved); text-decoration: underline wavy var(--color-unresolved); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 
-/* proposed: the whole {{name}} in a soft pill with a darker bar along its foot; braces dimmed inside it. Nothing may
+/* proposed: the whole {{name}} in a soft pill; braces dimmed inside it. Nothing may
    change a width (this layer sits under the textarea), so the pill's side room is padding cancelled by a negative
    margin and its height is block padding, which an inline box never adds to the line */
 .bv-new .code .ca-var {
-  --v: var(--color-link); color: var(--v);
+  --v: var(--color-var); color: var(--v);
   padding: 1px 2px; margin-inline: -2px; border-radius: 4px;
   background: color-mix(in srgb, var(--v) 11%, transparent);
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--v) 50%, transparent);
 }
 .bv-new .code .ca-var.is-missing { --v: var(--color-unresolved); }
 .bv-new .code .ca-var i { font-style: normal; opacity: 0.55; }

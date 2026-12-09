@@ -180,6 +180,7 @@ function MessageEditor({ tab, open }: { tab: RequestTab; open: boolean }) {
       </div>
       <CodeArea
         value={body.raw}
+        doc={tab.id}
         json={json}
         label="Message"
         vars={varLayers}

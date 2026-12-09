@@ -50,7 +50,15 @@
 .set-size-menu .ths-list { padding-top: var(--space-2xs); }
 
 /* the scheme rows: the picker's 200px trigger, now 40px tall like the rest */
-.ths-trigger:not(.set-font):not(.set-size):not(.set-provider) { width: 200px; }
+.ths-trigger:not(.set-font):not(.set-size):not(.set-provider):not(.set-zoom) { width: 200px; }
+
+/* zoom: the size trigger with a glyph, percent values */
+.ths-trigger.set-zoom { width: 112px; font-variant-numeric: tabular-nums; }
+.menu.ths-menu.set-zoom-menu { width: 128px; }
+.set-zoom-menu .ths-list { padding-top: var(--space-2xs); font-variant-numeric: tabular-nums; }
+/* back to 100% beside the trigger: a 40px square in the row's field edge; off at 100% */
+.set-ctl .set-zoom-reset { width: 40px; height: 40px; border-radius: 10px; }
+.set-ctl .set-zoom-reset .ico { width: 16px; height: 16px; }
 
 /* DNS provider: glyph, name, where it answers from in mono */
 .ths-trigger.set-provider { width: 260px; }

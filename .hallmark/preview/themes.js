@@ -74,7 +74,7 @@
       "--color-rule": mix(B, F, 0.1), "--color-edge-soft": mix(B, F, 0.16), "--color-edge-aa": fit(mix(F, B, 0.5), B, 3),
       "--color-gutter": fit(blue, B, 3), "--color-guide": mix(B, F, 0.25),
       "--color-accent": accent, "--color-accent-ink": accentInk, "--color-accent-soft": mix(B, accent, 0.14),
-      "--color-link": txt(blue), "--color-focus": fit(blue, B, 3), "--color-bar": accent,
+      "--color-link": txt(blue), "--color-var": txt(dark ? "#6f9bff" : "#2e67e5"), "--color-focus": fit(blue, B, 3), "--color-bar": accent,
       "--color-ok": txt(green), "--color-redir": txt(cyan), "--color-error": txt(red), "--color-warn": txt(yellow),
       "--color-hit": alpha(yellow, dark ? 0.22 : 0.3), "--color-hit-cur": alpha(yellow, dark ? 0.5 : 0.6), "--color-hit-edge": fit(yellow, B, 3),
       "--color-overlay": dark ? "rgb(0 0 0 / 0.55)" : alpha(F, 0.32), "--color-shadow": dark ? "rgb(0 0 0 / 0.3)" : alpha(F, 0.08),

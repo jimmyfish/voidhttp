@@ -29,6 +29,40 @@ pub async fn run_script(code: String, input: serde_json::Value) -> Result<serde_
         .map_err(|e| format!("The script stopped unexpectedly: {e}"))?
 }
 
+/// Whether a script parses, without running it: its first syntax error (`message`, `line`), or null.
+/// The editor asks while the user types, so a mistake shows before Send.
+#[tauri::command]
+pub async fn check_script(code: String) -> Option<serde_json::Value> {
+    tauri::async_runtime::spawn_blocking(move || check(&code)).await.ok().flatten()
+}
+
+pub fn check(code: &str) -> Option<serde_json::Value> {
+    // a NUL in the text: QuickJS reads C strings, and nothing it could say would help
+    let src = std::ffi::CString::new(code).ok()?;
+    let rt = Runtime::new().ok()?;
+    rt.set_memory_limit(MEMORY_LIMIT);
+    rt.set_max_stack_size(STACK_LIMIT);
+    let ctx = Context::full(&rt).ok()?;
+    ctx.with(|ctx| {
+        // compiled as the run compiles it (global, sloppy mode, named "script"), but never run
+        let flags = (rquickjs::qjs::JS_EVAL_TYPE_GLOBAL | rquickjs::qjs::JS_EVAL_FLAG_COMPILE_ONLY) as i32;
+        // SAFETY: `src` is NUL-terminated and outlives the call; the returned value is owned and freed on drop
+        let compiled = unsafe {
+            let v = rquickjs::qjs::JS_Eval(ctx.as_raw().as_ptr(), src.as_ptr(), code.len() as _, c"script".as_ptr(), flags);
+            Value::from_raw(ctx.clone(), v)
+        };
+        if !compiled.is_exception() {
+            return None;
+        }
+        let err = ctx.catch();
+        let obj = err.as_object()?;
+        let message: String = obj.get("message").unwrap_or_default();
+        let stack: String = obj.get("stack").unwrap_or_default();
+        let line = stack.split("script:").nth(1).and_then(|s| s.split(|c: char| !c.is_ascii_digit()).next()?.parse::<u32>().ok());
+        Some(serde_json::json!({ "message": message, "line": line }))
+    })
+}
+
 fn opts(filename: &str) -> EvalOptions {
     let mut o = EvalOptions::default();
     // Postman scripts are sloppy-mode code: `x = 1` without a declaration must work
@@ -462,5 +496,19 @@ m.customer_id = pm.environment.get("customerId");
         );
         assert!(out["request"].is_null(), "{out}");
         assert_eq!(out["logs"][0]["text"], "cus_1");
+    }
+
+    #[test]
+    fn check_finds_syntax_errors_without_running() {
+        // runs nothing: a valid script that would throw or loop is fine
+        assert!(check("pm.test('a', () => {});\nthrow new Error('x');").is_none());
+        assert!(check("while (true) {}").is_none());
+        // sloppy mode, as the run: an undeclared assignment parses
+        assert!(check("x = 1").is_none());
+        let p = check("const a = 1;\n\nconst b = {\n  c: 1,,\n};").expect("a syntax error");
+        assert_eq!(p["line"], 4, "{p}");
+        assert!(p["message"].as_str().is_some_and(|m| !m.is_empty()), "{p}");
+        let p = check("pm.test('a', () => {\n  pm.expect(1).to.eql(1);\n").expect("unclosed");
+        assert!(p["line"].as_u64().is_some(), "{p}");
     }
 }

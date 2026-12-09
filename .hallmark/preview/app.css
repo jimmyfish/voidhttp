@@ -255,7 +255,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .url-field .url-input input::placeholder { color: var(--color-placeholder); }
 .url-field .url-input input::selection { color: transparent; background: color-mix(in srgb, var(--color-focus) 28%, transparent); }
 .tok-var, .tok-path { padding-block: 2px; border-radius: 3px; background: var(--tok-bg); }
-.tok-var { color: var(--color-link); --tok-bg: color-mix(in srgb, var(--color-link) 12%, transparent); }
+.tok-var { color: var(--color-var); --tok-bg: color-mix(in srgb, var(--color-var) 12%, transparent); }
 .tok-var i { font-style: normal; opacity: 0.55; }
 .tok-var.is-missing {
   color: var(--color-unresolved); --tok-bg: color-mix(in srgb, var(--color-unresolved) 14%, transparent);

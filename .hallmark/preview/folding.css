@@ -1,0 +1,35 @@
+/* Folding in the code views (response, request body). Proposed rules first, preview chrome after the marker. */
+
+/* proposed: a fold chevron in the gutter, in the 12px between the line number (right-aligned in 40px) and the text.
+   Hidden until the pointer is over the code, so the guides stay the only marks at rest; a folded line keeps its
+   chevron (pointing right) at all times, so a reader sees what is closed */
+.code .l.fold-head { position: relative; }
+.code .fold-tg {
+  position: absolute; left: 39px; top: 0; z-index: 1; display: grid; place-items: center; width: 13px; height: 1.65em;
+  padding: 0; border: none; background: none; color: var(--color-muted); cursor: pointer; opacity: 0;
+  transition: opacity var(--dur-short) var(--ease-out), color var(--dur-micro) var(--ease-out);
+}
+.code .fold-tg .ico { width: 11px; height: 11px; stroke-width: 2.25; transition: transform var(--dur-short) var(--ease-out); }
+.code:hover .fold-tg, .code .fold-tg:focus-visible, .code .l.is-folded .fold-tg { opacity: 1; }
+.code .fold-tg:hover { color: var(--color-ink); }
+.code .fold-tg:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -1px; border-radius: 3px; }
+.code .l.is-folded .fold-tg .ico { transform: rotate(-90deg); }
+/* the closed part: a quiet pill that says what is inside, then the closing bracket (and comma) on the same line.
+   Clicking the pill opens it, as the chevron does */
+.code .fold-pill {
+  display: inline-block; margin: 0 0.5ch; padding: 0 0.6ch; border: none; border-radius: 4px;
+  background: var(--color-paper-2); color: var(--color-muted); font: inherit; font-size: 0.92em; line-height: 1.45; vertical-align: 0.05em;
+  cursor: pointer;
+}
+.code .fold-pill:hover { background: var(--color-accent-soft); color: var(--color-link); }
+.code .l.fold-hidden { display: none; }
+
+/* ---- preview chrome only ---- */
+.fd-stage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-lg); padding: var(--space-lg); background: var(--color-canvas); flex: 1; overflow: auto; align-items: start; }
+.fd-col { display: grid; gap: var(--space-xs); min-width: 0; }
+.fd-col h2 { margin: 0; font: 600 var(--text-md) var(--font-ui); color: var(--color-ink); }
+.fd-col p { margin: 0; color: var(--color-muted); font-size: var(--text-sm); }
+.fd-col .editor, .fd-col > .code { background: var(--color-paper); }
+.fd-col .editor { min-height: 420px; }
+.fd-col .editor .code { padding-top: var(--space-xs); }
+.fd-col > .code { min-height: 420px; }

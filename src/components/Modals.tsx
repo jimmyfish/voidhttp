@@ -89,7 +89,8 @@ function Path({ lead, parts }: { lead: string; parts: string[] }) {
 /** Where a prompt's new item lands, drawn with the sidebar's own rows: the parent, the new row, what is already there. */
 function PlaceTree({ place, name, clash }: { place: PromptPlace; name: string; clash?: string }) {
   const folder = place.kind === "folder";
-  const indent = { "--indent": folder ? "16px" : "0px" } as React.CSSProperties;
+  // the sidebar's rule: a new folder's chevron under its parent's name, 24px a level
+  const indent = { "--indent": folder ? "24px" : "0px" } as React.CSSProperties;
   const shown = place.taken.slice(0, 4);
   if (clash && !shown.includes(clash)) shown.splice(Math.max(0, shown.length - 1), 1, clash);
   const more = place.taken.length - shown.length;

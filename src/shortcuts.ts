@@ -20,6 +20,7 @@ export const KEYS = {
   focusUrl: "⌘L",
   filter: "⌘F",
   comment: "⌘/",
+  selectNext: "⌘D",
   newTab: "⌘T",
   closeTab: "⌘W",
   reopenTab: "⇧⌘T",
@@ -77,6 +78,7 @@ export const SHORTCUT_GROUPS: { title: string; rows: ShortcutRow[] }[] = [
       { label: "Next change in a comparison", keys: [KEYS.nextChange] },
       { label: "Previous change in a comparison", keys: [KEYS.prevChange] },
       { label: "Toggle comment in the editor", keys: [KEYS.comment] },
+      { label: "Select a word, then add its next match", keys: [KEYS.selectNext] },
     ],
   },
   {
@@ -134,6 +136,9 @@ export function tabKey(i: number, n: number): string | undefined {
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 2;
 const ZOOM_STEP = 0.1;
+
+/** Every level ⌘+ / ⌘− can reach, 50% to 200%: the Settings zoom menu lists these. */
+export const ZOOM_LEVELS = Array.from({ length: Math.round((ZOOM_MAX - ZOOM_MIN) / ZOOM_STEP) + 1 }, (_, i) => Math.round((ZOOM_MIN + i * ZOOM_STEP) * 10) / 10);
 
 /** Applies a zoom factor to the webview; quietly does nothing outside Tauri. */
 export function applyZoom(z: number) {

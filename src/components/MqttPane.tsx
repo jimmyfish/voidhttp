@@ -118,7 +118,7 @@ export function MqttRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
           {section === "message" && <MessageEditor tab={tab} def={def} onChange={setDef} />}
           {section === "topics" && <TopicsEditor tab={tab} def={def} onChange={setDef} />}
           {section === "auth" && <AuthEditor tab={tab} def={def} onChange={setDef} />}
-          {section === "will" && <WillEditor def={def} onChange={setDef} />}
+          {section === "will" && <WillEditor doc={tab.id} def={def} onChange={setDef} />}
           {section === "settings" && <SettingsEditor def={def} onChange={setDef} />}
         </fieldset>
       </div>
@@ -206,6 +206,7 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; 
       ) : (
         <CodeArea
           value={body.raw}
+          doc={tab.id}
           json={json}
           label="Payload"
           vars={varLayers}

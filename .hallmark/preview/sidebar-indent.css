@@ -1,0 +1,9 @@
+/* preview chrome for sidebar-indent.html: four sidebars side by side at the app's default width; never ported into src/ */
+.si-stage { display: flex; gap: var(--space-lg); padding: var(--space-lg); overflow: auto; background: var(--color-canvas); flex: 1; align-items: flex-start; }
+.si-col { display: grid; gap: var(--space-2xs); width: 256px; flex-shrink: 0; }
+.si-col h2 { margin: 0; font: 600 var(--text-md, 14px) var(--font-ui); color: var(--color-ink); }
+.si-col p { margin: 0; min-height: 5.6em; color: var(--color-muted); font-size: var(--text-sm); }
+.si-side { border: 1px solid var(--color-rule); border-radius: 10px; background: var(--color-paper); padding: var(--space-2xs); }
+.si-tree { display: grid; gap: 1px; }
+
+

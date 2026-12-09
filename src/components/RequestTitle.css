@@ -4,6 +4,17 @@
 /* the way in: a quiet link right after the folder path */
 .req-title .desc-add { flex-shrink: 0; margin-left: var(--space-2xs); color: var(--color-muted); font-size: var(--text-sm); white-space: nowrap; }
 .req-title .desc-add:hover { color: var(--color-link); }
+/* its underline stays put: instead of the shared .link lift, the link color sweeps in from the left over the faint line
+   (and leaves to the right). Drawn as two background lines so the fill can grow; the faint one matches .link's 35% mix. */
+.req-title .desc-add {
+  text-decoration: none;
+  background:
+    linear-gradient(var(--color-link), var(--color-link)) right bottom / 0% 1.5px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--color-muted) 35%, transparent), color-mix(in srgb, var(--color-muted) 35%, transparent)) left bottom / 100% 1.5px no-repeat;
+  transition: color var(--dur-long) var(--ease-out), background-size var(--dur-long) var(--ease-out);
+}
+.req-title .desc-add:hover { background-position: left bottom, left bottom; background-size: 100% 1.5px, 100% 1.5px; }
+@media (prefers-reduced-motion: reduce) { .req-title .desc-add { transition: none; } }
 
 /* lined up with the title's name; the text is a button (click to edit), the fold controls sit after it */
 .desc-wrap { max-width: 760px; margin: calc(-1 * var(--space-2xs)) var(--space-md) var(--space-sm); }

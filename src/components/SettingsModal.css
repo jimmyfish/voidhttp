@@ -30,6 +30,13 @@
 .settings .ths-trigger.set-size { width: 72px; font-variant-numeric: tabular-nums; }
 .menu.ths-menu.set-size-menu { width: 112px; }
 .set-size-menu .ths-list { padding-top: var(--space-2xs); }
+/* zoom: the size trigger with a glyph, percent values */
+.settings .ths-trigger.set-zoom { width: 112px; font-variant-numeric: tabular-nums; }
+.menu.ths-menu.set-zoom-menu { width: 128px; }
+.set-zoom-menu .ths-list { padding-top: var(--space-2xs); font-variant-numeric: tabular-nums; }
+/* back to 100% beside the trigger: a 40px square in the row's field edge; off at 100% */
+.settings .set-ctl .set-zoom-reset { width: 40px; height: 40px; border-radius: 10px; }
+.settings .set-ctl .set-zoom-reset .ico { width: 16px; height: 16px; }
 .set-font-menu .ths-list .name { font-size: var(--text-md); }
 .set-sample { display: grid; gap: var(--space-2xs); padding: var(--space-sm) var(--space-md); background: var(--color-paper-3); border-radius: 0 0 9px 9px; }
 .set-sample-ui { color: var(--color-ink); }

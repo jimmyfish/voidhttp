@@ -5,7 +5,7 @@ import { CodeArea } from "./CodeArea";
 import { WandSparkles, ico } from "./Icon";
 import { NumField, QosSeg } from "./MqttFields";
 
-export function WillEditor({ def, onChange }: { def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
+export function WillEditor({ doc, def, onChange }: { doc: string; def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
   const w = def.will;
   const set = (patch: Partial<MqttWill>) => onChange({ will: { ...w, ...patch } });
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
@@ -90,6 +90,7 @@ export function WillEditor({ def, onChange }: { def: MqttDef; onChange: (patch: 
       <div className={off ? "mq-off" : undefined}>
         <CodeArea
           value={w.payload}
+          doc={doc}
           json={w.json}
           label="Will message"
           onChange={(payload) => set({ payload })}

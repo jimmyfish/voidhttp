@@ -17,7 +17,7 @@
 .url-edit ::selection { background: color-mix(in srgb, var(--color-focus) 28%, transparent); }
 /* the pill: 4px padding inside, 3px space to the text either side (owner pick, 2026-12-02) */
 .tok-var, .tok-path { padding: 2px 4px; margin-inline: 3px; border-radius: 4px; background: var(--tok-bg); }
-.tok-var { color: var(--color-link); --tok-bg: color-mix(in srgb, var(--color-link) 12%, transparent); }
+.tok-var { color: var(--color-var); --tok-bg: color-mix(in srgb, var(--color-var) 12%, transparent); }
 .tok-var i { font-style: normal; opacity: 0.55; }
 .tok-var.is-missing {
   color: var(--color-unresolved); --tok-bg: color-mix(in srgb, var(--color-unresolved) 14%, transparent);

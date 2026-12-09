@@ -225,6 +225,7 @@ function EmitEditor({ tab, def, onChange }: { tab: RequestTab; def: SioDef; onCh
       </div>
       <CodeArea
         value={body.raw}
+        doc={tab.id}
         json={json}
         label="Argument"
         vars={varLayers}

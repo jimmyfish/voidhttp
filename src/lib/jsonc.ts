@@ -237,3 +237,149 @@ export function toggleLineComments(value: string, selStart: number, selEnd: numb
     selEnd: shift(selEnd),
   };
 }
+
+/** A mistake in a JSONC text: what is wrong, and where (1-based line and column; `at` is the offset, `len` the bad token's). */
+export interface JsonProblem {
+  message: string;
+  line: number;
+  col: number;
+  at: number;
+  len: number;
+}
+
+/**
+ * The first mistake in a JSONC body, or null when it parses (empty counts as fine). Allowed as the send allows them:
+ * comments, trailing commas, and `{{variables}}` standing in for a value or a key. Positions are in `src` itself.
+ */
+export function jsoncProblem(src: string): JsonProblem | null {
+  let i = 0;
+  /** `len` unset: the word at `at`, or its one character; at the end of the text, the last character before it */
+  const fail = (message: string, at = i, len?: number): never => {
+    if (at >= src.length || src[at] === "\n") {
+      const back = src.slice(0, at).trimEnd().length;
+      if (back && at >= src.length) at = back - 1;
+    }
+    len ??= Math.max(1, /^[^\s{}[\],:"'/]+/.exec(src.slice(at))?.[0].length ?? 1);
+    const before = src.slice(0, at);
+    throw { message, line: before.split("\n").length, col: at - before.lastIndexOf("\n"), at, len } satisfies JsonProblem;
+  };
+  /** from `at` to the end of its line: an unclosed string or comment */
+  const toEol = (at: number) => Math.max(1, (src.indexOf("\n", at) + 1 || src.length + 1) - 1 - at);
+  /** what sits at `i`, for a message: the word or the one character */
+  const shown = () => {
+    const w = /^[^\s{}[\],:"'/]+/.exec(src.slice(i))?.[0];
+    return w ? (w.length > 24 ? `${w.slice(0, 24)}…` : w) : src[i];
+  };
+  const skip = () => {
+    for (;;) {
+      while (i < src.length && /\s/.test(src[i])) i++;
+      if (src.startsWith("//", i)) {
+        const end = src.indexOf("\n", i);
+        i = end === -1 ? src.length : end;
+      } else if (src.startsWith("/*", i)) {
+        const end = src.indexOf("*/", i + 2);
+        if (end === -1) fail("This comment is not closed: add */", i, toEol(i));
+        i = end + 2;
+      } else return;
+    }
+  };
+  /** an unquoted {{variable}}, if one starts here */
+  const variable = () => {
+    if (!src.startsWith("{{", i)) return false;
+    const end = src.indexOf("}}", i + 2);
+    if (end === -1 || src.slice(i + 2, end).includes("\n")) fail("This variable is not closed: add }}");
+    i = end + 2;
+    return true;
+  };
+  const string = () => {
+    const start = i++;
+    while (i < src.length && src[i] !== '"') {
+      const c = src[i];
+      if (c === "\n") fail("This string is not closed: add \"", start, toEol(start));
+      if (c === "\\") {
+        const e = src[i + 1];
+        if (e === "u") {
+          if (!/^[0-9a-fA-F]{4}$/.test(src.slice(i + 2, i + 6))) fail("\\u needs four hex digits");
+          i += 6;
+          continue;
+        }
+        if (!e || !'"\\/bfnrt'.includes(e)) fail(`\\${e ?? ""} is not an escape JSON knows`);
+        i += 2;
+        continue;
+      }
+      if (c < " ") fail("Control characters must be escaped in a string");
+      i++;
+    }
+    if (i >= src.length) fail("This string is not closed: add \"", start, toEol(start));
+    i++;
+  };
+  const value = (): void => {
+    skip();
+    const c = src[i];
+    if (c === undefined) fail("Expected a value here");
+    if (c === "{" && src[i + 1] === "{") return void variable();
+    if (c === "{") return object();
+    if (c === "[") return array();
+    if (c === '"') return string();
+    if (c === "'") fail("Strings need double quotes");
+    const num = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(src.slice(i))?.[0];
+    const word = /^[A-Za-z_$][\w$]*/.exec(src.slice(i))?.[0];
+    if (word === "true" || word === "false" || word === "null") return void (i += word.length);
+    if (num && !/[\w.]/.test(src[i + num.length] ?? "")) return void (i += num.length);
+    if (word) fail(`${shown()} is not a value: quote it if it is text`);
+    fail(c === "}" || c === "]" || c === "," || c === ":" ? `Expected a value before ${c}` : `${shown()} is not a value`);
+  };
+  /** after an item: a comma or the closer; a trailing comma before the closer is fine */
+  const next = (close: "}" | "]") => {
+    skip();
+    if (src[i] === ",") {
+      i++;
+      skip();
+      if (src[i] === close) return false;
+      return true;
+    }
+    if (src[i] === close) return false;
+    if (i >= src.length) fail(`Missing ${close} at the end`);
+    fail(`Missing , before ${shown()}`);
+  };
+  const object = () => {
+    i++;
+    skip();
+    if (src[i] === "}") return void i++;
+    for (;;) {
+      skip();
+      const c = src[i];
+      if (c === '"') string();
+      else if (c === "{" && src[i + 1] === "{") variable();
+      else if (c === "'") fail("Keys need double quotes");
+      else if (c === undefined) fail("Missing } at the end");
+      else if (/[A-Za-z_$\d]/.test(c)) fail(`Keys need double quotes: "${shown()}"`);
+      else fail(`Expected a key in double quotes, not ${shown()}`);
+      skip();
+      if (src[i] !== ":") fail(i >= src.length ? "Missing : and a value after the key" : `Missing : after the key, before ${shown()}`);
+      i++;
+      value();
+      if (!next("}")) return void i++;
+    }
+  };
+  const array = () => {
+    i++;
+    skip();
+    if (src[i] === "]") return void i++;
+    for (;;) {
+      value();
+      if (!next("]")) return void i++;
+    }
+  };
+  try {
+    skip();
+    if (i >= src.length) return null;
+    value();
+    skip();
+    if (i < src.length) fail(`Unexpected ${shown()} after the end of the JSON`);
+    return null;
+  } catch (e) {
+    if (e && typeof e === "object" && "line" in e) return e as JsonProblem;
+    throw e;
+  }
+}

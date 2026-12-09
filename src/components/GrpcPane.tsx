@@ -527,39 +527,38 @@ function MessageEditor({
   return (
     <>
       <div className="msg-head">
-        <span className="lbl">{streamsOut ? "Next message" : "Request"}</span>
-        {def.inputType && <span className="type">{def.inputType}</span>}
+        <span className="msg-title">
+          <span className="lbl">{streamsOut ? "Next message" : "Request"}</span>
+          {def.inputType && <span className="type">{def.inputType}</span>}
+        </span>
         <button type="button" className="btn btn--quiet push" title="Fill every field with a sample value" disabled={!canFill} onClick={onFill}>
           <Braces {...ico} />
           Fill example
         </button>
+        {/* in the header, not floating over the editor: there they covered the ends of long lines */}
+        <button type="button" className="icon-btn" title="Beautify" aria-label="Beautify" onClick={beautify}>
+          <WandSparkles {...ico} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          title={wrap ? "Don't wrap lines" : "Wrap lines"}
+          aria-label="Wrap lines"
+          aria-pressed={wrap}
+          onClick={() => setSettings({ wrapRequestBody: !wrap })}
+        >
+          <WrapText {...ico} />
+        </button>
       </div>
       <CodeArea
         value={body.raw}
+        doc={tab.id}
         json
         label={streamsOut ? "Next message" : "Request message"}
         vars={varLayers}
         onChange={(raw) => update(tab.id, { body: { ...body, mode: "json", raw } })}
         placeholder="{ }"
         wrap={wrap}
-        tools={
-          <>
-            <button
-              type="button"
-              className="icon-btn"
-              title={wrap ? "Don't wrap lines" : "Wrap lines"}
-              aria-label="Wrap lines"
-              aria-pressed={wrap}
-              onClick={() => setSettings({ wrapRequestBody: !wrap })}
-            >
-              <WrapText {...ico} />
-            </button>
-            <button type="button" className="btn btn--quiet" onClick={beautify}>
-              <WandSparkles {...ico} />
-              Beautify
-            </button>
-          </>
-        }
       />
       {streamsOut && (
         <div className="composer-bar">
