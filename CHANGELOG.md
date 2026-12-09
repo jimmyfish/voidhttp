@@ -2,12 +2,11 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.14] - 2026-12-09
 
 ### Added
 
 - **Variable autocomplete in the address bar.** Typing `{{` in the address bar opens the same list the body editor has: the variables the request can reach, each with where its value comes from, then the dynamic `$` names. It works in every protocol's address field: the URL (HTTP, GraphQL, gRPC, WebSocket, Socket.IO), the MQTT and Kafka brokers and the Pub/Sub project ID. Typing more narrows the list, ↑ / ↓ move, Enter or Tab puts in `name}}`, Esc closes only the list, and ⌃Space asks for it anywhere. The list sits under the field at the name's start, or above it when there is more room there. The address bar and the code editors now draw the list from one shared component.
-
 - **Support us.** About has a few words on it: voidHTTP is free, no tip jar. If it's been good to you, give to a charity near you in voidHTTP's name or the open-source community's.
 - **Code folding.** Objects and arrays fold in the response body, in opened stream messages (WebSocket, Socket.IO, MQTT, Kafka, Pub/Sub, gRPC) and in the JSON, script and GraphQL editors. A chevron shows in the gutter beside each line that opens a block while the pointer is over the code. A closed block shows its contents as one label on its first line: `3 keys` or `1 item` in JSON, `12 lines` elsewhere. Click the chevron or the label to open it again. A new response opens every block. A new search keeps closed blocks closed, and the current match opens the blocks around it. In an editor you can type around a closed block, and copy and cut take its real contents, not the label. An edit that cuts into the label opens the block instead.
 - **Syntax check while you type.** The JSON body and the script editors flag the first mistake before you send. JSON allows comments, trailing commas and `{{variables}}`, the same as sending does. Scripts are compiled in the sandbox but not run. After you pause typing, a strip along the editor's foot gives the line and what is wrong, and a wavy red line marks the spot. Click the strip to put the caret there, which opens any closed block around it. A fixed JSON mistake clears at once.
@@ -266,6 +265,7 @@ First tagged release.
 - Import from voidHTTP, Postman v2.x, OpenAPI 3 / Swagger 2, HAR, and cURL / grpcurl commands. Export to voidHTTP, Postman v2.1 and HAR.
 - Light and dark themes with colour schemes, system fonts, and compact mode.
 
+[0.1.14]: https://github.com/jimmyfish/voidhttp/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/jimmyfish/voidhttp/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/jimmyfish/voidhttp/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/jimmyfish/voidhttp/compare/v0.1.10...v0.1.11
