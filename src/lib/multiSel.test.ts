@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { deleteEdit, editAll, matchesOf, mergeSels, nextMatch, wordAt, type Sel, type SelEdit } from "./multiSel";
+import { deleteEdit, editAll, matchesOf, mergeSels, nextMatch, wordAt, wordDeleteEdit, wordEdge, type Sel, type SelEdit } from "./multiSel";
 
 const type = (key: string) => (_t: string, from: number, to: number): SelEdit => ({ from, to, text: key, caret: from + key.length });
 const backspace = (t: string, from: number, to: number) => deleteEdit(t, from, to, true);
@@ -127,5 +127,43 @@ describe("matchesOf", () => {
       [4, 7],
       [15, 18],
     ]);
+  });
+});
+
+describe("wordEdge", () => {
+  const t = '"sarigandum.looking.have"';
+  test("⌥⌫ stops at a dot", () => {
+    expect(wordEdge(t, 24, true)).toBe(20);
+    expect(wordEdge(t, 20, true)).toBe(19);
+    expect(wordEdge(t, 19, true)).toBe(12);
+  });
+  test("⌥⌦ stops at a dot", () => {
+    expect(wordEdge(t, 1, false)).toBe(11);
+    expect(wordEdge(t, 11, false)).toBe(12);
+  });
+  test("a run of marks goes together, after the blanks next to the caret", () => {
+    expect(wordEdge('a: "x"},  ', 10, true)).toBe(5);
+    expect(wordEdge("foo   bar", 6, true)).toBe(0);
+  });
+  test("a line break goes alone", () => {
+    expect(wordEdge("ab\ncd", 3, true)).toBe(2);
+    expect(wordEdge("cd  \n  ", 7, true)).toBe(5);
+    expect(wordEdge("ab\ncd", 2, false)).toBe(3);
+  });
+  test("the text's ends", () => {
+    expect(wordEdge("abc", 0, true)).toBe(0);
+    expect(wordEdge("abc", 3, false)).toBe(3);
+  });
+});
+
+describe("wordDeleteEdit", () => {
+  test("deletes back to the dot", () => {
+    expect(wordDeleteEdit("a.have", 6, 6, true)).toEqual({ from: 2, to: 6, text: "", caret: 2 });
+  });
+  test("a selection goes whole", () => {
+    expect(wordDeleteEdit("a.have", 1, 4, true)).toEqual({ from: 1, to: 4, text: "", caret: 1 });
+  });
+  test("nothing at the start", () => {
+    expect(wordDeleteEdit("abc", 0, 0, true)).toBeNull();
   });
 });

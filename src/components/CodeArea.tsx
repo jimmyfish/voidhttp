@@ -7,7 +7,7 @@ import { jsoncProblem, toggleLineComments } from "../lib/jsonc";
 import { checkScript } from "../lib/script";
 import { completionsAt, type CompleteContext, type Completion, type CompletionItem } from "../lib/pmComplete";
 import { varCompletionsAt } from "../lib/varComplete";
-import { deleteEdit, editAll, matchesOf, mergeSels, nextMatch, wordAt, type Sel, type SelEdit } from "../lib/multiSel";
+import { deleteEdit, editAll, matchesOf, mergeSels, nextMatch, wordAt, wordDeleteEdit, wordEdge, type Sel, type SelEdit } from "../lib/multiSel";
 import { isSecretKey } from "../lib/mask";
 import { DYNAMIC, GLOBALS_ID, buildScope, resolve, sourceOf, type VarLayer } from "../lib/vars";
 import { useStore } from "../store";
@@ -852,6 +852,7 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
       return true;
     }
     const plain = !mod && !e.altKey;
+    const wordDel = !mod && e.altKey && (e.key === "Backspace" || e.key === "Delete");
     if (plain && !e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault();
       const right = e.key === "ArrowRight";
@@ -864,7 +865,9 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
       return true;
     }
     const fn: ((t: string, a: number, b: number) => SelEdit | null) | null =
-      plain && e.key === "Enter" && !e.shiftKey
+      wordDel
+        ? (t, a, b) => wordDeleteEdit(t, a, b, e.key === "Backspace")
+        : plain && e.key === "Enter" && !e.shiftKey
         ? (t, a, b) => newlineEdit(t, a, b, lang)
         : plain && e.key === "Backspace"
           ? (t, a, b) => unpairEdit(t, a, b, lang) ?? deleteEdit(t, a, b, true)
@@ -937,6 +940,43 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
         if (pop) setPop(null);
         return;
       }
+    }
+    // ⌥⌫ and ⌥⌦ stop at dots and other marks: WebKit's own take `a.b.c` as one word
+    if (!e.metaKey && !e.ctrlKey && e.altKey && (e.key === "Backspace" || e.key === "Delete")) {
+      const el = e.currentTarget;
+      if (el.selectionStart !== el.selectionEnd) return;
+      e.preventDefault();
+      const edit = wordDeleteEdit(el.value, el.selectionStart, el.selectionEnd, e.key === "Backspace");
+      if (!edit) return;
+      el.setSelectionRange(edit.from, edit.to);
+      // delete keeps the change on the native undo stack (⌘Z)
+      if (!document.execCommand("delete")) {
+        commit(el.value.slice(0, edit.from) + el.value.slice(edit.to));
+        requestAnimationFrame(() => el.setSelectionRange(edit.caret, edit.caret));
+      }
+      if (pop) setPop(null);
+      return;
+    }
+    // ⌥← and ⌥→ (⇧ to select) stop at the same places
+    if (!e.metaKey && !e.ctrlKey && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      const el = e.currentTarget;
+      const back = e.key === "ArrowLeft";
+      const s = el.selectionStart;
+      const t = el.selectionEnd;
+      const backward = el.selectionDirection === "backward";
+      if (!e.shiftKey) {
+        const at = wordEdge(el.value, s === t ? s : back ? s : t, back);
+        el.setSelectionRange(at, at);
+      } else {
+        // the end that moves is the one away from the anchor
+        const anchor = backward ? t : s;
+        const head = wordEdge(el.value, backward ? s : t, back);
+        el.setSelectionRange(Math.min(anchor, head), Math.max(anchor, head), head < anchor ? "backward" : "forward");
+      }
+      if (pop) setPop(null);
+      placeRef.current();
+      return;
     }
     if (plainKey && e.key.length === 1) {
       const el = e.currentTarget;
@@ -1029,9 +1069,18 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
             }}
             onFocus={() => placeRef.current()}
             onInput={() => tip && setTip(null)}
-            onMouseDown={() => {
+            onMouseDown={(e) => {
               setPop(null);
               multi.current = null;
+              // a double-click takes the word between dots and other marks: WebKit's own takes `a.b.c` whole.
+              // The first click already put the caret where this one is.
+              if (e.detail !== 2 || e.button !== 0 || e.shiftKey) return;
+              const el = e.currentTarget;
+              const w = el.selectionStart === el.selectionEnd ? wordAt(el.value, el.selectionStart) : null;
+              if (!w) return;
+              e.preventDefault();
+              el.setSelectionRange(w[0], w[1]);
+              placeRef.current();
             }}
             {...(completing && {
               role: "combobox",

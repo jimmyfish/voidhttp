@@ -115,6 +115,31 @@ export function mergeSels(sels: Sel[], keep: number): { sels: Sel[]; keep: numbe
   return { sels: out.map((o) => o.s), keep: Math.max(0, out.findIndex((o) => o.has)) };
 }
 
+/**
+ * Where ⌥⌫ (`back`) or ⌥⌦ from `at` stops: past the spaces and tabs next to it, then past one run of word characters or
+ * one run of other marks, so `a.b.c` goes a piece at a time (WebKit takes it as one word). A line break alone goes alone.
+ */
+export function wordEdge(text: string, at: number, back: boolean): number {
+  const step = back ? -1 : 1;
+  const ch = (i: number) => (back ? text[i - 1] : text[i]);
+  const inside = (i: number) => (back ? i > 0 : i < text.length);
+  let i = at;
+  while (inside(i) && (ch(i) === " " || ch(i) === "\t")) i += step;
+  if (!inside(i)) return i;
+  if (ch(i) === "\n") return i === at ? i + step : i;
+  const word = isWord(ch(i));
+  while (inside(i) && ch(i) !== "\n" && !/\s/.test(ch(i)!) && isWord(ch(i)) === word) i += step;
+  return i;
+}
+
+/** ⌥⌫ (`back`) or ⌥⌦ at one selection: the selection itself, else up to the word edge (wordEdge). */
+export function wordDeleteEdit(text: string, from: number, to: number, back: boolean): SelEdit | null {
+  if (from < to) return { from, to, text: "", caret: from };
+  const edge = wordEdge(text, from, back);
+  if (edge === from) return null;
+  return back ? { from: edge, to: from, text: "", caret: edge } : { from, to: edge, text: "", caret: from };
+}
+
 /** Backspace (`back`) or Delete at one selection: the selection itself, else the character before or after the caret. */
 export function deleteEdit(text: string, from: number, to: number, back: boolean): SelEdit | null {
   if (from < to) return { from, to, text: "", caret: from };
