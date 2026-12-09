@@ -1,4 +1,5 @@
 import "./TabsBar.css";
+import { keysIn } from "../lib/platform";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import { methodLabel } from "../lib/model";
@@ -226,7 +227,7 @@ export function TabsBar() {
       <button
         type="button"
         className="icon-btn side-toggle"
-        title={`${sidebarHidden ? "Show" : "Hide"} sidebar (⌘\\)`}
+        title={keysIn(`${sidebarHidden ? "Show" : "Hide"} sidebar (⌘\\)`)}
         aria-label={sidebarHidden ? "Show sidebar" : "Hide sidebar"}
         onClick={() => s.setSettings({ sidebarHidden: !sidebarHidden })}
       >
@@ -247,7 +248,7 @@ export function TabsBar() {
           </div>
         )}
         {rest.map(renderTab)}
-        <button type="button" className="icon-btn tab-add" title="New tab (⌘T)" aria-label="New tab" onClick={() => s.newTab()}>
+        <button type="button" className="icon-btn tab-add" title={keysIn("New tab (⌘T)")} aria-label="New tab" onClick={() => s.newTab()}>
           <Plus {...ico} />
         </button>
       </div>

@@ -147,8 +147,8 @@ fn gcloud_ini_project_is_read_from_core_only() {
 
 #[test]
 fn tilde_expands_to_home() {
-    let home = std::env::var("HOME").unwrap();
-    assert_eq!(crate::util::expand("~/keys/k.json"), std::path::PathBuf::from(format!("{home}/keys/k.json")));
+    let home = crate::util::home().expect("a home folder");
+    assert_eq!(crate::util::expand("~/keys/k.json"), home.join("keys/k.json"));
     assert_eq!(crate::util::expand("/abs/k.json"), std::path::PathBuf::from("/abs/k.json"));
 }
 

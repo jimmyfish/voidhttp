@@ -1,6 +1,7 @@
 import "./App.css";
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useStore } from "./store";
 import { Sidebar, type SideView } from "./components/Sidebar";
 import { TabsBar } from "./components/TabsBar";
@@ -21,6 +22,7 @@ import { useNetwork } from "./lib/net";
 import { useCerts } from "./lib/certs";
 import { MONO_FALLBACK, UI_FALLBACK, stack } from "./lib/fonts";
 import { act, applyZoom, onGlobalKey } from "./shortcuts";
+import { isMac, keyLabel } from "./lib/platform";
 
 export const SIDEBAR_DEFAULT = 296;
 const SIDEBAR_MIN = 220;
@@ -79,7 +81,15 @@ function useTypeTokens() {
   }, [s.compact]);
 }
 
-/** Title strip: Home and the open projects, beside the native macOS traffic lights. Drag it to move the window. */
+/** Close tab (⌘W from the native menu on macOS, Ctrl+W on Windows/Linux): close the open
+ * dialog first, otherwise the active request tab (a pinned one stays). */
+function closeTabOrModal() {
+  const s = useStore.getState();
+  if (s.modal) s.openModal(null);
+  else if (s.view === "project") act.closeTab();
+}
+
+/** Title strip: Home and the open projects, beside the native traffic lights on macOS. Drag it to move the window. */
 function AppStrip() {
   const projects = useStore((s) => s.projects);
   const openIds = useStore((s) => s.openProjectIds);
@@ -120,7 +130,7 @@ function AppStrip() {
         <button
           type="button"
           className="icon-btn strip-settings"
-          title="Settings (⌘,)"
+          title={`Settings (${keyLabel("⌘,")})`}
           aria-label="Settings"
           aria-expanded={settingsOpen}
           onClick={() => st.openModal({ kind: "settings" })}
@@ -200,17 +210,25 @@ export default function App() {
     };
   }, []);
 
-  // ⌘W comes from the native menu (it never reaches keydown): close the open
-  // dialog first, otherwise the active request tab (a pinned one stays)
+  // ⌘W comes from the native menu on macOS (it never reaches keydown), Ctrl+W from keydown below
   useEffect(() => {
-    const unlisten = listen("menu:close-tab", () => {
-      const s = useStore.getState();
-      if (s.modal) s.openModal(null);
-      else if (s.view === "project") act.closeTab();
-    });
+    const unlisten = listen("menu:close-tab", closeTabOrModal);
     return () => {
       unlisten.then((off) => off());
     };
+  }, []);
+
+  // no app menu on Windows/Linux: Ctrl+W and Ctrl+Shift+W do what the macOS menu's Close Tab and Close Window do
+  useEffect(() => {
+    if (isMac) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.altKey || e.metaKey || e.key.toLowerCase() !== "w") return;
+      e.preventDefault();
+      if (e.shiftKey) void getCurrentWindow().close();
+      else closeTabOrModal();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   const startDrag = (e: React.MouseEvent) => {

@@ -12,6 +12,10 @@ import { UpdatesPane } from "./UpdatesPane";
 import { MONO_FALLBACK, UI_FALLBACK, stack, systemFonts } from "../lib/fonts";
 import { DEFAULT_SCHEME } from "../lib/themes";
 import { ZOOM_LEVELS } from "../shortcuts";
+import { COPY, isMac } from "../lib/platform";
+
+/** Whose light or dark mode Auto follows: "your Mac" on macOS, "your system" elsewhere. */
+const SYSTEM = isMac ? "your Mac" : "your system";
 
 /** Fallback suggestions when the system font list is unavailable (browser dev build). */
 const UI_FONTS = ["Inter", "SF Pro Text", "Helvetica Neue", "Avenir Next", "IBM Plex Sans", "Roboto", "Georgia"];
@@ -101,7 +105,7 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
                     <span className="set-label" id="set-theme">
                       Theme
                     </span>
-                    <span className="desc">Auto follows your Mac's appearance</span>
+                    <span className="desc">Auto follows {SYSTEM}'s appearance</span>
                   </div>
                   <div className="set-ctl">
                     <div className="seg seg--lg" role="group" aria-labelledby="set-theme">
@@ -115,8 +119,8 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
                 </div>
                 {theme === "auto" ? (
                   <>
-                    <SchemeRow id="set-scheme-light" label="Light theme" desc="Used while your Mac is light" tone="light" value={settings.lightScheme ?? DEFAULT_SCHEME.light} onChange={(lightScheme) => setSettings({ lightScheme })} />
-                    <SchemeRow id="set-scheme-dark" label="Dark theme" desc="Used while your Mac is dark" tone="dark" value={settings.darkScheme ?? DEFAULT_SCHEME.dark} onChange={(darkScheme) => setSettings({ darkScheme })} />
+                    <SchemeRow id="set-scheme-light" label="Light theme" desc={`Used while ${SYSTEM} is light`} tone="light" value={settings.lightScheme ?? DEFAULT_SCHEME.light} onChange={(lightScheme) => setSettings({ lightScheme })} />
+                    <SchemeRow id="set-scheme-dark" label="Dark theme" desc={`Used while ${SYSTEM} is dark`} tone="dark" value={settings.darkScheme ?? DEFAULT_SCHEME.dark} onChange={(darkScheme) => setSettings({ darkScheme })} />
                   </>
                 ) : (
                   <SchemeRow
@@ -309,7 +313,7 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
                 <div className="set-item">
                   <div className="set-text">
                     <label htmlFor="set-keep">Keep responses in history</label>
-                    <span className="desc">Status, headers and body of each send, stored on this Mac as received</span>
+                    <span className="desc">Status, headers and body of each send, stored on {COPY.here} as received</span>
                   </div>
                   <div className="set-ctl">
                     <input

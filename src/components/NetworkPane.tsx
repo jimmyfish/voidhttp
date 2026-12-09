@@ -3,8 +3,12 @@ import { useState } from "react";
 import { SetPicker } from "./SetPicker";
 import { useStore } from "../store";
 import type { NetSettings } from "../types";
+import { COPY } from "../lib/platform";
 import { CircleCheck, Globe, Link, Server, TriangleAlert, ico } from "./Icon";
 import { DNS_PROVIDERS, checkHost, netSettings, useNetProblems, type NetCheck } from "../lib/net";
+
+/** "your Mac" on macOS, "your PC" on Windows, "your computer" on Linux. */
+const YOURS = COPY.here.replace(/^this /, "your ");
 
 /** Settings > Network: secure DNS, a proxy (Cloudflare WARP in proxy mode) and a connection check.
  * Applies to HTTP, WebSocket and gRPC alike; see src/lib/net.ts and src-tauri/src/net.rs. */
@@ -98,7 +102,7 @@ export function NetworkPane() {
             <div className="set-item set-item--sub">
               <div className="set-text">
                 <label htmlFor="set-dns-fallback">Fall back to system DNS</label>
-                <span className="desc">When secure DNS has no answer, ask your Mac's DNS. Keeps intranet hosts on your VPN working.</span>
+                <span className="desc">When secure DNS has no answer, ask {YOURS}'s DNS. Keeps intranet hosts on your VPN working.</span>
               </div>
               <div className="set-ctl">
                 <input id="set-dns-fallback" className="switch" type="checkbox" role="switch" checked={n.fallback} onChange={(e) => set({ fallback: e.target.checked })} />
@@ -107,7 +111,7 @@ export function NetworkPane() {
             <div className="set-item set-item--sub">
               <div className="set-text">
                 <label htmlFor="set-dns-system">Always use system DNS for</label>
-                <span className="desc">Intranet domains, comma separated. Lookups for them never leave your Mac.</span>
+                <span className="desc">Intranet domains, comma separated. Lookups for them never leave {YOURS}.</span>
               </div>
               <div className="set-ctl">
                 <span className="set-fld">

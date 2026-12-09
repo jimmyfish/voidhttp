@@ -131,14 +131,17 @@ fn target_from_url(url: &str) -> Option<String> {
     (!email.is_empty()).then(|| email.to_string())
 }
 
-// ---------- files on this Mac ----------
+// ---------- local files ----------
 
-/// gcloud's own folder: $CLOUDSDK_CONFIG, else ~/.config/gcloud
+/// gcloud's own folder: $CLOUDSDK_CONFIG, else %APPDATA%\gcloud on Windows and ~/.config/gcloud elsewhere
 fn gcloud_dir() -> Option<PathBuf> {
-    match std::env::var_os("CLOUDSDK_CONFIG").filter(|v| !v.is_empty()) {
-        Some(d) => Some(PathBuf::from(d)),
-        None => home().map(|h| h.join(".config").join("gcloud")),
+    if let Some(d) = std::env::var_os("CLOUDSDK_CONFIG").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(d));
     }
+    if cfg!(windows) {
+        return std::env::var_os("APPDATA").filter(|v| !v.is_empty()).map(|d| PathBuf::from(d).join("gcloud"));
+    }
+    home().map(|h| h.join(".config").join("gcloud"))
 }
 
 /// The ADC file: the path given, $GOOGLE_APPLICATION_CREDENTIALS, or the one gcloud writes.

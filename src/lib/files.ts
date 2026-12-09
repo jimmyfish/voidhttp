@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { Source } from "./formats/common";
+import { tildeHome } from "./platform";
 
 export const IMPORT_EXTENSIONS = ["json", "yaml", "yml", "har"];
 
@@ -18,9 +19,6 @@ const isDir = (path: string) => invoke<boolean>("path_is_dir", { path });
 
 export const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
-/** A path with the home folder shortened to `~`, as the review shows a folder. */
-const tilde = (path: string) => path.replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, "~");
-
 /** Reads a file into an import source, keeping its path so `$ref` files beside it can be found. A folder is read as a Bruno collection. */
 export async function sourceFromPath(path: string): Promise<Source> {
   if (await isDir(path)) return sourceFromFolder(path);
@@ -29,7 +27,7 @@ export async function sourceFromPath(path: string): Promise<Source> {
 
 /** A Bruno collection folder as an import source. */
 export async function sourceFromFolder(path: string): Promise<Source> {
-  return { name: tilde(path.replace(/[\\/]+$/, "")), path, text: "", files: await readBrunoFolder(path) };
+  return { name: tildeHome(path.replace(/[\\/]+$/, "")), path, text: "", files: await readBrunoFolder(path) };
 }
 
 /** The native open dialog for one import file; null when cancelled. */

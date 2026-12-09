@@ -1,4 +1,5 @@
 import "./KafkaPane.css";
+import { keyLabel } from "../lib/platform";
 import { RequestTitle } from "./RequestTitle";
 import { useEffect, useState } from "react";
 import { useDismiss } from "./useDismiss";
@@ -233,7 +234,7 @@ function RecordEditor({ tab, def, onChange }: { tab: RequestTab; def: KafkaDef; 
         </button>
         {ready ? (
           <span className="hint-text push">
-            <kbd>⌘</kbd> <kbd>Enter</kbd> produces to <code>{w!.kafka!.topic}</code>
+            <kbd>{keyLabel("⌘")}</kbd> <kbd>Enter</kbd> produces to <code>{w!.kafka!.topic}</code>
           </span>
         ) : connecting ? (
           <span className="hint-text push">Connecting to the cluster…</span>

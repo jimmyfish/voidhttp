@@ -4,7 +4,7 @@ Thanks for wanting to help. Bug reports, ideas and pull requests are all welcome
 
 ## Before you start
 
-- **Bugs:** open an issue with the voidHTTP version (Settings > Updates), your macOS version, what you did, what you expected, and what happened. If you can, attach a minimal request or a small export (`.voidhttp.json`) that shows the problem. Remove tokens and personal data first.
+- **Bugs:** open an issue with the voidHTTP version (Settings > Updates), your OS and its version, what you did, what you expected, and what happened. If you can, attach a minimal request or a small export (`.voidhttp.json`) that shows the problem. Remove tokens and personal data first.
 - **Features:** open an issue before writing a large change, so we can agree on the scope and the UI first. Small fixes can go straight to a pull request.
 - **Security issues:** do not open a public issue. See [SECURITY.md](SECURITY.md).
 
@@ -16,11 +16,11 @@ Changes should keep voidHTTP what it is:
 - **Small.** Use the OS webview. Think twice before adding a dependency, on either side.
 - **Requests run in Rust.** Networking (HTTP, gRPC, WebSocket, Socket.IO, Kafka, MQTT, Pub/Sub, DNS, proxy, TLS) lives in `src-tauri/src/`. The webview prepares requests and shows results.
 - **Imported data is untrusted.** Anything that comes from a file, URL or paste (Postman, OpenAPI, HAR, cURL) must not be able to read local files, choose what gets uploaded, or slip secrets into an export. See "Imports are treated as sketchy by default" in the README.
-- **Secrets stay out of plain JSON.** Passphrases go to the macOS Keychain; exports blank secret values by default; saved examples mask tokens and personal data.
+- **Secrets stay out of plain JSON.** Passphrases go to the OS secret store (macOS Keychain, Windows Credential Manager, Secret Service on Linux); exports blank secret values by default; saved examples mask tokens and personal data.
 
 ## Setup
 
-Prerequisites: [Rust](https://rustup.rs), [Bun](https://bun.sh), and the [Tauri v2 system dependencies](https://v2.tauri.app/start/prerequisites/). On macOS, the Xcode Command Line Tools are enough.
+Prerequisites: [Rust](https://rustup.rs), [Bun](https://bun.sh), and the [Tauri v2 system dependencies](https://v2.tauri.app/start/prerequisites/). On macOS, the Xcode Command Line Tools are enough. On Linux, the WebKitGTK packages in `.github/workflows/ci.yml`.
 
 ```sh
 git clone https://github.com/jimmyfish/voidhttp.git

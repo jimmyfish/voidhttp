@@ -9,6 +9,7 @@ import type { Assertion, Auth, Environment, Inherited, KV, MultipartField, Reque
 import { kv, newRequest, paramsFromUrl, pathVarsFromUrl, uid } from "../model";
 import { blankOAuth2 } from "../auth";
 import { plural } from "../text";
+import { basename } from "../platform";
 import { arr, dropFilePaths, descriptionOf, grantOf, ImportTally, requestsOf, SAME_GRANTS, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
 import { collectionLevel, hoistVars, reqVarLines, rewriter, scriptsOf, scriptTag } from "./build";
 import { parseBru } from "./bruLang";
@@ -23,7 +24,7 @@ const stem = (path: string) => (path.split("/").pop() ?? path).replace(/\.bru$/i
 /** A collection folder, as the files `read_bruno_folder` returns (paths inside it, `/` between parts). */
 export function importBrunoFolder(name: string, files: { path: string; text: string }[]): ImportPlan {
   const text = new Map(files.map((f) => [f.path, f.text]));
-  let title = name.split("/").pop() || "Bruno collection";
+  let title = basename(name) || "Bruno collection";
   try {
     const bj = JSON.parse(text.get("bruno.json") ?? "{}");
     if (typeof bj.name === "string" && bj.name) title = bj.name;

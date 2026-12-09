@@ -1,4 +1,5 @@
 import "./SioPane.css";
+import { keyLabel } from "../lib/platform";
 import { RequestTitle } from "./RequestTitle";
 import { useMemo, useState } from "react";
 import { useScope, useStore } from "../store";
@@ -276,7 +277,7 @@ function EmitEditor({ tab, def, onChange }: { tab: RequestTab; def: SioDef; onCh
         )}
         {joined ? (
           <span className="hint-text push">
-            <kbd>⌘</kbd> <kbd>Enter</kbd> emits
+            <kbd>{keyLabel("⌘")}</kbd> <kbd>Enter</kbd> emits
           </span>
         ) : joining ? (
           <span className="hint-text push">Joining the namespace…</span>

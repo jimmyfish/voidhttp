@@ -5,6 +5,7 @@ import { varCompletionsAt } from "../lib/varComplete";
 import type { VarLayer } from "../lib/vars";
 import { CompleteMenu, EDGE, GAP, LIST_MAX, type Popup } from "./CompleteMenu";
 import { Pencil, ico } from "./Icon";
+import { isMod } from "../lib/platform";
 
 /** What the address bar knows about one {{variable}}. */
 export type VarInfo =
@@ -377,10 +378,9 @@ export function UrlInput({ value, onChange, lookup, pathLookup, vars, onPaste, p
       if (!e.nativeEvent.isComposing) line.current!.closest("form")?.requestSubmit();
       return;
     }
-    const mod = e.metaKey || e.ctrlKey;
-    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !mod && !e.altKey && !e.nativeEvent.isComposing) return arrow(e);
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) return arrow(e);
     const k = e.key.toLowerCase();
-    if (readOnly || !mod || e.altKey) return;
+    if (readOnly || !isMod(e) || e.altKey) return;
     if (k === "z" || k === "y") {
       e.preventDefault();
       travel(k === "z" && !e.shiftKey ? "past" : "future");

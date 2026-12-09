@@ -1,4 +1,5 @@
 import "./ResponseDiff.css";
+import { keyLabel } from "../lib/platform";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CompareRef, GrpcResult, RequestTab } from "../types";
 import { subscribing, useStore } from "../store";
@@ -371,10 +372,10 @@ export function CompareView({
                   Change {cur + 1} of {changes}
                 </span>
                 <span className="cmp-step">
-                  <button type="button" className="icon-btn" title={`Previous change  ${KEYS.prevChange}`} aria-label="Previous change" onClick={() => step(-1)}>
+                  <button type="button" className="icon-btn" title={`Previous change  ${keyLabel(KEYS.prevChange)}`} aria-label="Previous change" onClick={() => step(-1)}>
                     <ChevronUp {...ico} />
                   </button>
-                  <button type="button" className="icon-btn" title={`Next change  ${KEYS.nextChange}`} aria-label="Next change" onClick={() => step(1)}>
+                  <button type="button" className="icon-btn" title={`Next change  ${keyLabel(KEYS.nextChange)}`} aria-label="Next change" onClick={() => step(1)}>
                     <ChevronDown {...ico} />
                   </button>
                 </span>

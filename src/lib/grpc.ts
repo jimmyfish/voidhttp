@@ -7,6 +7,7 @@ import { stripJsonComments } from "./jsonc";
 import { shellWords } from "./curl";
 import { shellQuote as q } from "./shell";
 import { kv } from "./model";
+import { basename, dirname } from "./platform";
 
 export const isGrpc = (r: { method: string }) => r.method === "GRPC";
 
@@ -161,9 +162,9 @@ export function toGrpcurl(call: PreparedCall): string {
     const names = call.schema.files.map((f) => {
       const under = imports.find((p) => f.startsWith(p.replace(/\/?$/, "/")));
       if (under) return f.slice(under.replace(/\/?$/, "/").length);
-      const dir = f.slice(0, f.lastIndexOf("/")) || "/";
+      const dir = dirname(f) || "/";
       if (!imports.includes(dir)) imports.push(dir);
-      return f.slice(f.lastIndexOf("/") + 1);
+      return basename(f);
     });
     for (const p of imports) parts.push("-import-path", q(p));
     for (const n of names) parts.push("-proto", q(n));

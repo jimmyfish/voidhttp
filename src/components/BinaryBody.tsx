@@ -6,7 +6,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { BinaryFile } from "../types";
 import { useStore } from "../store";
 import { addDropTarget } from "../lib/dropTarget";
-import { baseName } from "../lib/files";
+import { COPY, basename, dirname, tildeHome } from "../lib/platform";
 import { formatBytes } from "../lib/model";
 import { ago } from "../lib/time";
 import { FileUp, FileX, X, ico } from "./Icon";
@@ -39,13 +39,10 @@ const TYPES: [string, string][] = [
 ];
 
 const extOf = (path: string) => {
-  const name = baseName(path);
+  const name = basename(path);
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
 };
-const dirOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")));
-/** The home folder as ~, as Finder and the terminal show it. */
-const tilde = (path: string) => path.replace(/^\/Users\/[^/]+(?=\/|$)/, "~");
 
 /**
  * A binary body: one file on this Mac, sent byte for byte. Choose it, or drop it on the body (src/lib/dropTarget.ts).
@@ -96,7 +93,7 @@ export function BinaryBody({
 
   const use = async (p: string) => {
     const i = await fileInfo(p).catch(() => null);
-    if (!i?.exists) return notify(`${baseName(p)} can't be sent as the body: choose a file, not a folder`);
+    if (!i?.exists) return notify(`${basename(p)} can't be sent as the body: choose a file, not a folder`);
     onChange({ path: p, size: i.size, type: i.mime });
   };
   const pick = async () => {
@@ -138,9 +135,9 @@ export function BinaryBody({
               <FileX {...ico} />
             </span>
             <div className="bin-file-text">
-              <span className="bin-file-name">{baseName(path)}</span>
+              <span className="bin-file-name">{basename(path)}</span>
               <span className="bin-file-meta">
-                {info.dirExists ? `Not found in ${tilde(dirOf(path))}.` : `Not found, and the folder ${tilde(dirOf(path))} is gone too.`}
+                {info.dirExists ? `Not found in ${tildeHome(dirname(path))}.` : `Not found, and the folder ${tildeHome(dirname(path))} is gone too.`}
                 {file?.size !== undefined && ` It was ${formatBytes(file.size)}${file.type ? `, ${file.type}` : ""}.`}
               </span>
             </div>
@@ -154,9 +151,9 @@ export function BinaryBody({
           {near.length > 0 && (
             <div className="bin-near">
               <div className="bin-near-head">
-                Renamed? In <code>{baseName(dirOf(path))}</code> now
-                <button type="button" className="link" onClick={() => revealItemInDir(dirOf(path)).catch((e) => notify(`Couldn't open Finder: ${e}`))}>
-                  Show in Finder
+                Renamed? In <code>{basename(dirname(path))}</code> now
+                <button type="button" className="link" onClick={() => revealItemInDir(dirname(path)).catch((e) => notify(`Couldn't open ${COPY.fileManager}: ${e}`))}>
+                  {COPY.reveal}
                 </button>
               </div>
               {near.map((n) => (
@@ -180,7 +177,7 @@ export function BinaryBody({
             <span className="bin-ext">{extOf(path) || "file"}</span>
             <div className="bin-file-text">
               <span className="bin-file-name" title={path}>
-                {tilde(path)}
+                {tildeHome(path)}
               </span>
               <span className="bin-file-meta">
                 {formatBytes(info?.size ?? file?.size ?? 0)}
@@ -224,7 +221,7 @@ function Drop({ held, onPick }: { held: { path: string; info?: FileInfo } | null
           </span>
         ))}
       </div>
-      <strong>{held ? `Drop to send ${baseName(held.path)}` : "Send a file as the body"}</strong>
+      <strong>{held ? `Drop to send ${basename(held.path)}` : "Send a file as the body"}</strong>
       <p>
         {held
           ? held.info?.exists

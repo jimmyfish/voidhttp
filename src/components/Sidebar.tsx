@@ -7,6 +7,7 @@ import { ChevronsDownUp, ChevronsUpDown, Folder, Import, Plus, Search, ico } fro
 import { DragCtx, NO_SEL, OpenCtx, SelCtx, focusRow, nodeOf, type DragItem, type Drop, type Sel } from "./sidebarCtx";
 import { CollectionView } from "./SidebarTree";
 import { HistoryList } from "./SidebarHistory";
+import { isMod } from "../lib/platform";
 
 export type SideView = "collections" | "history";
 
@@ -56,7 +57,7 @@ function navKeys(e: React.KeyboardEvent<HTMLElement>, setAll: (open: boolean) =>
   const fromSearch = t.matches(".search input");
   if (!fromSearch && !t.matches("button.row-main")) return;
   const rows = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(".tree button.row-main")];
-  const mod = e.metaKey || e.ctrlKey;
+  const mod = isMod(e);
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     if (fromSearch && e.key === "ArrowUp") return;
     e.preventDefault();
@@ -124,7 +125,7 @@ export function Sidebar({ view, onResizeStart }: { view: SideView; onResizeStart
   const selCtx = {
     sel,
     click(e: React.MouseEvent, id: string, isCollection: boolean) {
-      const mod = e.metaKey || e.ctrlKey;
+      const mod = isMod(e);
       if (isCollection) {
         if (!mod && !e.shiftKey) clear();
         return false;

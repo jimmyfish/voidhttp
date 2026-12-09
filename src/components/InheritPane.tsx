@@ -1,4 +1,5 @@
 import "./InheritPane.css";
+import { keyLabel } from "../lib/platform";
 import { useMemo, useState } from "react";
 import { useScope, useStore } from "../store";
 import type { Auth, SettingsTab } from "../types";
@@ -57,7 +58,7 @@ export function InheritPane({ tab }: { tab: SettingsTab }) {
           className="btn btn--save"
           data-saved={clean}
           disabled={clean}
-          title={clean ? "No changes since the last save" : `Save  ${KEYS.save}`}
+          title={clean ? "No changes since the last save" : `Save  ${keyLabel(KEYS.save)}`}
           onClick={() => st.saveTab(tab.id)}
         >
           {clean && <CircleCheck {...ico} className="ico save-ico" />}

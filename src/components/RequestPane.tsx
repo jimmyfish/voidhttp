@@ -1,4 +1,5 @@
 import "./RequestPane.css";
+import { keyLabel } from "../lib/platform";
 import { RequestTitle } from "./RequestTitle";
 import { RequestSettings, ownSettings } from "./RequestSettings";
 import { useEffect, useMemo, useState } from "react";
@@ -153,7 +154,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
       className="btn btn--save"
       data-saved={clean}
       disabled={clean}
-      title={clean ? "No changes since the last save" : saved ? `Save  ${KEYS.save}` : `Save to a collection  ${KEYS.save}`}
+      title={clean ? "No changes since the last save" : saved ? `Save  ${keyLabel(KEYS.save)}` : `Save to a collection  ${keyLabel(KEYS.save)}`}
       onClick={() => st.saveTab(tab.id)}
     >
       {clean && <CircleCheck {...ico} className="ico save-ico" />}

@@ -1,4 +1,5 @@
 import "./ResponseBody.css";
+import { keyLabel, keysIn } from "../lib/platform";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Example, RequestTab } from "../types";
 import { findNode, formatBytes } from "../lib/model";
@@ -370,11 +371,11 @@ export function BodyViewer({
               }
             }}
           />
-          {!filter && <kbd>⌘F</kbd>}
+          {!filter && <kbd>{keyLabel("⌘F")}</kbd>}
           {status}
           {search && !table && (
             <>
-              <button type="button" className="icon-btn" title="Previous match (⇧Enter)" aria-label="Previous match" disabled={!hits} onClick={() => step(-1)}>
+              <button type="button" className="icon-btn" title={keysIn("Previous match (⇧Enter)")} aria-label="Previous match" disabled={!hits} onClick={() => step(-1)}>
                 <ChevronUp {...ico} />
               </button>
               <button type="button" className="icon-btn" title="Next match (Enter)" aria-label="Next match" disabled={!hits} onClick={() => step(1)}>

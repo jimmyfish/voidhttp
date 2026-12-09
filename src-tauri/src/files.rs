@@ -348,10 +348,13 @@ pub async fn write_bruno_folder(parent: String, name: String, files: Vec<FolderF
 
 #[cfg(test)]
 mod tests {
-    use super::{read_folder, read_ref, write_bruno_folder, write_response_file, write_text_file, BodyEncoding, FolderFile};
+    use super::{read_ref, write_response_file, BodyEncoding};
+    #[cfg(unix)]
+    use super::{read_folder, write_bruno_folder, write_text_file, FolderFile};
     use std::fs;
 
     #[test]
+    #[cfg(unix)] // symlinks
     fn ref_files_stay_in_the_spec_folder_through_symlinks() {
         let home = std::env::temp_dir().join(format!("voidhttp-ref-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
@@ -394,6 +397,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // symlinks
     fn an_export_does_not_follow_a_planted_temp_symlink() {
         let dir = std::env::temp_dir().join(format!("voidhttp-write-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -426,6 +430,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // symlinks
     fn a_bruno_folder_is_read_without_following_links_out_of_it() {
         let home = std::env::temp_dir().join(format!("voidhttp-bru-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
@@ -461,6 +466,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // symlinks
     fn a_bruno_export_makes_a_new_folder_and_nothing_else() {
         let dir = std::env::temp_dir().join(format!("voidhttp-bru-write-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);

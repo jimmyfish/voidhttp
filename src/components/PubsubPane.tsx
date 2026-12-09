@@ -1,4 +1,5 @@
 import "./PubsubPane.css";
+import { keyLabel } from "../lib/platform";
 import { RequestTitle } from "./RequestTitle";
 import { useEffect, useState } from "react";
 import { useScope, useStore } from "../store";
@@ -216,7 +217,7 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: PubsubDef
         </button>
         {ready ? (
           <span className="hint-text push">
-            <kbd>⌘</kbd> <kbd>Enter</kbd> publishes to <code>{w!.pubsub!.topic}</code>
+            <kbd>{keyLabel("⌘")}</kbd> <kbd>Enter</kbd> publishes to <code>{w!.pubsub!.topic}</code>
           </span>
         ) : connecting ? (
           <span className="hint-text push">Signing in…</span>

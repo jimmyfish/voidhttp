@@ -1,4 +1,5 @@
 import "./QuickOpen.css";
+import { keyLabel } from "../lib/platform";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../store";
 import type { Collection, Tab, TreeNode } from "../types";
@@ -242,7 +243,7 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
         .flatMap((a, i) => {
           const m = words.length ? score({ name: `${a.name} ${a.group}`, path: "" }, words) : { score: -i, name: new Set<number>() };
           if (!m) return [];
-          return [{ id: `a${i}`, group: a.group, lead: a.icon, name: a.name, nameHits: m.name, where: a.where, trail: a.keys && <kbd>{a.keys}</kbd>, score: m.score, run: () => go(a.run) }];
+          return [{ id: `a${i}`, group: a.group, lead: a.icon, name: a.name, nameHits: m.name, where: a.where, trail: a.keys && <kbd>{keyLabel(a.keys)}</kbd>, score: m.score, run: () => go(a.run) }];
         });
     }
 
@@ -254,7 +255,7 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
       name: tabName(t),
       where: pathOf(collections, t),
       dirty: t.dirty && (t.kind === "settings" || !!t.savedRef),
-      trail: tabKey(i, tabs.length) && <kbd>{tabKey(i, tabs.length)}</kbd>,
+      trail: tabKey(i, tabs.length) && <kbd>{keyLabel(tabKey(i, tabs.length)!)}</kbd>,
       score: -i,
       run: () => go(() => st.setActiveTab(t.id)),
     }));
@@ -427,7 +428,7 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
                 <kbd>↓</kbd> move
               </span>
               <span>
-                <kbd>↵</kbd> {actionMode ? "run" : "open"}
+                <kbd>{keyLabel("↵")}</kbd> {actionMode ? "run" : "open"}
               </span>
             </>
           )}

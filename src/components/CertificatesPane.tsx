@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import type { CertSettings, ClientCert } from "../types";
 import { uid } from "../lib/model";
+import { COPY } from "../lib/platform";
 import { caLine, expiry, fileName, hasPassphrase, hostLabel, inspectCa, inspectClient, setPassphrase, tildePath, type FileInfo } from "../lib/certs";
 import { Ellipsis, FileBadge, FileUp, KeyRound, Pencil, Plus, Trash2, TriangleAlert, X, ico } from "./Icon";
 import { RowMenu, openAtPointer, type MenuState } from "./RowMenu";
@@ -274,7 +275,7 @@ function ClientForm({ initial, onCancel, onSave }: { initial?: ClientCert; onCan
       ...(format === "pfx" ? { pfx } : { cert, key: key || undefined }),
     });
   };
-  const passPlaceholder = saved ? "Saved in Keychain" : "None";
+  const passPlaceholder = saved ? `Saved in ${COPY.storeShort}` : "None";
 
   return (
     <>
@@ -357,7 +358,7 @@ function ClientForm({ initial, onCancel, onSave }: { initial?: ClientCert; onCan
         <div className="set-text">
           <label htmlFor="cc-pass">Passphrase</label>
           <span className="desc">
-            {format === "pfx" ? "Unlocks the .pfx file." : "Only if the key file is encrypted."} Saved in the macOS Keychain, not in the workspace.
+            {format === "pfx" ? "Unlocks the .pfx file." : "Only if the key file is encrypted."} Saved in {COPY.store}, not in the workspace.
           </span>
         </div>
         <div className="set-ctl">

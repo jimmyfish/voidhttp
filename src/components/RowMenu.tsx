@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { keyLabel } from "../lib/platform";
 
 export type MenuItem =
   | {
@@ -123,7 +124,7 @@ export function RowMenu({
           >
             {it.icon}
             {it.label}
-            {it.kbd && <kbd>{it.kbd}</kbd>}
+            {it.kbd && <kbd>{keyLabel(it.kbd)}</kbd>}
           </button>
         ),
       )}

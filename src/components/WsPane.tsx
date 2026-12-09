@@ -1,4 +1,5 @@
 import "./WsPane.css";
+import { keyLabel } from "../lib/platform";
 import { RequestTitle } from "./RequestTitle";
 import { useState } from "react";
 import { useScope, useStore } from "../store";
@@ -215,7 +216,7 @@ function MessageEditor({ tab, open }: { tab: RequestTab; open: boolean }) {
         </button>
         {open ? (
           <span className="hint-text">
-            <kbd>⌘</kbd> <kbd>Enter</kbd> sends the message
+            <kbd>{keyLabel("⌘")}</kbd> <kbd>Enter</kbd> sends the message
           </span>
         ) : (
           <span className="hint-text">Connect first, then send messages one by one.</span>

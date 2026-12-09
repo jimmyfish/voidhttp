@@ -1,4 +1,5 @@
 import "./GrpcResponse.css";
+import { keyLabel } from "../lib/platform";
 import { useEffect, useMemo, useState } from "react";
 import type { GrpcResult, RequestTab } from "../types";
 import { formatBytes } from "../lib/model";
@@ -79,7 +80,7 @@ export function GrpcResponsePane({ tab, grow }: { tab: RequestTab; grow: number 
         <Idle tab={tab}>
           <strong>No response yet</strong>
           <span>
-            Press <kbd>⌘</kbd> <kbd>Enter</kbd> to invoke
+            Press <kbd>{keyLabel("⌘")}</kbd> <kbd>Enter</kbd> to invoke
           </span>
         </Idle>
       </ResponseShell>

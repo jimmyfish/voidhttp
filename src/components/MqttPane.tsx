@@ -1,4 +1,5 @@
 import "./MqttPane.css";
+import { keyLabel } from "../lib/platform";
 import { TopicsEditor } from "./MqttTopics";
 import { RequestTitle } from "./RequestTitle";
 import { useEffect, useState, type ReactNode } from "react";
@@ -250,7 +251,7 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; 
         </button>
         {ready ? (
           <span className="hint-text push">
-            <kbd>⌘</kbd> <kbd>Enter</kbd> publishes to <code>{resolve(def.topic, scope).trim() || "…"}</code>
+            <kbd>{keyLabel("⌘")}</kbd> <kbd>Enter</kbd> publishes to <code>{resolve(def.topic, scope).trim() || "…"}</code>
           </span>
         ) : connecting ? (
           <span className="hint-text push">Connecting to the broker…</span>

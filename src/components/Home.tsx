@@ -1,4 +1,5 @@
 import "./Home.css";
+import { keyLabel } from "../lib/platform";
 import { Fragment, useRef, useState } from "react";
 import { useStore } from "../store";
 import type { HistoryEntry, ProjectMeta } from "../types";
@@ -317,7 +318,7 @@ export function Home() {
                 {all.length === 0 ? (
                   <div className="hm-empty">
                     <strong>Nothing sent yet</strong>
-                    <span>Open a project and press ⌘ Enter on a request.</span>
+                    <span>{`Open a project and press ${keyLabel("⌘")} Enter on a request.`}</span>
                   </div>
                 ) : (
                   <ol className="hm-recent">

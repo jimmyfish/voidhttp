@@ -1,6 +1,8 @@
 # Checks every push and pull request: the frontend typechecks, lints and passes its tests;
-# the Rust side passes clippy and its tests; package.json, Cargo.toml and tauri.conf.json
-# agree on the version. Nothing is built or uploaded here (release.yml does that on a tag).
+# the Rust side passes clippy and its tests on Linux, and clippy on macOS and Windows so the
+# cfg(target_os) code of each compiles before release.yml ever builds it; package.json,
+# Cargo.toml and tauri.conf.json agree on the version. Nothing is built or uploaded here
+# (release.yml does that on a tag).
 
 name: ci
 
@@ -29,14 +31,18 @@ jobs:
       - run: bun run lint
       - run: bun run test
 
-  # macOS, like the release: on Linux the Tauri crates need the WebKitGTK dev packages.
   rust:
-    runs-on: macos-latest
+    runs-on: ubuntu-22.04
     defaults:
       run:
         working-directory: src-tauri
     steps:
       - uses: actions/checkout@v5
+
+      # The same packages release.yml installs: webkit2gtk-sys and friends link against them
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -47,7 +53,7 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: ci
+          shared-key: ci-linux
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       # tauri::generate_context! embeds the frontend's dist/; an empty one is enough to compile
@@ -55,3 +61,32 @@ jobs:
 
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+
+  # Clippy only: the macOS and Windows halves of every cfg(target_os) (Keychain, Credential
+  # Manager, the macOS menu). Their tests run where they can, on Linux above.
+  rust-other:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: ci-${{ runner.os }}
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - run: mkdir -p ../dist
+
+      - run: cargo clippy --all-targets --locked -- -D warnings

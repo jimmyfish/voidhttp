@@ -1,6 +1,7 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { promptNewCollection, useStore } from "./store";
 import { requestTab } from "./lib/tabs";
+import { isMod } from "./lib/platform";
 
 /**
  * Keyboard shortcuts: the keys (shown in Settings › Shortcuts and in ⇧⌘P), the actions they run,
@@ -291,7 +292,7 @@ export function onGlobalKey(e: KeyboardEvent) {
   if (e.defaultPrevented) return;
   const s = useStore.getState();
   const inProject = s.view === "project";
-  const mod = e.metaKey || e.ctrlKey;
+  const mod = isMod(e);
   const run = (fn: () => unknown) => {
     e.preventDefault();
     fn();
@@ -302,7 +303,7 @@ export function onGlobalKey(e: KeyboardEvent) {
     if (inProject && !s.modal && !isEditable(e.target)) run(act.environment);
     return;
   }
-  // ⌃Tab / ⌃⇧Tab
+  // ⌃Tab / ⌃⇧Tab, before the ⌘ keys: on Windows and Linux Ctrl is also the main modifier
   if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === "Tab") {
     if (inProject && !s.modal) run(() => act.cycleTab(e.shiftKey ? -1 : 1));
     return;

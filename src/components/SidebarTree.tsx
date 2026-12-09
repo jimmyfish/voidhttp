@@ -7,6 +7,7 @@ import { countRequests, entryStatus, findNode, methodLabel, rowsSummary } from "
 import { requestTab } from "../lib/tabs";
 import { Bookmark, Braces, ChevronDown, ChevronRight, CopyPlus, Ellipsis, FileOutput, FilePlus, Folder, FolderInput, FolderPlus, Pencil, SlidersHorizontal, Trash2, ico } from "./Icon";
 import { DragCtx, OpenCtx, SelCtx, focusRow, nodeOf, type DragItem } from "./sidebarCtx";
+import { isMod } from "../lib/platform";
 
 function matches(n: TreeNode, f: string): boolean {
   if (!f) return true;
@@ -233,11 +234,11 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
         }}
         onDoubleClick={rename}
         onKeyDown={(e) => {
-          const mod = e.metaKey || e.ctrlKey;
-          if ((container || expandable) && !e.altKey && !mod && (e.key === "ArrowRight" ? !open : e.key === "ArrowLeft" && open)) {
+          const mod = isMod(e);
+          if ((container || expandable) && !e.altKey && !e.metaKey && !e.ctrlKey && (e.key === "ArrowRight" ? !open : e.key === "ArrowLeft" && open)) {
             e.preventDefault();
             onToggle!();
-          } else if (e.key === "F2" && !mod) {
+          } else if (e.key === "F2" && !e.metaKey && !e.ctrlKey) {
             e.preventDefault();
             rename();
           } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d") {
@@ -347,7 +348,7 @@ function ExampleRow({ example, collectionId, nodeId, depth, active }: { example:
           if (e.key === "F2" && !e.metaKey && !e.ctrlKey) {
             e.preventDefault();
             setEditing(true);
-          } else if ((e.metaKey || e.ctrlKey) && (e.key === "Backspace" || e.key === "Delete")) {
+          } else if (isMod(e) && (e.key === "Backspace" || e.key === "Delete")) {
             e.preventDefault();
             remove();
           }

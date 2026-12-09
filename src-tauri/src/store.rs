@@ -2,19 +2,26 @@
 //! The frontend owns the schema; Rust only reads/writes the documents atomically.
 //!
 //! Two folders:
-//! - the vault, `$XDG_CONFIG_HOME/voidhttp` or `~/.config/voidhttp`: workspace, history and
-//!   stored responses. Copy this one folder to move everything to another device.
-//! - the app data dir (`~/Library/Application Support/io.github.jimmyfish.voidhttp` on macOS): per-device
-//!   session state (open tabs, layout) and write-only backups.
+//! - the vault: workspace, history and stored responses. Copy this one folder to move everything
+//!   to another device.
+//!   - macOS and Linux: `$XDG_CONFIG_HOME/voidhttp` when that is set and absolute, else `~/.config/voidhttp`.
+//!   - Windows: `%APPDATA%\voidhttp` (Roaming AppData).
+//! - the app data dir: per-device session state (open tabs, layout) and write-only backups.
+//!   Tauri's per-OS folder: `~/Library/Application Support/io.github.jimmyfish.voidhttp` on macOS,
+//!   `%APPDATA%\io.github.jimmyfish.voidhttp` on Windows, `~/.local/share/io.github.jimmyfish.voidhttp` on Linux.
 //!
 //! Debug builds (`bun tauri dev`) keep their own copy of both, so development never touches real
-//! data: the vault is `~/.config/voidHTTP_dev` and the local folder is `dev/` inside the app data dir.
+//! data: the vault folder is `voidHTTP_dev` in place of `voidhttp` (`~/.config/voidHTTP_dev` on
+//! macOS) and the local folder is `dev/` inside the app data dir.
 
+use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager};
+
+use crate::util::{abs_var, home_in, Os, HOST};
 
 /// Portable documents, kept in the vault.
 const VAULT_DOCS: &[&str] = &["workspace", "history"];
@@ -24,7 +31,7 @@ const LOCAL_DOCS: &[&str] = &["session", "tokens"];
 const WRITE_ONLY: &[&str] = &["backup-v1"];
 /// Written to the app data dir once the old data was copied into the vault (or found nothing to copy).
 const MIGRATED_MARKER: &str = ".vault-migrated";
-/// The vault's folder name inside the config dir.
+/// The vault's folder name inside the config dir (see `vault_root`).
 const VAULT_NAME: &str = if cfg!(debug_assertions) { "voidHTTP_dev" } else { "voidhttp" };
 
 fn local_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -59,16 +66,26 @@ pub(crate) fn move_old_app_data(app: &AppHandle) {
     }
 }
 
-pub(crate) fn vault_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let config = match std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from) {
-        Some(p) if p.is_absolute() => p,
-        _ => app
-            .path()
-            .home_dir()
-            .map_err(|e| format!("cannot resolve home dir: {e}"))?
-            .join(".config"),
-    };
-    let dir = config.join(VAULT_NAME);
+/// The folder that holds the vault folder (VAULT_NAME) on `os`, read through `env` (pure, testable on any host).
+/// Windows: %APPDATA% (must be absolute). macOS and Linux: $XDG_CONFIG_HOME when set and absolute, else $HOME/.config
+/// (this keeps today's macOS behaviour exactly). Err with a plain message when nothing usable is set.
+pub(crate) fn vault_root(os: Os, env: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf, String> {
+    match os {
+        Os::Windows => abs_var(os, &env, "APPDATA")
+            .ok_or_else(|| "cannot find the AppData folder (APPDATA is not set to an absolute path)".into()),
+        Os::Mac | Os::Linux => match abs_var(os, &env, "XDG_CONFIG_HOME") {
+            Some(xdg) => Ok(xdg),
+            None => home_in(os, &env)
+                .map(|h| h.join(".config"))
+                .ok_or_else(|| "cannot find the home folder (HOME is not set to an absolute path)".into()),
+        },
+    }
+}
+
+/// The vault folder, created (private to the user on unix) the first time. `_app` stays in the
+/// signature so callers need not change; the folder comes from the environment (`vault_root`).
+pub(crate) fn vault_dir(_app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = vault_root(HOST, |k| std::env::var_os(k))?.join(VAULT_NAME);
     if !dir.exists() {
         std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {dir:?}: {e}"))?;
         // Requests and variables can hold tokens: keep the folder private to the user.

@@ -2,6 +2,12 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Windows and Linux.** voidHTTP now ships for Windows (x64 and Arm64, a setup `.exe`) and Linux (x86_64 as `.deb`, `.rpm` and `.AppImage`), and updates itself there too. Client certificate passphrases go to Windows Credential Manager, kept on that PC only, or to the system keyring through the Secret Service (GNOME Keyring, KWallet or KeePassXC); nothing secret is written to a file. With no keyring running, saving a passphrase says so instead. The workspace folder is `%APPDATA%\voidhttp` on Windows and `~/.config/voidhttp` on Linux (`$XDG_CONFIG_HOME` if set). Shortcuts use Ctrl where macOS uses ⌘, and say so everywhere they're shown; Ctrl+W closes the tab and Ctrl+Shift+W the window. File paths show the file name and `~` for the home folder on every OS. The installer is unsigned on Windows, so SmartScreen asks once (More info › Run anyway).
+
 ## [0.1.14] - 2026-12-09
 
 ### Added

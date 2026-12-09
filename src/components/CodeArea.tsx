@@ -9,6 +9,7 @@ import { completionsAt, type CompleteContext, type Completion, type CompletionIt
 import { varCompletionsAt } from "../lib/varComplete";
 import { deleteEdit, editAll, matchesOf, mergeSels, nextMatch, wordAt, wordDeleteEdit, wordEdge, type Sel, type SelEdit } from "../lib/multiSel";
 import { isSecretKey } from "../lib/mask";
+import { isMod } from "../lib/platform";
 import { DYNAMIC, GLOBALS_ID, buildScope, resolve, sourceOf, type VarLayer } from "../lib/vars";
 import { useStore } from "../store";
 import { CompleteMenu, EDGE, GAP, LIST_MAX, type Popup } from "./CompleteMenu";
@@ -892,7 +893,7 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (tip) setTip(null);
     if (e.nativeEvent.isComposing) return;
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === "d" || e.code === "KeyD")) {
+    if (isMod(e) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === "d" || e.code === "KeyD")) {
       e.preventDefault();
       selectNext(e.currentTarget);
       return;
@@ -987,7 +988,7 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
         return;
       }
     }
-    if ((json || js || graphql || env) && (e.metaKey || e.ctrlKey) && !e.altKey && (e.key === "/" || e.code === "Slash")) {
+    if ((json || js || graphql || env) && isMod(e) && !e.altKey && (e.key === "/" || e.code === "Slash")) {
       e.preventDefault();
       const el = e.currentTarget;
       const edit = toggleLineComments(text, el.selectionStart, el.selectionEnd, graphql || env ? "#" : "//");

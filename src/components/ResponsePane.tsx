@@ -1,4 +1,5 @@
 import "./ResponsePane.css";
+import { keyLabel } from "../lib/platform";
 import { useMemo, useState } from "react";
 import type { RequestTab } from "../types";
 import { formatBytes } from "../lib/model";
@@ -91,7 +92,7 @@ function HttpResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
         <Idle tab={tab}>
           <strong>No response yet</strong>
           <span>
-            Press <kbd>⌘</kbd> <kbd>Enter</kbd> to send
+            Press <kbd>{keyLabel("⌘")}</kbd> <kbd>Enter</kbd> to send
           </span>
         </Idle>
       </ResponseShell>

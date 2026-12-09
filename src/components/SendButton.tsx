@@ -1,4 +1,5 @@
 import "./SendButton.css";
+import { keyLabel } from "../lib/platform";
 import { useEffect, useRef, useState } from "react";
 import { subscribing, useStore } from "../store";
 import type { RequestTab } from "../types";
@@ -58,7 +59,7 @@ export function SendButton({ tab, onSettings }: { tab: RequestTab; onSettings: (
     );
   if (subOp)
     return (
-      <button type="submit" className="btn btn--primary ws-connect" title={`Subscribe  ${KEYS.send}`}>
+      <button type="submit" className="btn btn--primary ws-connect" title={`Subscribe  ${keyLabel(KEYS.send)}`}>
         <Radio {...ico} />
         Subscribe
       </button>
@@ -67,11 +68,11 @@ export function SendButton({ tab, onSettings }: { tab: RequestTab; onSettings: (
     return (
       // the slot keeps Send's width, so Save never moves while a request is out
       <div className="send-slot">
-        <button type="submit" className="btn btn--danger btn--send btn--cancel" aria-busy="true" title={`Cancel  ${KEYS.cancel}`}>
+        <button type="submit" className="btn btn--danger btn--send btn--cancel" aria-busy="true" title={`Cancel  ${keyLabel(KEYS.cancel)}`}>
           <LoaderCircle {...ico} className="ico send-spin" />
           <span>Cancel</span>
           <span className="send-kbd" aria-hidden="true">
-            {KEYS.cancel}
+            {keyLabel(KEYS.cancel)}
           </span>
         </button>
       </div>
@@ -80,10 +81,10 @@ export function SendButton({ tab, onSettings }: { tab: RequestTab; onSettings: (
     <div className="send-slot">
       <div className="joined send-group" ref={menuRef}>
         {/* the label and its shortcut inside the button, as ypacapy's Run */}
-        <button type="submit" className="btn btn--primary btn--send" title={`Send  ${KEYS.send}`}>
+        <button type="submit" className="btn btn--primary btn--send" title={`Send  ${keyLabel(KEYS.send)}`}>
           <span>Send</span>
           <span className="send-kbd" aria-hidden="true">
-            {KEYS.send}
+            {keyLabel(KEYS.send)}
           </span>
         </button>
         <button

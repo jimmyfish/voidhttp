@@ -37,6 +37,7 @@ import type { ScriptPhase } from "../store/paneUi";
 import type { InheritProps, PaneProps } from "./paneProps";
 import { authCount, withInherited } from "../lib/inherit";
 import { CodeArea } from "./CodeArea";
+import { basename, dirname, keyLabel, tildeHome } from "../lib/platform";
 import {
   Braces,
   Check,
@@ -569,7 +570,7 @@ function MessageEditor({
                 Send message
               </button>
               <span className="hint-text">
-                <kbd>⌘</kbd> <kbd>Enter</kbd> sends the next message
+                <kbd>{keyLabel("⌘")}</kbd> <kbd>Enter</kbd> sends the next message
               </span>
               <button
                 type="button"
@@ -716,8 +717,8 @@ function SchemaEditor({
                 <div key={f} className="set-item compact">
                   <div className="file-row" title={f}>
                     <FileCode {...ico} />
-                    <code>{f.slice(f.lastIndexOf("/") + 1)}</code>
-                    <span className="dim">{f.slice(0, f.lastIndexOf("/")).replace(/^\/Users\/[^/]+/, "~")}</span>
+                    <code>{basename(f)}</code>
+                    <span className="dim">{tildeHome(dirname(f))}</span>
                   </div>
                   <button
                     type="button"
@@ -749,7 +750,7 @@ function SchemaEditor({
                 <div key={p} className="set-item compact">
                   <div className="file-row" title={p}>
                     <Folder {...ico} />
-                    <code>{p.replace(/^\/Users\/[^/]+/, "~")}</code>
+                    <code>{tildeHome(p)}</code>
                   </div>
                   <button
                     type="button"

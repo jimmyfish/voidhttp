@@ -1,4 +1,5 @@
 import "./EnvMenu.css";
+import { keyLabel } from "../lib/platform";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Environment } from "../types";
 import { envStyle } from "../lib/tags";
@@ -142,7 +143,7 @@ export function EnvMenu({
           >
             <SlidersHorizontal {...ico} />
             <span className="env-name">Manage environments</span>
-            <kbd>{KEYS.variables}</kbd>
+            <kbd>{keyLabel(KEYS.variables)}</kbd>
           </button>}
         </div>
       )}

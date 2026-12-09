@@ -2,12 +2,14 @@
  * Settings > Certificates: CA certificates trusted on top of the public CAs (self-signed and
  * company-CA dev servers) and client certificates for mutual TLS. The settings keep file paths only;
  * the Rust side (src-tauri/src/certs.rs) reads the files and builds the TLS setup that HTTP,
- * WebSocket and gRPC all use. Passphrases go to the macOS Keychain through the commands below.
+ * WebSocket and gRPC all use. Passphrases go to the OS secret store (the macOS Keychain, Windows
+ * Credential Manager, the Linux keyring) through the commands below.
  */
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef } from "react";
 import { useStore } from "../store";
 import type { CertSettings, ClientCert } from "../types";
+import { basename, tildeHome } from "./platform";
 
 export interface CertSummary {
   /** common name, else organisation, else the whole subject */
@@ -89,7 +91,7 @@ export function caLine(info: FileInfo): { text: string; expired: boolean } {
 /** api.partner.dev:8443, or the bare host when any port matches. */
 export const hostLabel = (c: Pick<ClientCert, "host" | "port">) => (c.port ? `${c.host}:${c.port}` : c.host);
 
-/** /Users/me/certs/a.pem → ~/certs/a.pem */
-export const tildePath = (p: string) => p.replace(/^\/Users\/[^/]+/, "~");
+/** /Users/me/certs/a.pem → ~/certs/a.pem (/home/me and C:\Users\me the same way) */
+export const tildePath = tildeHome;
 
-export const fileName = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+export const fileName = basename;

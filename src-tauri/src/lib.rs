@@ -8,6 +8,8 @@ mod http;
 mod kafka;
 mod mqtt;
 mod net;
+#[cfg(test)]
+mod platform_tests;
 mod pubsub;
 mod script;
 mod store;

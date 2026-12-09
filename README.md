@@ -4,7 +4,7 @@
 
 # voidHTTP
 
-A local-only API client for macOS. No account, no cloud sync, no telemetry.<br />
+A local-only API client for macOS, Windows and Linux. No account, no cloud sync, no telemetry.<br />
 HTTP, GraphQL, gRPC, WebSocket, Socket.IO, Kafka, MQTT and Google Cloud Pub/Sub, with a Rust core.
 
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square&logo=tauri&logoColor=white)](https://v2.tauri.app)
@@ -23,7 +23,7 @@ HTTP, GraphQL, gRPC, WebSocket, Socket.IO, Kafka, MQTT and Google Cloud Pub/Sub,
 - **Pub/Sub without stealing messages.** Read through a temporary subscription that is deleted on Disconnect, or peek an existing subscription and hand every message back. Sign in with a key file, ADC, impersonation, a token or the emulator.
 - **MQTT 3.1.1 and 5.0 with the broker's answers shown.** Granted QoS per subscription, PUBACK / PUBREC / PUBCOMP reason codes per publish, and the full CONNACK.
 - **Failed sends say where they failed.** The timing waterfall (DNS, TCP, TLS, waiting, download) also covers failures, so "timed out" becomes "timed out during the TLS handshake".
-- **Corporate network tools for every protocol.** DNS over HTTPS with fallback to the system resolver for intranet names, SOCKS5 / HTTP proxy, custom CAs, mutual TLS with passphrases in the Keychain, and a connection check that tests each step with your settings.
+- **Corporate network tools for every protocol.** DNS over HTTPS with fallback to the system resolver for intranet names, SOCKS5 / HTTP proxy, custom CAs, mutual TLS with passphrases in the OS keychain, and a connection check that tests each step with your settings.
 - **Compare responses.** Diff a response against an earlier run or a saved example, line by line, with JSON key order ignored if you want.
 - **Saved examples are masked.** Tokens, cookies and personal data (email, phone, NIK, account numbers) are found by name and masked before the example is saved.
 - **JSON as a table.** Show any array in a response as a sortable, searchable table and copy it as TSV for a spreadsheet.
@@ -35,15 +35,21 @@ Also: collection and folder auth, headers and scripts that requests inherit; OAu
 
 **Import and export:** Postman v2.x, OpenAPI 3 / Swagger 2, Insomnia v4 / v5, Bruno, HAR and voidHTTP files. Hoppscotch, cURL and grpcurl import only.
 
-**Shortcuts:** `⌘/` in the app lists them all. `⌘P` quick open, `⌘⇧P` actions, `⌘↵` send.
+**Shortcuts:** `⌘/` in the app lists them all. `⌘P` quick open, `⌘⇧P` actions, `⌘↵` send. Ctrl in place of ⌘ on Windows and Linux.
 
 ## <img src="docs/assets/icons/download.svg" width="24" height="24" align="top" alt="" /> First launch
 
-The app is ad-hoc signed (no Apple Developer ID yet), so macOS blocks it on first launch. Clear the quarantine flag once:
+**macOS.** The app is ad-hoc signed (no Apple Developer ID yet), so macOS blocks it on first launch. Clear the quarantine flag once:
 
 ```sh
 xattr -cr /Applications/voidHTTP.app
 ```
+
+**Windows** (x64 or Arm64). The setup `.exe` isn't code-signed, so SmartScreen stops it the first time: click **More info**, then **Run anyway**. It installs for your user only and fetches WebView2 if Windows doesn't have it.
+
+**Linux** (x86_64). Use the `.deb`, the `.rpm` or the `.AppImage`. Saving a certificate passphrase needs a Secret Service keyring running: GNOME Keyring, KWallet or KeePassXC.
+
+The app updates itself after that, on every platform.
 
 ## <img src="docs/assets/icons/flask-conical.svg" width="24" height="24" align="top" alt="" /> Try it
 
@@ -57,9 +63,10 @@ You get 15 requests against an echo server, with bodies, auth and saved examples
 
 ## <img src="docs/assets/icons/database.svg" width="24" height="24" align="top" alt="" /> Where's my data?
 
-- `~/.config/voidhttp/` (or `$XDG_CONFIG_HOME/voidhttp/`): `workspace.json`, `history.json` and `responses/`, all plain JSON. Copy the folder to move to another machine.
-- Open tabs and layout: `session.json` in `~/Library/Application Support/io.github.jimmyfish.voidhttp/`.
-- Dev builds (`bun tauri dev`) use `~/.config/voidHTTP_dev/` instead.
+- `~/.config/voidhttp/` (or `$XDG_CONFIG_HOME/voidhttp/`) on macOS and Linux, `%APPDATA%\voidhttp\` on Windows: `workspace.json`, `history.json` and `responses/`, all plain JSON. Copy the folder to move to another machine.
+- Open tabs and layout: `session.json` in the app data folder: `~/Library/Application Support/io.github.jimmyfish.voidhttp/` on macOS, `%APPDATA%\io.github.jimmyfish.voidhttp\` on Windows, `~/.local/share/io.github.jimmyfish.voidhttp/` on Linux.
+- Client certificate passphrases: the macOS Keychain, Windows Credential Manager (kept on that PC, never roamed) or the Secret Service keyring on Linux. Never in a file.
+- Dev builds (`bun tauri dev`) use a `voidHTTP_dev` folder instead of `voidhttp`.
 
 ## <img src="docs/assets/icons/code-xml.svg" width="24" height="24" align="top" alt="" /> Hack on it
 

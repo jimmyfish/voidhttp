@@ -3,6 +3,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { HttpResponse } from "../types";
 import { baseName } from "./files";
+import { COPY } from "./platform";
 
 /** What the save needs from the app's toast: the caller passes the store's, so this file stays off the store. */
 export interface SaveToast {
@@ -82,11 +83,11 @@ export async function saveResponseToFile(res: HttpResponse, toast: SaveToast): P
   try {
     await invoke("write_response_file", { path, body: res.body, encoding: res.bodyEncoding });
     toast.notify(`Saved ${baseName(path)}`, {
-      label: "Show in Finder",
+      label: COPY.reveal,
       icon: "reveal",
       run: () => {
         toast.clear();
-        revealItemInDir(path).catch((e) => toast.notify(`Couldn't open Finder: ${e}`));
+        revealItemInDir(path).catch((e) => toast.notify(`Couldn't open ${COPY.fileManager}: ${e}`));
       },
     });
   } catch (e) {

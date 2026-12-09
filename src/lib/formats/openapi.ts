@@ -20,6 +20,9 @@ export type RefLoader = (key: string) => Promise<string>;
 
 const isUrl = (s: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(s);
 
+/** A Windows path (C:\… or \\server\…) with / between its parts, so it joins and compares like the others. Any other key is unchanged. */
+const slashed = (key: string) => (/^(?:[a-z]:\\|\\\\)/i.test(key) ? key.replace(/\\/g, "/") : key);
+
 /**
  * Resolves `rel` against the document key `base` (a file path or URL). A spec may point at files beside it
  * or at URLs, but not at an absolute path on this Mac: null refuses it.
@@ -28,7 +31,7 @@ function joinKey(base: string, rel: string): string | null {
   if (isUrl(rel)) return rel;
   if (isUrl(base)) return new URL(rel, base).toString();
   if (rel.startsWith("/") || rel.startsWith("~") || /^[a-z]:[\\/]/i.test(rel)) return null;
-  const parts = base.split("/").slice(0, -1);
+  const parts = slashed(base).split("/").slice(0, -1);
   for (const seg of rel.split("/")) {
     if (seg === "..") parts.pop();
     else if (seg !== "." && seg !== "") parts.push(seg);
@@ -43,7 +46,8 @@ function joinKey(base: string, rel: string): string | null {
 function insideRoot(rootKey: string, target: string): boolean {
   if (target === rootKey || isUrl(target)) return true;
   if (isUrl(rootKey)) return false;
-  const dir = rootKey.slice(0, rootKey.lastIndexOf("/") + 1);
+  const root = slashed(rootKey);
+  const dir = root.slice(0, root.lastIndexOf("/") + 1);
   return dir !== "" && target.startsWith(dir);
 }
 

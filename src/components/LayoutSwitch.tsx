@@ -1,4 +1,5 @@
 import "./LayoutSwitch.css";
+import { keysIn } from "../lib/platform";
 import { useStore } from "../store";
 import { PanelBottom, PanelRight, ico } from "./Icon";
 
@@ -13,7 +14,7 @@ export function LayoutSwitch() {
         type="button"
         aria-pressed={!split}
         aria-label="Response below"
-        title="Response below the request (⌘K)"
+        title={keysIn("Response below the request (⌘K)")}
         onClick={() => setSettings({ layout: "stacked" })}
       >
         <PanelBottom {...ico} />
@@ -22,7 +23,7 @@ export function LayoutSwitch() {
         type="button"
         aria-pressed={split}
         aria-label="Response on the right"
-        title="Response beside the request (⌘K)"
+        title={keysIn("Response beside the request (⌘K)")}
         onClick={() => setSettings({ layout: "split" })}
       >
         <PanelRight {...ico} />

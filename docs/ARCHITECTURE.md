@@ -57,7 +57,7 @@ gRPC streams, WebSocket, Socket.IO, Kafka, MQTT and Pub/Sub keep a connection op
 Every engine opens connections through the same two modules, so Settings apply to every kind of request:
 
 - **`net.rs`**: looks up hostnames with the system resolver or with DNS over HTTPS (hickory-resolver), optionally falling back to the system resolver. Connects directly or through a SOCKS5 or HTTP proxy. `localhost`, `127.0.0.1` and `::1` are always direct. `net_configure` swaps in the new setup and clears the pooled HTTP clients; `net_test` runs the step-by-step connection check.
-- **`certs.rs`**: builds the one rustls `ClientConfig` used by HTTP, WebSocket, Kafka, MQTT, Pub/Sub, gRPC and the connection check. It trusts the public roots plus the CA `.pem` files from Settings, and picks a client certificate by host and port. Client-certificate passphrases are read from the macOS Keychain.
+- **`certs.rs`**: builds the one rustls `ClientConfig` used by HTTP, WebSocket, Kafka, MQTT, Pub/Sub, gRPC and the connection check. It trusts the public roots plus the CA `.pem` files from Settings, and picks a client certificate by host and port. Client-certificate passphrases are read from the OS secret store: the macOS Keychain, Windows Credential Manager (`CRED_PERSIST_LOCAL_MACHINE`, never roamed) or the Secret Service keyring on Linux.
 
 ## State and persistence
 

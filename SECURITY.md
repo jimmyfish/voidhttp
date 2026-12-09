@@ -12,7 +12,7 @@ Only the latest release gets security fixes. The app checks for updates on its o
 
 Please include:
 
-- the voidHTTP version and macOS version
+- the voidHTTP version, and your OS and its version
 - what an attacker controls (an imported file, a server response, a URL…) and what they gain
 - steps or a minimal file that reproduces it
 
@@ -38,6 +38,6 @@ These are out of scope:
 
 - All networking runs in Rust. The webview never opens connections itself.
 - Workspace, history and stored responses are plain JSON in `~/.config/voidhttp/`. Nothing is sent to any cloud service, and there is no telemetry. The only network call the app makes on its own is the update check, which can be turned off.
-- Client-certificate passphrases are stored in the macOS Keychain. Certificate files are referenced by path, never copied.
+- Client-certificate passphrases are stored in the OS secret store: the macOS Keychain, Windows Credential Manager (kept on that PC, never roamed) or the Secret Service keyring on Linux, never in a file. Certificate files are referenced by path, never copied.
 - Exports blank secret values by default. Saved examples mask tokens, cookies and personal data.
 - Imported files are treated as untrusted. See "Imported files are treated as untrusted" in the [README](README.md).
