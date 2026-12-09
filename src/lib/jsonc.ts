@@ -318,9 +318,9 @@ export function jsoncProblem(src: string): JsonProblem | null {
     const c = src[i];
     if (c === undefined) fail("Expected a value here");
     if (c === "{" && src[i + 1] === "{") return void variable();
-    if (c === "{") return object();
-    if (c === "[") return array();
-    if (c === '"') return string();
+    if (c === "{") return void object();
+    if (c === "[") return void array();
+    if (c === '"') return void string();
     if (c === "'") fail("Strings need double quotes");
     const num = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(src.slice(i))?.[0];
     const word = /^[A-Za-z_$][\w$]*/.exec(src.slice(i))?.[0];
