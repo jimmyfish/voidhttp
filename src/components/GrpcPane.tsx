@@ -300,6 +300,7 @@ export function GrpcRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
               levels={levels}
               nameLabel="Key"
               addLabel="Add a key"
+              names={[]}
               onChange={(headers) => update(tab.id, { headers })}
               note={
                 <>

@@ -7,6 +7,7 @@ import { AUTH_NAME, GRANT_NAME, sendsAuth, withDefaults } from "../lib/auth";
 import { TokenCard, useOAuthToken } from "./OAuthToken";
 import { hasScript } from "../lib/script";
 import { KVEditor } from "./KVEditor";
+import { HEADER_NAMES, headerValues } from "../lib/headerNames";
 import { Folder, Layers, TriangleAlert, ico } from "./Icon";
 
 /** The collection and folders a tab's saved request sits under, collection first; kept in step with the tree. */
@@ -187,7 +188,9 @@ function InheritedHeaders({ levels, own }: { levels: Level[]; own: KV[] }) {
 
 /**
  * A Headers (or gRPC Metadata) section: the own rows, the inherited ones under them, then `note` when given.
- * Every request kind that inherits headers shows the same three parts.
+ * Every request kind that inherits headers shows the same three parts. The key column offers `names` as you type:
+ * the common HTTP header names unless told otherwise (gRPC metadata passes none). With names, the value column
+ * offers the fixed values of the headers that have them (Content-Type, Accept…).
  */
 export function HeadersSection({
   rows,
@@ -196,6 +199,7 @@ export function HeadersSection({
   note,
   nameLabel = "Header",
   addLabel = "Add a header",
+  names = HEADER_NAMES,
 }: {
   rows: KV[];
   levels: Level[];
@@ -203,10 +207,11 @@ export function HeadersSection({
   note?: ReactNode;
   nameLabel?: string;
   addLabel?: string;
+  names?: string[];
 }) {
   return (
     <>
-      <KVEditor rows={rows} nameLabel={nameLabel} addLabel={addLabel} onChange={onChange} />
+      <KVEditor rows={rows} nameLabel={nameLabel} addLabel={addLabel} names={names} values={names.length ? headerValues : undefined} onChange={onChange} />
       <InheritedHeaders levels={levels} own={rows} />
       {note && <p className="kv-note">{note}</p>}
     </>

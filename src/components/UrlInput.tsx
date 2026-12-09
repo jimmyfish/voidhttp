@@ -2,6 +2,7 @@ import "./UrlInput.css";
 import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import type { CompletionItem } from "../lib/pmComplete";
 import { varCompletionsAt } from "../lib/varComplete";
+import { nameCompletions } from "../lib/headerNames";
 import type { VarLayer } from "../lib/vars";
 import { CompleteMenu, EDGE, GAP, LIST_MAX, type Popup } from "./CompleteMenu";
 import { Pencil, ico } from "./Icon";
@@ -44,16 +45,40 @@ export function tokenizeUrl(v: string): Tok[] {
   return out;
 }
 
+/** A plain text field's tokens: only {{variables}}; `:name`, `?`, `&` and `=` are text. */
+export function tokenizeText(v: string): Tok[] {
+  const out: Tok[] = [];
+  let last = 0;
+  const text = (s: string) => s && out.push({ t: "text", s });
+  for (const m of v.matchAll(/\{\{([^{}]*)\}\}/g)) {
+    text(v.slice(last, m.index));
+    last = m.index + m[0].length;
+    if (m[1].trim()) out.push({ t: "var", s: m[0], name: m[1].trim() });
+    else text(m[0]);
+  }
+  text(v.slice(last));
+  return out;
+}
+
 type Props = {
   value: string;
   onChange: (value: string) => void;
-  lookup: (name: string) => VarInfo;
+  /** Without it the line has no {{variable}} pills: all of it is plain text. */
+  lookup?: (name: string) => VarInfo;
   /** Path variables with values (HTTP); without it a :name is shown as sent as typed. */
   pathLookup?: (name: string) => PathInfo;
   /** The tab's variable layers: typing `{{` offers them and the dynamic `$` names, as the body editor does (⌃Space asks). */
   vars?: VarLayer[];
+  /** Whole-field names to offer as you type (a header key): the list picks one in place of the text. */
+  names?: string[];
+  /** Focusing the empty field opens the `names` list (a header value: its few choices are the point). */
+  openOnFocus?: boolean;
   /** Runs before the default plain-text paste; call preventDefault to take the paste over. */
   onPaste?: (e: ClipboardEvent<HTMLDivElement>) => void;
+  /** A plain text field (a header, a param, an auth value): only {{variables}} are tokens, not the URL's parts. */
+  plain?: boolean;
+  /** Extra classes on the outer box, e.g. "field" for the boxed look of a form field. */
+  className?: string;
   placeholder?: string;
   readOnly?: boolean;
   autoFocus?: boolean;
@@ -65,7 +90,7 @@ type Props = {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** The line's markup. Its textContent is always exactly the value. */
-function markup(toks: Tok[], lookup: Props["lookup"], pathLookup: Props["pathLookup"]) {
+function markup(toks: Tok[], lookup: NonNullable<Props["lookup"]>, pathLookup: Props["pathLookup"]) {
   return toks
     .map((k, i) => {
       if (k.t === "var") {
@@ -156,7 +181,7 @@ type Entry = { v: string; c: Caret };
  * every input re-tokenizes the text and rewrites the markup, putting the caret back by character offset.
  * Rewriting the markup clears the browser's undo stack, so undo and redo are kept here.
  */
-export function UrlInput({ value, onChange, lookup, pathLookup, vars, onPaste, placeholder, readOnly, autoFocus, title, spellCheck, ...aria }: Props) {
+export function UrlInput({ value, onChange, lookup, pathLookup, vars, names, openOnFocus, onPaste, plain, className, placeholder, readOnly, autoFocus, title, spellCheck, ...aria }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<{ i: number; left: number } | null>(null);
@@ -165,8 +190,9 @@ export function UrlInput({ value, onChange, lookup, pathLookup, vars, onPaste, p
   const [pop, setPop] = useState<Popup | null>(null);
   const listId = useId();
   const wantList = useRef(false);
-  const toks = tokenizeUrl(value);
-  const html = markup(toks, lookup, pathLookup);
+  const toks: Tok[] = !lookup ? (value ? [{ t: "text", s: value }] : []) : plain ? tokenizeText(value) : tokenizeUrl(value);
+  const html = markup(toks, lookup ?? (() => ({ kind: "dynamic" })), pathLookup);
+  const completes = !!(vars || names?.length);
 
   // what the DOM holds, and whether the browser has edited it since
   const shown = useRef<string | null>(null);
@@ -201,18 +227,29 @@ export function UrlInput({ value, onChange, lookup, pathLookup, vars, onPaste, p
     suggest();
   });
 
-  /** Opens (or refreshes, or closes) the {{variable}} list for the caret: under the field, at the name's start. */
-  const suggest = () => {
+  /**
+   * Opens (or refreshes, or closes) the list for the caret: the {{variable}} list after a `{{`, else the `names`
+   * matching the field's text. Under the field, at the name's start. `all` (⌃Space) lists every name for an empty field.
+   */
+  const suggest = (all = false) => {
     const el = line.current!;
     const c = getCaret(el);
-    const comp = vars && !readOnly && document.activeElement === el && c && c[0] === c[1] ? varCompletionsAt(el.textContent ?? "", c[0], vars, "text") : null;
+    const text = el.textContent ?? "";
+    const can = !readOnly && document.activeElement === el && c && c[0] === c[1];
+    const comp = !can
+      ? null
+      : ((vars && varCompletionsAt(text, c[0], vars, "text")) ?? (names?.length && c[0] === text.length ? nameCompletions(text, names, all) : null));
     if (!comp) return setPop(null);
-    // the name starts after a `{` (or a space after `{{`): the right edge of that character, kept inside the field
-    const r = document.createRange();
-    r.setStart(...pointAt(el, comp.from - 1));
-    r.setEnd(...pointAt(el, comp.from));
     const f = el.getBoundingClientRect();
-    const x = Math.max(f.left, Math.min(r.getBoundingClientRect().right, f.right));
+    // the name starts after a `{` (or a space after `{{`): the right edge of that character, kept inside the field;
+    // a whole-field name starts at the field's left edge
+    let x = f.left;
+    if (comp.from > 0) {
+      const r = document.createRange();
+      r.setStart(...pointAt(el, comp.from - 1));
+      r.setEnd(...pointAt(el, comp.from));
+      x = Math.max(f.left, Math.min(r.getBoundingClientRect().right, f.right));
+    }
     const box = wrap.current!.getBoundingClientRect();
     const w = Math.min(340, innerWidth - 2 * EDGE);
     const below = innerHeight - box.bottom - GAP - EDGE;
@@ -346,9 +383,9 @@ export function UrlInput({ value, onChange, lookup, pathLookup, vars, onPaste, p
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (vars && !readOnly && e.ctrlKey && !e.metaKey && (e.key === " " || e.code === "Space")) {
+    if (completes && !readOnly && e.ctrlKey && !e.metaKey && (e.key === " " || e.code === "Space")) {
       e.preventDefault();
-      suggest();
+      suggest(true);
       return;
     }
     if (pop && !e.nativeEvent.isComposing) {
@@ -391,7 +428,7 @@ export function UrlInput({ value, onChange, lookup, pathLookup, vars, onPaste, p
     onPaste?.(e);
     if (e.defaultPrevented || readOnly) return;
     e.preventDefault();
-    // a URL is one line: pasted line breaks (and the spaces around them) are dropped
+    // the field is one line: pasted line breaks (and the spaces around them) are dropped
     const text = e.clipboardData.getData("text/plain").replace(/\s*[\r\n]+\s*/g, "");
     document.execCommand("insertText", false, text);
   };
@@ -441,12 +478,12 @@ export function UrlInput({ value, onChange, lookup, pathLookup, vars, onPaste, p
 
   const shownTok = tip && toks[tip.i];
   return (
-    <div className="url-input" ref={wrap} onMouseMove={hover} onMouseLeave={() => setTip(null)}>
+    <div className={className ? `url-input ${className}` : "url-input"} ref={wrap} onMouseMove={hover} onMouseLeave={() => setTip(null)}>
       <div
         ref={line}
         className="url-edit"
-        role={vars ? "combobox" : "textbox"}
-        aria-multiline={vars ? undefined : "false"}
+        role={completes ? "combobox" : "textbox"}
+        aria-multiline={completes ? undefined : "false"}
         aria-readonly={readOnly || undefined}
         aria-placeholder={placeholder}
         data-placeholder={placeholder}
@@ -460,6 +497,10 @@ export function UrlInput({ value, onChange, lookup, pathLookup, vars, onPaste, p
         onInput={onInput}
         onKeyDown={onKeyDown}
         onBlur={() => setPop(null)}
+        onFocus={() => {
+          // after the focus has placed the caret
+          if (openOnFocus && !value && names?.length) requestAnimationFrame(() => suggest(true));
+        }}
         onMouseDown={() => setPop(null)}
         onScroll={() => pop && suggest()}
         onPaste={paste}
@@ -468,7 +509,7 @@ export function UrlInput({ value, onChange, lookup, pathLookup, vars, onPaste, p
           composing.current = false;
           onInput(e as unknown as React.FormEvent<HTMLDivElement>);
         }}
-        {...(vars && {
+        {...(completes && {
           "aria-autocomplete": "list" as const,
           "aria-expanded": !!pop,
           "aria-controls": listId,
@@ -482,7 +523,7 @@ export function UrlInput({ value, onChange, lookup, pathLookup, vars, onPaste, p
           {shownTok.t === "path" ? (
             <PathTip s={shownTok.s} info={pathLookup?.(shownTok.name)} />
           ) : (
-            <VarTip name={shownTok.name} info={lookup(shownTok.name)} />
+            <VarTip name={shownTok.name} info={lookup!(shownTok.name)} />
           )}
         </div>
       )}

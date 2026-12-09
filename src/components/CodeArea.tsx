@@ -518,6 +518,69 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
     paintSelection(layer, codeRows(pre), pa, pb, layer.parentElement!.parentElement!.getBoundingClientRect());
   };
 
+  /** The textarea offset nearest a point on screen, measured on the layer, which lays the text out as the textarea does. */
+  const offsetAt = (x: number, y: number) => {
+    const el = taRef.current;
+    const pre = preRef.current;
+    if (!el || !pre) return null;
+    const st = getComputedStyle(el);
+    const half = (parseFloat(st.lineHeight) || 20) / 2;
+    const pos = (i: number) => {
+      const p = layerPoint(pre, i);
+      return p && pointBox(p, st);
+    };
+    // offsets run down the rows and along each one: find the last offset at or before the point
+    const before = (i: number) => {
+      const b = pos(i);
+      return !b || b.top + half <= y || (b.top - half <= y && b.x <= x);
+    };
+    let lo = 0;
+    let hi = el.value.length;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (before(mid)) lo = mid;
+      else hi = mid - 1;
+    }
+    // the next offset, on the same row, may be nearer
+    const a = pos(lo);
+    const b = lo < el.value.length ? pos(lo + 1) : null;
+    return a && b && Math.abs(b.top - a.top) < half && x - a.x > b.x - x ? lo + 1 : lo;
+  };
+
+  /**
+   * Holding a double-click's second press and moving takes whole words, as WebKit's own double-click drag does. The
+   * press was taken over for the word rule (onMouseDown), which also stops WebKit's drag, so the drag is done here:
+   * the double-clicked word stays selected and the far end snaps to the edge of the word under the pointer.
+   */
+  const dragWords = (el: HTMLTextAreaElement, w: Sel) => {
+    const scroller = el.parentElement?.parentElement;
+    const move = (e: MouseEvent) => {
+      if (!(e.buttons & 1)) return up();
+      // past the editor's edge: scroll toward the pointer, as a native drag does
+      if (scroller) {
+        const r = scroller.getBoundingClientRect();
+        if (e.clientY < r.top) scroller.scrollTop -= r.top - e.clientY;
+        else if (e.clientY > r.bottom) scroller.scrollTop += e.clientY - r.bottom;
+        if (e.clientX < r.left) scroller.scrollLeft -= r.left - e.clientX;
+        else if (e.clientX > r.right) scroller.scrollLeft += e.clientX - r.right;
+      }
+      const at = offsetAt(e.clientX, e.clientY);
+      if (at === null) return;
+      // the word the pointer is in: wordAt also takes one that only ends or starts at `at`
+      const r = wordAt(el.value, at);
+      if (at < w[0]) el.setSelectionRange(r && r[1] > at ? r[0] : at, w[1], "backward");
+      else if (at > w[1]) el.setSelectionRange(w[0], r && r[0] < at ? r[1] : at, "forward");
+      else el.setSelectionRange(w[0], w[1]);
+      placeRef.current();
+    };
+    const up = () => {
+      removeEventListener("mousemove", move, true);
+      removeEventListener("mouseup", up, true);
+    };
+    addEventListener("mousemove", move, true);
+    addEventListener("mouseup", up, true);
+  };
+
   /** the line the caret is on, tinted (.is-active) while the editor has focus and nothing is selected */
   const activeRow = useRef<HTMLElement | null>(null);
   const setActiveRow = (row: HTMLElement | null) => {
@@ -1082,6 +1145,7 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
               e.preventDefault();
               el.setSelectionRange(w[0], w[1]);
               placeRef.current();
+              dragWords(el, w);
             }}
             {...(completing && {
               role: "combobox",

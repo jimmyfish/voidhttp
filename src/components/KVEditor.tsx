@@ -5,6 +5,7 @@ import type { KV, MultipartField } from "../types";
 import { kv } from "../lib/model";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Paperclip, X, ico } from "./Icon";
+import { VarField } from "./VarField";
 
 type Row = KV | MultipartField;
 
@@ -18,10 +19,14 @@ interface Props<T extends Row> {
   addLabel?: string;
   /** multipart mode: each row can be text or a file path */
   files?: boolean;
+  /** names the key column offers as you type (header keys) */
+  names?: string[];
+  /** values the value column offers for a row's key (a header's fixed values); opens when the empty value is focused */
+  values?: (key: string) => string[] | undefined;
 }
 
 /** Key/value table. An always-present trailing blank row grows the list as you type. */
-export function KVEditor<T extends Row>({ rows, onChange, nameLabel = "Name", valueLabel = "Value", addLabel = "Add a row", files }: Props<T>) {
+export function KVEditor<T extends Row>({ rows, onChange, nameLabel = "Name", valueLabel = "Value", addLabel = "Add a row", files, names, values }: Props<T>) {
   // Stable id for the trailing blank row, so focus survives re-renders.
   const blankRef = useRef<T | null>(null);
   if (!blankRef.current || rows.some((r) => r.id === blankRef.current!.id)) {
@@ -71,13 +76,12 @@ export function KVEditor<T extends Row>({ rows, onChange, nameLabel = "Name", va
                 )}
               </td>
               <td>
-                <input
-                  className="field"
-                  spellCheck={false}
+                <VarField
                   aria-label={nameLabel}
                   placeholder={isBlank ? addLabel : nameLabel}
+                  names={names}
                   value={r.key}
-                  onChange={(e) => update(i, { key: e.target.value })}
+                  onChange={(key) => update(i, { key })}
                 />
               </td>
               <td>
@@ -87,13 +91,13 @@ export function KVEditor<T extends Row>({ rows, onChange, nameLabel = "Name", va
                     <span>{r.value.split(/[\\/]/).pop() || "Choose file…"}</span>
                   </button>
                 ) : (
-                  <input
-                    className="field"
-                    spellCheck={false}
+                  <VarField
                     aria-label={valueLabel}
                     placeholder={valueLabel}
+                    names={values?.(r.key)}
+                    openOnFocus
                     value={r.value}
-                    onChange={(e) => update(i, { value: e.target.value })}
+                    onChange={(value) => update(i, { value })}
                   />
                 )}
               </td>
@@ -152,13 +156,11 @@ export function PathVarsEditor({ rows, onChange }: { rows: KV[]; onChange: (rows
               <span className="kv-key">{r.key}</span>
             </td>
             <td>
-              <input
-                className="field"
-                spellCheck={false}
+              <VarField
                 aria-label={`Value of :${r.key}`}
                 placeholder="Value"
                 value={r.value}
-                onChange={(e) => onChange(rows.map((x) => (x.id === r.id ? { ...x, value: e.target.value } : x)))}
+                onChange={(value) => onChange(rows.map((x) => (x.id === r.id ? { ...x, value } : x)))}
               />
             </td>
             <td className="del" />

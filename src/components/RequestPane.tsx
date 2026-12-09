@@ -2,7 +2,7 @@ import "./RequestPane.css";
 import { keyLabel } from "../lib/platform";
 import { RequestTitle } from "./RequestTitle";
 import { RequestSettings, ownSettings } from "./RequestSettings";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { subscribing, useScope, useStore } from "../store";
 import type { RequestSection, ScriptPhase } from "../store/paneUi";
 import type { BodyMode, RequestDef, RequestTab } from "../types";
@@ -12,6 +12,7 @@ import { DYNAMIC, resolve, sourceOf, unresolved } from "../lib/vars";
 import { isSecretKey } from "../lib/mask";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput, type PathInfo, type VarInfo } from "./UrlInput";
+import { VarScope } from "./VarField";
 import { looksLikeCurl, parseCurl } from "../lib/curl";
 import { KVEditor, PathVarsEditor } from "./KVEditor";
 import { BinaryBody } from "./BinaryBody";
@@ -186,12 +187,14 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
 
   // what every protocol's pane gets; the ones that inherit auth and headers also get the editor and the levels
   const pane = { tab, grow, lookup, vars: layers, missing, path: titlePath, saveControls };
-  if (isGrpc(req)) return <GrpcRequestPane {...pane} authEditor={authEditor} levels={levels} />;
-  if (isWs(req)) return <WsRequestPane {...pane} authEditor={authEditor} levels={levels} onKind={pickMethod} />;
-  if (isMqtt(req)) return <MqttRequestPane {...pane} onKind={pickMethod} />;
-  if (isPubsub(req)) return <PubsubRequestPane {...pane} onKind={pickMethod} />;
-  if (isKafka(req)) return <KafkaRequestPane {...pane} onKind={pickMethod} />;
-  if (isSio(req)) return <SioRequestPane {...pane} authEditor={authEditor} levels={levels} onKind={pickMethod} />;
+  // headers, params, form fields and auth values show {{variables}} as the address bar does
+  const scoped = (el: ReactNode) => <VarScope value={{ lookup, vars: layers, readOnly: !!ex }}>{el}</VarScope>;
+  if (isGrpc(req)) return scoped(<GrpcRequestPane {...pane} authEditor={authEditor} levels={levels} />);
+  if (isWs(req)) return scoped(<WsRequestPane {...pane} authEditor={authEditor} levels={levels} onKind={pickMethod} />);
+  if (isMqtt(req)) return scoped(<MqttRequestPane {...pane} onKind={pickMethod} />);
+  if (isPubsub(req)) return scoped(<PubsubRequestPane {...pane} onKind={pickMethod} />);
+  if (isKafka(req)) return scoped(<KafkaRequestPane {...pane} onKind={pickMethod} />);
+  if (isSio(req)) return scoped(<SioRequestPane {...pane} authEditor={authEditor} levels={levels} onKind={pickMethod} />);
 
   const n = (count: number) => (count ? <span className="n">{count}</span> : null);
   // GraphQL's Query takes Body's place; a subscription has no Assert (greyed, the reason in its tooltip)
@@ -213,7 +216,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
   // a section this kind has no tab for (Body after switching to GraphQL, Query after leaving it) falls back to its stand-in
   const section: RequestSection = sections.some((x) => x.id === picked && !x.disabled) ? picked : gql ? "query" : "body";
 
-  return (
+  return scoped(
     <div className="req-pane" style={{ flexGrow: grow }}>
       <form
         className="request-line"
@@ -347,7 +350,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
           )}
         </fieldset>
       </div>
-    </div>
+    </div>,
   );
 }
 

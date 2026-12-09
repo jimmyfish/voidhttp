@@ -1,0 +1,14 @@
+/* VarField.tsx: a form field that shows {{variables}} as the address bar does. The box is .field; the line inside is
+   UrlInput's .url-edit, here in the field's own font and height. */
+/* sized like an <input size=20>: what is typed scrolls inside and never widens the box, so a table column
+   (the key/value tables are auto layout) stays put while you type */
+.field.var-field { display: flex; padding: 0; background: var(--color-paper); contain: inline-size; contain-intrinsic-inline-size: 20ch; }
+.field.var-field:focus-within { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+/* a fixed height, with the content box one text line tall and centred by padding: an empty contenteditable draws its
+   caret at the top of its content box, so a taller box put the caret above the placeholder. The height is fixed because
+   the line is a flex box: a pill (with its own padding) is a flex item, and would otherwise make the row taller */
+.var-field .url-edit {
+  height: calc(var(--control) - 2px); min-height: 0; padding: max(0px, calc((var(--control) - 2px - 1.4em) / 2)) var(--space-sm);
+  font: inherit; line-height: 1.4; color: inherit;
+}
+.field.var-field.mono { font: var(--text-code) var(--font-mono); }

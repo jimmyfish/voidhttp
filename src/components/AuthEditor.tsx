@@ -16,6 +16,7 @@ import {
   withDefaults,
 } from "../lib/auth";
 import { Select } from "./Select";
+import { VarField } from "./VarField";
 import { CodeArea } from "./CodeArea";
 import { InheritedAuth } from "./Inherit";
 import { TokenCard, useOAuthToken } from "./OAuthToken";
@@ -107,18 +108,18 @@ export function AuthEditor({ auth: raw, onChange, inherit, tabId, method = "GET"
 
 function Text({ label, value, onChange, placeholder, mono, secret }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; mono?: boolean; secret?: boolean }) {
   return (
-    <label className="form-row">
-      <span>{label}</span>
-      <input
-        className={`field${mono ? " mono" : ""}`}
-        type={secret ? "password" : "text"}
-        spellCheck={false}
-        autoComplete="off"
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </label>
+    secret ? (
+      <label className="form-row">
+        <span>{label}</span>
+        {/* a secret stays masked: a password input, {{variables}} and all */}
+        <input className="field" type="password" spellCheck={false} autoComplete="off" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      </label>
+    ) : (
+      // a div, not a label: a click in the field would otherwise go to the hover card's button
+      <Row label={label}>
+        <VarField className={mono ? "mono" : undefined} aria-label={label} value={value} placeholder={placeholder} onChange={onChange} />
+      </Row>
+    )
   );
 }
 
