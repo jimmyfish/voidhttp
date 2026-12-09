@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "src/components/CodeArea.tsx": {
-    "mtime": 1796799028.743128,
-    "seen": 1796799046.512796,
-    "ast_hash": "8ff664867a2f3dcbdad1e4b51dcecdc0",
+    "mtime": 1796800608.5214007,
+    "seen": 1796800661.1218581,
+    "ast_hash": "fd5067b766d88d9f97d14a657c986e0b",
     "semantic_hash": ""
   },
   "src/components/KVEditor.tsx": {
@@ -684,9 +684,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1796799861.224971,
-    "seen": 1796800570.239848,
-    "ast_hash": "d5d40c3048470eba6366cef65a2e7502",
+    "mtime": 1796800658.1870048,
+    "seen": 1796800661.122027,
+    "ast_hash": "d3a174113c30fcaf4f67edf21da00707",
     "semantic_hash": ""
   },
   "CODE_OF_CONDUCT.md": {
@@ -2430,15 +2430,15 @@
     "semantic_hash": ""
   },
   "src/lib/multiSel.ts": {
-    "mtime": 1796800566.1003315,
-    "seen": 1796800570.239777,
+    "mtime": 1796800592.663811,
+    "seen": 1796800661.12196,
     "ast_hash": "a80a54f069d6acb1b9851ae36dfb880a",
     "semantic_hash": ""
   },
   "src/lib/multiSel.test.ts": {
-    "mtime": 1796798696.9047008,
-    "seen": 1796798734.454638,
-    "ast_hash": "1606c7c359ddd293e7d369b886ade004",
+    "mtime": 1796800608.5212405,
+    "seen": 1796800661.12196,
+    "ast_hash": "714686afba223da4e2f25786b3746ba9",
     "semantic_hash": ""
   }
 }
