@@ -9,3 +9,8 @@
 .btn--cancel .send-spin { width: 15px; height: 15px; animation: spin 0.8s linear infinite; }
 .btn--cancel[aria-busy="true"] { cursor: progress; }
 @media (prefers-reduced-motion: reduce) { .btn--cancel .send-spin { animation-duration: 2.4s; } }
+/* a narrow request line drops the shortcut from Send and Cancel (still in their tooltips), so the address keeps its room */
+@container (max-width: 640px) {
+  .request-line .send-slot { min-width: 108px; }
+  .request-line .btn--send .send-kbd { display: none; }
+}

@@ -5,6 +5,14 @@
 /* the tab's unsaved dot (.tab .dirty): 6px, accent */
 .btn--save .save-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); flex-shrink: 0; }
 .btn--save[data-saved="true"]:disabled { opacity: 1; cursor: default; color: var(--color-muted); background: var(--color-paper); }
+/* a narrow request line (the same 640px as Send's shortcut, SendButton.css) drops Save's label: the green check when
+ * saved, the blue unsaved dot otherwise, one 44px width; the label stays for screen readers */
+@container (max-width: 640px) {
+  .request-line .btn--save { min-width: 44px; padding: 0 var(--space-sm); }
+  .request-line .btn--save .save-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
 /* forms inside a section */
 .form-row { display: grid; grid-template-columns: 120px minmax(0, 420px); align-items: center; gap: var(--space-sm); margin-bottom: var(--space-xs); }
 .form-row > span { color: var(--color-muted); }

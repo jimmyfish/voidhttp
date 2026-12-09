@@ -197,7 +197,8 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 /* a menu opened at the pointer holds focus itself (no ring on an item) */
 .menu:focus { outline: none; }
 
-.request-line { display: flex; gap: var(--space-xs); padding: var(--space-md) var(--space-md) var(--space-xs); }
+/* a size container, so Send and Save compact on a narrow pane and the address keeps its room (SendButton.css, RequestPane.css) */
+.request-line { display: flex; gap: var(--space-xs); padding: var(--space-md) var(--space-md) var(--space-xs); container-type: inline-size; }
 .url-field {
   flex: 1; display: flex; align-items: center; min-width: 0; min-height: 32px;
   border: 1px solid var(--url-edge); border-radius: var(--radius-control); background: var(--color-paper-3);

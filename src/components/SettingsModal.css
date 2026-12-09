@@ -1,4 +1,7 @@
 /* SettingsModal.tsx: its own rules, moved out of Modals.css in their original order. */
+/* One height floor (as ypacapy's), so a short pane does not shrink the window when switching sections. Kept under
+ * the Shell's max-height (100vh - 64px) less its head and padding, so on a short window the body scrolls instead. */
+.vars.settings { min-height: min(560px, calc(100vh - 180px)); }
 /* Every field in a Settings row is drawn like the New collection name field (.sh-field / .sh-input in styles.css):
  * 40px, 10px corners, medium weight, a muted glyph inside on the left, the kit's focus outline; the border tints on
  * hover as the theme picker's does. Dropdowns are SetPicker / SchemeRow. Preview .hallmark/preview/settings-fields.html */

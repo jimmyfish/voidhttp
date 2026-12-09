@@ -159,7 +159,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
       onClick={() => st.saveTab(tab.id)}
     >
       {clean && <CircleCheck {...ico} className="ico save-ico" />}
-      {clean ? "Saved" : "Save"}
+      <span className="save-label">{clean ? "Saved" : "Save"}</span>
       {!clean && <span className="save-dot" role="img" aria-label={saved ? "Unsaved changes" : "Not saved yet"} />}
     </button>
   );

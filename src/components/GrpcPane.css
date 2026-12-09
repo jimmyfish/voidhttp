@@ -49,3 +49,10 @@
 .schema-err strong .ico { color: var(--color-error); }
 .schema-err .msg { font: var(--text-sm) var(--font-mono); color: var(--color-error); }
 .schema-err .acts { display: flex; gap: var(--space-md); margin-top: var(--space-2xs); }
+/* a narrow request line: the host keeps at least 45% of the field; the method picker drops the service and the
+ * call-kind tag (the full Service/Method stays in the title row on the right) and takes only the name's width */
+@container (max-width: 640px) {
+  .grpc-field .url-input { min-width: 45%; }
+  .grpc-field .rpc-anchor { flex: 0 1 auto; }
+  .grpc-field .rpc-picker .rpc-svc, .grpc-field .rpc-picker .rpc-slash, .grpc-field .rpc-picker .rpc-tag { display: none; }
+}

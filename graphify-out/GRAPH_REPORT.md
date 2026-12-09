@@ -1,7 +1,7 @@
 # Graph Report - voidHTTP  (2026-12-09)
 
 ## Corpus Check
-- 311 files · ~630,177 words
+- 311 files · ~630,231 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 144 file(s) not represented in the graph (top: .css 119, .bru 13, (none) 7)
 - WARNING: 144 of 558 files seen (26%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
@@ -12,7 +12,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `77d2e5e2`
+- Built from commit: `bac26e6b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -949,25 +949,25 @@ Nodes (4): CertConfig, certs_configure(), certs_set_passphrase(), configure()
   .hallmark/preview/mqtt.html · relation: conceptually_related_to
 
 ## Knowledge Gaps
-- **219 isolated node(s):** `voidHTTP App Icon`, `#root Mount Element`, `Header`, `Query`, `Awsv4` (+214 more)
+- **219 isolated node(s):** `voidHTTP App Icon`, `#root Mount Element`, `ConnGuard<'_, C>`, `voidhttp`, `T` (+214 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1331 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **39 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `react` connect `react` to `App.tsx`, `SettingsModal.tsx`, `UrlInput.tsx`, `ResponsePane.tsx`, `ImportModal.tsx`, `Modals.tsx`, `PubsubPane.tsx`, `QuickOpen.tsx`, `package.json`, `AboutModal.tsx`, `ExportModal.tsx`, `useStore`, `model.ts`, `lib/auth.ts`, `assert.ts`, `StreamKit.tsx`, `KafkaResponse.tsx`, `UpdatesPane.tsx`, `themes.ts`, `SioPane.tsx`, `scrub.ts`, `Timing.tsx`, `platform.ts`, `Home.tsx`, `platform.ts`, `sessions.ts`, `CodeArea.tsx`, `AuthEditor.tsx`, `VariablesModal.tsx`, `types.ts`, `JsonTable.tsx`, `GqlSchemaDocs.tsx`, `RequestPane.tsx`, `curl.ts`, `SidebarTree.tsx`, `GrpcResponse.tsx`, `inherit.ts`, `dependencies`?**
-  _High betweenness centrality (0.032) - this node is a cross-community bridge._
-- **What connects `voidHTTP App Icon`, `#root Mount Element`, `Header` to the rest of the system?**
+- **Why does `useStore` connect `useStore` to `script.ts`, `App.tsx`, `SettingsModal.tsx`, `ResponsePane.tsx`, `ImportModal.tsx`, `Modals.tsx`, `QuickOpen.tsx`, `PubsubPane.tsx`, `ExportModal.tsx`, `model.ts`, `lib/auth.ts`, `StreamKit.tsx`, `KafkaResponse.tsx`, `UpdatesPane.tsx`, `react`, `vars.ts`, `themes.ts`, `SioPane.tsx`, `send.ts`, `scrub.ts`, `platform.ts`, `Home.tsx`, `VariablesModal.tsx`, `CodeArea.tsx`, `AuthEditor.tsx`, `sessions.ts`, `types.ts`, `GqlSchemaDocs.tsx`, `RequestPane.tsx`, `curl.ts`, `SidebarTree.tsx`, `GrpcResponse.tsx`, `inherit.ts`?**
+  _High betweenness centrality (0.027) - this node is a cross-community bridge._
+- **What connects `voidHTTP App Icon`, `#root Mount Element`, `ConnGuard<'_, C>` to the rest of the system?**
   _219 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `formats/common.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.05093167701863354 - nodes in this community are weakly interconnected._
 - **Why does `prepare()` connect `send.ts` to `ImportModal.tsx`, `GqlSchemaDocs.tsx`, `model.ts`, `Contributing Guide`, `sessions.ts`?**
-  _High betweenness centrality (0.031) - this node is a cross-community bridge._
+  _High betweenness centrality (0.022) - this node is a cross-community bridge._
 - **Should `MQTT Packet Codec` be split into smaller, more focused modules?**
   _Cohesion score 0.0782312925170068 - nodes in this community are weakly interconnected._
 - **Why does `Sending an HTTP request` connect `Contributing Guide` to `send.ts`?**
-  _High betweenness centrality (0.030) - this node is a cross-community bridge._
+  _High betweenness centrality (0.022) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
