@@ -2,13 +2,18 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.15] - 2026-12-10
 
 ### Added
 
 - **Windows and Linux.** voidHTTP now ships for Windows (x64 and Arm64, a setup `.exe`) and Linux (x86_64 as `.deb`, `.rpm` and `.AppImage`), and updates itself there too. Client certificate passphrases go to Windows Credential Manager, kept on that PC only, or to the system keyring through the Secret Service (GNOME Keyring, KWallet or KeePassXC); nothing secret is written to a file. With no keyring running, saving a passphrase says so instead. The workspace folder is `%APPDATA%\voidhttp` on Windows and `~/.config/voidhttp` on Linux (`$XDG_CONFIG_HOME` if set). Shortcuts use Ctrl where macOS uses ⌘, and say so everywhere they're shown; Ctrl+W closes the tab and Ctrl+Shift+W the window. File paths show the file name and `~` for the home folder on every OS. The installer is unsigned on Windows, so SmartScreen asks once (More info › Run anyway).
 - **Variables in every request field.** Params, headers, form and multipart fields, path variable values, attributes, user properties and auth fields now show `{{variables}}` the way the address bar does: as a pill, red with a wavy line when the variable isn't defined, with its value and where it comes from on hover. Typing `{{` opens the variable list, and ⌃Space asks for it anywhere in the field. The fields keep their size as you type: a long value scrolls inside its field, and the table's columns and rows don't move. This works in every protocol's request pane. Password and secret fields stay masked. Tables in the Variables dialog and in collection and folder settings show no variable pills.
 - **Header name suggestions.** Typing a header key offers the common header names: `Cont` lists `Content-Type` and the other `Content-` headers, `auth` gives `Authorization`. ↑↓ pick, Enter or Tab fills it in, ⌃Space lists them all in an empty key. Headers with a fixed set of values offer them in the Value cell too, as soon as it's focused: `Content-Type` gives `application/json`, `application/xml`, `multipart/form-data` and the rest, and `Accept`, `Accept-Encoding`, `Cache-Control`, `Connection` and `Authorization` (`Bearer `, `Basic `) do the same. Other headers' values stay free text. This works in every protocol's Headers tab and in collection and folder settings; gRPC metadata doesn't get either list.
+
+### Changed
+
+- **Narrow request line.** When the request pane is narrower than 640px, Send and Cancel drop their shortcut, which stays in the tooltip, and Save shows only its green check or its unsaved dot. The address keeps the room. In gRPC the method picker shows only the method's name, and the address keeps at least 45% of the field; the full service and method stay in the title row.
+- **Settings keeps its height.** Switching sections in Settings no longer shrinks the dialog when a section is short. On a short window the body scrolls instead.
 
 ### Fixed
 
@@ -278,6 +283,7 @@ First tagged release.
 - Import from voidHTTP, Postman v2.x, OpenAPI 3 / Swagger 2, HAR, and cURL / grpcurl commands. Export to voidHTTP, Postman v2.1 and HAR.
 - Light and dark themes with colour schemes, system fonts, and compact mode.
 
+[0.1.15]: https://github.com/jimmyfish/voidhttp/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/jimmyfish/voidhttp/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/jimmyfish/voidhttp/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/jimmyfish/voidhttp/compare/v0.1.11...v0.1.12
