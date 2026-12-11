@@ -605,6 +605,32 @@ body.tree-dragging, body.tree-dragging * { cursor: grabbing !important; user-sel
 .switch:checked { background: var(--color-accent); }
 .switch:checked::before { transform: translateX(16px); }
 .switch:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+/* ---------- checkbox: ours, from Phosphor's own icons (2026-12-12) ----------
+   Still the real checkbox, drawn with Phosphor's duotone square (unchecked), check-square (checked) and minus-square
+   (some checked) on their 256 grid, cropped to the square so it fills the box: ::before is the square, its frame and
+   its tint (Phosphor's 20%, 32% once checked), muted until checked, then the accent; ::after is the check or the dash,
+   in the accent, popping in.
+   Sizes stay with each component's own rule; the switches (.switch) are left alone. */
+input[type="checkbox"]:not(.switch) {
+  appearance: none; -webkit-appearance: none; position: relative; display: inline-block; flex-shrink: 0; width: 16px; height: 16px; margin: 0; vertical-align: middle; cursor: pointer;
+  border: none; background: none; color: var(--color-muted);
+  --cb-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 24 208 208'%3E%3Cpath d='M173.66 98.34a8 8 0 0 1 0 11.32l-56 56a8 8 0 0 1-11.32 0l-24-24a8 8 0 0 1 11.32-11.32L112 148.69l50.34-50.35a8 8 0 0 1 11.32 0'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:not(.switch)::before, input[type="checkbox"]:not(.switch)::after { content: ""; position: absolute; inset: 0; background: currentColor; }
+input[type="checkbox"]:not(.switch)::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 24 208 208'%3E%3Cpath d='M216 48v160a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8V48a8 8 0 0 1 8-8h160a8 8 0 0 1 8 8' opacity='.2'/%3E%3Cpath d='M208 32H48a16 16 0 0 0-16 16v160a16 16 0 0 0 16 16h160a16 16 0 0 0 16-16V48a16 16 0 0 0-16-16m0 176H48V48h160z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 24 208 208'%3E%3Cpath d='M216 48v160a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8V48a8 8 0 0 1 8-8h160a8 8 0 0 1 8 8' opacity='.2'/%3E%3Cpath d='M208 32H48a16 16 0 0 0-16 16v160a16 16 0 0 0 16 16h160a16 16 0 0 0 16-16V48a16 16 0 0 0-16-16m0 176H48V48h160z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; transition: background-color var(--dur-micro) var(--ease-out); }
+input[type="checkbox"]:not(.switch)::after {
+  -webkit-mask: var(--cb-mark) center / 100% 100% no-repeat; mask: var(--cb-mark) center / 100% 100% no-repeat;
+  opacity: 0; transform: scale(0.4); transition: opacity var(--dur-micro) var(--ease-out), transform var(--dur-short) cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+input[type="checkbox"]:not(.switch):indeterminate { --cb-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 24 208 208'%3E%3Cpath d='M176 128a8 8 0 0 1-8 8H88a8 8 0 0 1 0-16h80a8 8 0 0 1 8 8'/%3E%3C/svg%3E"); }
+input[type="checkbox"]:not(.switch):checked, input[type="checkbox"]:not(.switch):indeterminate { color: var(--color-accent); }
+/* checked, the square's tint is deeper than Phosphor's 20% (32%): at 20% it read faded beside the Mac's solid fill */
+input[type="checkbox"]:not(.switch):checked::before, input[type="checkbox"]:not(.switch):indeterminate::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 24 208 208'%3E%3Cpath d='M216 48v160a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8V48a8 8 0 0 1 8-8h160a8 8 0 0 1 8 8' opacity='.32'/%3E%3Cpath d='M208 32H48a16 16 0 0 0-16 16v160a16 16 0 0 0 16 16h160a16 16 0 0 0 16-16V48a16 16 0 0 0-16-16m0 176H48V48h160z'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='24 24 208 208'%3E%3Cpath d='M216 48v160a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8V48a8 8 0 0 1 8-8h160a8 8 0 0 1 8 8' opacity='.32'/%3E%3Cpath d='M208 32H48a16 16 0 0 0-16 16v160a16 16 0 0 0 16 16h160a16 16 0 0 0 16-16V48a16 16 0 0 0-16-16m0 176H48V48h160z'/%3E%3C/svg%3E"); }
+input[type="checkbox"]:not(.switch):checked::after, input[type="checkbox"]:not(.switch):indeterminate::after { opacity: 1; transform: none; }
+input[type="checkbox"]:not(.switch):hover:not(:disabled, :checked, :indeterminate) { color: var(--color-ink-2); }
+input[type="checkbox"]:not(.switch):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 4px; }
+input[type="checkbox"]:not(.switch):disabled { opacity: 0.55; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { input[type="checkbox"]:not(.switch)::before, input[type="checkbox"]:not(.switch)::after { transition: none; } }
 .set-sample code { font: var(--text-code) var(--font-mono); color: var(--color-ink-2); }
 .env-item > button:not(.icon-btn) { padding-right: 36px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .env-item.menu-open > button:not(.icon-btn) { background: var(--color-paper-3); }
@@ -759,22 +785,6 @@ fieldset.ro { display: contents; }
 .method-menu button { min-height: 28px; padding: 0 var(--space-sm); font-size: var(--text-sm); font-weight: 700; letter-spacing: 0.01em; }
 
 /* ---------- import and export (approved preview .hallmark/preview/transfer.html, 2026-11-13) ---------- */
-/* checkbox: drawn from tokens so it looks the same in the app's WebKit and in any preview browser; the mark is Lucide check / minus */
-.kv input[type="checkbox"], .mask-row input[type="checkbox"], .xf-check {
-  appearance: none; -webkit-appearance: none; position: relative; display: inline-grid; place-items: center; flex-shrink: 0;
-  width: 16px; height: 16px; margin: 0; cursor: pointer;
-  border: 1px solid var(--color-edge-aa); border-radius: 4px; background: var(--color-paper);
-  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
-}
-.kv input[type="checkbox"]::before, .mask-row input[type="checkbox"]::before, .xf-check::before {
-  content: ""; width: 12px; height: 12px; background: var(--color-accent-ink); opacity: 0;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
-          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-.kv input[type="checkbox"]:checked, .mask-row input[type="checkbox"]:checked, .xf-check:checked, .xf-check:indeterminate { border-color: var(--color-ok); background: var(--color-ok); }
-.kv input[type="checkbox"]:checked::before, .mask-row input[type="checkbox"]:checked::before, .xf-check:checked::before, .xf-check:indeterminate::before { opacity: 1; }
-.kv input[type="checkbox"]:hover:not(:checked), .mask-row input[type="checkbox"]:hover:not(:checked), .xf-check:hover:not(:checked):not(:indeterminate) { border-color: var(--color-ok); }
-.kv input[type="checkbox"]:focus-visible, .mask-row input[type="checkbox"]:focus-visible, .xf-check:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
 .dialog.xf { width: 600px; padding: 0; display: flex; flex-direction: column; max-height: calc(100vh - 64px); }
 .xf-head { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-md) var(--space-sm) var(--space-sm) var(--space-lg); }
