@@ -6376,7 +6376,6 @@ dependencies = [
  "tokio-tungstenite",
  "tokio-util",
  "tonic",
- "tonic-prost",
  "tonic-reflection",
  "tower",
  "url",

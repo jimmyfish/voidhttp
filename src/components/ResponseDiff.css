@@ -67,7 +67,6 @@
 .cmp-head b { color: var(--color-ink); font-weight: 600; }
 .cmp-head .rs { font: 600 var(--text-sm) var(--font-mono); }
 .cmp-split .cmp-row { display: grid; }
-.cmp-split .cmp-row > .half { display: contents; }
 .cmp-split .cmp-row .t { border-right: 1px solid var(--color-rule); }
 .cmp-split .cmp-row .t:last-child { border-right: none; }
 .cmp-split .cmp-row .pad { background: var(--color-paper-2); }

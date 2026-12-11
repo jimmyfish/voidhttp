@@ -15,7 +15,6 @@ export type TreeActions = Pick<
   | "saveTab"
   | "saveTabAs"
   | "openSaved"
-  | "deleteSaved"
   | "createCollection"
   | "addFolder"
   | "addRequest"
@@ -146,14 +145,6 @@ export function createTree(set: SetState, get: GetState): TreeActions {
         return;
       }
       get().newTab(toRequestDef(node), { collectionId, nodeId });
-    },
-
-    deleteSaved(tabId) {
-      const ref = requestTab(get().tabs, tabId)?.savedRef;
-      if (!ref) return;
-      get().deleteNode(ref.collectionId, ref.nodeId);
-      // the tab stays open as an unsaved request, so nothing typed is lost
-      set((s) => ({ tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, savedRef: undefined, dirty: false })) }));
     },
 
     createCollection(name) {

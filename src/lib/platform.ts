@@ -19,11 +19,6 @@ export function isMod(e: { metaKey: boolean; ctrlKey: boolean }, os: Os = OS): b
   return os === "mac" ? e.metaKey : e.ctrlKey;
 }
 
-/** The other one, for handlers that reject it: Ctrl on macOS, Meta (Win/Super) elsewhere. */
-export function isOtherMod(e: { metaKey: boolean; ctrlKey: boolean }, os: Os = OS): boolean {
-  return os === "mac" ? e.ctrlKey : e.metaKey;
-}
-
 const MODS: Record<string, "Ctrl" | "Alt" | "Shift"> = { "⌘": "Ctrl", "⌃": "Ctrl", "⌥": "Alt", "⇧": "Shift" };
 const KEYS: Record<string, string> = { "↵": "Enter", "⌫": "Backspace", "⌦": "Delete", "⎋": "Esc" };
 const ORDER = ["Ctrl", "Alt", "Shift"] as const;

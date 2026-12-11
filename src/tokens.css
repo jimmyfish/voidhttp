@@ -1,6 +1,6 @@
 /* Tokens · light values measured from Apidog's product screenshots (2026-11-12) and fitted to contrast; see .hallmark/reference-apidog.md */
 :root {
-  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px;
   /* ---- user-configurable type: the only four values a Settings screen will ever write ---- */
   --font-ui: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -10,11 +10,10 @@
   --text-xs: calc(var(--font-size-ui) * 0.857); --text-sm: calc(var(--font-size-ui) * 0.929); --text-md: var(--font-size-ui);
   --text-lg: calc(var(--font-size-ui) * 1.143); --text-xl: calc(var(--font-size-ui) * 1.286); --text-2xl: calc(var(--font-size-ui) * 1.429); --text-3xl: calc(var(--font-size-ui) * 1.6);
   --text-code: var(--font-size-code);
-  --text-display-s: var(--text-xl); --text-display: var(--text-2xl); --text-section: var(--text-xl); --text-title: var(--text-lg); --text-lead: var(--text-md);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --text-display: var(--text-2xl); --text-section: var(--text-xl); --text-title: var(--text-lg); --text-lead: var(--text-md);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
-  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
-  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
 
   --color-canvas: #f0f4fa;      /* the frame behind the panel and the rail */
   --color-paper: #ffffff;       /* the panel */
@@ -83,8 +82,7 @@
 
   --font-display: var(--font-ui);
   --font-body: var(--font-ui);
-  --font-outlier: var(--font-mono);
-  --radius-card: 12px; --radius-control: 8px; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: none;
+  --radius-card: 12px; --radius-control: 8px; --radius-pill: 999px;
   --tracking-display: -0.01em;
   --control: 28px;
   color-scheme: light;

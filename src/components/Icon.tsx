@@ -3,7 +3,7 @@ import type { JSX, SVGProps } from "react";
 import { PH, type PhName } from "./phosphor";
 
 /** Icons: Phosphor, duotone weight (MIT, the notice is in phosphor.ts), on its 256 grid, as ypacapy draws them; ×, +, ✓,
- *  the sidebar toggles, check-check, equal, list-filter and menu are line drawings in its style. The exports keep the
+ *  the sidebar toggles, check-check, equal and list-filter are line drawings in its style. The exports keep the
  *  Lucide names voidHTTP used before. The app mark is voidHTTP's own. */
 export type IconProps = Omit<SVGProps<SVGSVGElement>, "ref" | "children" | "name"> & { size?: number | string };
 export type IconType = (props: IconProps) => JSX.Element;
@@ -44,7 +44,6 @@ export const CircleCheck: IconType = (p) => <PhIcon {...p} name="circle-check" /
 export const CircleAlert: IconType = (p) => <PhIcon {...p} name="circle-alert" />;
 export const CircleX: IconType = (p) => <PhIcon {...p} name="circle-x" />;
 export const CircleStop: IconType = (p) => <PhIcon {...p} name="circle-stop" />;
-export const CircleDashed: IconType = (p) => <PhIcon {...p} name="circle-dashed" />;
 export const CircleDot: IconType = (p) => <PhIcon {...p} name="circle-dot" />;
 export const Check: IconType = (p) => <PhIcon {...p} name="check" />;
 export const CodeXml: IconType = (p) => <PhIcon {...p} name="code-xml" />;
@@ -94,7 +93,6 @@ export const ListX: IconType = (p) => <PhIcon {...p} name="list-x" />;
 export const LoaderCircle: IconType = (p) => <PhIcon {...p} name="loader-circle" />;
 export const Lock: IconType = (p) => <PhIcon {...p} name="lock" />;
 export const LockOpen: IconType = (p) => <PhIcon {...p} name="lock-open" />;
-export const Menu: IconType = (p) => <PhIcon {...p} name="menu" />;
 export const PanelBottom: IconType = (p) => <PhIcon {...p} name="panel-bottom" />;
 export const PanelLeftClose: IconType = (p) => <PhIcon {...p} name="panel-left-close" />;
 export const PanelLeftOpen: IconType = (p) => <PhIcon {...p} name="panel-left-open" />;

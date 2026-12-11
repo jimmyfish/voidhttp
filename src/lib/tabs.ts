@@ -1,7 +1,5 @@
 /** What a tab is, read the same way by the store and the tab strip. */
-import type { RequestTab, SettingsTab, Tab } from "../types";
-
-export const isSettingsTab = (t: Tab | undefined): t is SettingsTab => t?.kind === "settings";
+import type { RequestTab, Tab } from "../types";
 
 /** The tab `id` when it holds a request; a settings tab (or none) is undefined. */
 export function requestTab(tabs: Tab[], id: string | null | undefined): RequestTab | undefined {

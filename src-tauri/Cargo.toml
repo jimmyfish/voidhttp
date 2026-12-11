@@ -43,7 +43,6 @@ fontdb = { version = "0.23", default-features = false, features = ["fs", "memmap
 # gRPC: tonic for the HTTP/2 call, prost-reflect for messages built at runtime from a schema,
 # protox to compile .proto files without protoc, tonic-reflection for the reflection client.
 tonic = { version = "0.14", default-features = false, features = ["channel", "codegen"] }
-tonic-prost = "0.14"
 tonic-reflection = { version = "0.14", default-features = false }
 prost = "0.14"
 prost-types = "0.14"

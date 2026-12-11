@@ -1,13 +1,13 @@
-// Builds phosphor-map.js for icons.html: every icon voidHTTP draws, Lucide beside the Phosphor duotone drawing
-// it would become, done the way ypacapy did it (2026-12-11, ypacapy .hallmark/build/icon-packs.mjs):
+// Builds src/components/phosphor.ts and phosphor-map.js (for icons.html): every icon voidHTTP draws, as a Phosphor
+// duotone drawing, done the way ypacapy did it (2026-12-11, ypacapy .hallmark/build/icon-packs.mjs):
 //   1. A name ypacapy already draws takes ypacapy's finished drawing (its DATA.ph): its Lucide-to-Phosphor pick
 //      (MAP.ph), its own x, + and check (a 16-wide line, no tinted square), its recentring (NUDGE.ph).
 //   2. A line glyph whose Phosphor duotone puts the same tinted square behind it is ours, drawn in ypacapy's
 //      line (OWN below).
-//   3. Anything else is Phosphor duotone from @phosphor-icons/core, picked in VOID below; icons.html centres
-//      it on the 256 grid the way ypacapy's NUDGE does (vertical, steps of 4, only when 4 or more off).
+//   3. Anything else is Phosphor duotone from @phosphor-icons/core, picked in VOID below, centred
+//      on the 256 grid the way ypacapy's NUDGE does (vertical, steps of 4, only when 4 or more off).
 // Usage: node .hallmark/preview/phosphor.mjs <@phosphor-icons/core/assets> [<ypacapy>/.hallmark/build/icon-packs.mjs]
-// (npm pack @phosphor-icons/core, untar, pass package/assets). Phosphor Icons: MIT. Lucide: ISC.
+// (npm pack @phosphor-icons/core, untar, pass package/assets). Phosphor Icons: MIT.
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -35,10 +35,9 @@ const OWN = {
   equal: `<path ${LINE} d="M56 100h144M56 156h144"/>`,
   // three lines, each shorter: Lucide's list-filter
   "list-filter": `<path ${LINE} d="M36 72h184M72 128h112M104 184h48"/>`,
-  menu: `<path ${LINE} d="M40 72h176M40 128h176M40 184h176"/>`,
 };
 
-/** Lucide name -> Phosphor name, for names ypacapy doesn't draw. A name missing here is the same name in Phosphor. */
+/** Icon name -> Phosphor name, for names ypacapy doesn't draw. A name missing here is the same name in Phosphor. */
 const VOID = {
   "arrow-down-wide-narrow": "sort-descending",
   "arrow-up-narrow-wide": "sort-ascending",
@@ -47,18 +46,13 @@ const VOID = {
   bug: "bug",
   "check-check": "checks",
   "circle-help": "question",
-  "circle-dashed": "circle-dashed",
-  code: "code-simple",
   "corner-down-left": "arrow-elbow-down-left",
   "corner-down-right": "arrow-elbow-down-right",
   cloud: "cloud",
-  upload: "upload-simple",
   equal: "equals",
-  file: "file",
   "file-badge": "certificate",
   "file-json": "file-js",
   "file-key": "file-lock",
-  "file-input": "file-arrow-down",
   "file-output": "export",
   "file-pen-line": "note-pencil",
   "file-text": "file-text",
@@ -72,7 +66,6 @@ const VOID = {
   "library-big": "books",
   "list-filter": "funnel-simple",
   "list-x": "list-dashes",
-  menu: "list",
   "panel-bottom": "square-half-bottom",
   "panel-left-open": "sidebar",
   "panel-right": "square-half",
@@ -82,25 +75,10 @@ const VOID = {
   scale: "scales",
   send: "paper-plane-tilt",
   "send-horizontal": "paper-plane-right",
-  "shield-alert": "shield-warning",
   shuffle: "shuffle",
-  settings: "gear",
-  settings2: "gear-six",
   "sun-moon": "circle-half",
-  table2: "table",
-  trash: "trash",
   "trash-2": "trash",
-  trash2: "trash",
-  undo2: "arrow-u-up-left",
-  wand: "magic-wand",
   "wrap-text": "arrow-u-down-left",
-  "text-wrap": "arrow-u-down-left",
-  wrap: "arrow-u-down-left",
-  "sort-down": "sort-descending",
-  "sort-up": "sort-ascending",
-  "trending-down": "trend-down",
-  hammer: "hammer",
-  "arrow-up-right": "arrow-up-right",
   landmark: "bank",
   wallet: "wallet",
   "credit-card": "credit-card",
@@ -257,7 +235,6 @@ const VOID = {
 // The app's own icon lists, read from src so the sheet stays in step with the code.
 const root = join(here, "..", "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
-const kebab = (s) => s.replace(/Icon$/, "").replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/([a-zA-Z])(\d)/g, "$1-$2").toLowerCase();
 
 const iconTsx = read("src/components/Icon.tsx");
 const srcFiles = (dir) =>
@@ -266,59 +243,23 @@ const srcFiles = (dir) =>
   );
 const allSrc = srcFiles("src").map(read).join("\n");
 const usedBy = (jsx) => (allSrc.match(new RegExp(`<${jsx}\\b`, "g")) || []).length;
-// Icon.tsx either re-exports lucide-react (before the swap) or draws each export with PhIcon (after it)
-const lucideBlock = iconTsx.match(/export \{([\s\S]*?)\} from "lucide-react"/);
-const ui = lucideBlock
-  ? lucideBlock[1]
-      .replace(/\/\/.*$/gm, "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((s) => {
-        const [from, as] = s.split(/\s+as\s+/);
-        return { lucide: kebab(from), jsx: as || from, used: usedBy(as || from) };
-      })
-  : [...iconTsx.matchAll(/export const (\w+): IconType = \(p\) => <PhIcon \{\.\.\.p\} name="([a-z0-9-]+)"/g)].map((m) => ({ lucide: m[2], jsx: m[1], used: usedBy(m[1]) }));
-if (!ui.some((u) => u.lucide === "github")) ui.push({ lucide: "github", jsx: "Github", used: usedBy("Github") });
-ui.sort((a, b) => a.lucide.localeCompare(b.lucide));
+// each export of Icon.tsx draws one name with PhIcon
+const ui = [...iconTsx.matchAll(/export const (\w+): IconType = \(p\) => <PhIcon \{\.\.\.p\} name="([a-z0-9-]+)"/g)].map((m) => ({ name: m[2], jsx: m[1], used: usedBy(m[1]) }));
+ui.sort((a, b) => a.name.localeCompare(b.name));
 
 const projTsx = read("src/components/ProjectIcon.tsx");
-const groupRe = projTsx.includes('from "lucide-react"')
-  ? /id: "([a-z]+)",\s*label: "([^"]+)",\s*icons: \[([\s\S]*?)\n {4}\],/g
-  : /id: "([a-z]+)",\s*label: "([^"]+)",\s*icons: \[([^\]]*)\]/g;
-const projects = [...projTsx.matchAll(groupRe)].map((m) => ({
+const projects = [...projTsx.matchAll(/id: "([a-z]+)",\s*label: "([^"]+)",\s*icons: \[([^\]]*)\]/g)].map((m) => ({
   id: m[1],
   label: m[2],
-  // ["landmark", LandmarkIcon] before the swap, "landmark" after it
   icons: [...m[3].matchAll(/"([a-z0-9-]+)"/g)].map((x) => x[1]),
 }));
 
-// Lucide path data: lucide-react's own icon modules first, the preview sprites for anything 1.x dropped (GitHub).
-const lucide = {};
-const lucideDir = join(root, "node_modules/lucide-react/dist/esm/icons");
-const toSvg = (node) => node.map(([tag, a]) => `<${tag} ${Object.entries(a).filter(([k]) => k !== "key").map(([k, v]) => `${k}="${v}"`).join(" ")}/>`).join("");
-const pages = [];
-const inline = new Set(); // <svg class="lucide lucide-x"> drawn whole in a preview page
-for (const f of readdirSync(here).filter((f) => f.endsWith(".html") && f !== "icons.html").sort()) {
-  const html = readFileSync(join(here, f), "utf8");
-  for (const m of html.matchAll(/<symbol id="i-([a-z0-9-]+)"[^>]*>([\s\S]*?)<\/symbol>/g)) lucide[m[1]] ??= m[2];
-  for (const m of html.matchAll(/class="lucide lucide-([a-z0-9-]+)/g)) inline.add(m[1]);
-  const title = (html.match(/<title>voidHTTP ([^<]*)<\/title>/) || [, f])[1].replace(/ preview$/, "");
-  pages.push([f, title[0].toUpperCase() + title.slice(1)]);
-}
-for (const name of new Set([...ui.map((u) => u.lucide), ...projects.flatMap((g) => g.icons)])) {
-  let p = join(lucideDir, `${name}.mjs`);
-  if (!existsSync(p)) continue;
-  // an alias module only re-exports its icon: follow it
-  for (let alias; (alias = readFileSync(p, "utf8").match(/^export \{ default \} from '\.\/([a-z0-9-]+\.mjs)'/)); ) p = join(lucideDir, alias[1]);
-  const data = readFileSync(p, "utf8").match(/const __iconData = (\{[\s\S]*?\});\n/)[1];
-  lucide[name] = toSvg(new Function(`return ${data}`)().node);
-}
-// Every name a page or the app draws gets a body: ypacapy's, ours, or Phosphor duotone.
+// Every name the app draws gets a body: ypacapy's, ours, or Phosphor duotone.
 const inner = (svg) => svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
-const names = new Set([...ui.map((u) => u.lucide), ...projects.flatMap((g) => g.icons), ...Object.keys(lucide), ...inline]);
-const body = {}; // Lucide name -> drawing on the 256 grid
-const pick = {}; // Lucide name -> [Phosphor name or "ours", source: "ypacapy" | "ypacapy-own" | "own" | "core", ypacapy's nudge]
+const appNames = [...ui.map((u) => u.name), ...projects.flatMap((g) => g.icons)];
+const names = new Set(appNames);
+const body = {}; // icon name -> drawing on the 256 grid
+const pick = {}; // icon name -> [Phosphor name or "ours", source: "ypacapy" | "ypacapy-own" | "own" | "core", ypacapy's nudge]
 const missing = [];
 for (const n of names) {
   if (YPA[n]) {
@@ -336,8 +277,7 @@ for (const n of names) {
   }
 }
 
-// Centring, as ypacapy's NUDGE: Phosphor sits some drawings off the middle of its 256 grid, Lucide centres every one,
-// and the layouts put icons beside text on that centre. Each Phosphor-core drawing is rendered (rsvg-convert), its ink
+// Centring, as ypacapy's NUDGE: Phosphor sits some drawings off the middle of its 256 grid, and the layouts put icons beside text on that centre. Each Phosphor-core drawing is rendered (rsvg-convert), its ink
 // box trimmed (ImageMagick), and it moves vertically in steps of 4 when 4 or more off. On ypacapy's own picks this
 // gives its WebKit-measured NUDGE for 118 of 120 (the two it left alone on purpose). ypacapy's drawings come centred.
 // Not the spinner: it turns on its centre.
@@ -358,20 +298,17 @@ for (const [n, p] of Object.entries(pick)) {
   if (Math.abs(dy) >= 4) p[2] = [0, dy];
 }
 
-const appNames = [...ui.map((u) => u.lucide), ...projects.flatMap((g) => g.icons)];
-const broken = [...missing, ...appNames.filter((n) => !lucide[n]).map((n) => `${n} (no Lucide path)`)];
-if (broken.some((b) => appNames.includes(b.split(" ")[0]))) {
-  console.error("app icons with no drawing:", broken.join(", "));
+if (missing.length) {
+  console.error("app icons with no drawing:", missing.join(", "));
   process.exit(1);
 }
-if (missing.length) console.warn("preview-only names left in Lucide:", missing.join(", "));
 
-const out = `/* Generated by phosphor.mjs from ypacapy's Phosphor pack, @phosphor-icons/core (MIT) and lucide-react (ISC). Do not edit by hand: change VOID or OWN there and rerun. */
-window.PHOSPHOR = ${JSON.stringify({ body, pick, lucide, pages, ui, projects })};
+const out = `/* Generated by phosphor.mjs from ypacapy's Phosphor pack and @phosphor-icons/core (MIT). Do not edit by hand: change VOID or OWN there and rerun. */
+window.PHOSPHOR = ${JSON.stringify({ body, pick, ui, projects })};
 `;
 writeFileSync(join(here, "phosphor-map.js"), out);
 const by = (src) => Object.values(pick).filter((p) => p[1] === src).length;
-console.log(`phosphor-map.js: ${Object.keys(body).length} names (ypacapy ${by("ypacapy") + by("ypacapy-own")}, ours ${by("own")}, Phosphor core ${by("core")}), ${pages.length} pages, ${(out.length / 1024).toFixed(0)} KB`);
+console.log(`phosphor-map.js: ${Object.keys(body).length} names (ypacapy ${by("ypacapy") + by("ypacapy-own")}, ours ${by("own")}, Phosphor core ${by("core")}), ${(out.length / 1024).toFixed(0)} KB`);
 
 // src/components/phosphor.ts: the drawings the app ships, for every name Icon.tsx and ProjectIcon.tsx draw. Bodies
 // carry their centring (ypacapy's come centred; core ones take the translate measured above).
@@ -404,9 +341,9 @@ const ts = `${MIT}
 // Generated by .hallmark/preview/phosphor.mjs from Phosphor Icons 2.1.1, duotone weight: ypacapy's picks and drawings
 // where it has them, @phosphor-icons/core for the rest. Do not edit by hand: change VOID or OWN there and rerun.
 // Each value is the inside of a 256 x 256 <svg>. Keys are the Lucide names voidHTTP used before, so Icon.tsx kept its
-// export names and the project icon keys stored in workspace.json still resolve. Nine are line drawings in Phosphor's
+// export names and the project icon keys stored in workspace.json still resolve. Eight are line drawings in Phosphor's
 // style without the 20% square its duotone puts behind them: x, plus, check and the two sidebar toggles (ypacapy's),
-// check-check, equal, list-filter and menu (voidHTTP's). Some sit in a <g transform="translate(…)"> that centres them
+// check-check, equal and list-filter (voidHTTP's). Some sit in a <g transform="translate(…)"> that centres them
 // on the grid (Phosphor leaves shields, locks and chevrons off the middle).
 export const PH = {
 ${shipped.map((n) => `  ${JSON.stringify(n)}: ${JSON.stringify(centred(n))},`).join("\n")}

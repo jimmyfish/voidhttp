@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PH } from "./phosphor";
 
@@ -10,7 +10,6 @@ import { PH } from "./phosphor";
  */
 
 const HERE = import.meta.dir;
-const SRC = join(HERE, "..");
 const read = (file: string) => readFileSync(join(HERE, file), "utf8");
 const drawing = (name: string): string | undefined => (PH as Record<string, string>)[name];
 
@@ -20,7 +19,7 @@ const used = [...iconTsx.matchAll(/<PhIcon \{\.\.\.p\} name="([a-z0-9-]+)"/g)].m
 /** Our own drawings: a plain line, no tinted square behind it. */
 // Phosphor's 20% tinted layer: opacity=".2" from ypacapy's pack, opacity="0.2" from @phosphor-icons/core
 const TINT = /opacity="0?\.2"/;
-const LINES = ["x", "plus", "check", "panel-left-close", "panel-left-open", "check-check", "equal", "list-filter", "menu"];
+const LINES = ["x", "plus", "check", "panel-left-close", "panel-left-open", "check-check", "equal", "list-filter"];
 
 /**
  * Every project icon key ever offered in the icon picker. These keys are stored in workspace.json, so a key
@@ -49,16 +48,6 @@ const PROJECT_ICON_KEYS = [
   "square", "box", "clock", "lightbulb", "smile", "ghost", "cat", "dog", "bird", "fish", "rabbit", "snowflake",
   "umbrella",
 ];
-
-/** Every .ts and .tsx file under src/, this test file left out. */
-function sources(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const p = join(dir, e.name);
-    if (e.isDirectory()) return sources(p);
-    if (!/\.tsx?$/.test(e.name) || p === import.meta.path) return [];
-    return [p];
-  });
-}
 
 describe("icons", () => {
   test("every icon Icon.tsx draws has a drawing", () => {
@@ -106,12 +95,6 @@ describe("icons", () => {
     const src = read("phosphor.ts");
     expect(src.startsWith("/*! @license Phosphor Icons")).toBe(true);
     expect(src).toContain("Copyright (c) 2023 Phosphor Icons");
-  });
-
-  test("no source file imports lucide-react", () => {
-    const importer = /from\s*["']lucide-react["']|import\s*\(\s*["']lucide-react["']|require\(\s*["']lucide-react["']/;
-    const offenders = sources(SRC).filter((file) => importer.test(readFileSync(file, "utf8")));
-    expect(offenders).toEqual([]);
   });
 
   test("ico and icoLg carry no strokeWidth", () => {

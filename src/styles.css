@@ -70,7 +70,6 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 /* ---------- shell: rail + panel ---------- */
 .app { display: grid; grid-template-columns: 44px minmax(0, 1fr); height: 100%; }
 .rail-item .ico { width: 20px; height: 20px; }
-.rail-spacer { flex: 1; }
 
 .panel {
   display: grid; grid-template-columns: 296px minmax(0, 1fr); min-height: 0;
@@ -557,12 +556,6 @@ body.tree-dragging, body.tree-dragging * { cursor: grabbing !important; user-sel
 .proj-facts span { display: inline-flex; align-items: center; gap: var(--space-2xs); }
 .proj-facts .ico { width: 14px; height: 14px; }
 .project-card--new .ico { width: 18px; height: 18px; }
-.empty-links { display: grid; justify-items: start; gap: var(--space-2xs); margin-top: var(--space-xs); }
-.empty-links button { padding: 0; border: none; background: none; color: var(--color-link); font: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; cursor: pointer; }
-.empty-links button.post { color: var(--m-post); }
-.empty-links button:hover { text-decoration-color: currentColor; }
-.empty-links button:active { text-decoration-thickness: 2px; }
-.empty-links button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .hm-picks .proj-tile { width: 36px; height: 36px; border-radius: 10px; }
 .hm-picks .proj-tile .ico { width: 18px; height: 18px; }
 @media (max-width: 40rem) {
@@ -575,7 +568,6 @@ body.tree-dragging, body.tree-dragging * { cursor: grabbing !important; user-sel
 .proj-tile--sm .ico { width: 13px; height: 13px; }
 
 .strip-settings.on, .strip-settings[aria-expanded="true"] { background: var(--color-paper); color: var(--color-ink); }
-.env-off { font-style: italic; }
 
 /* ---------- Settings: one dialog for the whole app ---------- */
 .settings li > button:not(.icon-btn) { display: flex; align-items: center; gap: var(--space-xs); }
@@ -712,7 +704,6 @@ fieldset.ro { display: contents; }
 
 /* ---------- schema tab ---------- */
 .set-item .ok-ico { color: var(--color-ok); }
-.set-item .err-ico { color: var(--color-error); }
 .set-item .set-text code { font: var(--text-code) var(--font-mono); color: var(--color-ink-2); }
 .set-item.compact { min-height: 44px; padding-block: var(--space-xs); }
 .set-head { display: flex; align-items: center; gap: var(--space-xs); }
@@ -1128,7 +1119,7 @@ fieldset.ro { display: contents; }
 .mq-head .push { margin-left: auto; }
 .seg button[disabled] { opacity: .45; }
 .rtag { display: inline-block; margin-right: var(--space-xs); padding: 0 var(--space-2xs); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-warn) 14%, transparent); color: var(--color-warn); font: 600 var(--text-xs)/1.6 var(--font-ui); }
-.mqtt-stream .smsg .ev, .smsg .ev[title] { max-width: 34ch; }
+.smsg .ev[title] { max-width: 34ch; }
 .smsg.ack .p b { color: var(--color-ink); font-weight: 600; }
 .smsg.ack.q0 .ico, .smsg.ack.q0 .n, .smsg.ack.q0 .ack-tag { color: var(--color-muted); }
 .smsg-sys .s code { font: var(--text-code) var(--font-mono); color: var(--color-ink-2); }

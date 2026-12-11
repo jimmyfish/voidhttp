@@ -52,8 +52,6 @@ function tokenize(src: string): Tok[] {
   return out;
 }
 
-export const hasJsonComments = (src: string) => tokenize(src).some((t) => t.t === "line" || t.t === "block");
-
 /**
  * Removes comments and trailing commas, leaving everything else byte-for-byte.
  * A line that held only a `//` comment is dropped entirely.

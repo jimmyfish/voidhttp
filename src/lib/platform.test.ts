@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { Os } from "./platform";
-import { basename, detectOs, dirname, isMod, isOtherMod, keyLabel, keyParts, keysIn, osCopy, tildeHome } from "./platform";
+import { basename, detectOs, dirname, isMod, keyLabel, keyParts, keysIn, osCopy, tildeHome } from "./platform";
 
 // Every function that takes an OS is called with "mac", "windows" and "linux" explicitly, so the result
 // never depends on the host these tests run on.
-const ALL: Os[] = ["mac", "windows", "linux"];
 const OTHERS: Os[] = ["windows", "linux"];
 
 // Real user agents. Tauri's WKWebView has no Version/Safari tokens, and Apple Silicon still says "Intel".
@@ -70,28 +69,6 @@ describe("isMod", () => {
       expect(isMod(BOTH, os)).toBe(true);
     });
   }
-});
-
-describe("isOtherMod", () => {
-  test("mac: the Control key (ctrlKey)", () => {
-    expect(isOtherMod(CTRL, "mac")).toBe(true);
-    expect(isOtherMod(META, "mac")).toBe(false);
-    expect(isOtherMod(NONE, "mac")).toBe(false);
-    expect(isOtherMod(BOTH, "mac")).toBe(true);
-  });
-
-  for (const os of OTHERS) {
-    test(`${os}: the Windows/Super key (metaKey)`, () => {
-      expect(isOtherMod(META, os)).toBe(true);
-      expect(isOtherMod(CTRL, os)).toBe(false);
-      expect(isOtherMod(NONE, os)).toBe(false);
-      expect(isOtherMod(BOTH, os)).toBe(true);
-    });
-  }
-
-  test("a single key is never both the mod and the other mod", () => {
-    for (const os of ALL) for (const e of [META, CTRL]) expect(isMod(e, os) && isOtherMod(e, os)).toBe(false);
-  });
 });
 
 // glyphs -> label off macOS

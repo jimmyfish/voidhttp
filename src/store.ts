@@ -254,7 +254,6 @@ export interface State extends ProjectData {
   saveTab(tabId: string): void;
   saveTabAs(tabId: string, collectionId: string, parentId: string | null, name: string): void;
   openSaved(collectionId: string, nodeId: string): void;
-  deleteSaved(tabId: string): void;
 
   createCollection(name: string): string;
   addFolder(collectionId: string, parentId: string | null, name: string): void;
