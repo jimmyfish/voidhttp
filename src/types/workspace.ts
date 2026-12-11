@@ -22,7 +22,7 @@ export interface Settings {
   lightScheme?: string;
   /** colour scheme id used while the look is dark */
   darkScheme?: string;
-  /** Compact mode: same sizes and spacing, fewer icons (no folder or project icons; methods as coloured dots in the sidebar and tabs). */
+  /** Compact mode: same sizes and spacing, fewer icons (no folder or project icons; methods as coloured squares in the sidebar and tabs). */
   compact?: boolean;
   /** Reopen the projects that were open at quit, and the one in front (default off: launch lands on Home). */
   restoreProjects?: boolean;

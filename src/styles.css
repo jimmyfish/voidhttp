@@ -738,13 +738,13 @@ fieldset.ro { display: contents; }
 
 /* ---------- Compact mode (Settings > Appearance): same sizes and spacing as the default ----------
    Compact trims what the sidebar and the request tabs show, not their padding: no folder icons, and
-   each method is a dot in its colour. The word stays in the DOM for screen readers. */
+   each method is a small rounded square in its colour, so it doesn't read as the round unsaved dot. The word stays in the DOM for screen readers. */
 [data-density="compact"] .sidebar .folder { display: none; }
 /* project tabs: names only, no Home icon or project tile; the close button stays */
 [data-density="compact"] .ptab > .ico, [data-density="compact"] .ptab-main .proj-tile { display: none; }
 /* tab counts (Headers 12): a dot that says "has some"; the number stays for screen readers */
 [data-density="compact"] .subtab .n { width: 6px; height: 6px; margin-left: var(--space-3xs); border-radius: 50%; background: currentColor; font-size: 0; overflow: hidden; }
-[data-density="compact"] .sidebar .m, [data-density="compact"] .tab-main .m { width: 9px; height: 9px; margin: 0 var(--space-3xs); border-radius: 50%; background: currentColor; font-size: 0; overflow: hidden; }
+[data-density="compact"] .sidebar .m, [data-density="compact"] .tab-main .m { width: 9px; height: 9px; margin: 0 var(--space-3xs); border-radius: 2px; background: currentColor; font-size: 0; overflow: hidden; }
 
 /* ---------- environment colour: a tag the user picks so Production reads as Production ----------
    --env-c is one of the --tag-* fills, shown as a dot in both densities (no lettermark badge).
