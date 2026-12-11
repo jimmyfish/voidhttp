@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>voidHTTP Phosphor icons</title>
+<meta name="description" content="Every icon voidHTTP draws, Lucide beside its Phosphor pick, and every preview page redrawn with Phosphor.">
+<link rel="stylesheet" href="./bundle.css">
+<link rel="stylesheet" href="./preview.css">
+<link rel="stylesheet" href="./icons.css">
+<script src="./phosphor-map.js"></script>
+</head>
+<body>
+<!-- sprites: L-<lucide name> (lucide-react 1.88, ISC) and P-<lucide name> (Phosphor duotone, MIT: ypacapy's pack, then @phosphor-icons/core 2.1.1), both written by the script below from phosphor-map.js -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" id="sprite"></svg>
+
+<header class="pv-bar">
+  <strong>voidHTTP preview · Phosphor icons</strong>
+  <div class="pv-screens" role="group" aria-label="View">
+    <button type="button" data-view="map" aria-pressed="true">App icons <span class="pv-muted" id="n-map"></span></button>
+    <button type="button" data-view="projects" aria-pressed="false">Project icons <span class="pv-muted" id="n-projects"></span></button>
+    <button type="button" data-view="app" aria-pressed="false">In the app</button>
+  </div>
+  <div class="pv-fonts" id="app-page" hidden>
+    <label>Screen <select id="page"></select></label>
+  </div>
+  <div class="pv-theme" role="group" aria-label="Icon set" id="app-set" hidden style="margin-left:0">
+    <button type="button" data-set="lucide" aria-pressed="false">Lucide</button>
+    <button type="button" data-set="phosphor" aria-pressed="true">Phosphor</button>
+  </div>
+  <div class="pv-theme" role="group" aria-label="Theme">
+    <button type="button" data-theme-set="light" aria-pressed="true">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<main class="ic-main">
+  <noscript><p class="ic-wrap">This sheet is drawn from phosphor-map.js and needs scripting.</p></noscript>
+
+  <section class="ic-view" id="view-map" aria-label="App icons">
+    <div class="ic-wrap">
+      <div class="ic-tools">
+        <div class="search"><svg aria-hidden="true" class="ico"><use href="#P-search"/></svg><input class="field" id="q" type="search" placeholder="Filter icons" aria-label="Filter icons"></div>
+        <p class="ic-note">Every export of <code>src/components/Icon.tsx</code>, Lucide in grey, Phosphor duotone in ink, at 16px and 24px. Picks, the own ×, + and ✓, and the recentring come from ypacapy; the rest is Phosphor, centred the same way.</p>
+      </div>
+      <ul class="ic-list" id="map"></ul>
+      <p class="ic-empty" id="map-empty" hidden>No icon matches.</p>
+    </div>
+  </section>
+
+  <section class="ic-view" id="view-projects" aria-label="Project icons" hidden>
+    <div class="ic-wrap">
+      <div class="ic-tools">
+        <p class="ic-note">The New project picker (<code>src/components/ProjectIcon.tsx</code>). Faded tile is Lucide, full tile is Phosphor. Stored keys stay Lucide names, so existing projects keep their mark.</p>
+      </div>
+      <div id="projects"></div>
+    </div>
+  </section>
+
+  <section class="ic-view ic-view--app" id="view-app" aria-label="In the app" hidden>
+    <div class="ic-app">
+      <p class="ic-status pv-muted" id="swapped" aria-live="polite"></p>
+      <iframe class="ic-frame" id="frame" title="Preview page"></iframe>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const P = window.PHOSPHOR;
+  const $ = (s, r = document) => r.querySelector(s);
+  const state = { view: "map", set: "phosphor", theme: "light", page: "index.html" };
+
+  // ---- centring, as ypacapy's NUDGE: Phosphor sits some drawings off the middle of its 256 grid, Lucide centres
+  // every one, and the layouts put icons beside text on that centre. phosphor.mjs measures each Phosphor-core drawing
+  // and stores its move in pick[2] (vertical, steps of 4, only when 4 or more off), the move src/components/phosphor.ts
+  // ships; ypacapy's drawings come centred.
+  const nudge = {};
+  for (const [n, [, src, move]] of Object.entries(P.pick)) if (src === "core" && move) nudge[n] = move[1];
+  const drawing = (n) => {
+    const b = nudge[n] ? `<g transform="translate(0 ${nudge[n]})">${P.body[n]}</g>` : P.body[n];
+    return `<g fill="none" stroke="none">${b}</g>`; // stops .ico's Lucide stroke reaching Phosphor's filled shapes
+  };
+  const moved = (n) => nudge[n] ?? P.pick[n]?.[2]?.[1] ?? 0;
+
+  // ---- sprites ----
+  const appNames = new Set([...P.ui.map((u) => u.lucide), ...P.projects.flatMap((g) => g.icons), "search"]);
+  $("#sprite").innerHTML =
+    [...appNames].map((n) => `<symbol id="L-${n}" viewBox="0 0 24 24">${P.lucide[n]}</symbol><symbol id="P-${n}" viewBox="0 0 256 256">${drawing(n)}</symbol>`).join("");
+  const use = (id, cls = "") => `<svg aria-hidden="true" class="ico ${cls}"><use href="#${id}"/></svg>`;
+  const says = (n) => {
+    const [ph, src] = P.pick[n];
+    const what = src === "ypacapy" ? `${ph}, as ypacapy` : src === "ypacapy-own" ? "ours, as ypacapy" : src === "own" ? "ours, the tinted square left out" : ph;
+    const dy = moved(n);
+    return dy ? `${what}, centred ${Math.abs(dy)} ${dy < 0 ? "up" : "down"}` : what;
+  };
+
+  // ---- app icons ----
+  const shared = {};
+  for (const u of P.ui) (shared[P.pick[u.lucide][0] + P.pick[u.lucide][1]] ??= []).push(u.jsx);
+  $("#n-map").textContent = P.ui.length;
+  $("#map").innerHTML = P.ui.map((u) => {
+    const [ph, src] = P.pick[u.lucide];
+    const twin = ph === "ours" ? [] : shared[ph + src].filter((j) => j !== u.jsx);
+    return `<li class="ic-row" data-q="${u.jsx.toLowerCase()} ${u.lucide} ${ph}">
+      <span class="ic-pair">${use("L-" + u.lucide, "is-lucide")}${use("P-" + u.lucide)}</span>
+      <span class="ic-pair ic-pair--lg">${use("L-" + u.lucide, "is-lucide")}${use("P-" + u.lucide)}</span>
+      <span class="ic-names"><strong>${u.jsx}</strong><span>${says(u.lucide)}${twin.length ? `, also ${twin.join(", ")}` : ""}</span></span>
+      <span class="ic-uses">${u.used ? `${u.used} use${u.used > 1 ? "s" : ""}` : "unused"}</span>
+    </li>`;
+  }).join("");
+  $("#q").addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll("#map .ic-row").forEach((r) => { const on = !q || r.dataset.q.includes(q); r.hidden = !on; shown += on; });
+    $("#map-empty").hidden = shown > 0;
+  });
+
+  // ---- project icons ----
+  $("#n-projects").textContent = P.projects.reduce((n, g) => n + g.icons.length, 0);
+  $("#projects").innerHTML = P.projects.map((g, gi) => `<section class="ic-group" aria-labelledby="g-${g.id}">
+    <h2 id="g-${g.id}">${g.label}</h2>
+    <ul class="ic-tiles">${g.icons.map((n, i) => {
+      const c = ((gi + i) % 6) + 1;
+      const tile = (id, cls) => `<span class="proj-tile ${cls}" style="--fg:var(--proj-${c}-fg);--bg:var(--proj-${c}-bg)">${use(id)}</span>`;
+      return `<li class="ic-tile"><span class="ic-tpair">${tile("L-" + n, "is-lucide")}${tile("P-" + n, "")}</span><span class="ic-tname">${P.pick[n][0]}</span></li>`;
+    }).join("")}</ul>
+  </section>`).join("");
+
+  // ---- in the app: swap the page's own Lucide sprite (and inline lucide svgs) for the Phosphor drawings ----
+  const frame = $("#frame");
+  $("#page").innerHTML = P.pages.map(([f, t]) => `<option value="${f}">${t}</option>`).join("");
+  const swapEl = (el, name) => {
+    if (!P.body[name]) return 0;
+    if (el.dataset.lucideBody === undefined) { el.dataset.lucideBody = el.innerHTML; el.dataset.lucideBox = el.getAttribute("viewBox") || "0 0 24 24"; }
+    if (state.set === "phosphor") { el.setAttribute("viewBox", "0 0 256 256"); el.innerHTML = drawing(name); }
+    else { el.setAttribute("viewBox", el.dataset.lucideBox); el.innerHTML = el.dataset.lucideBody; }
+    return 1;
+  };
+  const lucideName = (el) => [...el.classList].find((c) => c.startsWith("lucide-"))?.slice(7);
+  const swapDoc = () => {
+    const d = frame.contentDocument;
+    if (!d?.documentElement) return;
+    let hit = 0;
+    const miss = new Set();
+    d.querySelectorAll('symbol[id^="i-"]').forEach((s) => { const n = s.id.slice(2); swapEl(s, n) ? hit++ : miss.add(n); });
+    d.querySelectorAll("svg.lucide").forEach((s) => { const n = lucideName(s); n && (swapEl(s, n) ? hit++ : miss.add(n)); });
+    $("#swapped").textContent = state.set === "phosphor"
+      ? `${hit} icons drawn in Phosphor duotone${miss.size ? `, ${miss.size} left in Lucide: ${[...miss].join(", ")}` : ""}`
+      : "Lucide, as shipped";
+  };
+  const themeDoc = () => {
+    const d = frame.contentDocument;
+    if (!d?.documentElement) return;
+    const b = d.querySelector(`[data-theme-set="${state.theme}"]`);
+    b ? b.click() : (d.documentElement.dataset.theme = state.theme);
+  };
+  frame.addEventListener("load", () => {
+    swapDoc(); themeDoc();
+    // pages that draw inline lucide svgs from script get them swapped as they appear
+    new frame.contentWindow.MutationObserver((rs) => {
+      if (state.set !== "phosphor") return;
+      for (const r of rs) for (const n of r.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        [n.matches?.("svg.lucide") ? n : null, ...(n.querySelectorAll?.("svg.lucide") || [])].filter(Boolean)
+          .forEach((s) => { const name = lucideName(s); name && s.dataset.lucideBody === undefined && swapEl(s, name); });
+      }
+    }).observe(frame.contentDocument.body, { childList: true, subtree: true });
+  });
+  const loadPage = () => { if (frame.getAttribute("src") !== state.page) frame.setAttribute("src", state.page); };
+  $("#page").addEventListener("change", (e) => { state.page = e.target.value; loadPage(); sync(); });
+
+  // ---- controls ----
+  const press = (attr, val) => document.querySelectorAll(`[${attr}]`).forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute(attr) === val)));
+  const sync = () => {
+    const h = state.view === "app" ? `#app/${state.page}` : `#${state.view}`;
+    history.replaceState(null, "", `${state.theme === "dark" ? "?theme=dark" : location.pathname}${h}`);
+  };
+  const setView = (v) => {
+    state.view = v; press("data-view", v);
+    for (const id of ["map", "projects", "app"]) $(`#view-${id}`).hidden = id !== v;
+    $("#app-page").hidden = $("#app-set").hidden = v !== "app";
+    if (v === "app") loadPage();
+    sync();
+  };
+  const setTheme = (t) => { state.theme = t; document.documentElement.dataset.theme = t; press("data-theme-set", t); themeDoc(); sync(); };
+  const setSet = (s) => { state.set = s; press("data-set", s); swapDoc(); };
+  document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+  document.querySelectorAll("[data-theme-set]").forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.themeSet)));
+  document.querySelectorAll("[data-set]").forEach((b) => b.addEventListener("click", () => setSet(b.dataset.set)));
+
+  // ---- start from the URL: ?theme=dark#app/home.html ----
+  const [view, page] = location.hash.slice(1).split("/");
+  if (page && P.pages.some(([f]) => f === page)) state.page = page;
+  $("#page").value = state.page;
+  setTheme(new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light");
+  setView(["map", "projects", "app"].includes(view) ? view : "map");
+})();
+</script>
+</body>
+</html>

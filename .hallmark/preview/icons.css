@@ -1,0 +1,44 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand (voidHTTP tokens) · scope: app · v2.0.0
+ * icons.html: Lucide to Phosphor icon swap, three views (app icons, project icons, every preview page with its icons swapped); preview chrome, never ported into src/ */
+/* Hallmark · pre-emit critique: P4 H3 E4 S3 R4 V3 · weakest: H, a reference sheet has no hero; the pair (Lucide beside Phosphor at the size the app draws) carries it */
+
+.ic-view[hidden] { display: none; }
+.ic-main { flex: 1; min-height: 0; overflow: auto; }
+.ic-wrap { max-width: var(--container); margin: 0 auto; padding: var(--space-lg) var(--space-md) var(--space-3xl); }
+
+.ic-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); margin-bottom: var(--space-lg); }
+.ic-tools .search { position: relative; flex: 0 1 280px; }
+.ic-tools .search input { width: 100%; padding-left: 32px; }
+.ic-note { margin: 0; color: var(--color-muted); font-size: var(--text-sm); }
+
+/* App icons: one row per icon, Lucide then Phosphor at the app's 16px, then the same pair large */
+.ic-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); column-gap: var(--space-lg); }
+.ic-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm); min-height: 52px; padding: var(--space-2xs) 0; border-bottom: 1px solid var(--color-rule); }
+.ic-pair { display: flex; align-items: center; gap: var(--space-2xs); color: var(--color-ink); }
+.ic-pair--lg { gap: var(--space-xs); padding-left: var(--space-xs); border-left: 1px solid var(--color-rule); }
+.ic-pair--lg .ico { width: 24px; height: 24px; }
+.ic-pair .ico.is-lucide { color: var(--color-muted); }
+.ic-names { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.ic-names strong { font-weight: 600; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.ic-names span { color: var(--color-muted); font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.ic-uses { color: var(--color-muted); font-size: var(--text-xs); white-space: nowrap; }
+.ic-empty { color: var(--color-muted); padding: var(--space-lg) 0; }
+
+/* Project icons: the picker's groups, each icon as its tile in Lucide and in Phosphor */
+.ic-group + .ic-group { margin-top: var(--space-xl); }
+.ic-group h2 { margin: 0 0 var(--space-sm); font-size: var(--text-md); font-weight: 600; }
+.ic-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: var(--space-md) var(--space-sm); }
+.ic-tile { display: flex; flex-direction: column; align-items: center; gap: var(--space-2xs); min-width: 0; }
+.ic-tile .ic-tpair { display: flex; gap: var(--space-2xs); }
+.ic-tile .proj-tile .ico { width: 22px; height: 22px; }
+.ic-tile .proj-tile.is-lucide { opacity: .55; }
+.ic-tname { max-width: 100%; color: var(--color-muted); font-family: var(--font-mono); font-size: var(--text-xs); text-align: center; overflow-wrap: anywhere; }
+
+/* In the app: any preview page in a frame, its sprite swapped in place */
+.ic-app { display: flex; flex-direction: column; height: 100%; }
+.pv-bar [hidden] { display: none; }
+.ic-status { margin: 0; padding: var(--space-2xs) var(--space-md); border-bottom: 1px solid var(--color-rule); background: var(--color-paper); font-size: var(--text-sm); }
+.ic-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--color-canvas); }
+.ic-view--app { height: 100%; }
+.ic-main:has(.ic-view--app:not([hidden])) { overflow: hidden; }
+.pv-bar:has(#app-page:not([hidden])) [aria-label="Theme"] { margin-left: 0; }

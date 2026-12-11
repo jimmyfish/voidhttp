@@ -64,7 +64,7 @@ export function DropImport() {
   if (!over) return null;
   return (
     <div className="xf-dropover" aria-hidden="true">
-      <FileUp size={40} strokeWidth={1.5} className="ico" />
+      <FileUp size={40} className="ico" />
       <strong>Drop to import{project ? ` into ${project}` : ""}</strong>
       <span>{READS.map((r) => r.name).join(" · ")}</span>
     </div>

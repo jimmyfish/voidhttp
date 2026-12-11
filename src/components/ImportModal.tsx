@@ -145,7 +145,7 @@ function FileTab({ busy, onPick }: { busy: boolean; onPick: (folder: boolean) =>
   return (
     <>
       <div className="xf-drop" onClick={() => !busy && onPick(false)} aria-busy={busy} aria-disabled={busy || undefined}>
-        {busy ? <span className="spinner" aria-hidden="true" /> : <FileUp size={28} strokeWidth={1.5} className="ico" aria-hidden />}
+        {busy ? <span className="spinner" aria-hidden="true" /> : <FileUp size={28} className="ico" aria-hidden />}
         <strong>{busy ? "Reading…" : "Drop a file or a Bruno folder here"}</strong>
         <span>
           or{" "}

@@ -76,7 +76,7 @@ export function Frame({ children, wide }: { children: ReactNode; wide?: boolean 
 export function FileCard({ src, label, detail, onBack }: { src: Source; label: string; detail: string; onBack: () => void }) {
   return (
     <div className="xf-file">
-      {src.files ? <FolderOpen size={20} strokeWidth={1.75} className="ico" aria-hidden /> : <FileJson size={20} strokeWidth={1.75} className="ico" aria-hidden />}
+      {src.files ? <FolderOpen size={20} className="ico" aria-hidden /> : <FileJson size={20} className="ico" aria-hidden />}
       <div>
         <strong>{src.name}</strong>
         <span>
