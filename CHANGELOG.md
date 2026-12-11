@@ -8,13 +8,17 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 
 - **Reopen projects on launch.** Settings › Appearance has a switch to open the projects that were open when the app last closed, and the one in front. It's off by default.
 - **More Everforest schemes.** Settings › Appearance adds Everforest Light Soft, Light Medium, Dark Soft and Dark Medium, beside the Hard ones.
+- **Ask before closing unsaved tabs.** Closing a tab with unsaved changes now asks first. The dialog shows the tab, where it is saved and what changed in it (Body, Headers 2 and so on). Close without Saving is the red button and has focus, so Enter runs it; Save and Close saves the tab, then closes it. When several tabs close at once, each unsaved one gets a tick, and only the ticked ones are saved. Tabs without changes close either way. A switch in Settings › Appearance turns the question off. It's on by default.
+- **Close saved tabs, Close all tabs.** The tab menu has two more ways to close: every tab without unsaved changes, or every tab. Pinned tabs stay open.
 
 ### Changed
 
+- **Softer icons.** Every icon in the app, project icons included, now comes from Phosphor's duotone set (MIT) instead of Lucide: a round line with a light fill behind it, the same set ypacapy uses. The ×, +, ✓, the sidebar toggle, the double check, equals, the filter lines and the menu are drawn in Phosphor's style without the tinted square its set puts behind them, and every icon sits on the same centre line as the text beside it. Projects keep the icon they had.
 - **Launch lands on Home.** voidHTTP now starts on Home with no project open, unless Reopen projects on launch is on. Each project's tabs are kept, and they come back when you open it.
 - **⇧⌘W closes the project.** ⇧⌘W (Ctrl+Shift+W on Windows and Linux) now closes the open project, like the × on its tab in the title strip, instead of closing the window. It does nothing on Home or while a dialog is open. In the macOS File menu, Close Window becomes Close Project. ⌘Q still quits.
 - **Simpler Home.** Home shows the greeting, today's date and the project cards. The week's figures, the per-day chart, the status mix, the recent requests and each card's 7-day bars are gone. Project cards in a row are all the same height.
 - **Unset variables are struck through.** A `{{variable}}` or `:path` value with nothing set now has a line through it, instead of a wavy underline. It is still red. This applies in the address bar, the request fields and the code editors.
+- **Compact methods are squares.** In compact mode each method in the sidebar and the tabs is now a small rounded square in its colour, so it doesn't read as the round unsaved dot.
 - **Windows and Linux updates are paused for now.** There is no real or virtual Windows or Linux system to test on yet, so new releases ship for macOS only. The Windows and Linux code stays in the app, and updates for both resume once they can be tested.
 
 ## [0.1.15] - 2026-12-10
