@@ -92,9 +92,9 @@ jobs:
           - os: macos
             runner: macos-latest
             target: x86_64-apple-darwin
-          # Windows and Linux builds are paused to keep releases fast while nobody
-          # downloads them. The app code for both stays; uncomment these entries (and
-          # the matching ones in cache.yml) to ship them again.
+          # Windows and Linux builds are paused: there is no real or virtual system
+          # to test them on yet. The app code for both stays; uncomment these entries
+          # (and the matching ones in cache.yml) to ship them again.
           # - os: windows
           #   runner: windows-latest
           #   target: x86_64-pc-windows-msvc
