@@ -92,20 +92,23 @@ jobs:
           - os: macos
             runner: macos-latest
             target: x86_64-apple-darwin
-          - os: windows
-            runner: windows-latest
-            target: x86_64-pc-windows-msvc
-          # Built natively on an Arm runner, not cross-compiled from x64: ring's assembly
-          # would need the ARM64 MSVC tools and clang set up by hand, and the Arm image
-          # already has both.
-          - os: windows
-            runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
-          # 22.04, not the newest Ubuntu: the .deb, .rpm and AppImage link against the
-          # build machine's glibc, so an older one runs on more distros.
-          - os: linux
-            runner: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
+          # Windows and Linux builds are paused to keep releases fast while nobody
+          # downloads them. The app code for both stays; uncomment these entries (and
+          # the matching ones in cache.yml) to ship them again.
+          # - os: windows
+          #   runner: windows-latest
+          #   target: x86_64-pc-windows-msvc
+          # # Built natively on an Arm runner, not cross-compiled from x64: ring's assembly
+          # # would need the ARM64 MSVC tools and clang set up by hand, and the Arm image
+          # # already has both.
+          # - os: windows
+          #   runner: windows-11-arm
+          #   target: aarch64-pc-windows-msvc
+          # # 22.04, not the newest Ubuntu: the .deb, .rpm and AppImage link against the
+          # # build machine's glibc, so an older one runs on more distros.
+          # - os: linux
+          #   runner: ubuntu-22.04
+          #   target: x86_64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@v5
 

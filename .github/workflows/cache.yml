@@ -37,15 +37,16 @@ jobs:
           - os: macos
             runner: macos-latest
             target: x86_64-apple-darwin
-          - os: windows
-            runner: windows-latest
-            target: x86_64-pc-windows-msvc
-          - os: windows
-            runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
-          - os: linux
-            runner: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
+          # Paused with the Windows and Linux release builds (see release.yml).
+          # - os: windows
+          #   runner: windows-latest
+          #   target: x86_64-pc-windows-msvc
+          # - os: windows
+          #   runner: windows-11-arm
+          #   target: aarch64-pc-windows-msvc
+          # - os: linux
+          #   runner: ubuntu-22.04
+          #   target: x86_64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@v5
 
