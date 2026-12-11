@@ -1,7 +1,6 @@
 import "./App.css";
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useStore } from "./store";
 import { Sidebar, type SideView } from "./components/Sidebar";
 import { TabsBar } from "./components/TabsBar";
@@ -87,6 +86,13 @@ function closeTabOrModal() {
   const s = useStore.getState();
   if (s.modal) s.openModal(null);
   else if (s.view === "project") act.closeTab();
+}
+
+/** Close project (⇧⌘W from the native menu on macOS, Ctrl+Shift+W on Windows/Linux): close the
+ * open project's tab, like its × in the title strip. Does nothing on Home or with a dialog open. */
+function closeCurrentProject() {
+  const s = useStore.getState();
+  if (!s.modal && s.view === "project" && s.currentProjectId) s.closeProject(s.currentProjectId);
 }
 
 /** Title strip: Home and the open projects, beside the native traffic lights on macOS. Drag it to move the window. */
@@ -218,13 +224,20 @@ export default function App() {
     };
   }, []);
 
-  // no app menu on Windows/Linux: Ctrl+W and Ctrl+Shift+W do what the macOS menu's Close Tab and Close Window do
+  useEffect(() => {
+    const unlisten = listen("menu:close-project", closeCurrentProject);
+    return () => {
+      unlisten.then((off) => off());
+    };
+  }, []);
+
+  // no app menu on Windows/Linux: Ctrl+W and Ctrl+Shift+W do what the macOS menu's Close Tab and Close Project do
   useEffect(() => {
     if (isMac) return;
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey || e.metaKey || e.key.toLowerCase() !== "w") return;
       e.preventDefault();
-      if (e.shiftKey) void getCurrentWindow().close();
+      if (e.shiftKey) closeCurrentProject();
       else closeTabOrModal();
     };
     window.addEventListener("keydown", onKey);

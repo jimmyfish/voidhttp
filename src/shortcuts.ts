@@ -45,7 +45,7 @@ export const KEYS = {
   zoomReset: "⌘0",
   import: "⌘O",
   settings: "⌘,",
-  closeWindow: "⇧⌘W",
+  closeProject: "⇧⌘W",
   nextChange: "F7",
   prevChange: "⇧F7",
 } as const;
@@ -121,7 +121,7 @@ export const SHORTCUT_GROUPS: { title: string; rows: ShortcutRow[] }[] = [
       { label: "Zoom in, out, reset", keys: [KEYS.zoomIn, KEYS.zoomOut, KEYS.zoomReset] },
       { label: "Import", keys: [KEYS.import] },
       { label: "Settings", keys: [KEYS.settings] },
-      { label: "Close window", keys: [KEYS.closeWindow] },
+      { label: "Close project", keys: [KEYS.closeProject] },
     ],
   },
 ];

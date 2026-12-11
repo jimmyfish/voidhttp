@@ -21,16 +21,16 @@ mod ws;
 #[cfg(target_os = "macos")]
 mod menu {
     use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
-    use tauri::{AppHandle, Emitter, Manager, Runtime};
+    use tauri::{AppHandle, Emitter, Runtime};
 
     pub const CLOSE_TAB: &str = "close_tab";
-    pub const CLOSE_WINDOW: &str = "close_window";
+    pub const CLOSE_PROJECT: &str = "close_project";
     pub const CHECK_UPDATES: &str = "check_updates";
     pub const ABOUT: &str = "about";
 
     /// The stock Tauri menu binds ⌘W to the native "Close Window", which quits a
-    /// single-window app. This menu gives ⌘W to "Close Tab" (handled by the
-    /// frontend) and moves "Close Window" to ⇧⌘W.
+    /// single-window app. This menu gives ⌘W to "Close Tab" and ⇧⌘W to "Close
+    /// Project" (both handled by the frontend); ⌘Q still quits.
     pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         let pkg = app.package_info();
 
@@ -59,7 +59,7 @@ mod menu {
             true,
             &[
                 &MenuItem::with_id(app, CLOSE_TAB, "Close Tab", true, Some("CmdOrCtrl+W"))?,
-                &MenuItem::with_id(app, CLOSE_WINDOW, "Close Window", true, Some("CmdOrCtrl+Shift+W"))?,
+                &MenuItem::with_id(app, CLOSE_PROJECT, "Close Project", true, Some("CmdOrCtrl+Shift+W"))?,
             ],
         )?;
 
@@ -105,10 +105,8 @@ mod menu {
             ABOUT => {
                 let _ = app.emit("menu:about", ());
             }
-            CLOSE_WINDOW => {
-                if let Some(w) = app.get_webview_window("main") {
-                    let _ = w.close();
-                }
+            CLOSE_PROJECT => {
+                let _ = app.emit("menu:close-project", ());
             }
             _ => {}
         }
