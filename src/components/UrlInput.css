@@ -21,12 +21,12 @@
 .tok-var i { font-style: normal; opacity: 0.55; }
 .tok-var.is-missing {
   color: var(--color-unresolved); --tok-bg: color-mix(in srgb, var(--color-unresolved) 14%, transparent);
-  text-decoration: underline wavy var(--color-unresolved); text-underline-offset: 3px; text-decoration-thickness: 1px;
+  text-decoration: line-through var(--color-unresolved); text-decoration-thickness: 1px;
 }
 .tok-path { color: var(--m-patch); --tok-bg: color-mix(in srgb, var(--m-patch) 12%, transparent); }
 .tok-q { color: var(--color-muted); }
 /* a :name with no value reads like an unresolved {{variable}} */
 .tok-path.is-missing {
   color: var(--color-unresolved); --tok-bg: color-mix(in srgb, var(--color-unresolved) 14%, transparent);
-  text-decoration: underline wavy var(--color-unresolved); text-underline-offset: 3px; text-decoration-thickness: 1px;
+  text-decoration: line-through var(--color-unresolved); text-decoration-thickness: 1px;
 }

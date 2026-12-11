@@ -6,7 +6,7 @@
 }
 .editor-empty strong { color: var(--color-ink); font-weight: 600; }
 /* a {{variable}} in the text: the whole token in a soft pill of the variable colour,
-   braces dimmed inside it; one with no value the same pill in red (owner pick, 2026-12-07). Not .tok-var: this layer
+   braces dimmed inside it; one with no value the same pill in red (owner pick, 2026-12-07), struck through (2026-12-11). Not .tok-var: this layer
    sits under the textarea, so nothing here may change a width or the text drifts from the caret. The pill's side room
    is padding cancelled by a negative margin, and its height is block padding, which an inline box never adds to a line */
 .code .ca-var {
@@ -14,7 +14,7 @@
   padding: 1px 2px; margin-inline: -2px; border-radius: 4px;
   background: color-mix(in srgb, var(--v) 11%, transparent);
 }
-.code .ca-var.is-missing { --v: var(--color-unresolved); }
+.code .ca-var.is-missing { --v: var(--color-unresolved); text-decoration: line-through var(--v); text-decoration-thickness: 1px; }
 .code .ca-var i { font-style: normal; opacity: 0.55; }
 
 /* folding in the editor: the layer under takes no pointer events, but its chevrons and labels must take clicks (they sit
