@@ -12,12 +12,6 @@ export function ago(ts: number, now = Date.now()): string {
   return new Date(ts).toLocaleDateString();
 }
 
-export const startOfDay = (ts: number) => {
-  const d = new Date(ts);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
-
 // elapsed-time formats for the response panes; each keeps its own shape, so they are not merged
 
 /** A stream row's time since the connection opened: 0.42s · 12.3s · 184s */
