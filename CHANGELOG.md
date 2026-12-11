@@ -15,7 +15,7 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 - **⇧⌘W closes the project.** ⇧⌘W (Ctrl+Shift+W on Windows and Linux) now closes the open project, like the × on its tab in the title strip, instead of closing the window. It does nothing on Home or while a dialog is open. In the macOS File menu, Close Window becomes Close Project. ⌘Q still quits.
 - **Simpler Home.** Home shows the greeting, today's date and the project cards. The week's figures, the per-day chart, the status mix, the recent requests and each card's 7-day bars are gone. Project cards in a row are all the same height.
 - **Unset variables are struck through.** A `{{variable}}` or `:path` value with nothing set now has a line through it, instead of a wavy underline. It is still red. This applies in the address bar, the request fields and the code editors.
-- **No new Windows and Linux builds for now.** Releases ship for macOS only for the time being. The Windows and Linux code stays in the app, and builds can resume later.
+- **Windows and Linux updates are paused for now.** There is no real or virtual Windows or Linux system to test on yet, so new releases ship for macOS only. The Windows and Linux code stays in the app, and updates for both resume once they can be tested.
 
 ## [0.1.15] - 2026-12-10
 
