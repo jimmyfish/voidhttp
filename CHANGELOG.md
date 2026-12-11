@@ -2,6 +2,21 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Reopen projects on launch.** Settings › Appearance has a switch to open the projects that were open when the app last closed, and the one in front. It's off by default.
+- **More Everforest schemes.** Settings › Appearance adds Everforest Light Soft, Light Medium, Dark Soft and Dark Medium, beside the Hard ones.
+
+### Changed
+
+- **Launch lands on Home.** voidHTTP now starts on Home with no project open, unless Reopen projects on launch is on. Each project's tabs are kept, and they come back when you open it.
+- **⇧⌘W closes the project.** ⇧⌘W (Ctrl+Shift+W on Windows and Linux) now closes the open project, like the × on its tab in the title strip, instead of closing the window. It does nothing on Home or while a dialog is open. In the macOS File menu, Close Window becomes Close Project. ⌘Q still quits.
+- **Simpler Home.** Home shows the greeting, today's date and the project cards. The week's figures, the per-day chart, the status mix, the recent requests and each card's 7-day bars are gone. Project cards in a row are all the same height.
+- **Unset variables are struck through.** A `{{variable}}` or `:path` value with nothing set now has a line through it, instead of a wavy underline. It is still red. This applies in the address bar, the request fields and the code editors.
+- **No new Windows and Linux builds for now.** Releases ship for macOS only for the time being. The Windows and Linux code stays in the app, and builds can resume later.
+
 ## [0.1.15] - 2026-12-10
 
 ### Added
