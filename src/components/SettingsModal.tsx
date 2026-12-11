@@ -177,6 +177,22 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
                     </button>
                   </div>
                 </div>
+                <div className="set-item">
+                  <div className="set-text">
+                    <label htmlFor="set-restore">Reopen projects on launch</label>
+                    <span className="desc">Open the projects that were open when the app last closed. Off: start on Home.</span>
+                  </div>
+                  <div className="set-ctl">
+                    <input
+                      id="set-restore"
+                      className="switch"
+                      type="checkbox"
+                      role="switch"
+                      checked={settings.restoreProjects === true}
+                      onChange={(e) => setSettings({ restoreProjects: e.target.checked || undefined })}
+                    />
+                  </div>
+                </div>
                 <FontRow
                   id="set-ui-font"
                   label="Interface font"

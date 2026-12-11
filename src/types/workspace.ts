@@ -24,6 +24,8 @@ export interface Settings {
   darkScheme?: string;
   /** Compact mode: same sizes and spacing, fewer icons (no folder or project icons; methods as coloured dots in the sidebar and tabs). */
   compact?: boolean;
+  /** Reopen the projects that were open at quit, and the one in front (default off: launch lands on Home). */
+  restoreProjects?: boolean;
   /** Store each response with its history entry (default on). */
   keepResponses?: boolean;
   /** Bodies bigger than this many MB keep only status and headers (default 1). */

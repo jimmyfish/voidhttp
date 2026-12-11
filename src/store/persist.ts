@@ -113,16 +113,20 @@ export async function loadState(set: SetState, get: GetState) {
     if (raw.workspace && raw.workspace.version !== 2) await invoke("save_state", { name: "backup-v1", data: raw }).catch(() => undefined);
     const { projects, data, session, settings, appGlobals, appEnvironments, tokens } = readState(raw);
     if (tokens) set({ oauthTokens: tokens });
+    // By default launch lands on Home with no project open. Each project's own tabs stay in the stash and come back
+    // when that project is opened (openProject swaps them in). With restoreProjects on, the last session's open
+    // projects and the one in front come back too.
     const known = new Set(projects.map((p) => p.id));
+    const restore = settings.restoreProjects === true;
     set({
       projects,
       stash: data,
       settings,
       appGlobals,
       appEnvironments,
-      openProjectIds: session.openProjectIds.filter((id) => known.has(id)),
+      openProjectIds: restore ? session.openProjectIds.filter((id) => known.has(id)) : [],
     });
-    const target = session.currentProjectId && known.has(session.currentProjectId) ? session.currentProjectId : null;
+    const target = restore && session.currentProjectId && known.has(session.currentProjectId) ? session.currentProjectId : null;
     if (target) get().openProject(target);
     if (session.view === "home" || !target) set({ view: "home" });
   } catch (e) {
