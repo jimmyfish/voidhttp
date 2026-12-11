@@ -56,6 +56,8 @@ export type Modal =
   | { kind: "prompt"; title: string; initial: string; onSubmit: (v: string) => void; place?: PromptPlace }
   /** icon: the header tile, a bin unless it says otherwise */
   | { kind: "confirm"; title: string; message: string; onConfirm: () => void; confirmLabel?: string; icon?: "trash" | "history" }
+  /** Close tabs that hold unsaved changes: ids are every tab being closed (the dialog lists the unsaved ones); focus as in closeTabs */
+  | { kind: "closeUnsaved"; ids: string[]; focus?: string }
   | { kind: "save"; tabId: string }
   /** select: an environment or collection id to open on */
   /** addVar: start a new, empty variable of that name in the selected environment or collection */
@@ -128,10 +130,17 @@ export interface State extends ProjectData {
 
   // requests and tabs (current project)
   newTab(req?: RequestDef, savedRef?: SavedRef): void;
+  /** Asks first when the tab has unsaved changes and Settings' "Ask before closing unsaved tabs" is on: opens the closeUnsaved dialog. */
   closeTab(id: string): void;
-  /** Closes several tabs at once (tab menu: other / to the right / to the left); the toast offers Undo.
-   * `focus` is the tab the menu was opened on: it becomes the active tab. */
+  /** Closes several tabs at once (tab menu: other / to the right / to the left / saved / all); the toast offers Undo.
+   * `focus` is the tab the menu was opened on: it becomes the active tab.
+   * Asks once first when any of them has unsaved changes and the setting is on: opens the closeUnsaved dialog. */
   closeTabs(ids: string[], focus?: string): void;
+  /** Closes the open tabs among `ids` without asking; the toast offers Undo when more than one closed. */
+  closeTabsNow(ids: string[], focus?: string): void;
+  /** Saves each tab in `save`, then closes every tab in `ids`: one left out of `save` closes without saving.
+   * A request whose saved copy is gone opens Save request instead and stays open. */
+  saveAndCloseTabs(ids: string[], save: string[], focus?: string): void;
   /** Pinned tabs come first in `tabs` (the strip draws them at the left); pinning or unpinning moves the tab to that seam. */
   pinTab(id: string, pinned: boolean): void;
   /** Drag in the strip: puts the tab at index `to` of `tabs`. A tab never crosses the pinned seam (pinned stay first). */

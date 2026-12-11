@@ -3,11 +3,11 @@ import type { Collection, Example, ExampleRef, ProjectData, RequestTab, Tab } fr
 import type { State } from "../store";
 import { findNode, newRequest, uid } from "../lib/model";
 import { settingsOf } from "../lib/inherit";
-import { snapshotTab, tabName } from "../lib/tabs";
+import { snapshotTab, tabName, unsaved } from "../lib/tabs";
 import { stopInflight } from "./inflight";
 import type { GetState, SetState } from "./common";
 
-export type TabActions = Pick<State, "newTab" | "closeTab" | "closeTabs" | "pinTab" | "moveTab" | "reopenTab" | "lastClosedTab" | "setActiveTab" | "openExample">;
+export type TabActions = Pick<State, "newTab" | "closeTab" | "closeTabs" | "closeTabsNow" | "saveAndCloseTabs" | "pinTab" | "moveTab" | "reopenTab" | "lastClosedTab" | "setActiveTab" | "openExample">;
 
 /** Closed tabs per project, newest last, for ⇧⌘T. Runtime only: a restart starts empty. */
 const closedTabs = new Map<string, Tab[]>();
@@ -80,6 +80,40 @@ export function pinIn(tabs: Tab[], id: string, pinned: boolean): Tab[] {
 }
 
 export function createTabs(set: SetState, get: GetState): TabActions {
+  /** Closes the tabs among `ids` that are still open, without asking; the toast offers Undo when more than one closed. */
+  function closeNow(ids: string[], focus?: string) {
+    const s = get();
+    const closing = ids.filter((id) => s.tabs.some((t) => t.id === id));
+    if (!closing.length) return;
+    const projectId = s.currentProjectId;
+    const key = projectId ?? "";
+    const before = { tabs: s.tabs, activeTabId: s.activeTabId, closed: [...(closedTabs.get(key) ?? [])] };
+    // each stops its call or connection and goes on the ⇧⌘T list
+    for (const id of closing) retireTab(projectId, s.tabs.find((t) => t.id === id)!);
+    set((st) => {
+      const next = withoutTabs(st, closing);
+      return focus && next.tabs.some((t) => t.id === focus) ? { ...next, activeTabId: focus } : next;
+    });
+    if (closing.length < 2) return;
+    get().notify(`Closed ${closing.length} tabs`, {
+      label: "Undo",
+      run: () => {
+        const st = get();
+        if (st.currentProjectId !== projectId) return set({ toast: null, toastAction: null });
+        const gone = new Set(closing);
+        const now = new Map(st.tabs.map((t) => [t.id, t]));
+        // closed tabs come back as they were saved, without a response or a live connection
+        const back = restoreTabs(
+          before.tabs.flatMap((t) => (now.has(t.id) ? [now.get(t.id)!] : gone.has(t.id) ? [snapshotTab(t)] : [])),
+          st.collections,
+        );
+        const added = st.tabs.filter((t) => !before.tabs.some((b) => b.id === t.id));
+        closedTabs.set(key, before.closed);
+        set({ tabs: pinnedFirst([...back, ...added]), activeTabId: before.activeTabId, toast: null, toastAction: null });
+      },
+    });
+  }
+
   return {
     newTab(req, savedRef) {
       const tab: Tab = { kind: "request", id: uid(), request: req ?? newRequest(), savedRef, dirty: false };
@@ -89,41 +123,33 @@ export function createTabs(set: SetState, get: GetState): TabActions {
     closeTab(id) {
       const s = get();
       const tab = s.tabs.find((t) => t.id === id);
-      if (tab) retireTab(s.currentProjectId, tab);
-      set((st) => withoutTabs(st, [id]));
+      if (tab && unsaved(tab) && s.settings.confirmCloseUnsaved !== false) return s.openModal({ kind: "closeUnsaved", ids: [id] });
+      closeNow([id]);
     },
 
     closeTabs(ids, focus) {
       const s = get();
       const closing = ids.filter((id) => s.tabs.some((t) => t.id === id));
       if (!closing.length) return void (focus && s.tabs.some((t) => t.id === focus) && set({ activeTabId: focus }));
-      const projectId = s.currentProjectId;
-      const key = projectId ?? "";
-      const before = { tabs: s.tabs, activeTabId: s.activeTabId, closed: [...(closedTabs.get(key) ?? [])] };
-      // each stops its call or connection and goes on the ⇧⌘T list
-      for (const id of closing) retireTab(projectId, s.tabs.find((t) => t.id === id)!);
-      set((st) => {
-        const next = withoutTabs(st, closing);
-        return focus && next.tabs.some((t) => t.id === focus) ? { ...next, activeTabId: focus } : next;
-      });
-      if (closing.length < 2) return;
-      get().notify(`Closed ${closing.length} tabs`, {
-        label: "Undo",
-        run: () => {
-          const st = get();
-          if (st.currentProjectId !== projectId) return set({ toast: null, toastAction: null });
-          const gone = new Set(closing);
-          const now = new Map(st.tabs.map((t) => [t.id, t]));
-          // closed tabs come back as they were saved, without a response or a live connection
-          const back = restoreTabs(
-            before.tabs.flatMap((t) => (now.has(t.id) ? [now.get(t.id)!] : gone.has(t.id) ? [snapshotTab(t)] : [])),
-            st.collections,
-          );
-          const added = st.tabs.filter((t) => !before.tabs.some((b) => b.id === t.id));
-          closedTabs.set(key, before.closed);
-          set({ tabs: pinnedFirst([...back, ...added]), activeTabId: before.activeTabId, toast: null, toastAction: null });
-        },
-      });
+      if (s.settings.confirmCloseUnsaved !== false && s.tabs.some((t) => closing.includes(t.id) && unsaved(t))) {
+        return s.openModal({ kind: "closeUnsaved", ids: closing, focus });
+      }
+      closeNow(closing, focus);
+    },
+
+    closeTabsNow(ids, focus) {
+      closeNow(ids, focus);
+    },
+
+    saveAndCloseTabs(ids, save, focus) {
+      for (const id of save) {
+        const t = get().tabs.find((x) => x.id === id);
+        if (t && unsaved(t)) get().saveTab(id);
+      }
+      // a tab left out of `save` closes without saving; one still unsaved after its save opened
+      // Save request (its saved copy is gone) and stays open
+      const keep = new Set(save);
+      closeNow(ids.filter((id) => !(keep.has(id) && get().tabs.some((t) => t.id === id && unsaved(t)))), focus);
     },
 
     pinTab(id, pinned) {

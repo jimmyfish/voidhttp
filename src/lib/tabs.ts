@@ -12,6 +12,9 @@ export function requestTab(tabs: Tab[], id: string | null | undefined): RequestT
 /** The name the strip and ⇧⌘T show: the request's, or the collection's or folder's. */
 export const tabName = (t: Tab) => (t.kind === "settings" ? t.name : t.request.name);
 
+/** Changes that are not saved: a settings tab or a saved request edited since (the tab shows its blue dot). */
+export const unsaved = (t: Tab) => t.dirty && (t.kind === "settings" || !!t.savedRef);
+
 /** The collection whose variables the tab sees: where its request is saved, holds its example, or whose settings it edits. */
 export const collectionIdOf = (t: Tab | undefined): string | undefined =>
   !t ? undefined : t.kind === "settings" ? t.settings.collectionId : (t.savedRef?.collectionId ?? t.example?.collectionId);

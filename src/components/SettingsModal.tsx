@@ -193,6 +193,22 @@ export function SettingsModal({ onClose, section: initial }: { onClose: () => vo
                     />
                   </div>
                 </div>
+                <div className="set-item">
+                  <div className="set-text">
+                    <label htmlFor="set-confirm-close">Ask before closing unsaved tabs</label>
+                    <span className="desc">Confirm before a tab with unsaved changes closes. Off: it closes at once.</span>
+                  </div>
+                  <div className="set-ctl">
+                    <input
+                      id="set-confirm-close"
+                      className="switch"
+                      type="checkbox"
+                      role="switch"
+                      checked={settings.confirmCloseUnsaved !== false}
+                      onChange={(e) => setSettings({ confirmCloseUnsaved: e.target.checked ? undefined : false })}
+                    />
+                  </div>
+                </div>
                 <FontRow
                   id="set-ui-font"
                   label="Interface font"

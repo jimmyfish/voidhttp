@@ -26,6 +26,8 @@ export interface Settings {
   compact?: boolean;
   /** Reopen the projects that were open at quit, and the one in front (default off: launch lands on Home). */
   restoreProjects?: boolean;
+  /** Ask before closing a tab whose changes are not saved (default on). */
+  confirmCloseUnsaved?: boolean;
   /** Store each response with its history entry (default on). */
   keepResponses?: boolean;
   /** Bodies bigger than this many MB keep only status and headers (default 1). */

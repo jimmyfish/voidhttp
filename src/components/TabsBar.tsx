@@ -3,7 +3,7 @@ import { keysIn } from "../lib/platform";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import { methodLabel } from "../lib/model";
-import { tabName } from "../lib/tabs";
+import { tabName, unsaved } from "../lib/tabs";
 import type { Tab } from "../types";
 import { KEYS } from "../shortcuts";
 import { EnvMenu } from "./EnvMenu";
@@ -12,9 +12,11 @@ import {
   ArrowLeftToLine,
   ArrowRightToLine,
   Bookmark,
+  CheckCheck,
   CopyX,
   Folder,
   Layers,
+  ListX,
   PanelLeftClose,
   PanelLeftOpen,
   Pin,
@@ -93,6 +95,9 @@ export function TabsBar() {
     const others = ids(order);
     const right = ids(order.slice(i + 1));
     const left = ids(order.slice(0, i));
+    // these two can take the tab the menu was opened on too (still never a pinned one)
+    const all = order.filter((x) => !x.pinned).map((x) => x.id);
+    const saved = order.filter((x) => !x.pinned && !x.dirty).map((x) => x.id);
     return [
       t.pinned
         ? { label: "Unpin tab", icon: <PinOff {...ico} />, run: () => s.pinTab(t.id, false) }
@@ -103,6 +108,9 @@ export function TabsBar() {
       { label: "Close other tabs", icon: <CopyX {...ico} />, disabled: !others.length, run: () => s.closeTabs(others, t.id) },
       { label: "Close tabs to the right", icon: <ArrowRightToLine {...ico} />, disabled: !right.length, run: () => s.closeTabs(right, t.id) },
       { label: "Close tabs to the left", icon: <ArrowLeftToLine {...ico} />, disabled: !left.length, run: () => s.closeTabs(left, t.id) },
+      "sep",
+      { label: "Close saved tabs", icon: <CheckCheck {...ico} />, disabled: !saved.length, run: () => s.closeTabs(saved, t.id) },
+      { label: "Close all tabs", icon: <ListX {...ico} />, disabled: !all.length, run: () => s.closeTabs(all, t.id) },
     ];
   };
 
@@ -206,7 +214,7 @@ export function TabsBar() {
             <span className={`m m-${t.request.method}`}>{methodLabel(t.request.method)}</span>
           )}
           <span className="name">{name}</span>
-          {t.dirty && (t.kind === "settings" || t.savedRef) && <span className="dirty" role="img" aria-label="Unsaved changes" />}
+          {unsaved(t) && <span className="dirty" role="img" aria-label="Unsaved changes" />}
         </button>
         {t.pinned ? (
           <button type="button" className="icon-btn unpin" title="Pinned · click to unpin" aria-label={`Unpin ${name}`} onClick={() => s.pinTab(t.id, false)}>

@@ -12,6 +12,7 @@
 @import url("../../src/components/MethodMenu.css");
 @import url("../../src/components/UrlInput.css");
 @import url("../../src/components/CompleteMenu.css");
+@import url("../../src/components/VarField.css");
 @import url("../../src/components/KVEditor.css");
 @import url("../../src/components/BinaryBody.css");
 @import url("../../src/components/CodeArea.css");
@@ -60,6 +61,7 @@
 @import url("../../src/components/ShortcutsPane.css");
 @import url("../../src/components/UpdatesPane.css");
 @import url("../../src/components/BuildTag.css");
+@import url("../../src/components/CloseUnsavedModal.css");
 @import url("../../src/components/AboutModal.css");
 @import url("../../src/components/QuickOpen.css");
 @import url("../../src/components/ProjectIcon.css");

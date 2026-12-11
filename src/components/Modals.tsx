@@ -12,6 +12,7 @@ import { CodeModal } from "./CodeModal";
 import { ImportModal } from "./ImportModal";
 import { ExportModal } from "./ExportModal";
 import { SettingsModal } from "./SettingsModal";
+import { CloseUnsavedModal } from "./CloseUnsavedModal";
 import { BookmarkPlus, Check, ChevronDown, ChevronRight, CircleAlert, Folder, FolderInput, FolderPlus, HistoryIcon, LibraryBig, Pencil, Plus, Trash2, ico } from "./Icon";
 import { AboutModal } from "./AboutModal";
 import { QuickOpen } from "./QuickOpen";
@@ -46,6 +47,8 @@ export function Modals() {
           </footer>
         </Shell>
       );
+    case "closeUnsaved":
+      return <CloseUnsavedModal ids={modal.ids} focus={modal.focus} onClose={close} />;
     case "save":
       return <SaveModal tabId={modal.tabId} onClose={close} />;
     case "environments":
