@@ -3,7 +3,7 @@
 //! Paths are compared as PathBufs built the same way, never through Display, so Windows-style
 //! strings compare the same on a macOS or Linux host.
 
-use crate::store::vault_root;
+use crate::store::{dev_config_dir_in, env_file_value, vault_root};
 use crate::util::{expand_in, home_in, is_absolute, Os, HOST};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -237,4 +237,53 @@ fn vault_unix_errors_when_nothing_usable() {
         // Windows variables don't count
         assert!(vault_root(os, env(&[("APPDATA", WIN_APPDATA), ("USERPROFILE", WIN_HOME)])).is_err(), "{os:?}");
     }
+}
+
+// ---------- dev CONFIG_DIR ----------
+
+#[test]
+fn env_file_reads_config_dir() {
+    let text = "# dev\nFOO=1\nexport CONFIG_DIR = \"/tmp/void dev\"\n#CONFIG_DIR=/nope\n";
+    assert_eq!(
+        env_file_value(text, "CONFIG_DIR").as_deref(),
+        Some("/tmp/void dev")
+    );
+    assert_eq!(
+        env_file_value("CONFIG_DIR='/a'\nCONFIG_DIR=/b", "CONFIG_DIR").as_deref(),
+        Some("/b")
+    );
+    assert_eq!(env_file_value("CONFIG_DIR=", "CONFIG_DIR"), None);
+    assert_eq!(env_file_value("CONFIG_DIRX=/a", "CONFIG_DIR"), None);
+}
+
+#[test]
+fn dev_config_dir_prefers_env_then_file() {
+    let vars = [("HOME", MAC_HOME), ("CONFIG_DIR", "/from/env")];
+    assert_eq!(
+        dev_config_dir_in(Os::Mac, env(&vars), Some("CONFIG_DIR=/from/file")),
+        Some(PathBuf::from("/from/env"))
+    );
+    let vars = [("HOME", MAC_HOME)];
+    assert_eq!(
+        dev_config_dir_in(Os::Mac, env(&vars), Some("CONFIG_DIR=/from/file")),
+        Some(PathBuf::from("/from/file"))
+    );
+    assert_eq!(
+        dev_config_dir_in(Os::Mac, env(&vars), Some("CONFIG_DIR=~/vdev")),
+        Some(PathBuf::from(MAC_HOME).join("vdev"))
+    );
+}
+
+#[test]
+fn dev_config_dir_unset_or_relative_is_none() {
+    let vars = [("HOME", MAC_HOME)];
+    assert_eq!(dev_config_dir_in(Os::Mac, env(&vars), None), None);
+    assert_eq!(
+        dev_config_dir_in(Os::Mac, env(&vars), Some("OTHER=/x")),
+        None
+    );
+    assert_eq!(
+        dev_config_dir_in(Os::Mac, env(&vars), Some("CONFIG_DIR=relative/dir")),
+        None
+    );
 }

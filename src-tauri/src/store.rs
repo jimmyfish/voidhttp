@@ -10,9 +10,9 @@
 //!   Tauri's per-OS folder: `~/Library/Application Support/io.github.jimmyfish.voidhttp` on macOS,
 //!   `%APPDATA%\io.github.jimmyfish.voidhttp` on Windows, `~/.local/share/io.github.jimmyfish.voidhttp` on Linux.
 //!
-//! Debug builds (`bun tauri dev`) keep their own copy of both, so development never touches real
-//! data: the vault folder is `voidHTTP_dev` in place of `voidhttp` (`~/.config/voidHTTP_dev` on
-//! macOS) and the local folder is `dev/` inside the app data dir.
+//! Debug builds (`bun tauri dev`) use the same two folders as release builds, unless `CONFIG_DIR` is
+//! set, in the environment or in the repo's `.env`. Then `CONFIG_DIR` is the vault folder itself and
+//! the local folder is `dev/` inside the app data dir, so development never touches real data.
 
 use std::ffi::OsString;
 use std::io::ErrorKind;
@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager};
 
-use crate::util::{abs_var, home_in, Os, HOST};
+use crate::util::{abs_var, expand_in, home_in, is_absolute, Os, HOST};
 
 /// Portable documents, kept in the vault.
 const VAULT_DOCS: &[&str] = &["workspace", "history"];
@@ -32,11 +32,71 @@ const WRITE_ONLY: &[&str] = &["backup-v1"];
 /// Written to the app data dir once the old data was copied into the vault (or found nothing to copy).
 const MIGRATED_MARKER: &str = ".vault-migrated";
 /// The vault's folder name inside the config dir (see `vault_root`).
-const VAULT_NAME: &str = if cfg!(debug_assertions) { "voidHTTP_dev" } else { "voidhttp" };
+const VAULT_NAME: &str = "voidhttp";
+/// Debug builds only: names the vault folder to use in place of the real one.
+const DEV_CONFIG_VAR: &str = "CONFIG_DIR";
+
+/// The value of `key` in the text of a `.env` file: `KEY=value` lines, `export ` allowed, `#` comments,
+/// one pair of matching quotes stripped. The last line that sets it wins. None when unset or empty.
+pub(crate) fn env_file_value(text: &str, key: &str) -> Option<String> {
+    let mut found = None;
+    for line in text.lines() {
+        let line = line.trim();
+        let line = line.strip_prefix("export ").unwrap_or(line);
+        let Some((k, v)) = line.split_once('=') else { continue };
+        if line.starts_with('#') || k.trim() != key {
+            continue;
+        }
+        let v = v.trim();
+        let v = [('"', '"'), ('\'', '\'')]
+            .iter()
+            .find_map(|&(a, b)| v.strip_prefix(a).and_then(|r| r.strip_suffix(b)))
+            .unwrap_or(v);
+        found = (!v.is_empty()).then(|| v.to_string());
+    }
+    found
+}
+
+/// The dev vault folder from `CONFIG_DIR` (`~` expanded): the environment first, else `env_file`
+/// (the repo's `.env` text). None when unset, or when not absolute by `os`'s rules.
+pub(crate) fn dev_config_dir_in(
+    os: Os,
+    env: impl Fn(&str) -> Option<OsString>,
+    env_file: Option<&str>,
+) -> Option<PathBuf> {
+    let raw = env(DEV_CONFIG_VAR)
+        .map(|v| v.to_string_lossy().trim().to_string())
+        .filter(|v| !v.is_empty())
+        .or_else(|| env_file.and_then(|t| env_file_value(t, DEV_CONFIG_VAR)))?;
+    let dir = expand_in(os, &raw, env);
+    is_absolute(os, &dir.to_string_lossy()).then_some(dir)
+}
+
+/// Debug builds: `CONFIG_DIR` from the environment or the repo's `.env`, read once. Always None in
+/// release builds, which never read `.env`.
+fn dev_config_dir() -> Option<&'static PathBuf> {
+    static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        if !cfg!(debug_assertions) {
+            return None;
+        }
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.env");
+        let text = std::fs::read_to_string(file).ok();
+        let dir = dev_config_dir_in(HOST, |k| std::env::var_os(k), text.as_deref());
+        let set = std::env::var_os(DEV_CONFIG_VAR).is_some()
+            || text.is_some_and(|t| env_file_value(&t, DEV_CONFIG_VAR).is_some());
+        if dir.is_none() && set {
+            eprintln!("voidHTTP: {DEV_CONFIG_VAR} is not an absolute path, using the real data folders");
+        }
+        dir
+    })
+    .as_ref()
+}
+
 
 fn local_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let mut dir = app_data_dir(app)?;
-    if cfg!(debug_assertions) {
+    if dev_config_dir().is_some() {
         dir = dir.join("dev");
     }
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {dir:?}: {e}"))?;
@@ -83,9 +143,13 @@ pub(crate) fn vault_root(os: Os, env: impl Fn(&str) -> Option<OsString>) -> Resu
 }
 
 /// The vault folder, created (private to the user on unix) the first time. `_app` stays in the
-/// signature so callers need not change; the folder comes from the environment (`vault_root`).
+/// signature so callers need not change; the folder comes from the environment (`vault_root`), or
+/// from `CONFIG_DIR` in a debug build.
 pub(crate) fn vault_dir(_app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = vault_root(HOST, |k| std::env::var_os(k))?.join(VAULT_NAME);
+    let dir = match dev_config_dir() {
+        Some(d) => d.clone(),
+        None => vault_root(HOST, |k| std::env::var_os(k))?.join(VAULT_NAME),
+    };
     if !dir.exists() {
         std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {dir:?}: {e}"))?;
         // Requests and variables can hold tokens: keep the folder private to the user.

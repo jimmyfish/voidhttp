@@ -66,7 +66,7 @@ You get 15 requests against an echo server, with bodies, auth and saved examples
 - `~/.config/voidhttp/` (or `$XDG_CONFIG_HOME/voidhttp/`) on macOS and Linux, `%APPDATA%\voidhttp\` on Windows: `workspace.json`, `history.json` and `responses/`, all plain JSON. Copy the folder to move to another machine.
 - Open tabs and layout: `session.json` in the app data folder: `~/Library/Application Support/io.github.jimmyfish.voidhttp/` on macOS, `%APPDATA%\io.github.jimmyfish.voidhttp\` on Windows, `~/.local/share/io.github.jimmyfish.voidhttp/` on Linux.
 - Client certificate passphrases: the macOS Keychain, Windows Credential Manager (kept on that PC, never roamed) or the Secret Service keyring on Linux. Never in a file.
-- Dev builds (`bun tauri dev`) use a `voidHTTP_dev` folder instead of `voidhttp`.
+- Dev builds (`bun tauri dev`) use the same folders, unless `CONFIG_DIR` is set in the environment or in `.env`: then that folder is the vault.
 
 ## <img src="docs/assets/icons/code-xml.svg" width="24" height="24" align="top" alt="" /> Hack on it
 

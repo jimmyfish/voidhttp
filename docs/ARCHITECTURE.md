@@ -72,7 +72,7 @@ All app state lives in one zustand store (`src/store.ts`), its actions grouped b
 
 The first folder is portable: copy it to another Mac to move everything. Stored responses that no history entry points to any more are removed with `prune_responses`.
 
-Debug builds (`bun tauri dev`) use separate folders so development never touches real data: `~/.config/voidHTTP_dev/` for the vault and `dev/` inside the app data dir for `session.json`.
+Debug builds (`bun tauri dev`) use the same folders as release builds, unless `CONFIG_DIR` is set in the environment or in the repo's `.env`. Then `CONFIG_DIR` (absolute, `~` allowed) is the vault folder and `dev/` inside the app data dir holds `session.json`, so development never touches real data.
 
 ## Import and export
 
