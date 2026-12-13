@@ -11,7 +11,7 @@
   [`apps/desktop/src-tauri/src/models/auth.rs`, `http/auth_handlers.rs`]
 - [x] **Auth inheritance.** Auth set on a collection or folder, inherited by its requests (shipped in 0.1.10 with headers and scripts). [`models/collection.rs`: `CollectionDefaults.auth`, `FolderConfig.auth`]
 - [x] **Binary body.** Send a file as the raw request body. [`models/request.rs`: `BodyType::Binary`]
-- [ ] **Cookie jar you can see and edit.** Per-collection jar, a dialog to view and delete cookies, optional persistence to disk, per-collection switches for send/store/persist. Ours is in memory, shared, and invisible. [`http/cookies.rs`, `components/collection/cookie-jar-dialog.tsx`]
+- [x] **Cookie jar you can see and edit.** Per-collection jar, a dialog to view and delete cookies, optional persistence to disk, per-collection switches for send/store/persist. Ours is in memory, shared, and invisible. [`http/cookies.rs`, `components/collection/cookie-jar-dialog.tsx`]
 - [x] **Per-request settings.** Timeout, follow redirects, verify TLS per request instead of only app-wide. [`models/request.rs`: `SendRequestParams`]
 - [x] **Request description.** A free-text description saved with each request. [`models/collection.rs`: `RequestFile.description`]
 
