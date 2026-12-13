@@ -1,7 +1,7 @@
 import type { TagColor } from "./lib/tags";
 import type { Auth } from "./types/auth";
 import type { GqlDef, GrpcDef, GrpcResult, KafkaDef, MqttDef, PubsubDef, SioDef, WsDef, WsResult } from "./types/protocols";
-import type { Assertion, RequestScripts, ScriptRun } from "./types/scripts";
+import type { Assertion, RequestScripts, ScriptLog, ScriptRun, ScriptTest } from "./types/scripts";
 
 // the types live by area under src/types/; importers keep using "./types"
 export * from "./types/auth";
@@ -123,6 +123,8 @@ export interface Collection extends Inherited {
   name: string;
   children: TreeNode[];
   variables: KV[];
+  /** how the collection ("") and each folder (by folder id) run in a runner tab; never exported or imported */
+  runners?: Record<string, RunnerConfig>;
 }
 
 export interface Environment {
@@ -227,7 +229,87 @@ export interface SettingsTab extends TabBase {
   draft: Inherited;
 }
 
-export type Tab = RequestTab | SettingsTab;
+/** A collection (no folderId) or one of its folders, run in order in a runner tab. */
+export type RunnerRef = SettingsRef;
+
+/** How a collection or folder runs (Collection.runners). Anything missing takes RUNNER_DEFAULTS (src/lib/runner.ts). */
+export interface RunnerConfig {
+  /** request node ids in run order; ids missing here follow in tree order, ids no longer in the tree are ignored */
+  order?: string[];
+  /** request node ids left unchecked */
+  skip?: string[];
+  /** default 1; a data file sets it to its row count instead */
+  iterations?: number;
+  /** wait between two requests, default 0 */
+  delayMs?: number;
+  /** default false */
+  stopOnFailure?: boolean;
+  /** save what scripts set during the run, as Send does; default true. Off puts the variables back when the run ends */
+  keepVariables?: boolean;
+  /** keep each response (with its body) on the result; default true */
+  keepBodies?: boolean;
+  /** absolute path of a .csv or .json file: one iteration per row, its columns as variables. Kept by path */
+  dataFile?: string;
+}
+
+/** One request sent by a run. */
+export interface RunResult {
+  /** 1-based */
+  iteration: number;
+  nodeId: string;
+  name: string;
+  method: string;
+  /** folders between the run's collection and the request, " / " between them; "" at the top */
+  folder: string;
+  /** the URL as it went out, variables resolved */
+  url?: string;
+  status?: number;
+  statusText?: string;
+  elapsedMs?: number;
+  size?: number;
+  /** the request could not be sent (network, auth, a pre-request script that threw) */
+  error?: string;
+  /** script tests, then assertions */
+  tests: ScriptTest[];
+  logs: ScriptLog[];
+  scriptError?: ScriptRun["failed"];
+  /** only when the run keeps bodies */
+  response?: HttpResponse;
+  /** no error, no script error, no failed test (resultPassed in src/lib/runner.ts) */
+  passed: boolean;
+}
+
+/** A run in a runner tab: runtime only, never saved. */
+export interface RunState {
+  id: string;
+  status: "running" | "done" | "stopped";
+  /** user: Stop; failure: stop on first failure; error: the run itself could not go on (e.g. the data file went missing) */
+  stopReason?: "user" | "failure" | "error";
+  stopMessage?: string;
+  startedAt: number;
+  endedAt?: number;
+  /** every send the run means to make, in order */
+  plan: { iteration: number; nodeId: string }[];
+  iterations: number;
+  /** environment active when the run started; undefined for none */
+  envName?: string;
+  /** the data file as read at the start */
+  data?: { file: string; columns: string[]; rows: Record<string, string>[] };
+  keepBodies: boolean;
+  results: RunResult[];
+}
+
+/** A tab that runs a collection or folder: its order, data file and settings live in Collection.runners, the run on the tab. */
+export interface RunnerTab extends TabBase {
+  kind: "runner";
+  /** the collection's or folder's name, kept in step with the tree */
+  name: string;
+  runner: RunnerRef;
+  // runtime only (not persisted)
+  run?: RunState;
+}
+
+export type Tab = RequestTab | SettingsTab | RunnerTab;
 
 /** What a response is compared with: an earlier run (a history entry id) or a saved example of the request. */
 export interface CompareRef {

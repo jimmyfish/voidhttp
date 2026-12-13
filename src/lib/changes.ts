@@ -113,7 +113,8 @@ export function changesOf(tab: Tab, collections: Collection[]): Change[] {
     if (!same(a.scripts, b.scripts)) out.push({ label: "Scripts" });
     return out;
   }
-  if (tab.example || !tab.savedRef) return [];
+  // a runner tab saves its config as it changes
+  if (tab.kind === "runner" || tab.example || !tab.savedRef) return [];
   const ref = tab.savedRef;
   const col = collections.find((c) => c.id === ref.collectionId);
   const node = col && findNode(col.children, ref.nodeId);

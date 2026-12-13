@@ -5,9 +5,10 @@ import { promptNewFolder, useStore } from "../store";
 import type { Collection, Example, TreeNode } from "../types";
 import { countRequests, entryStatus, findNode, methodLabel, rowsSummary } from "../lib/model";
 import { requestTab } from "../lib/tabs";
-import { Bookmark, Braces, ChevronDown, ChevronRight, CopyPlus, Ellipsis, FileOutput, FilePlus, Folder, FolderInput, FolderPlus, Pencil, SlidersHorizontal, Trash2, ico } from "./Icon";
+import { Bookmark, Braces, ChevronDown, ChevronRight, CopyPlus, Ellipsis, FileOutput, FilePlus, Folder, FolderInput, FolderPlus, Pencil, Play, SlidersHorizontal, Trash2, ico } from "./Icon";
 import { DragCtx, OpenCtx, SelCtx, focusRow, nodeOf, type DragItem } from "./sidebarCtx";
 import { isMod } from "../lib/platform";
+import { KEYS } from "../shortcuts";
 
 function matches(n: TreeNode, f: string): boolean {
   if (!f) return true;
@@ -179,6 +180,14 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
   const items: MenuItem[] = [
     ...(container
       ? ([
+          // first: the way into the runner, opened in a tab like the settings
+          {
+            label: isCollection ? "Run collection" : "Run folder",
+            icon: <Play {...ico} />,
+            kbd: KEYS.runCollection,
+            run: () => s.openRunner(isCollection ? { collectionId } : { collectionId, folderId: nodeId }),
+          },
+          "sep",
           { label: "Add request", icon: <FilePlus {...ico} />, run: () => s.addRequest(collectionId, parentId) },
           { label: "Add folder", icon: <FolderPlus {...ico} />, run: addFolder },
           "sep",

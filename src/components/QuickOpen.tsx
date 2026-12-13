@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../store";
 import type { Collection, Tab, TreeNode } from "../types";
 import { findNode, methodLabel, pathTo } from "../lib/model";
-import { tabName } from "../lib/tabs";
+import { tabName, unsaved } from "../lib/tabs";
 import { ago } from "../lib/time";
 import { KEYS, act, tabKey } from "../shortcuts";
 import { ProjectTile } from "./ProjectIcon";
@@ -25,6 +25,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PanelRight,
+  Play,
   Plus,
   RotateCcw,
   Save,
@@ -137,6 +138,12 @@ function pathOf(collections: Collection[], tab: Tab): string {
     const trail = col ? (pathTo(col.children, tab.settings.folderId) ?? []) : [];
     return `${[col?.name ?? "", ...trail].join(" / ")} · folder settings`;
   }
+  if (tab.kind === "runner") {
+    const col = collections.find((c) => c.id === tab.runner.collectionId);
+    if (!tab.runner.folderId) return "Collection runner";
+    const trail = col ? (pathTo(col.children, tab.runner.folderId) ?? []) : [];
+    return `${[col?.name ?? "", ...trail].join(" / ")} · folder runner`;
+  }
   const ref = tab.savedRef ?? tab.example;
   if (ref) {
     for (const f of requests(collections.filter((c) => c.id === ref.collectionId))) {
@@ -196,17 +203,27 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
   const items = useMemo<Item[]>(() => {
     if (actionMode) {
       const active = tabs.find((t) => t.id === activeTabId);
-      // Send, Cancel and Save as… are for a request; a settings tab only saves
+      // Send, Cancel and Save as… are for a request; a settings tab only saves; a runner tab runs and saves nothing
       const req = active?.kind === "request" ? active : undefined;
+      const runner = active?.kind === "runner" ? active : undefined;
       const zoom = Math.round((settings.zoom ?? 1) * 100);
       const reopen = st.lastClosedTab();
       const dark = document.documentElement.dataset.theme === "dark";
       const list: { group: string; icon: ReactNode; name: string; where?: string; keys?: string; run: () => void; when?: boolean }[] = [
         { group: "Request", icon: <Send {...ico} />, name: "Send request", keys: KEYS.send, run: act.send, when: !!req && !req.example },
         { group: "Request", icon: <CircleX {...ico} />, name: "Cancel request", keys: KEYS.cancel, run: act.cancel, when: !!req?.inflightId },
-        { group: "Request", icon: <Save {...ico} />, name: "Save", keys: KEYS.save, run: act.save, when: !!active && !req?.example },
+        { group: "Request", icon: <Play {...ico} />, name: runner?.run?.status === "running" ? "Stop run" : "Run", keys: KEYS.send, run: act.send, when: !!runner },
+        {
+          group: "Request",
+          icon: <Play {...ico} />,
+          name: "Run collection",
+          keys: KEYS.runCollection,
+          run: act.runCollection,
+          when: active?.kind === "settings" || !!req?.savedRef,
+        },
+        { group: "Request", icon: <Save {...ico} />, name: "Save", keys: KEYS.save, run: act.save, when: !!active && !runner && !req?.example },
         { group: "Request", icon: <Save {...ico} />, name: "Save as…", keys: KEYS.saveAs, run: act.saveAs, when: !!req && !req.example },
-        { group: "Request", icon: <Link {...ico} />, name: "Go to URL", keys: KEYS.focusUrl, run: act.focusUrl, when: !!active },
+        { group: "Request", icon: <Link {...ico} />, name: "Go to URL", keys: KEYS.focusUrl, run: act.focusUrl, when: !!active && !runner },
         { group: "Tabs", icon: <Plus {...ico} />, name: "New tab", keys: KEYS.newTab, run: act.newTab },
         { group: "Tabs", icon: <X {...ico} />, name: "Close tab", keys: KEYS.closeTab, run: act.closeTab, when: !!active && !active.pinned },
         { group: "Tabs", icon: <Undo2 {...ico} />, name: "Reopen closed tab", where: reopen, keys: KEYS.reopenTab, run: act.reopenTab, when: !!reopen },
@@ -251,10 +268,19 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
     const tabItems: Item[] = tabs.map((t, i) => ({
       id: `t${t.id}`,
       group: "Open tabs",
-      lead: t.kind === "settings" ? t.settings.folderId ? <Folder {...ico} /> : <Layers {...ico} /> : t.example ? <ExIcon /> : <Method m={t.request.method} />,
+      lead:
+        t.kind === "settings" ? (
+          t.settings.folderId ? <Folder {...ico} /> : <Layers {...ico} />
+        ) : t.kind === "runner" ? (
+          <Play {...ico} className="ico tab-kind run-kind" />
+        ) : t.example ? (
+          <ExIcon />
+        ) : (
+          <Method m={t.request.method} />
+        ),
       name: tabName(t),
       where: pathOf(collections, t),
-      dirty: t.dirty && (t.kind === "settings" || !!t.savedRef),
+      dirty: unsaved(t),
       trail: tabKey(i, tabs.length) && <kbd>{keyLabel(tabKey(i, tabs.length)!)}</kbd>,
       score: -i,
       run: () => go(() => st.setActiveTab(t.id)),

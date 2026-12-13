@@ -110,11 +110,27 @@
   const appGlobals = new Map(Object.entries(input.appGlobals || {}));
   // pm.variables: this send only, carried from the pre-request script into the post-response one
   const local = scope("variables", input.locals, false);
-  const iterationData = scope("iterationData", {}, false);
+  // pm.iterationData: the runner's data file row for this iteration. Read-only, as in Postman: a change is refused with a warning
+  const dataRow = new Map(Object.entries(input.iterationData || {}).map(([k, v]) => [k, stored(v)]));
+  const readOnly = (op) => (k) => note("warn", "pm.iterationData is read-only: iterationData." + op + (k !== undefined ? " " + String(k) : "") + " was not kept");
+  const iterationData = {
+    get: (k) => dataRow.get(String(k)),
+    has: (k) => dataRow.has(String(k)),
+    toObject: () => Object.fromEntries(dataRow),
+    toJSON: () => Object.fromEntries(dataRow),
+    set: readOnly("set"),
+    unset: readOnly("unset"),
+    clear: () => readOnly("clear")(),
+    replaceIn: (s) => replaceIn(s),
+    _map: dataRow,
+  };
 
-  /** Postman's lookup order, as voidHTTP resolves {{name}}: this run's values, then the environment, the collection, the project's globals, the app's. */
+  /**
+   * Postman's lookup order, as voidHTTP resolves {{name}}: this send's values, then the data file row,
+   * the environment, the collection, the project's globals, the app's.
+   */
   const lookup = (k) => {
-    for (const s of [local, environment, collectionVariables, globals]) if (s._map.has(k)) return s._map.get(k);
+    for (const s of [local, iterationData, environment, collectionVariables, globals]) if (s._map.has(k)) return s._map.get(k);
     return appGlobals.get(k);
   };
   const dynamic = (n) => {
@@ -143,7 +159,7 @@
     has: (k) => lookup(String(k)) !== undefined,
     set: (k, v) => local.set(k, v),
     unset: (k) => local.unset(k),
-    toObject: () => Object.assign({}, collectionVariables.toObject(), environment.toObject(), local.toObject()),
+    toObject: () => Object.assign({}, collectionVariables.toObject(), environment.toObject(), iterationData.toObject(), local.toObject()),
     replaceIn: (s) => replaceIn(s),
   };
 
@@ -780,14 +796,14 @@
     iterationData,
     request,
     response,
-    info: { eventName: phase === "pre" ? "prerequest" : "test", iteration: 0, iterationCount: 1, requestName: input.requestName || "", requestId: input.requestId || "" },
+    info: { eventName: phase === "pre" ? "prerequest" : "test", iteration: input.iteration ?? 0, iterationCount: input.iterationCount ?? 1, requestName: input.requestName || "", requestId: input.requestId || "" },
     test,
     expect: (v, msg) => new Assertion(v, msg),
     sendRequest: unsupported("pm.sendRequest"),
     visualizer: { set: unsupported("pm.visualizer") },
     cookies: { get: () => undefined, has: () => false, toObject: () => ({}) },
     execution: {
-      setNextRequest: () => note("warn", "pm.execution.setNextRequest does nothing: voidHTTP has no collection runner yet"),
+      setNextRequest: () => note("warn", "pm.execution.setNextRequest does nothing: the voidHTTP runner always runs requests in its own order"),
       skipRequest: unsupported("pm.execution.skipRequest"),
       location: [],
     },
@@ -810,7 +826,7 @@
   };
   globalThis.environment = environment.toObject();
   globalThis.globals = {};
-  globalThis.data = {};
+  globalThis.data = iterationData.toObject();
   globalThis.request = { url, method, headers: reqHeaders.toObject(), data: body };
   if (response) {
     globalThis.responseBody = response.text();

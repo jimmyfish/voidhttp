@@ -38,6 +38,8 @@ export function restoreTabs(tabs: Tab[], collections: Collection[]): Tab[] {
     tabs.flatMap((t): Tab[] => {
       // a settings tab closes with the collection or folder it edits
       if (t.kind === "settings") return settingsExist(collections, t.settings) ? [t] : [];
+      // so does a runner tab, the one it runs
+      if (t.kind === "runner") return settingsExist(collections, t.runner) ? [t] : [];
       if (!t.example) return [t];
       const ex = findExample(collections, t.example);
       return ex ? [{ ...t, response: ex.response, grpc: ex.grpc }] : [];
@@ -48,8 +50,10 @@ export function restoreTabs(tabs: Tab[], collections: Collection[]): Tab[] {
 const blankTab = (): RequestTab => ({ kind: "request", id: uid(), request: newRequest(), dirty: false });
 
 /** Stops what a closing tab has in flight and puts it on the ⇧⌘T list of `project`, unless it is a blank scratch tab. */
-export function retireTab(project: string | null, tab: Tab) {
+export function retireTab(project: string | null, tab: Tab, stopRun?: (id: string) => void) {
   stopInflight(tab);
+  // a runner tab takes its run with it
+  if (tab.kind === "runner" && tab.run?.status === "running") stopRun?.(tab.id);
   if (pristine(tab)) return;
   const key = project ?? "";
   closedTabs.set(key, [...(closedTabs.get(key) ?? []), snapshotTab(tab)].slice(-CLOSED_LIMIT));
@@ -89,7 +93,7 @@ export function createTabs(set: SetState, get: GetState): TabActions {
     const key = projectId ?? "";
     const before = { tabs: s.tabs, activeTabId: s.activeTabId, closed: [...(closedTabs.get(key) ?? [])] };
     // each stops its call or connection and goes on the ⇧⌘T list
-    for (const id of closing) retireTab(projectId, s.tabs.find((t) => t.id === id)!);
+    for (const id of closing) retireTab(projectId, s.tabs.find((t) => t.id === id)!, s.stopRun);
     set((st) => {
       const next = withoutTabs(st, closing);
       return focus && next.tabs.some((t) => t.id === focus) ? { ...next, activeTabId: focus } : next;
@@ -175,6 +179,11 @@ export function createTabs(set: SetState, get: GetState): TabActions {
         if (t.kind === "settings") {
           if (!settingsExist(get().collections, t.settings)) continue;
           return get().openSettings(t.settings, { draft: t.dirty ? t.draft : undefined, pinned: t.pinned });
+        }
+        // a runner tab opens again without its results; one whose collection or folder is gone is skipped
+        if (t.kind === "runner") {
+          if (!settingsExist(get().collections, t.runner)) continue;
+          return get().openRunner(t.runner, { pinned: t.pinned });
         }
         // an example opens from its collection again; a deleted one is skipped
         if (t.example) {

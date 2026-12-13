@@ -585,6 +585,10 @@ body.tree-dragging, body.tree-dragging * { cursor: grabbing !important; user-sel
 .set-text .desc { color: var(--color-muted); font-size: var(--text-sm); }
 .set-ctl { display: flex; align-items: center; gap: var(--space-xs); flex-shrink: 0; }
 .unit-field .field { width: 128px; padding-right: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+/* a runner's Play mark (tab strip, Quick Open, close dialog, pane head): green wherever it stands in for a method.
+   svg.ico raises it over each list's muted .ico rule, which loads later in the bundle */
+svg.ico.run-kind { color: var(--color-ok); }
+
 /* on/off switch: a real checkbox, drawn as a track and knob */
 .switch {
   appearance: none; -webkit-appearance: none; position: relative; width: 36px; height: 20px; margin: 0; flex-shrink: 0; cursor: pointer;

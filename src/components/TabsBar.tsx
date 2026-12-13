@@ -21,6 +21,7 @@ import {
   PanelLeftOpen,
   Pin,
   PinOff,
+  Play,
   Plus,
   X,
   ico,
@@ -205,9 +206,11 @@ export function TabsBar() {
           title={t.kind === "request" && t.request.url ? `${name}\n${t.request.url}` : name}
           onClick={() => s.setActiveTab(t.id)}
         >
-          {/* a collection's or folder's settings: its icon where a request shows its method */}
+          {/* a collection's or folder's settings: its icon where a request shows its method; a runner: Play */}
           {t.kind === "settings" ? (
             t.settings.folderId ? <Folder {...ico} className="ico tab-kind" /> : <Layers {...ico} className="ico tab-kind" />
+          ) : t.kind === "runner" ? (
+            <Play {...ico} className="ico tab-kind run-kind" />
           ) : t.example ? (
             <Bookmark {...ico} className="ico ex-ico" />
           ) : (

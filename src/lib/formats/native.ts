@@ -24,7 +24,9 @@ export interface NativeFile {
 }
 
 export function exportNative(collections: Collection[], environments: Environment[]): string {
-  const file: NativeFile = { voidhttp: NATIVE_VERSION, exportedAt: new Date().toISOString(), collections, environments };
+  // runner configs hold local paths (the data file) and node ids that are fresh on import: they stay on this machine
+  const shared = collections.map(({ runners: _runners, ...c }) => c);
+  const file: NativeFile = { voidhttp: NATIVE_VERSION, exportedAt: new Date().toISOString(), collections: shared, environments };
   return JSON.stringify(file, null, 2);
 }
 
@@ -386,6 +388,7 @@ export function importNative(doc: Any): ImportPlan {
       id: uid(),
       name: String(c.name ?? "Imported collection"),
       ...saneInherited(c),
+      // never `runners`: a file's runner config is not ours to trust (local paths, old ids)
       children: (Array.isArray(c.children) ? c.children : []).map(sane).filter(Boolean) as TreeNode[],
       variables: rows(c.variables),
     })),

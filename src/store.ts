@@ -17,6 +17,8 @@ import type {
   RequestTab,
   SavedRef,
   Settings,
+  RunnerConfig,
+  RunnerRef,
   SettingsRef,
 } from "./types";
 import type { CompareRef, OAuth2Auth, OAuth2Token } from "./types";
@@ -34,6 +36,7 @@ import { createOAuth } from "./store/oauth";
 import { createTabs } from "./store/tabs";
 import { createSettingsTabs } from "./store/settingsTabs";
 import { createSend } from "./store/send";
+import { createRunner } from "./store/runner";
 import { createPaneUi, type PaneUi, type RequestSection, type ScriptPhase } from "./store/paneUi";
 import { DEFAULT_SETTINGS, loadState, persistStore } from "./store/persist";
 import { createProjects } from "./store/projects";
@@ -208,8 +211,9 @@ export interface State extends ProjectData {
   /**
    * `req` with OAuth 2.0 and JWT turned into the header or param they send. Gets or refreshes an OAuth 2.0 token
    * when the auth says so (unless `fetch` is false: Copy as cURL uses what is there). Throws a readable Error.
+   * `tokenKey` keeps the token under that key instead of the tab's (a runner's send).
    */
-  authorize(tabId: string, req: RequestDef, opts?: { scope?: VarScope; fetch?: boolean }): Promise<RequestDef>;
+  authorize(tabId: string, req: RequestDef, opts?: { scope?: VarScope; fetch?: boolean; tokenKey?: string }): Promise<RequestDef>;
   /** The collection and folders a tab's saved request sits under, collection first: what it inherits from. */
   levelsOfTab(tabId: string): Level[];
   /** `req` (the tab's request when left out) as it is sent from that tab: inherited auth and headers applied. */
@@ -227,6 +231,14 @@ export interface State extends ProjectData {
   openSettings(ref: SettingsRef, opts?: { draft?: Inherited; pinned?: boolean }): void;
   /** Edit the settings in a settings tab; Save writes them to the collection or folder. */
   updateSettingsDraft(tabId: string, patch: Inherited): void;
+  /** Open the runner of a collection or folder in a tab (one per collection or folder; an open one is focused). */
+  openRunner(ref: RunnerRef, opts?: { pinned?: boolean }): void;
+  /** Change how a collection or folder runs: saved at once to Collection.runners[folderId ?? ""]. */
+  updateRunnerConfig(ref: RunnerRef, patch: Partial<RunnerConfig>): void;
+  /** Run runner tab `tabId` with its collection's or folder's config; does nothing while it already runs. */
+  startRun(tabId: string): Promise<void>;
+  /** Stop the run in tab `tabId`: the request on the wire is cancelled, nothing more is sent. */
+  stopRun(tabId: string): void;
 
   /** The section each mounted request pane shows, by tab id (src/store/paneUi.ts). */
   paneUi: Record<string, PaneUi>;
@@ -341,6 +353,7 @@ export const useStore = create<State>((set, get) => {
     ...createOAuth(set, get),
     ...createTabs(set, get),
     ...createSettingsTabs(set),
+    ...createRunner(set, get, deps),
     ...createPaneUi(set),
     ...createProjects(set, get),
     ...createHistory(set, get, deps),

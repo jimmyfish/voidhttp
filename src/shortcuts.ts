@@ -1,6 +1,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { promptNewCollection, useStore } from "./store";
-import { requestTab } from "./lib/tabs";
+import { requestTab, runnerTab } from "./lib/tabs";
 import { isMod } from "./lib/platform";
 
 /**
@@ -16,6 +16,7 @@ export const KEYS = {
   shortcuts: "⌘/",
   send: "⌘↵",
   cancel: "⌘.",
+  runCollection: "⇧⌘R",
   save: "⌘S",
   saveAs: "⇧⌘S",
   focusUrl: "⌘L",
@@ -72,6 +73,7 @@ export const SHORTCUT_GROUPS: { title: string; rows: ShortcutRow[] }[] = [
     rows: [
       { label: "Send", keys: [KEYS.send] },
       { label: "Cancel request", keys: [KEYS.cancel] },
+      { label: "Run collection", keys: [KEYS.runCollection] },
       { label: "Save", keys: [KEYS.save] },
       { label: "Save as", keys: [KEYS.saveAs] },
       { label: "Go to URL", keys: [KEYS.focusUrl] },
@@ -173,7 +175,20 @@ const nextFrame = (fn: () => void) => requestAnimationFrame(() => requestAnimati
 export const act = {
   send() {
     const s = useStore.getState();
-    if (s.activeTabId) void s.sendTab(s.activeTabId);
+    if (!s.activeTabId) return;
+    // in a runner tab ⌘↵ is its Run button, which turns into Stop while it runs
+    const r = runnerTab(s.tabs, s.activeTabId);
+    if (r) return r.run?.status === "running" ? s.stopRun(r.id) : void s.startRun(r.id);
+    void s.sendTab(s.activeTabId);
+  },
+  /** ⇧⌘R: the runner of the collection the active tab belongs to; a runner tab is already there */
+  runCollection() {
+    const s = useStore.getState();
+    const t = s.tabs.find((x) => x.id === s.activeTabId);
+    if (t?.kind === "runner") return;
+    const ref = t?.kind === "settings" ? t.settings : t?.savedRef && { collectionId: t.savedRef.collectionId };
+    if (ref) s.openRunner(ref);
+    else s.notify("Open a saved request first, or pick Run collection in a collection’s menu");
   },
   cancel() {
     const s = useStore.getState();
@@ -342,6 +357,7 @@ export function onGlobalKey(e: KeyboardEvent) {
   if (s.modal) return;
   if (k === "l" && !e.shiftKey) return run(act.focusUrl);
   if (k === "." && !e.shiftKey) return run(act.cancel);
+  if (k === "r" && e.shiftKey) return run(act.runCollection);
   if (e.shiftKey && e.code === "BracketRight") return run(() => act.cycleTab(1));
   if (e.shiftKey && e.code === "BracketLeft") return run(() => act.cycleTab(-1));
   const digit = /^Digit([1-9])$/.exec(e.code);

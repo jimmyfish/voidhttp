@@ -7,17 +7,34 @@ import type { ChainedScript } from "../lib/inherit";
 import { applyVarOps, runScript, withScriptRequest, type ScriptContext, type VarOp } from "../lib/script";
 import type { Deps, GetState, SetState } from "./common";
 
-/** What the scripts of one send read and write: the environment active at Send and the collection the request is saved in. */
-export function scriptHost(set: SetState, get: GetState, deps: Deps, o: { pid: string | null; colId?: string; envId: string | null; ref?: string }) {
+/**
+ * What the scripts of one send read and write: the environment active at Send and the collection the request is saved in.
+ * `iteration` is a runner's data row for this send; `writeVars: false` drops what the scripts set instead of saving it.
+ */
+export function scriptHost(
+  set: SetState,
+  get: GetState,
+  deps: Deps,
+  o: { pid: string | null; colId?: string; envId: string | null; ref?: string; iteration?: ScriptContext["iteration"]; writeVars?: boolean },
+) {
   const { applyToProject, projectOf, varsIn } = deps;
-  const { pid, colId, envId, ref } = o;
+  const { pid, colId, envId, ref, iteration } = o;
 
   const ctx = () => {
     const { col, env } = varsIn(pid, colId, envId);
-    return { environment: env, collectionVariables: col?.variables, globals: projectOf(pid)?.globals, appGlobals: get().appGlobals, inCollection: !!col, requestId: ref };
+    return {
+      environment: env,
+      collectionVariables: col?.variables,
+      globals: projectOf(pid)?.globals,
+      appGlobals: get().appGlobals,
+      inCollection: !!col,
+      requestId: ref,
+      ...(iteration && { iteration }),
+    };
   };
 
   const saveVars = (ops: VarOp[]) => {
+    if (o.writeVars === false) return;
     const env = ops.filter((v) => v.scope === "environment");
     const col = ops.filter((v) => v.scope === "collectionVariables");
     const glob = ops.filter((v) => v.scope === "globals");

@@ -61,6 +61,8 @@ export interface ScriptContext {
   requestId?: string;
   /** pm.variables set by the pre-request script, still there for the post-response one */
   locals?: Record<string, string>;
+  /** a runner's data row for this send (pm.iterationData) and where the run is (pm.info.iteration, 0-based) */
+  iteration?: { data: Record<string, string>; index: number; count: number };
 }
 
 /**
@@ -128,6 +130,10 @@ export async function runScript(
     appGlobals: values(ctx.appGlobals),
     inCollection: ctx.inCollection,
     locals: ctx.locals ?? {},
+    // outside a run: no data row, one iteration
+    iterationData: ctx.iteration?.data ?? {},
+    iteration: ctx.iteration?.index ?? 0,
+    iterationCount: ctx.iteration?.count ?? 1,
   };
   try {
     return await invoke<ScriptOutput>("run_script", { code, input });

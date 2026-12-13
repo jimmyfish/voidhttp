@@ -34,11 +34,36 @@ function followTabs(tabs: Tab[], colOf: (nodeId: string) => string | undefined):
       const c = t.settings.folderId && colOf(t.settings.folderId);
       return c ? { ...t, settings: { ...t.settings, collectionId: c } } : t;
     }
+    if (t.kind === "runner") {
+      const c = t.runner.folderId && colOf(t.runner.folderId);
+      return c ? { ...t, runner: { ...t.runner, collectionId: c } } : t;
+    }
     const saved = t.savedRef && colOf(t.savedRef.nodeId);
     if (saved) return { ...t, savedRef: { ...t.savedRef!, collectionId: saved } };
     const ex = t.example && colOf(t.example.nodeId);
     return ex ? { ...t, example: { ...t.example!, collectionId: ex } } : t;
   });
+}
+
+/**
+ * A folder moved to another collection takes its runner config along (Collection.runners is keyed by folder id).
+ * `home` gives each moved id the collection it left.
+ */
+function carryRunners(collections: Collection[], home: Map<string, string>, toId: string): Collection[] {
+  const carried: Record<string, NonNullable<Collection["runners"]>[string]> = {};
+  const out = collections.map((c) => {
+    if (c.id === toId || !c.runners) return c;
+    const keys = Object.keys(c.runners).filter((k) => k && home.get(k) === c.id);
+    if (!keys.length) return c;
+    const runners = { ...c.runners };
+    for (const k of keys) {
+      carried[k] = runners[k];
+      delete runners[k];
+    }
+    return { ...c, runners };
+  });
+  if (!Object.keys(carried).length) return collections;
+  return out.map((c) => (c.id === toId ? { ...c, runners: { ...c.runners, ...carried } } : c));
 }
 
 function mapExamples(collections: Collection[], ref: ExampleRef, fn: (list: Example[]) => Example[]): Collection[] {
@@ -89,7 +114,8 @@ export function createTree(set: SetState, get: GetState): TreeActions {
         if (collections) set((s) => ({ collections, tabs: patchSettingsTab(s.tabs, tabId, (t) => ({ ...t, dirty: false })) }));
         return;
       }
-      if (!tab || tab.example) return;
+      // a runner tab has nothing to save: its config saves as it changes
+      if (!tab || tab.kind === "runner" || tab.example) return;
       const ref = tab.savedRef;
       const col = ref && get().collections.find((c) => c.id === ref.collectionId);
       if (!ref || !col || !findNode(col.children, ref.nodeId)) {
@@ -177,7 +203,11 @@ export function createTree(set: SetState, get: GetState): TreeActions {
             ? (t.settings.folderId ?? t.settings.collectionId) === nodeId
               ? { ...t, name }
               : t
-            : t.savedRef?.nodeId === nodeId
+            : t.kind === "runner"
+              ? (t.runner.folderId ?? t.runner.collectionId) === nodeId
+                ? { ...t, name }
+                : t
+              : t.savedRef?.nodeId === nodeId
               ? { ...t, request: { ...t.request, name } }
               : t,
         ),
@@ -190,9 +220,12 @@ export function createTree(set: SetState, get: GetState): TreeActions {
         nodeId === collectionId
           ? s.collections.filter((c) => c.id !== collectionId)
           : s.collections.map((c) => (c.id === collectionId ? { ...c, children: removeFromTree(c.children, nodeId) } : c));
-      // the settings of a deleted collection or folder (or one inside it) have nothing left to edit: they close in the same change
-      const orphans = s.tabs.filter((t) => t.kind === "settings" && !settingsExist(collections, t.settings));
-      for (const t of orphans) retireTab(s.currentProjectId, t);
+      // the settings of a deleted collection or folder (or one inside it) have nothing left to edit: they close in the same change,
+      // and so do its runners (a run in one stops)
+      const orphans = s.tabs.filter(
+        (t) => (t.kind === "settings" && !settingsExist(collections, t.settings)) || (t.kind === "runner" && !settingsExist(collections, t.runner)),
+      );
+      for (const t of orphans) retireTab(s.currentProjectId, t, s.stopRun);
       set({ collections, ...withoutTabs(s, orphans.map((t) => t.id)) });
     },
 
@@ -211,10 +244,11 @@ export function createTree(set: SetState, get: GetState): TreeActions {
       else placed = placeNode(children(to), targetId, where, node);
       if (!placed) return;
       const moved = new Set(nodeIds(node));
+      const collections = s.collections.map((c) =>
+        c.id === toId ? { ...c, children: placed! } : c.id === fromId ? { ...c, children: removeFromTree(c.children, nodeId) } : c,
+      );
       set({
-        collections: s.collections.map((c) =>
-          c.id === toId ? { ...c, children: placed! } : c.id === fromId ? { ...c, children: removeFromTree(c.children, nodeId) } : c,
-        ),
+        collections: fromId === toId ? collections : carryRunners(collections, new Map([...moved].map((id) => [id, fromId])), toId),
         // open tabs follow their request into the other collection
         tabs: fromId === toId ? s.tabs : followTabs(s.tabs, (id) => (moved.has(id) ? toId : undefined)),
       });
@@ -243,9 +277,10 @@ export function createTree(set: SetState, get: GetState): TreeActions {
         // each next row goes after the one just placed, so they keep their order
         if (where === "after") anchor = m.node.id;
       }
-      const collections = s.collections.map((c) => (c.id === toId ? { ...c, children: kids } : moving.some((m) => m.from === c.id) ? { ...c, children: out(c) } : c));
+      const placedAll = s.collections.map((c) => (c.id === toId ? { ...c, children: kids } : moving.some((m) => m.from === c.id) ? { ...c, children: out(c) } : c));
       // where each moved id lived before, for the open tabs and for Undo
       const home = new Map(moving.flatMap((m) => nodeIds(m.node).map((id) => [id, m.from] as const)));
+      const collections = carryRunners(placedAll, home, toId);
       set({ collections, tabs: followTabs(s.tabs, (id) => (home.has(id) ? toId : undefined)) });
 
       const into = where === "inside" ? (targetId === toId ? dest.name : findNode(dest.children, targetId)?.name) : pathTo(dest.children, targetId)?.slice(-1)[0];

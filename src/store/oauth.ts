@@ -32,8 +32,9 @@ export function createOAuth(set: SetState, get: GetState): OAuthSlice {
     tokenKeyOf(tabId) {
       const tab = get().tabs.find((t) => t.id === tabId);
       if (!tab) return tabId;
-      // a settings tab edits the collection's or folder's own auth
+      // a settings tab edits the collection's or folder's own auth; a runner tab runs under it
       if (tab.kind === "settings") return tab.settings.folderId ?? tab.settings.collectionId;
+      if (tab.kind === "runner") return tab.runner.folderId ?? tab.runner.collectionId;
       return tokenKeyFor(levelsFor(get().collections, tab.savedRef), tab.request.auth, tab.savedRef, tabId);
     },
 
@@ -83,7 +84,8 @@ export function createOAuth(set: SetState, get: GetState): OAuthSlice {
 
     async authorize(tabId, req, opts) {
       const scope = opts?.scope ?? get().scopeFor(tabId);
-      const key = get().tokenKeyOf(tabId);
+      // a runner's send has no tab of its own: it names the key its request's auth keeps the token under
+      const key = opts?.tokenKey ?? get().tokenKeyOf(tabId);
       try {
         return await materialize(req, scope, async (auth) => {
           const kept = get().oauthTokens[key];

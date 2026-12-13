@@ -298,6 +298,99 @@ pm.environment.set("token", pm.variables.get("token") === "abc" ? "env-wins" : "
     }
 
     #[test]
+    fn iteration_data_is_read() {
+        let mut input = post();
+        input["iterationData"] = json!({ "customerId": "cus_1", "amount": "250" });
+        let out = go(
+            r#"
+const d = pm.iterationData;
+pm.environment.set("seen", [d.get("customerId"), d.has("amount"), d.has("nope"), d.get("nope") === undefined].join(","));
+pm.environment.set("all", JSON.stringify(d.toObject()));
+pm.environment.set("json", JSON.stringify(d.toJSON()));
+pm.environment.set("legacy", data.amount);
+"#,
+            input,
+        );
+        let vars = out["vars"].as_array().unwrap();
+        assert_eq!(vars[0]["value"], "cus_1,true,false,true", "{out}");
+        // serde_json keeps object keys sorted, so the row reaches the sandbox in key order
+        assert_eq!(vars[1]["value"], r#"{"amount":"250","customerId":"cus_1"}"#);
+        assert_eq!(vars[2]["value"], vars[1]["value"]);
+        assert_eq!(vars[3]["value"], "250");
+    }
+
+    #[test]
+    fn iteration_data_is_empty_without_a_run() {
+        let out = go(r#"pm.environment.set("seen", JSON.stringify(pm.iterationData.toObject()) + "," + pm.iterationData.has("a"));"#, post());
+        assert_eq!(out["vars"][0]["value"], "{},false", "{out}");
+    }
+
+    #[test]
+    fn info_iteration_defaults_and_passed_values() {
+        let code = r#"pm.environment.set("it", pm.info.iteration + "/" + pm.info.iterationCount);"#;
+        let out = go(code, post());
+        assert_eq!(out["vars"][0]["value"], "0/1", "{out}");
+        let mut input = post();
+        input["iteration"] = json!(2);
+        input["iterationCount"] = json!(5);
+        let out = go(code, input);
+        assert_eq!(out["vars"][0]["value"], "2/5", "{out}");
+    }
+
+    #[test]
+    fn iteration_data_sits_between_locals_and_environment() {
+        let mut input = post();
+        input["iterationData"] = json!({ "token": "row", "region": "eu", "only": "data" });
+        input["locals"] = json!({ "region": "local" });
+        input["collectionVariables"] = json!({ "only": "collection" });
+        let out = go(
+            r#"
+const v = pm.variables;
+pm.environment.set("seen", [v.get("token"), v.get("region"), v.get("only"), v.replaceIn("{{token}}-{{region}}"), v.toObject().token].join(","));
+"#,
+            input,
+        );
+        // token: the row beats the environment's "abc"; region: pm.variables beats the row; only: the row beats the collection
+        assert_eq!(out["vars"][0]["value"], "row,local,data,row-local,row", "{out}");
+    }
+
+    #[test]
+    fn iteration_data_is_read_only() {
+        let mut input = post();
+        input["iterationData"] = json!({ "a": "1" });
+        let out = go(
+            r#"
+pm.iterationData.set("a", "2");
+pm.iterationData.set("b", "3");
+pm.iterationData.unset("a");
+pm.iterationData.clear();
+pm.environment.set("seen", pm.iterationData.get("a") + "," + pm.iterationData.has("b") + "," + pm.variables.get("a"));
+"#,
+            input,
+        );
+        let vars = out["vars"].as_array().unwrap();
+        assert_eq!(vars.len(), 1, "{out}");
+        assert_eq!(vars[0]["value"], "1,false,1");
+        let warns: Vec<_> = out["logs"].as_array().unwrap().iter().filter(|l| l["level"] == "warn").collect();
+        assert_eq!(warns.len(), 4, "{out}");
+        assert_eq!(warns[0]["text"], "pm.iterationData is read-only: iterationData.set a was not kept");
+        assert_eq!(warns[3]["text"], "pm.iterationData is read-only: iterationData.clear was not kept");
+        assert!(out["error"].is_null());
+    }
+
+    #[test]
+    fn set_next_request_warns_and_does_nothing() {
+        let out = go(r#"pm.execution.setNextRequest("Next"); postman.setNextRequest(null);"#, post());
+        let logs = out["logs"].as_array().unwrap();
+        assert_eq!(logs.len(), 2, "{out}");
+        for l in logs {
+            assert_eq!(l["level"], "warn");
+            assert_eq!(l["text"], "pm.execution.setNextRequest does nothing: the voidHTTP runner always runs requests in its own order");
+        }
+        assert!(out["error"].is_null());
+    }
+
+    #[test]
     fn endless_loop_is_stopped() {
         let t = Instant::now();
         let out = run("while (true) {}", &post().to_string(), Duration::from_millis(300)).unwrap();

@@ -1,5 +1,5 @@
 import type { StoreApi } from "zustand";
-import type { ProjectData, RequestTab, SettingsTab, Tab } from "../types";
+import type { ProjectData, RequestTab, RunnerTab, SettingsTab, Tab } from "../types";
 import type { State } from "../store";
 import type { VarContext } from "../lib/vars";
 
@@ -14,6 +14,9 @@ export const patchTab = (tabs: Tab[], id: string, fn: (t: RequestTab) => Request
 /** Changes tab `id` when it edits a collection's or folder's settings. */
 export const patchSettingsTab = (tabs: Tab[], id: string, fn: (t: SettingsTab) => SettingsTab) =>
   tabs.map((t) => (t.id === id && t.kind === "settings" ? fn(t) : t));
+
+/** Changes tab `id` when it is a runner tab. */
+export const patchRunnerTab = (tabs: Tab[], id: string, fn: (t: RunnerTab) => RunnerTab) => tabs.map((t) => (t.id === id && t.kind === "runner" ? fn(t) : t));
 
 export const emptyData = (): ProjectData => ({
   collections: [],

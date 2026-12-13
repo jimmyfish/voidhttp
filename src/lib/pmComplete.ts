@@ -133,6 +133,12 @@ const TREE: Tree = {
       toObject: fn("toObject(): object", "Every variable as { name: value }"),
       replaceIn: fn("replaceIn(text): string", "Resolve {{variables}} and {{$dynamic}} names in a string"),
     }),
+    iterationData: obj("iterationData", "The runner's data file row for this iteration; read-only, empty outside a run", {
+      get: fn("get(key): string", "The value of a column in this iteration's row"),
+      has: fn("has(key): boolean", "Whether the row has the column"),
+      toObject: fn("toObject(): object", "The row as { column: value }"),
+      toJSON: fn("toJSON(): object", "The row as { column: value }"),
+    }),
     request: obj("request", "The request; changes go on the wire in a pre-request script", {
       url: obj("url", "The URL (gRPC: the server); assign a string to change it", {
         toString: fn("toString(): string", "The URL as text"),
@@ -199,6 +205,8 @@ const TREE: Tree = {
     expect: fn("expect(value)", "A chai-style check: .to.equal, .to.eql, .to.include, .to.have.property…"),
     info: obj("info", "About this run", {
       eventName: prop("eventName: string", '"prerequest" or "test"'),
+      iteration: prop("iteration: number", "The runner's iteration, from 0; 0 outside a run"),
+      iterationCount: prop("iterationCount: number", "How many iterations the run has; 1 outside a run"),
       requestName: prop("requestName: string", "The request's name"),
       requestId: prop("requestId: string", "The request's id"),
     }),

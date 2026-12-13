@@ -7,6 +7,8 @@ import { TabsBar } from "./components/TabsBar";
 import { RequestPane } from "./components/RequestPane";
 import { ResponsePane } from "./components/ResponsePane";
 import { InheritPane } from "./components/InheritPane";
+import { RunnerPane } from "./components/RunnerPane";
+import { RunnerResults } from "./components/RunnerResults";
 import { Modals } from "./components/Modals";
 import { Home } from "./components/Home";
 import { ProjectTile } from "./components/ProjectIcon";
@@ -327,21 +329,26 @@ export default function App() {
                   <InheritPane key={tab.id} tab={tab} />
                 </div>
               )}
-              {tab?.kind === "request" && (
+              {/* a runner tab splits like a request: its requests and settings, then its results */}
+              {(tab?.kind === "request" || tab?.kind === "runner") && (
                 <div
                   className={`work-body${sideSplit ? " split" : ""}`}
                   ref={bodyRef}
                   style={sideSplit ? { gridTemplateColumns: `minmax(0, ${splitX}fr) 12px minmax(0, ${1 - splitX}fr)` } : undefined}
                 >
-                  <RequestPane key={tab.id} tab={tab} grow={split} />
+                  {tab.kind === "runner" ? <RunnerPane key={tab.id} tab={tab} grow={split} /> : <RequestPane key={tab.id} tab={tab} grow={split} />}
                   <div
                     className="divider"
                     role="separator"
                     aria-orientation={sideSplit ? "vertical" : "horizontal"}
-                    aria-label="Resize request and response"
+                    aria-label={tab.kind === "runner" ? "Resize runner and results" : "Resize request and response"}
                     onMouseDown={startDrag}
                   />
-                  <ResponsePane key={`r-${tab.id}`} tab={tab} grow={1 - split} />
+                  {tab.kind === "runner" ? (
+                    <RunnerResults key={`r-${tab.id}`} tab={tab} grow={1 - split} />
+                  ) : (
+                    <ResponsePane key={`r-${tab.id}`} tab={tab} grow={1 - split} />
+                  )}
                 </div>
               )}
             </main>

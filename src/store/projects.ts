@@ -68,6 +68,8 @@ export function createProjects(set: SetState, get: GetState): ProjectActions {
     deleteProject(id) {
       const s = get();
       if (s.currentProjectId === id) for (const t of s.tabs) stopInflight(t);
+      // a runner keeps going in a stashed project too: stop any run the deleted project has
+      for (const t of s.currentProjectId === id ? s.tabs : (s.stash[id]?.tabs ?? [])) if (t.kind === "runner" && t.run?.status === "running") s.stopRun(t.id);
       const stash = { ...s.stash };
       delete stash[id];
       const openProjectIds = s.openProjectIds.filter((p) => p !== id);
