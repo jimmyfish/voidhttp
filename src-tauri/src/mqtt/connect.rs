@@ -6,7 +6,13 @@ use super::*;
 
 /// Opens the link, sends CONNECT, waits for CONNACK, subscribes and runs the session. Every
 /// outcome ends in exactly one Failed or Close event. Close on `rx` while connecting stops it.
-pub(super) async fn connect_and_run(t: &Target, opts: &Opts, subs: &[SubRequest], rx: &mut mpsc::Receiver<Cmd>, emit: Emit<'_>) {
+pub(super) async fn connect_and_run(
+    t: &Target,
+    opts: &Opts,
+    subs: &[SubRequest],
+    rx: &mut mpsc::Receiver<Cmd>,
+    emit: Emit<'_>,
+) {
     run_over(open_link(t, opts), t, opts, subs, rx, emit).await
 }
 
@@ -22,7 +28,14 @@ pub(super) async fn run_over(
     let started = Instant::now();
     let fail = |f: Failure| {
         let hint = f.hint.clone().or_else(|| hint_for(&f, t, opts));
-        emit(MqttEvent::Failed { stage: f.stage, broker: t.addr(), message: f.message, hint, code: f.code, elapsed_ms: started.elapsed().as_millis() as u64 });
+        emit(MqttEvent::Failed {
+            stage: f.stage,
+            broker: t.addr(),
+            message: f.message,
+            hint,
+            code: f.code,
+            elapsed_ms: started.elapsed().as_millis() as u64,
+        });
     };
     let setup = async {
         let (mut link, ip) = open.await?;
@@ -87,36 +100,81 @@ pub(super) async fn handshake(link: &mut Link, opts: &Opts) -> Result<Handshake,
             }
             match link.read(&mut buf).await {
                 Ok(true) => {}
-                Ok(false) => return Err(Failure::new("mqtt", "The broker closed the connection without answering CONNECT")),
-                Err(e) => return Err(Failure::new("mqtt", format!("The connection broke before CONNACK: {e}"))),
+                Ok(false) => {
+                    return Err(Failure::new(
+                        "mqtt",
+                        "The broker closed the connection without answering CONNECT",
+                    ))
+                }
+                Err(e) => {
+                    return Err(Failure::new(
+                        "mqtt",
+                        format!("The connection broke before CONNACK: {e}"),
+                    ))
+                }
             }
         }
     };
-    let first = tokio::time::timeout(opts.timeout, wait).await.map_err(|_| Failure::new("mqtt", within("waiting for CONNACK")))??;
+    let first = tokio::time::timeout(opts.timeout, wait)
+        .await
+        .map_err(|_| Failure::new("mqtt", within("waiting for CONNACK")))??;
     let ack = match first {
         Packet::ConnAck(a) => a,
         Packet::Disconnect(d) => {
             return Err(Failure {
                 stage: "refused",
-                message: format!("DISCONNECT 0x{:02X} {}{}", d.code, packet::reason(d.code), d.props.reason_string.map(|r| format!(": {r}")).unwrap_or_default()),
+                message: format!(
+                    "DISCONNECT 0x{:02X} {}{}",
+                    d.code,
+                    packet::reason(d.code),
+                    d.props
+                        .reason_string
+                        .map(|r| format!(": {r}"))
+                        .unwrap_or_default()
+                ),
                 hint: None,
                 code: Some(d.code),
             })
         }
-        Packet::Auth(_) => return Err(Failure { stage: "refused", message: "The broker started enhanced authentication (AUTH)".into(), hint: None, code: Some(0x8C) }),
-        other => return Err(Failure::new("mqtt", format!("The broker answered CONNECT with {}", other.name()))),
+        Packet::Auth(_) => {
+            return Err(Failure {
+                stage: "refused",
+                message: "The broker started enhanced authentication (AUTH)".into(),
+                hint: None,
+                code: Some(0x8C),
+            })
+        }
+        other => {
+            return Err(Failure::new(
+                "mqtt",
+                format!("The broker answered CONNECT with {}", other.name()),
+            ))
+        }
     };
     if ack.code != 0 {
-        let mut message = format!("CONNACK 0x{:02X} {}", ack.code, packet::connack_reason(v, ack.code));
+        let mut message = format!(
+            "CONNACK 0x{:02X} {}",
+            ack.code,
+            packet::connack_reason(v, ack.code)
+        );
         if let Some(r) = &ack.props.reason_string {
             message.push_str(&format!(": {r}"));
         }
         if let Some(s) = &ack.props.server_reference {
             message.push_str(&format!(" · use {s}"));
         }
-        return Err(Failure { stage: "refused", message, hint: None, code: Some(ack.code) });
+        return Err(Failure {
+            stage: "refused",
+            message,
+            hint: None,
+            code: Some(ack.code),
+        });
     }
-    Ok(Handshake { ack, rest: buf, connect_sent })
+    Ok(Handshake {
+        ack,
+        rest: buf,
+        connect_sent,
+    })
 }
 
 fn conn_info(t: &Target, opts: &Opts, ack: &packet::ConnAck, started: Instant) -> ConnInfo {
@@ -148,7 +206,14 @@ fn conn_info(t: &Target, opts: &Opts, ack: &packet::ConnAck, started: Instant) -
         topic_alias_max: p.topic_alias_max,
         response_info: p.response_info.clone(),
         reason: p.reason_string.clone(),
-        user: p.user.iter().map(|(k, v)| UserProp { key: k.clone(), value: v.clone() }).collect(),
+        user: p
+            .user
+            .iter()
+            .map(|(k, v)| UserProp {
+                key: k.clone(),
+                value: v.clone(),
+            })
+            .collect(),
         connect_ms: started.elapsed().as_millis() as u64,
     }
 }

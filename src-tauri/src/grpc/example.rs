@@ -57,7 +57,10 @@ fn scalar_example(field: &FieldDescriptor, depth: usize) -> Value {
         Kind::String => json!(""),
         Kind::Bytes => json!(""),
         Kind::Enum(e) => {
-            let v = e.values().find(|v| v.number() != 0).or_else(|| e.values().next());
+            let v = e
+                .values()
+                .find(|v| v.number() != 0)
+                .or_else(|| e.values().next());
             v.map(|v| json!(v.name())).unwrap_or(Value::Null)
         }
         Kind::Message(m) => example(&m, depth + 1),

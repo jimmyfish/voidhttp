@@ -29,11 +29,23 @@ impl Target {
             "mqtts" | "ssl" | "tls" | "mqtt+ssl" => (true, false, 8883),
             "ws" => (false, true, 80),
             "wss" => (true, true, 443),
-            other => return Err(format!("Unknown scheme {other}://. Use mqtt://, mqtts://, ws:// or wss://")),
+            other => {
+                return Err(format!(
+                    "Unknown scheme {other}://. Use mqtt://, mqtts://, ws:// or wss://"
+                ))
+            }
         };
         // the url crate splits host, port and path; a non-special scheme keeps the port as typed
-        let url = url::Url::parse(&format!("{}://{rest}", if ws { scheme.as_str() } else { "mqtt" })).map_err(|e| format!("Not a broker URL: {e}"))?;
-        let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']).to_string();
+        let url = url::Url::parse(&format!(
+            "{}://{rest}",
+            if ws { scheme.as_str() } else { "mqtt" }
+        ))
+        .map_err(|e| format!("Not a broker URL: {e}"))?;
+        let host = url
+            .host_str()
+            .unwrap_or_default()
+            .trim_matches(['[', ']'])
+            .to_string();
         if host.is_empty() {
             return Err("The broker URL has no host".into());
         }
@@ -49,7 +61,13 @@ impl Target {
                 None => url.path().to_string(),
             }
         };
-        Ok(Self { tls, ws, host, port, path })
+        Ok(Self {
+            tls,
+            ws,
+            host,
+            port,
+            path,
+        })
     }
 
     pub(super) fn transport(&self) -> &'static str {
@@ -94,17 +112,34 @@ impl Opts {
             _ => Version::V5,
         };
         let id = r.client_id.trim();
-        let (client_id, random_id) = if id.is_empty() { (random_client_id(), true) } else { (id.to_string(), false) };
+        let (client_id, random_id) = if id.is_empty() {
+            (random_client_id(), true)
+        } else {
+            (id.to_string(), false)
+        };
         let username = (!r.username.is_empty()).then(|| r.username.clone());
         let password = (!r.password.is_empty()).then(|| r.password.clone());
         if version == Version::V311 && password.is_some() && username.is_none() {
-            return Err("MQTT 3.1.1 sends a password only with a username. Add the username in Auth.".into());
+            return Err(
+                "MQTT 3.1.1 sends a password only with a username. Add the username in Auth."
+                    .into(),
+            );
         }
-        let long = |what: &str, s: &str| (s.len() > packet::MAX_STR).then(|| format!("{what} is longer than 65 535 bytes, the most MQTT carries"));
-        if let Some(e) = long("The client ID", id).or_else(|| long("The username", &r.username)).or_else(|| long("The password", &r.password)) {
+        let long = |what: &str, s: &str| {
+            (s.len() > packet::MAX_STR)
+                .then(|| format!("{what} is longer than 65 535 bytes, the most MQTT carries"))
+        };
+        if let Some(e) = long("The client ID", id)
+            .or_else(|| long("The username", &r.username))
+            .or_else(|| long("The password", &r.password))
+        {
             return Err(e);
         }
-        if let Some(e) = r.will.as_ref().and_then(|w| long("The Last Will message", &w.payload)) {
+        if let Some(e) = r
+            .will
+            .as_ref()
+            .and_then(|w| long("The Last Will message", &w.payload))
+        {
             return Err(e);
         }
         let will = match &r.will {
@@ -118,7 +153,10 @@ impl Opts {
                     payload: w.payload.as_bytes().to_vec(),
                     qos: w.qos.min(2),
                     retain: w.retain,
-                    props: Props { will_delay: (version == Version::V5 && w.delay > 0).then_some(w.delay), ..Default::default() },
+                    props: Props {
+                        will_delay: (version == Version::V5 && w.delay > 0).then_some(w.delay),
+                        ..Default::default()
+                    },
                 })
             }
             None => None,
@@ -134,7 +172,11 @@ impl Opts {
             password,
             will,
             insecure: r.insecure,
-            timeout: if r.timeout_ms > 0 { Duration::from_millis(r.timeout_ms) } else { DEFAULT_TIMEOUT },
+            timeout: if r.timeout_ms > 0 {
+                Duration::from_millis(r.timeout_ms)
+            } else {
+                DEFAULT_TIMEOUT
+            },
         })
     }
 
@@ -178,7 +220,12 @@ pub(super) fn random_client_id() -> String {
     use std::hash::{BuildHasher, Hasher};
     // RandomState is seeded per process from the OS; mix in the time so two connects differ
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+    h.write_u128(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0),
+    );
     format!("voidhttp{:010x}", h.finish() & 0xFF_FFFF_FFFF)
 }
 

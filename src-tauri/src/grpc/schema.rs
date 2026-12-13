@@ -10,24 +10,41 @@ pub(super) fn pool_key(target: &Target, schema: &SchemaSource) -> String {
             let (authority, tls) = parse_address(&target.address, target.tls).unwrap_or_default();
             format!("reflection|{tls}|{authority}")
         }
-        SchemaSource::Protos { files, import_paths } => format!("protos|{}|{}", files.join(","), import_paths.join(",")),
+        SchemaSource::Protos {
+            files,
+            import_paths,
+        } => format!("protos|{}|{}", files.join(","), import_paths.join(",")),
     }
 }
 
-pub(super) async fn cached_pool(state: &GrpcState, target: &Target, schema: &SchemaSource) -> Result<DescriptorPool, String> {
+pub(super) async fn cached_pool(
+    state: &GrpcState,
+    target: &Target,
+    schema: &SchemaSource,
+) -> Result<DescriptorPool, String> {
     let key = pool_key(target, schema);
     if let Some(pool) = state.pools.lock().map_err(|e| e.to_string())?.get(&key) {
         return Ok(pool.clone());
     }
     let pool = load_pool(target, schema).await?;
-    state.pools.lock().map_err(|e| e.to_string())?.insert(key, pool.clone());
+    state
+        .pools
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(key, pool.clone());
     Ok(pool)
 }
 
-pub(super) async fn load_pool(target: &Target, schema: &SchemaSource) -> Result<DescriptorPool, String> {
+pub(super) async fn load_pool(
+    target: &Target,
+    schema: &SchemaSource,
+) -> Result<DescriptorPool, String> {
     match schema {
         SchemaSource::Reflection => reflect(target).await,
-        SchemaSource::Protos { files, import_paths } => {
+        SchemaSource::Protos {
+            files,
+            import_paths,
+        } => {
             let files = files.clone();
             let imports = import_paths.clone();
             tokio::task::spawn_blocking(move || compile_protos(&files, &imports))
@@ -38,12 +55,18 @@ pub(super) async fn load_pool(target: &Target, schema: &SchemaSource) -> Result<
 }
 
 /// Compiles .proto files with protox. A file outside every import path brings its own folder in.
-pub(super) fn compile_protos(files: &[String], import_paths: &[String]) -> Result<DescriptorPool, String> {
+pub(super) fn compile_protos(
+    files: &[String],
+    import_paths: &[String],
+) -> Result<DescriptorPool, String> {
     if files.is_empty() {
         return Err("Add at least one .proto file".into());
     }
     let files: Vec<PathBuf> = files.iter().map(|f| crate::util::expand(f)).collect();
-    let mut includes: Vec<PathBuf> = import_paths.iter().map(|p| crate::util::expand(p)).collect();
+    let mut includes: Vec<PathBuf> = import_paths
+        .iter()
+        .map(|p| crate::util::expand(p))
+        .collect();
     for p in &files {
         if !includes.iter().any(|inc| p.starts_with(inc)) {
             if let Some(parent) = p.parent() {
@@ -84,7 +107,12 @@ impl std::fmt::Display for ReflectError {
 
 impl From<Status> for ReflectError {
     fn from(s: Status) -> Self {
-        let msg = format!("{} {}: {}", s.code() as i32, code_name(s.code() as i32), s.message());
+        let msg = format!(
+            "{} {}: {}",
+            s.code() as i32,
+            code_name(s.code() as i32),
+            s.message()
+        );
         if s.code() == tonic::Code::Unimplemented {
             ReflectError::Unimplemented(msg)
         } else {
@@ -98,53 +126,71 @@ impl From<Status> for ReflectError {
 macro_rules! reflect_impl {
     ($name:ident, $pb:path) => {
         async fn $name(channel: Channel, metadata: &[Kv]) -> Result<DescriptorPool, ReflectError> {
-            use $pb as pb;
             use pb::server_reflection_client::ServerReflectionClient;
             use pb::server_reflection_request::MessageRequest;
             use pb::server_reflection_response::MessageResponse;
+            use $pb as pb;
 
-            let mut client = ServerReflectionClient::new(channel).max_decoding_message_size(MAX_MESSAGE);
+            let mut client =
+                ServerReflectionClient::new(channel).max_decoding_message_size(MAX_MESSAGE);
             let (tx, rx) = mpsc::channel::<pb::ServerReflectionRequest>(16);
             let mut req = tonic::Request::new(ReceiverStream::new(rx));
             apply_metadata(req.metadata_mut(), metadata).map_err(ReflectError::Other)?;
-            let ask = |m: MessageRequest| pb::ServerReflectionRequest { host: String::new(), message_request: Some(m) };
+            let ask = |m: MessageRequest| pb::ServerReflectionRequest {
+                host: String::new(),
+                message_request: Some(m),
+            };
             tx.send(ask(MessageRequest::ListServices(String::new())))
                 .await
                 .map_err(|_| ReflectError::Other("reflection stream closed".into()))?;
             let mut stream = client.server_reflection_info(req).await?.into_inner();
 
-            let next = |m: Option<pb::ServerReflectionResponse>| -> Result<MessageResponse, ReflectError> {
-                match m.and_then(|r| r.message_response) {
-                    Some(MessageResponse::ErrorResponse(e)) => Err(ReflectError::Other(format!(
-                        "{} {}: {}",
-                        e.error_code,
-                        code_name(e.error_code),
-                        e.error_message
-                    ))),
-                    Some(r) => Ok(r),
-                    None => Err(ReflectError::Other("the server closed reflection early".into())),
-                }
-            };
+            let next =
+                |m: Option<pb::ServerReflectionResponse>| -> Result<MessageResponse, ReflectError> {
+                    match m.and_then(|r| r.message_response) {
+                        Some(MessageResponse::ErrorResponse(e)) => {
+                            Err(ReflectError::Other(format!(
+                                "{} {}: {}",
+                                e.error_code,
+                                code_name(e.error_code),
+                                e.error_message
+                            )))
+                        }
+                        Some(r) => Ok(r),
+                        None => Err(ReflectError::Other(
+                            "the server closed reflection early".into(),
+                        )),
+                    }
+                };
 
             let services = match next(stream.message().await?)? {
-                MessageResponse::ListServicesResponse(l) => l.service.into_iter().map(|s| s.name).collect::<Vec<_>>(),
+                MessageResponse::ListServicesResponse(l) => {
+                    l.service.into_iter().map(|s| s.name).collect::<Vec<_>>()
+                }
                 _ => return Err(ReflectError::Other("unexpected reflection reply".into())),
             };
 
             let mut files: HashMap<String, prost_types::FileDescriptorProto> = HashMap::new();
-            let take = |protos: Vec<Vec<u8>>, files: &mut HashMap<String, prost_types::FileDescriptorProto>| {
-                for bytes in protos {
-                    if let Ok(fd) = prost_types::FileDescriptorProto::decode(bytes.as_slice()) {
-                        files.entry(fd.name().to_string()).or_insert(fd);
+            let take =
+                |protos: Vec<Vec<u8>>,
+                 files: &mut HashMap<String, prost_types::FileDescriptorProto>| {
+                    for bytes in protos {
+                        if let Ok(fd) = prost_types::FileDescriptorProto::decode(bytes.as_slice()) {
+                            files.entry(fd.name().to_string()).or_insert(fd);
+                        }
                     }
-                }
-            };
-            for svc in services.iter().filter(|s| !s.starts_with("grpc.reflection.")) {
+                };
+            for svc in services
+                .iter()
+                .filter(|s| !s.starts_with("grpc.reflection."))
+            {
                 tx.send(ask(MessageRequest::FileContainingSymbol(svc.clone())))
                     .await
                     .map_err(|_| ReflectError::Other("reflection stream closed".into()))?;
                 match next(stream.message().await?) {
-                    Ok(MessageResponse::FileDescriptorResponse(r)) => take(r.file_descriptor_proto, &mut files),
+                    Ok(MessageResponse::FileDescriptorResponse(r)) => {
+                        take(r.file_descriptor_proto, &mut files)
+                    }
                     Ok(_) => {}
                     // one broken service should not hide the others
                     Err(_) => {}
@@ -174,8 +220,15 @@ macro_rules! reflect_impl {
                         _ => false,
                     };
                     if !got {
-                        let google = protox::file::FileResolver::open_file(&protox::file::GoogleFileResolver::new(), &name)
-                            .map_err(|_| ReflectError::Other(format!("the server did not send {name}, which its schema imports")))?;
+                        let google = protox::file::FileResolver::open_file(
+                            &protox::file::GoogleFileResolver::new(),
+                            &name,
+                        )
+                        .map_err(|_| {
+                            ReflectError::Other(format!(
+                                "the server did not send {name}, which its schema imports"
+                            ))
+                        })?;
                         files.insert(name.clone(), google.file_descriptor_proto().clone());
                     }
                 }
@@ -184,7 +237,9 @@ macro_rules! reflect_impl {
 
             let mut pool = DescriptorPool::new();
             pool.add_file_descriptor_protos(files.into_values())
-                .map_err(|e| ReflectError::Other(format!("the server's schema is not valid: {e}")))?;
+                .map_err(|e| {
+                    ReflectError::Other(format!("the server's schema is not valid: {e}"))
+                })?;
             Ok(pool)
         }
     };
@@ -211,7 +266,8 @@ pub(super) fn describe(pool: &DescriptorPool) -> SchemaInfo {
                     },
                     input_type: m.input().full_name().to_string(),
                     output_type: m.output().full_name().to_string(),
-                    example: serde_json::to_string_pretty(&example(&m.input(), 0)).unwrap_or_else(|_| "{}".into()),
+                    example: serde_json::to_string_pretty(&example(&m.input(), 0))
+                        .unwrap_or_else(|_| "{}".into()),
                 })
                 .collect(),
         })

@@ -32,20 +32,38 @@ pub(crate) fn is_absolute(os: Os, p: &str) -> bool {
     match os {
         Os::Windows => {
             let b = p.as_bytes();
-            p.starts_with("\\\\") || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/'))
+            p.starts_with("\\\\")
+                || (b.len() >= 3
+                    && b[0].is_ascii_alphabetic()
+                    && b[1] == b':'
+                    && (b[2] == b'\\' || b[2] == b'/'))
         }
         Os::Mac | Os::Linux => p.starts_with('/'),
     }
 }
 
 /// An environment variable as an absolute path by `os`'s rules; unset, empty or relative is None.
-pub(crate) fn abs_var(os: Os, env: &impl Fn(&str) -> Option<OsString>, key: &str) -> Option<PathBuf> {
-    env(key).filter(|v| is_absolute(os, &v.to_string_lossy())).map(PathBuf::from)
+pub(crate) fn abs_var(
+    os: Os,
+    env: &impl Fn(&str) -> Option<OsString>,
+    key: &str,
+) -> Option<PathBuf> {
+    env(key)
+        .filter(|v| is_absolute(os, &v.to_string_lossy()))
+        .map(PathBuf::from)
 }
 
 /// USERPROFILE on Windows, HOME elsewhere; None when unset, empty or not absolute by `os`'s rules.
 pub(crate) fn home_in(os: Os, env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    abs_var(os, &env, if os == Os::Windows { "USERPROFILE" } else { "HOME" })
+    abs_var(
+        os,
+        &env,
+        if os == Os::Windows {
+            "USERPROFILE"
+        } else {
+            "HOME"
+        },
+    )
 }
 
 /// `~` and `~/x` to the home folder (and `~\x` on Windows only); anything else, or no home, as typed (trimmed).
@@ -54,7 +72,13 @@ pub(crate) fn expand_in(os: Os, path: &str, env: impl Fn(&str) -> Option<OsStrin
     if p == "~" {
         return home_in(os, env).unwrap_or_else(|| PathBuf::from(p));
     }
-    let rest = p.strip_prefix("~/").or_else(|| if os == Os::Windows { p.strip_prefix("~\\") } else { None });
+    let rest = p.strip_prefix("~/").or_else(|| {
+        if os == Os::Windows {
+            p.strip_prefix("~\\")
+        } else {
+            None
+        }
+    });
     if let (Some(rest), Some(h)) = (rest, home_in(os, env)) {
         return h.join(rest);
     }

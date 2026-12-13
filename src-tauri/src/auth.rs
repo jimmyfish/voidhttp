@@ -74,7 +74,11 @@ impl EngineAuth {
 
     /// The `Authorization` answering the challenge in a 401 response; None when there is nothing
     /// to answer (another status, no challenge of this scheme, or a scheme that doesn't answer).
-    pub fn answer(&self, resp: &reqwest::Response, method: &Method) -> Result<Option<String>, String> {
+    pub fn answer(
+        &self,
+        resp: &reqwest::Response,
+        method: &Method,
+    ) -> Result<Option<String>, String> {
         if resp.status() != StatusCode::UNAUTHORIZED {
             return Ok(None);
         }
@@ -87,7 +91,9 @@ impl EngineAuth {
         let values = || values.iter().map(String::as_str);
         match self {
             Self::Digest { username, password } => {
-                let Some(ch) = digest::pick(values()) else { return Ok(None) };
+                let Some(ch) = digest::pick(values()) else {
+                    return Ok(None);
+                };
                 // the challenge is for where the request ended up (after redirects); answer there
                 let at = resp.url();
                 let uri = match at.query() {
@@ -96,8 +102,15 @@ impl EngineAuth {
                 };
                 digest::answer(ch, username, password, method.as_str(), &uri, None).map(Some)
             }
-            Self::Ntlm { username, password, domain, workstation } => {
-                let Some(ch) = ntlm::pick(values()) else { return Ok(None) };
+            Self::Ntlm {
+                username,
+                password,
+                domain,
+                workstation,
+            } => {
+                let Some(ch) = ntlm::pick(values()) else {
+                    return Ok(None);
+                };
                 let answer = ntlm::authenticate(ch, username, password, domain, workstation)?;
                 Ok(Some(format!("NTLM {answer}")))
             }
@@ -107,8 +120,24 @@ impl EngineAuth {
 
     /// Signs the built request, over the body as it will go out: AWS Signature only.
     pub fn sign(&self, request: &mut reqwest::Request) -> Result<(), String> {
-        let Self::Awsv4 { access_key, secret_key, session_token, region, service, r#in } = self else { return Ok(()) };
-        let creds = aws::Creds { access_key, secret_key, session_token, region, service };
+        let Self::Awsv4 {
+            access_key,
+            secret_key,
+            session_token,
+            region,
+            service,
+            r#in,
+        } = self
+        else {
+            return Ok(());
+        };
+        let creds = aws::Creds {
+            access_key,
+            secret_key,
+            session_token,
+            region,
+            service,
+        };
         let date = aws::amz_now();
         let method = request.method().as_str().to_string();
         if *r#in == AwsIn::Query {
@@ -141,7 +170,9 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 pub(crate) fn random(n: usize) -> Vec<u8> {
     use ring::rand::SecureRandom;
     let mut out = vec![0u8; n];
-    ring::rand::SystemRandom::new().fill(&mut out).expect("system random");
+    ring::rand::SystemRandom::new()
+        .fill(&mut out)
+        .expect("system random");
     out
 }
 
@@ -198,7 +229,9 @@ mod tests {
 
     #[test]
     fn challenge_params_read_quoted_and_bare_values() {
-        let p = challenge_params(r#"realm="a, b", nonce="x\"y", qop="auth,auth-int", algorithm=MD5, stale=FALSE"#);
+        let p = challenge_params(
+            r#"realm="a, b", nonce="x\"y", qop="auth,auth-int", algorithm=MD5, stale=FALSE"#,
+        );
         assert_eq!(p[0], ("realm".into(), "a, b".into()));
         assert_eq!(p[1], ("nonce".into(), "x\"y".into()));
         assert_eq!(p[2], ("qop".into(), "auth,auth-int".into()));
@@ -209,7 +242,9 @@ mod tests {
     #[test]
     fn aws_in_is_the_header_unless_query() {
         let aws = |extra: &str| -> AwsIn {
-            let json = format!(r#"{{"type":"awsv4","accessKey":"a","secretKey":"s","region":"r","service":"x"{extra}}}"#);
+            let json = format!(
+                r#"{{"type":"awsv4","accessKey":"a","secretKey":"s","region":"r","service":"x"{extra}}}"#
+            );
             match serde_json::from_str::<EngineAuth>(&json).unwrap() {
                 EngineAuth::Awsv4 { r#in, .. } => r#in,
                 _ => unreachable!(),
@@ -223,11 +258,21 @@ mod tests {
 
     #[test]
     fn only_ntlm_opens_and_needs_http1() {
-        let digest = EngineAuth::Digest { username: "u".into(), password: "p".into() };
-        let ntlm = EngineAuth::Ntlm { username: "u".into(), password: "p".into(), domain: String::new(), workstation: String::new() };
+        let digest = EngineAuth::Digest {
+            username: "u".into(),
+            password: "p".into(),
+        };
+        let ntlm = EngineAuth::Ntlm {
+            username: "u".into(),
+            password: "p".into(),
+            domain: String::new(),
+            workstation: String::new(),
+        };
         assert_eq!(digest.opening(), None);
         assert!(!digest.http1_only());
-        assert!(ntlm.opening().is_some_and(|o| o.starts_with("NTLM TlRMTVNTUAABAAAA")));
+        assert!(ntlm
+            .opening()
+            .is_some_and(|o| o.starts_with("NTLM TlRMTVNTUAABAAAA")));
         assert!(ntlm.http1_only());
     }
 }

@@ -12,7 +12,11 @@ struct Fail {
 
 impl Fail {
     pub(super) fn new(stage: &'static str, e: &ApiErr, hint: Option<String>) -> Self {
-        Self { stage: if e.status == 401 { "auth" } else { stage }, message: e.message.clone(), hint }
+        Self {
+            stage: if e.status == 401 { "auth" } else { stage },
+            message: e.message.clone(),
+            hint,
+        }
     }
 }
 
@@ -30,7 +34,12 @@ struct Session {
     pub(super) emit: Emit,
 }
 
-pub(super) async fn run(api: Arc<Api>, req: PubsubRequest, mut rx: mpsc::Receiver<Cmd>, emit: Emit) {
+pub(super) async fn run(
+    api: Arc<Api>,
+    req: PubsubRequest,
+    mut rx: mpsc::Receiver<Cmd>,
+    emit: Emit,
+) {
     let started = Instant::now();
     let elapsed = move || started.elapsed().as_millis() as u64;
     // Disconnect while signing in stops it; anything else sent before then has nowhere to go
@@ -52,19 +61,36 @@ pub(super) async fn run(api: Arc<Api>, req: PubsubRequest, mut rx: mpsc::Receive
     let mut session = match setup {
         Ok(s) => s,
         Err(f) => {
-            emit(PubsubEvent::Failed { stage: f.stage, message: f.message, hint: f.hint, elapsed_ms: elapsed() });
+            emit(PubsubEvent::Failed {
+                stage: f.stage,
+                message: f.message,
+                hint: f.hint,
+                elapsed_ms: elapsed(),
+            });
             return;
         }
     };
-    emit(PubsubEvent::Connected { info: session.info.clone(), elapsed_ms: elapsed() });
+    emit(PubsubEvent::Connected {
+        info: session.info.clone(),
+        elapsed_ms: elapsed(),
+    });
     session.run(&mut rx).await;
 }
 
 impl Session {
-    pub(super) async fn start(api: Arc<Api>, req: PubsubRequest, started: Instant, emit: Emit) -> Result<Self, Fail> {
+    pub(super) async fn start(
+        api: Arc<Api>,
+        req: PubsubRequest,
+        started: Instant,
+        emit: Emit,
+    ) -> Result<Self, Fail> {
         let project = req.project.trim().to_string();
         let topic = req.topic.trim().to_string();
-        let token = api.token().await.map_err(|e| Fail { stage: "auth", message: e.message, hint: e.hint })?;
+        let token = api.token().await.map_err(|e| Fail {
+            stage: "auth",
+            message: e.message,
+            hint: e.hint,
+        })?;
         let identity = match (auth::identity(&req.auth), &token) {
             (Some(id), _) => Some(id),
             (None, Some(t)) => auth::token_email(&api.clients, t).await,
@@ -111,20 +137,43 @@ impl Session {
         match self.api.get(&self.api.url(&path)).await {
             Ok(_) => Ok(()),
             Err(e) if e.status == 404 && self.api.emulator && self.req.create_topic => {
-                self.api.call(Method::PUT, &self.api.url(&path), Some(json!({})), self.api.timeout).await.map_err(|e| Fail::new("topic", &e, None))?;
+                self.api
+                    .call(
+                        Method::PUT,
+                        &self.api.url(&path),
+                        Some(json!({})),
+                        self.api.timeout,
+                    )
+                    .await
+                    .map_err(|e| Fail::new("topic", &e, None))?;
                 self.notice(format!("Made the topic {} on the emulator", self.topic));
                 Ok(())
             }
             Err(e) if e.status == 404 => Err(Fail::new(
                 "topic",
                 &e,
-                Some(format!("There is no topic {} in {}. Check the topic name and the project ID.", self.topic, self.project)),
+                Some(format!(
+                    "There is no topic {} in {}. Check the topic name and the project ID.",
+                    self.topic, self.project
+                )),
             )),
             Err(e) if e.status == 403 => {
-                self.notice(format!("Can't read the topic's settings ({}); publishing and reading may still work.", e.message));
+                self.notice(format!(
+                    "Can't read the topic's settings ({}); publishing and reading may still work.",
+                    e.message
+                ));
                 Ok(())
             }
-            Err(e) => Err(Fail::new("topic", &e, (e.status == 0).then(|| format!("Couldn't reach {}. Check the network or proxy settings.", self.api.host)))),
+            Err(e) => Err(Fail::new(
+                "topic",
+                &e,
+                (e.status == 0).then(|| {
+                    format!(
+                        "Couldn't reach {}. Check the network or proxy settings.",
+                        self.api.host
+                    )
+                }),
+            )),
         }
     }
 
@@ -168,21 +217,44 @@ impl Session {
                         if d != "Pull" {
                             return Err(Fail {
                                 stage: "subscription",
-                                message: format!("{name} is a {d} subscription and can't be pulled"),
-                                hint: Some("Peek and Consume work on Pull subscriptions only.".into()),
+                                message: format!(
+                                    "{name} is a {d} subscription and can't be pulled"
+                                ),
+                                hint: Some(
+                                    "Peek and Consume work on Pull subscriptions only.".into(),
+                                ),
                             });
                         }
                         let want = topic_path(&self.project, &self.topic);
-                        if let Some(t) = v.get("topic").and_then(Value::as_str).filter(|t| *t != want) {
-                            self.notice(format!("{name} reads {}, not {}. Publish still goes to {}.", short(t), self.topic, self.topic));
+                        if let Some(t) = v
+                            .get("topic")
+                            .and_then(Value::as_str)
+                            .filter(|t| *t != want)
+                        {
+                            self.notice(format!(
+                                "{name} reads {}, not {}. Publish still goes to {}.",
+                                short(t),
+                                self.topic,
+                                self.topic
+                            ));
                         }
                         self.info.dead_letter = dead_letter_of(&v);
                     }
                     Err(e) if e.status == 404 => {
-                        return Err(Fail::new("subscription", &e, Some(format!("There is no subscription {name} in {}.", self.project))));
+                        return Err(Fail::new(
+                            "subscription",
+                            &e,
+                            Some(format!(
+                                "There is no subscription {name} in {}.",
+                                self.project
+                            )),
+                        ));
                     }
                     // Pub/Sub Subscriber may pull but not read the settings: go on without them
-                    Err(e) if e.status == 403 => self.notice(format!("Can't read {name}'s settings ({}); pulling may still work.", e.message)),
+                    Err(e) if e.status == 403 => self.notice(format!(
+                        "Can't read {name}'s settings ({}); pulling may still work.",
+                        e.message
+                    )),
                     Err(e) => return Err(Fail::new("subscription", &e, None)),
                 }
                 self.sub = Some(path);
@@ -197,18 +269,34 @@ impl Session {
     pub(super) async fn facts(&mut self) {
         let path = topic_path(&self.project, &self.topic);
         if let Ok(t) = self.api.get(&self.api.url(&path)).await {
-            self.info.retention = t.get("messageRetentionDuration").and_then(Value::as_str).and_then(duration_label);
-            self.info.schema = nonempty(&t, "/schemaSettings/schema").map(|s| short(&s).to_string());
+            self.info.retention = t
+                .get("messageRetentionDuration")
+                .and_then(Value::as_str)
+                .and_then(duration_label);
+            self.info.schema =
+                nonempty(&t, "/schemaSettings/schema").map(|s| short(&s).to_string());
             self.info.kms = nonempty(&t, "/kmsKeyName");
             self.info.labels = t
                 .get("labels")
                 .and_then(Value::as_object)
-                .map(|o| o.iter().map(|(k, v)| Kv { key: k.clone(), value: v.as_str().unwrap_or_default().into() }).collect())
+                .map(|o| {
+                    o.iter()
+                        .map(|(k, v)| Kv {
+                            key: k.clone(),
+                            value: v.as_str().unwrap_or_default().into(),
+                        })
+                        .collect()
+                })
                 .unwrap_or_default();
         }
         match self.api.subscriptions(&self.project).await {
             Ok(subs) => {
-                self.info.subscriptions = Some(subs.iter().filter(|s| s.get("topic").and_then(Value::as_str) == Some(path.as_str())).filter_map(sub_info).collect());
+                self.info.subscriptions = Some(
+                    subs.iter()
+                        .filter(|s| s.get("topic").and_then(Value::as_str) == Some(path.as_str()))
+                        .filter_map(sub_info)
+                        .collect(),
+                );
                 self.info.subs_error = None;
             }
             Err(e) => {
@@ -224,9 +312,18 @@ impl Session {
 
     /// Pulls until cancelled, acking what it showed. Runs beside the command loop so a publish
     /// never waits behind a long poll.
-    fn start_reader(&self, lost: mpsc::UnboundedSender<String>) -> (CancellationToken, tokio::task::JoinHandle<()>) {
+    fn start_reader(
+        &self,
+        lost: mpsc::UnboundedSender<String>,
+    ) -> (CancellationToken, tokio::task::JoinHandle<()>) {
         let token = CancellationToken::new();
-        let (api, sub, emit, started, stop) = (self.api.clone(), self.sub.clone().unwrap_or_default(), self.emit.clone(), self.started, token.clone());
+        let (api, sub, emit, started, stop) = (
+            self.api.clone(),
+            self.sub.clone().unwrap_or_default(),
+            self.emit.clone(),
+            self.started,
+            token.clone(),
+        );
         let handle = tokio::spawn(async move {
             let mut fails = 0;
             loop {
@@ -246,7 +343,12 @@ impl Session {
                             }
                         }
                         if let Err(e) = api.ack(&sub, ids).await {
-                            emit(PubsubEvent::Notice { message: format!("Couldn't ack: {}. Those messages will come again.", e.message) });
+                            emit(PubsubEvent::Notice {
+                                message: format!(
+                                    "Couldn't ack: {}. Those messages will come again.",
+                                    e.message
+                                ),
+                            });
                         }
                     }
                     // a long poll that heard nothing
@@ -270,7 +372,9 @@ impl Session {
 
     pub(super) async fn run(&mut self, rx: &mut mpsc::Receiver<Cmd>) {
         let (lost_tx, mut lost_rx) = mpsc::unbounded_channel::<String>();
-        let mut reader = self.reads_live().then(|| self.start_reader(lost_tx.clone()));
+        let mut reader = self
+            .reads_live()
+            .then(|| self.start_reader(lost_tx.clone()));
         let mut seen: HashSet<String> = HashSet::new();
         let mut pulls = 0u32;
         let (by, reason) = loop {
@@ -316,16 +420,26 @@ impl Session {
             ),
             Ok(()) => reason,
         };
-        (self.emit)(PubsubEvent::Close { by, reason, elapsed_ms: self.at() });
+        (self.emit)(PubsubEvent::Close {
+            by,
+            reason,
+            elapsed_ms: self.at(),
+        });
     }
 
     async fn delete_temp(&mut self) -> Result<(), String> {
         if !self.temp {
             return Ok(());
         }
-        let Some(path) = self.sub.clone() else { return Ok(()) };
+        let Some(path) = self.sub.clone() else {
+            return Ok(());
+        };
         self.temp = false;
-        match self.api.call(Method::DELETE, &self.api.url(&path), None, self.api.timeout).await {
+        match self
+            .api
+            .call(Method::DELETE, &self.api.url(&path), None, self.api.timeout)
+            .await
+        {
             Ok(_) => Ok(()),
             Err(e) if e.status == 404 => Ok(()),
             Err(e) => Err(e.message),
@@ -335,8 +449,17 @@ impl Session {
     /// Shows the message, then Google's answer under it (its message ID, or why not).
     pub(super) fn publish(&self, p: Publish) {
         let at = self.at();
-        let key = p.ordering_key.as_deref().map(str::trim).filter(|k| !k.is_empty()).map(String::from);
-        let attrs: Vec<Kv> = p.attributes.into_iter().filter(|a| !a.key.trim().is_empty()).collect();
+        let key = p
+            .ordering_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|k| !k.is_empty())
+            .map(String::from);
+        let attrs: Vec<Kv> = p
+            .attributes
+            .into_iter()
+            .filter(|a| !a.key.trim().is_empty())
+            .collect();
         (self.emit)(PubsubEvent::Message {
             dir: "out",
             kind: "record",
@@ -354,21 +477,40 @@ impl Session {
             error: None,
             at_ms: at,
         });
-        let mut msg = json!({ "data": base64::engine::general_purpose::STANDARD.encode(p.data.as_bytes()) });
+        let mut msg =
+            json!({ "data": base64::engine::general_purpose::STANDARD.encode(p.data.as_bytes()) });
         if !attrs.is_empty() {
-            let m: serde_json::Map<String, Value> = attrs.iter().map(|a| (a.key.trim().to_string(), json!(a.value))).collect();
+            let m: serde_json::Map<String, Value> = attrs
+                .iter()
+                .map(|a| (a.key.trim().to_string(), json!(a.value)))
+                .collect();
             msg["attributes"] = Value::Object(m);
         }
         if let Some(k) = &key {
             msg["orderingKey"] = json!(k);
         }
         let (api, emit, started, seq) = (self.api.clone(), self.emit.clone(), self.started, p.seq);
-        let url = self.api.url(&format!("{}:publish", topic_path(&self.project, &self.topic)));
+        let url = self.api.url(&format!(
+            "{}:publish",
+            topic_path(&self.project, &self.topic)
+        ));
         tokio::spawn(async move {
             let sent = Instant::now();
-            let res = api.call(Method::POST, &url, Some(json!({ "messages": [msg] })), api.timeout).await;
+            let res = api
+                .call(
+                    Method::POST,
+                    &url,
+                    Some(json!({ "messages": [msg] })),
+                    api.timeout,
+                )
+                .await;
             let (message_id, error) = match res {
-                Ok(v) => (v.pointer("/messageIds/0").and_then(Value::as_str).map(String::from), None),
+                Ok(v) => (
+                    v.pointer("/messageIds/0")
+                        .and_then(Value::as_str)
+                        .map(String::from),
+                    None,
+                ),
                 Err(e) => (None, Some(e.message)),
             };
             emit(PubsubEvent::Message {
@@ -403,7 +545,9 @@ impl Session {
         let mut ids = Vec::new();
         let mut skipped = 0;
         for rm in &msgs {
-            let Some((ev, ack, id)) = received(rm, "returned", at) else { continue };
+            let Some((ev, ack, id)) = received(rm, "returned", at) else {
+                continue;
+            };
             ids.push(ack);
             if seen.insert(id) {
                 fresh.push(ev);
@@ -411,12 +555,20 @@ impl Session {
                 skipped += 1;
             }
         }
-        (self.emit)(PubsubEvent::Pulled { n, count: fresh.len(), skipped, at_ms: at });
+        (self.emit)(PubsubEvent::Pulled {
+            n,
+            count: fresh.len(),
+            skipped,
+            at_ms: at,
+        });
         for ev in fresh {
             (self.emit)(ev);
         }
         if let Err(e) = self.api.hand_back(&sub, ids).await {
-            self.notice(format!("Couldn't hand the messages back ({}); they return after the ack deadline.", e.message));
+            self.notice(format!(
+                "Couldn't hand the messages back ({}); they return after the ack deadline.",
+                e.message
+            ));
         }
     }
 }

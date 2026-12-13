@@ -44,7 +44,11 @@ fn acks_default() -> i16 {
 /// Where reading starts: the newest end, the oldest kept record, the last n of each partition,
 /// a point in time (ms since the epoch), or one partition at an offset.
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "kind")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "kind"
+)]
 pub enum Seek {
     Latest,
     Earliest,
@@ -127,12 +131,22 @@ pub struct Header {
 }
 
 #[derive(Debug, Serialize, Clone)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "type")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type"
+)]
 pub enum KafkaEvent {
     /// the cluster answered and the topic exists; reading starts now
-    Connected { cluster: Cluster, from: Seek, elapsed_ms: u64 },
+    Connected {
+        cluster: Cluster,
+        from: Seek,
+        elapsed_ms: u64,
+    },
     /// fresh topic facts (Refresh on the Topic tab)
-    Topic { cluster: Cluster },
+    Topic {
+        cluster: Cluster,
+    },
     /// a record read ("in", kind "record"), one produced ("out", kind "record"), or the broker's answer to a produce ("in", kind "ack")
     Message {
         dir: &'static str,
@@ -174,12 +188,22 @@ pub enum KafkaEvent {
         at_ms: u64,
     },
     /// reading moved: the list starts over
-    Seeked { from: Seek, at_ms: u64 },
-    Paused { paused: bool, at_ms: u64 },
+    Seeked {
+        from: Seek,
+        at_ms: u64,
+    },
+    Paused {
+        paused: bool,
+        at_ms: u64,
+    },
     /// while paused: records on the topic past where reading stopped
-    Waiting { count: i64 },
+    Waiting {
+        count: i64,
+    },
     /// something to say that doesn't end the connection (a seek that could not be done)
-    Notice { message: String },
+    Notice {
+        message: String,
+    },
     /// the connection never got to reading; it ends here
     Failed {
         /// "connect" (no bootstrap broker), "tls", "sasl", "broker" (a leader the cluster named), "topic"

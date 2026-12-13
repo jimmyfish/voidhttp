@@ -49,7 +49,11 @@ fn canonical_uri(url: &url::Url, service: &str) -> String {
         .map(|seg| {
             let raw = percent_decode(seg);
             let once = enc(&raw);
-            if service == "s3" { once } else { enc(&once) }
+            if service == "s3" {
+                once
+            } else {
+                enc(&once)
+            }
         })
         .collect::<Vec<_>>()
         .join("/")
@@ -63,9 +67,14 @@ fn percent_decode(s: &str) -> String {
 }
 
 fn canonical_query(pairs: &[(String, String)]) -> String {
-    let mut enc_pairs: Vec<(String, String)> = pairs.iter().map(|(k, v)| (enc(k), enc(v))).collect();
+    let mut enc_pairs: Vec<(String, String)> =
+        pairs.iter().map(|(k, v)| (enc(k), enc(v))).collect();
     enc_pairs.sort();
-    enc_pairs.into_iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&")
+    enc_pairs
+        .into_iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join("&")
 }
 
 fn host_of(url: &url::Url) -> String {
@@ -77,7 +86,8 @@ fn host_of(url: &url::Url) -> String {
 }
 
 fn signing_key(secret: &str, date: &str, region: &str, service: &str) -> hmac::Key {
-    let step = |key: &[u8], msg: &str| hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, key), msg.as_bytes());
+    let step =
+        |key: &[u8], msg: &str| hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, key), msg.as_bytes());
     let k = step(format!("AWS4{secret}").as_bytes(), date);
     let k = step(k.as_ref(), region);
     let k = step(k.as_ref(), service);
@@ -88,15 +98,31 @@ fn signing_key(secret: &str, date: &str, region: &str, service: &str) -> hmac::K
 fn signature(c: &Creds, amz_date: &str, canonical: &str) -> (String, String) {
     let date = &amz_date[..8];
     let scope = format!("{date}/{}/{}/aws4_request", c.region, c.service);
-    let to_sign = format!("AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}", sha256_hex(canonical.as_bytes()));
-    let sig = hmac::sign(&signing_key(c.secret_key, date, c.region, c.service), to_sign.as_bytes());
+    let to_sign = format!(
+        "AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}",
+        sha256_hex(canonical.as_bytes())
+    );
+    let sig = hmac::sign(
+        &signing_key(c.secret_key, date, c.region, c.service),
+        to_sign.as_bytes(),
+    );
     (hex(sig.as_ref()), scope)
 }
 
 /// Header signing. `headers` are the extra ones to sign besides host (lowercase name, value);
 /// returns the headers to add: x-amz-date, x-amz-content-sha256, x-amz-security-token, authorization.
-pub fn sign_headers(c: &Creds, method: &str, url: &url::Url, amz_date: &str, payload: &str, content_sha_header: bool) -> Vec<(String, String)> {
-    let mut signed: Vec<(String, String)> = vec![("host".into(), host_of(url)), ("x-amz-date".into(), amz_date.into())];
+pub fn sign_headers(
+    c: &Creds,
+    method: &str,
+    url: &url::Url,
+    amz_date: &str,
+    payload: &str,
+    content_sha_header: bool,
+) -> Vec<(String, String)> {
+    let mut signed: Vec<(String, String)> = vec![
+        ("host".into(), host_of(url)),
+        ("x-amz-date".into(), amz_date.into()),
+    ];
     if content_sha_header {
         signed.push(("x-amz-content-sha256".into(), payload.into()));
     }
@@ -104,12 +130,29 @@ pub fn sign_headers(c: &Creds, method: &str, url: &url::Url, amz_date: &str, pay
         signed.push(("x-amz-security-token".into(), c.session_token.into()));
     }
     signed.sort();
-    let names = signed.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(";");
-    let canon_headers: String = signed.iter().map(|(k, v)| format!("{k}:{}\n", v.trim())).collect();
-    let pairs: Vec<(String, String)> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
-    let canonical = format!("{method}\n{}\n{}\n{canon_headers}\n{names}\n{payload}", canonical_uri(url, c.service), canonical_query(&pairs));
+    let names = signed
+        .iter()
+        .map(|(k, _)| k.as_str())
+        .collect::<Vec<_>>()
+        .join(";");
+    let canon_headers: String = signed
+        .iter()
+        .map(|(k, v)| format!("{k}:{}\n", v.trim()))
+        .collect();
+    let pairs: Vec<(String, String)> = url
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    let canonical = format!(
+        "{method}\n{}\n{}\n{canon_headers}\n{names}\n{payload}",
+        canonical_uri(url, c.service),
+        canonical_query(&pairs)
+    );
     let (sig, scope) = signature(c, amz_date, &canonical);
-    let auth = format!("AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={names}, Signature={sig}", c.access_key);
+    let auth = format!(
+        "AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={names}, Signature={sig}",
+        c.access_key
+    );
     let mut out: Vec<(String, String)> = signed.into_iter().filter(|(k, _)| k != "host").collect();
     out.push(("authorization".into(), auth));
     out
@@ -119,16 +162,27 @@ pub fn sign_headers(c: &Creds, method: &str, url: &url::Url, amz_date: &str, pay
 pub fn presign(c: &Creds, method: &str, url: &url::Url, amz_date: &str, expires: u32) -> url::Url {
     let date = &amz_date[..8];
     let scope = format!("{date}/{}/{}/aws4_request", c.region, c.service);
-    let mut pairs: Vec<(String, String)> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let mut pairs: Vec<(String, String)> = url
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
     pairs.push(("X-Amz-Algorithm".into(), "AWS4-HMAC-SHA256".into()));
-    pairs.push(("X-Amz-Credential".into(), format!("{}/{scope}", c.access_key)));
+    pairs.push((
+        "X-Amz-Credential".into(),
+        format!("{}/{scope}", c.access_key),
+    ));
     pairs.push(("X-Amz-Date".into(), amz_date.into()));
     pairs.push(("X-Amz-Expires".into(), expires.to_string()));
     if !c.session_token.is_empty() {
         pairs.push(("X-Amz-Security-Token".into(), c.session_token.into()));
     }
     pairs.push(("X-Amz-SignedHeaders".into(), "host".into()));
-    let canonical = format!("{method}\n{}\n{}\nhost:{}\n\nhost\n{UNSIGNED}", canonical_uri(url, c.service), canonical_query(&pairs), host_of(url));
+    let canonical = format!(
+        "{method}\n{}\n{}\nhost:{}\n\nhost\n{UNSIGNED}",
+        canonical_uri(url, c.service),
+        canonical_query(&pairs),
+        host_of(url)
+    );
     let (sig, _) = signature(c, amz_date, &canonical);
     pairs.push(("X-Amz-Signature".into(), sig));
     let mut out = url.clone();
@@ -138,7 +192,10 @@ pub fn presign(c: &Creds, method: &str, url: &url::Url, amz_date: &str, expires:
 
 /// `YYYYMMDDTHHMMSSZ` for now, UTC.
 pub fn amz_now() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64;
     amz_date(secs)
 }
 
@@ -156,7 +213,12 @@ fn amz_date(secs: i64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
-    format!("{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+    format!(
+        "{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
 }
 
 #[cfg(test)]
@@ -175,13 +237,31 @@ mod tests {
     #[test]
     fn aws_test_suite() {
         let url = url::Url::parse("https://example.amazonaws.com/").unwrap();
-        let h = sign_headers(&C, "GET", &url, "20150830T123600Z", &payload_hash(None), false);
+        let h = sign_headers(
+            &C,
+            "GET",
+            &url,
+            "20150830T123600Z",
+            &payload_hash(None),
+            false,
+        );
         let auth = &h.iter().find(|(k, _)| k == "authorization").unwrap().1;
         assert_eq!(auth, "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31");
 
-        let url = url::Url::parse("https://example.amazonaws.com/?Param2=value2&Param1=value1").unwrap();
-        let h = sign_headers(&C, "GET", &url, "20150830T123600Z", &payload_hash(None), false);
-        assert!(h.iter().any(|(k, v)| k == "authorization" && v.ends_with("Signature=b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500")));
+        let url =
+            url::Url::parse("https://example.amazonaws.com/?Param2=value2&Param1=value1").unwrap();
+        let h = sign_headers(
+            &C,
+            "GET",
+            &url,
+            "20150830T123600Z",
+            &payload_hash(None),
+            false,
+        );
+        assert!(h.iter().any(|(k, v)| k == "authorization"
+            && v.ends_with(
+                "Signature=b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500"
+            )));
     }
 
     #[test]
@@ -202,7 +282,9 @@ mod tests {
         let url = url::Url::parse("https://example.amazonaws.com/x?b=2").unwrap();
         let out = presign(&C, "GET", &url, "20150830T123600Z", 86_400);
         let q = out.query().unwrap();
-        assert!(q.contains("X-Amz-Credential=AKIDEXAMPLE%2F20150830%2Fus-east-1%2Fservice%2Faws4_request"));
+        assert!(q.contains(
+            "X-Amz-Credential=AKIDEXAMPLE%2F20150830%2Fus-east-1%2Fservice%2Faws4_request"
+        ));
         assert!(q.contains("X-Amz-Signature="));
         assert!(q.starts_with("X-Amz-Algorithm") && q.contains("&b=2"));
     }

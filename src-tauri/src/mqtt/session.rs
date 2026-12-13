@@ -76,7 +76,11 @@ impl Session {
             retain_ok: p.retain_available != Some(0),
             wildcards_ok: p.wildcard_available != Some(0),
             shared_ok: p.shared_available != Some(0),
-            write_limit: if keep.is_zero() { opts.timeout } else { opts.timeout.max(keep + keep / 2) },
+            write_limit: if keep.is_zero() {
+                opts.timeout
+            } else {
+                opts.timeout.max(keep + keep / 2)
+            },
         }
     }
 
@@ -84,23 +88,52 @@ impl Session {
         self.since.elapsed().as_millis() as u64
     }
 
-    pub(super) async fn run(mut self, subs: &[SubRequest], rx: &mut mpsc::Receiver<Cmd>, emit: Emit<'_>) {
+    pub(super) async fn run(
+        mut self,
+        subs: &[SubRequest],
+        rx: &mut mpsc::Receiver<Cmd>,
+        emit: Emit<'_>,
+    ) {
         let end = self.drive(subs, rx, emit).await;
         let elapsed_ms = self.at_ms();
         let event = match end {
             End::Client => {
-                let bye = Packet::Disconnect(Disconnect { code: 0, props: Props::default() }).encode(self.v);
+                let bye = Packet::Disconnect(Disconnect {
+                    code: 0,
+                    props: Props::default(),
+                })
+                .encode(self.v);
                 let _ = tokio::time::timeout(Duration::from_secs(2), self.link.write(bye)).await;
-                MqttEvent::Close { by: "client", code: None, reason: "Disconnected".into(), elapsed_ms }
+                MqttEvent::Close {
+                    by: "client",
+                    code: None,
+                    reason: "Disconnected".into(),
+                    elapsed_ms,
+                }
             }
-            End::Server(code, reason) => MqttEvent::Close { by: "server", code: Some(code), reason, elapsed_ms },
-            End::Lost(reason) => MqttEvent::Close { by: "lost", code: None, reason, elapsed_ms },
+            End::Server(code, reason) => MqttEvent::Close {
+                by: "server",
+                code: Some(code),
+                reason,
+                elapsed_ms,
+            },
+            End::Lost(reason) => MqttEvent::Close {
+                by: "lost",
+                code: None,
+                reason,
+                elapsed_ms,
+            },
         };
         let _ = tokio::time::timeout(Duration::from_secs(2), self.link.shutdown()).await;
         emit(event);
     }
 
-    async fn drive(&mut self, subs: &[SubRequest], rx: &mut mpsc::Receiver<Cmd>, emit: Emit<'_>) -> End {
+    async fn drive(
+        &mut self,
+        subs: &[SubRequest],
+        rx: &mut mpsc::Receiver<Cmd>,
+        emit: Emit<'_>,
+    ) -> End {
         if let Err(e) = self.sync(subs, emit).await {
             return End::Lost(e);
         }
@@ -119,9 +152,15 @@ impl Session {
                     Ok(None) => break,
                     Err(e) => {
                         // a broken packet ends the connection; MQTT 5 says why first
-                        let code = if matches!(e, packet::Error::TooLarge(_)) { 0x95 } else { 0x81 };
+                        let code = if matches!(e, packet::Error::TooLarge(_)) {
+                            0x95
+                        } else {
+                            0x81
+                        };
                         self.say_bye(code).await;
-                        return End::Lost(format!("The broker sent a packet voidHTTP can't read. {e}"));
+                        return End::Lost(format!(
+                            "The broker sent a packet voidHTTP can't read. {e}"
+                        ));
                     }
                 }
             }
@@ -186,14 +225,22 @@ impl Session {
                 Ok(())
             }
             Ok(Err(e)) => Err(format!("Sending {what} failed: {e}")),
-            Err(_) => Err(format!("The broker stopped taking data: sending {what} stalled for {} s", self.write_limit.as_secs())),
+            Err(_) => Err(format!(
+                "The broker stopped taking data: sending {what} stalled for {} s",
+                self.write_limit.as_secs()
+            )),
         }
     }
 
     /// MQTT 5: tell the broker why we hang up.
     async fn say_bye(&mut self, code: u8) {
         if self.v == Version::V5 {
-            let _ = self.write(Packet::Disconnect(Disconnect { code, props: Props::default() })).await;
+            let _ = self
+                .write(Packet::Disconnect(Disconnect {
+                    code,
+                    props: Props::default(),
+                }))
+                .await;
         }
     }
 
@@ -201,7 +248,11 @@ impl Session {
         loop {
             self.next_pid = self.next_pid.wrapping_add(1);
             let id = self.next_pid;
-            if id != 0 && !self.out.contains_key(&id) && !self.pending_sub.contains_key(&id) && !self.pending_unsub.contains_key(&id) {
+            if id != 0
+                && !self.out.contains_key(&id)
+                && !self.pending_sub.contains_key(&id)
+                && !self.pending_unsub.contains_key(&id)
+            {
                 return id;
             }
         }
@@ -218,7 +269,9 @@ impl Session {
                             Some(t) => m.topic = t.clone(),
                             None => {
                                 self.say_bye(0x94).await;
-                                return Ok(Some(End::Lost(format!("The broker used topic alias {alias} before naming it"))));
+                                return Ok(Some(End::Lost(format!(
+                                    "The broker used topic alias {alias} before naming it"
+                                ))));
                             }
                         }
                     } else {
@@ -260,12 +313,21 @@ impl Session {
                 } else {
                     // not ours (any more): MQTT 5 says so, 3.1.1 just releases it
                     let code = if self.v == Version::V5 { 0x92 } else { 0 };
-                    self.write(Packet::PubRel(Ack { pid: a.pid, code, props: Props::default() })).await?;
+                    self.write(Packet::PubRel(Ack {
+                        pid: a.pid,
+                        code,
+                        props: Props::default(),
+                    }))
+                    .await?;
                 }
             }
             Packet::PubComp(a) => {
                 if let Some(o) = self.out.remove(&a.pid) {
-                    let label = if o.released { "PUBREC → PUBCOMP" } else { "PUBCOMP" };
+                    let label = if o.released {
+                        "PUBREC → PUBCOMP"
+                    } else {
+                        "PUBCOMP"
+                    };
                     self.acked(o, &a, label, emit);
                 }
             }
@@ -275,22 +337,49 @@ impl Session {
                     for (i, (filter, o)) in asked.into_iter().enumerate() {
                         let code = a.codes.get(i).copied();
                         let r = match code {
-                            Some(c) if c < 0x80 => SubResult { filter, qos: o.qos, granted: Some(c), error: None },
+                            Some(c) if c < 0x80 => SubResult {
+                                filter,
+                                qos: o.qos,
+                                granted: Some(c),
+                                error: None,
+                            },
                             Some(c) => {
                                 // a later SUBSCRIBE of the same filter with other options may be on its way: leave that one be
                                 if self.subs.get(&filter) == Some(&o) {
                                     self.subs.remove(&filter);
                                     self.denied.insert(filter.clone(), o.clone());
                                 }
-                                let words = if self.v == Version::V5 { packet::reason(c) } else { "Failure" };
-                                let why = a.props.reason_string.as_ref().map(|r| format!(": {r}")).unwrap_or_default();
-                                SubResult { filter, qos: o.qos, granted: None, error: Some(format!("0x{c:02X} {words}{why}")) }
+                                let words = if self.v == Version::V5 {
+                                    packet::reason(c)
+                                } else {
+                                    "Failure"
+                                };
+                                let why = a
+                                    .props
+                                    .reason_string
+                                    .as_ref()
+                                    .map(|r| format!(": {r}"))
+                                    .unwrap_or_default();
+                                SubResult {
+                                    filter,
+                                    qos: o.qos,
+                                    granted: None,
+                                    error: Some(format!("0x{c:02X} {words}{why}")),
+                                }
                             }
-                            None => SubResult { filter, qos: o.qos, granted: None, error: Some("The broker didn't answer for this filter".into()) },
+                            None => SubResult {
+                                filter,
+                                qos: o.qos,
+                                granted: None,
+                                error: Some("The broker didn't answer for this filter".into()),
+                            },
                         };
                         results.push(r);
                     }
-                    emit(MqttEvent::Subscribed { results, at_ms: self.at_ms() });
+                    emit(MqttEvent::Subscribed {
+                        results,
+                        at_ms: self.at_ms(),
+                    });
                 }
             }
             Packet::UnsubAck(a) => {
@@ -305,22 +394,40 @@ impl Session {
                                 if !self.subs.contains_key(&filter) {
                                     self.subs.insert(filter.clone(), o.clone());
                                 }
-                                refused.push(SubResult { filter, qos: o.qos, granted: None, error: Some(format!("Unsubscribe refused: 0x{c:02X} {}", packet::reason(c))) });
+                                refused.push(SubResult {
+                                    filter,
+                                    qos: o.qos,
+                                    granted: None,
+                                    error: Some(format!(
+                                        "Unsubscribe refused: 0x{c:02X} {}",
+                                        packet::reason(c)
+                                    )),
+                                });
                             }
                             _ => gone.push(filter),
                         }
                     }
                     if !gone.is_empty() {
-                        emit(MqttEvent::Unsubscribed { filters: gone, at_ms: self.at_ms() });
+                        emit(MqttEvent::Unsubscribed {
+                            filters: gone,
+                            at_ms: self.at_ms(),
+                        });
                     }
                     if !refused.is_empty() {
-                        emit(MqttEvent::Subscribed { results: refused, at_ms: self.at_ms() });
+                        emit(MqttEvent::Subscribed {
+                            results: refused,
+                            at_ms: self.at_ms(),
+                        });
                     }
                 }
             }
             Packet::PingResp => self.ping_sent = None,
             Packet::Disconnect(d) => {
-                let mut reason = if self.v == Version::V5 { packet::reason(d.code).to_string() } else { "The broker disconnected".into() };
+                let mut reason = if self.v == Version::V5 {
+                    packet::reason(d.code).to_string()
+                } else {
+                    "The broker disconnected".into()
+                };
                 if let Some(r) = d.props.reason_string {
                     reason.push_str(&format!(": {r}"));
                 }
@@ -336,7 +443,10 @@ impl Session {
             }
             other => {
                 self.say_bye(0x82).await;
-                return Ok(Some(End::Lost(format!("The broker sent {}, which a broker never sends", other.name()))));
+                return Ok(Some(End::Lost(format!(
+                    "The broker sent {}, which a broker never sends",
+                    other.name()
+                ))));
             }
         }
         Ok(None)
@@ -366,20 +476,49 @@ impl Session {
     }
 
     fn acked(&self, o: Outgoing, a: &Ack, label: &str, emit: Emit<'_>) {
-        let why = a.props.reason_string.as_ref().map(|r| format!(": {r}")).unwrap_or_default();
+        let why = a
+            .props
+            .reason_string
+            .as_ref()
+            .map(|r| format!(": {r}"))
+            .unwrap_or_default();
         let (reason, error) = if a.code >= 0x80 {
-            (None, Some(format!("{label} 0x{:02X} {}{why}", a.code, packet::reason(a.code))))
+            (
+                None,
+                Some(format!(
+                    "{label} 0x{:02X} {}{why}",
+                    a.code,
+                    packet::reason(a.code)
+                )),
+            )
         } else if a.code != 0 {
-            (Some(format!("0x{:02X} {}{why}", a.code, packet::reason(a.code))), None)
+            (
+                Some(format!("0x{:02X} {}{why}", a.code, packet::reason(a.code))),
+                None,
+            )
         } else {
             (None, None)
         };
-        emit(ack_event(o.seq, Some(o.sent.elapsed().as_millis() as u64), Some(label.into()), Some(a.pid), reason, error, self.at_ms()));
+        emit(ack_event(
+            o.seq,
+            Some(o.sent.elapsed().as_millis() as u64),
+            Some(label.into()),
+            Some(a.pid),
+            reason,
+            error,
+            self.at_ms(),
+        ));
     }
 
-    pub(super) async fn publish(&mut self, r: PublishRequest, emit: Emit<'_>) -> Result<(), String> {
+    pub(super) async fn publish(
+        &mut self,
+        r: PublishRequest,
+        emit: Emit<'_>,
+    ) -> Result<(), String> {
         let seq = r.seq;
-        let fail = |why: String, s: &Self| emit(ack_event(seq, None, None, None, None, Some(why), s.at_ms()));
+        let fail = |why: String, s: &Self| {
+            emit(ack_event(seq, None, None, None, None, Some(why), s.at_ms()))
+        };
         let topic = r.topic.trim().to_string();
         if let Some(p) = packet::topic_name_problem(&topic) {
             fail(p.into(), self);
@@ -387,37 +526,76 @@ impl Session {
         }
         let qos = r.qos.min(2);
         if qos > self.max_qos {
-            fail(format!("The broker takes QoS {} at most (Connection tab)", self.max_qos), self);
+            fail(
+                format!(
+                    "The broker takes QoS {} at most (Connection tab)",
+                    self.max_qos
+                ),
+                self,
+            );
             return Ok(());
         }
         if r.retain && !self.retain_ok {
-            fail("The broker doesn't keep retained messages. Turn Retain off.".into(), self);
+            fail(
+                "The broker doesn't keep retained messages. Turn Retain off.".into(),
+                self,
+            );
             return Ok(());
         }
         if qos > 0 && self.out.len() >= self.receive_max {
-            fail(format!("{} publishes are still waiting for the broker (its receive maximum)", self.out.len()), self);
+            fail(
+                format!(
+                    "{} publishes are still waiting for the broker (its receive maximum)",
+                    self.out.len()
+                ),
+                self,
+            );
             return Ok(());
         }
         let v5 = self.v == Version::V5;
         let props = if v5 {
             Props {
-                content_type: (!r.content_type.trim().is_empty()).then(|| r.content_type.trim().to_string()),
+                content_type: (!r.content_type.trim().is_empty())
+                    .then(|| r.content_type.trim().to_string()),
                 payload_format: r.utf8.map(|u| u as u8),
                 message_expiry: r.message_expiry,
-                response_topic: (!r.response_topic.trim().is_empty()).then(|| r.response_topic.trim().to_string()),
+                response_topic: (!r.response_topic.trim().is_empty())
+                    .then(|| r.response_topic.trim().to_string()),
                 correlation: (!r.correlation.is_empty()).then(|| r.correlation.as_bytes().to_vec()),
-                user: r.user.iter().filter(|u| !u.key.is_empty()).map(|u| (u.key.clone(), u.value.clone())).collect(),
+                user: r
+                    .user
+                    .iter()
+                    .filter(|u| !u.key.is_empty())
+                    .map(|u| (u.key.clone(), u.value.clone()))
+                    .collect(),
                 ..Default::default()
             }
         } else {
             Props::default()
         };
-        let too_long = [("Content type", props.content_type.as_deref().unwrap_or("").len()), ("Correlation data", props.correlation.as_ref().map_or(0, |c| c.len()))]
-            .into_iter()
-            .chain(props.user.iter().flat_map(|(k, v)| [("A user property", k.len()), ("A user property", v.len())]))
-            .find(|(_, n)| *n > packet::MAX_STR);
+        let too_long = [
+            (
+                "Content type",
+                props.content_type.as_deref().unwrap_or("").len(),
+            ),
+            (
+                "Correlation data",
+                props.correlation.as_ref().map_or(0, |c| c.len()),
+            ),
+        ]
+        .into_iter()
+        .chain(
+            props
+                .user
+                .iter()
+                .flat_map(|(k, v)| [("A user property", k.len()), ("A user property", v.len())]),
+        )
+        .find(|(_, n)| *n > packet::MAX_STR);
         if let Some((what, _)) = too_long {
-            fail(format!("{what} is longer than 65 535 bytes, the most MQTT carries"), self);
+            fail(
+                format!("{what} is longer than 65 535 bytes, the most MQTT carries"),
+                self,
+            );
             return Ok(());
         }
         if let Some(rt) = &props.response_topic {
@@ -429,15 +607,32 @@ impl Session {
         let payload = r.payload.into_bytes();
         let pid = (qos > 0).then(|| self.pid());
         let shown_props = MsgProps::of(&props);
-        let p = Packet::Publish(Publish { dup: false, qos, retain: r.retain, topic: topic.clone(), pid, props, payload });
+        let p = Packet::Publish(Publish {
+            dup: false,
+            qos,
+            retain: r.retain,
+            topic: topic.clone(),
+            pid,
+            props,
+            payload,
+        });
         let bytes = p.encode(self.v);
         if let Some(max) = self.max_out {
             if bytes.len() > max {
-                fail(format!("The message is {} bytes; the broker takes {} at most", bytes.len(), max), self);
+                fail(
+                    format!(
+                        "The message is {} bytes; the broker takes {} at most",
+                        bytes.len(),
+                        max
+                    ),
+                    self,
+                );
                 return Ok(());
             }
         }
-        let Packet::Publish(sent) = &p else { unreachable!() };
+        let Packet::Publish(sent) = &p else {
+            unreachable!()
+        };
         let (data, value_bin) = show(&sent.payload);
         emit(MqttEvent::Message {
             dir: "out",
@@ -460,7 +655,14 @@ impl Session {
         });
         self.send_bytes(bytes, "PUBLISH").await?;
         if let Some(pid) = pid {
-            self.out.insert(pid, Outgoing { seq: r.seq, sent: Instant::now(), released: false });
+            self.out.insert(
+                pid,
+                Outgoing {
+                    seq: r.seq,
+                    sent: Instant::now(),
+                    released: false,
+                },
+            );
         }
         Ok(())
     }
@@ -479,29 +681,74 @@ impl Session {
             let qos = s.qos.min(2);
             let shared = filter.starts_with("$share/");
             let problem = packet::topic_filter_problem(&filter)
-                .or_else(|| (v5 && s.no_local && shared).then(|| "No local can't be used on a shared subscription".to_string()))
+                .or_else(|| {
+                    (v5 && s.no_local && shared)
+                        .then(|| "No local can't be used on a shared subscription".to_string())
+                })
                 // MQTT 5: sending what the broker said it lacks is a protocol error that drops the connection
-                .or_else(|| (!self.wildcards_ok && filter.contains(['+', '#'])).then(|| "The broker doesn't take wildcard subscriptions (Connection tab)".to_string()))
-                .or_else(|| (!self.shared_ok && shared).then(|| "The broker doesn't take shared subscriptions (Connection tab)".to_string()));
+                .or_else(|| {
+                    (!self.wildcards_ok && filter.contains(['+', '#'])).then(|| {
+                        "The broker doesn't take wildcard subscriptions (Connection tab)"
+                            .to_string()
+                    })
+                })
+                .or_else(|| {
+                    (!self.shared_ok && shared).then(|| {
+                        "The broker doesn't take shared subscriptions (Connection tab)".to_string()
+                    })
+                });
             if let Some(p) = problem {
-                local.push(SubResult { filter, qos, granted: None, error: Some(p) });
+                local.push(SubResult {
+                    filter,
+                    qos,
+                    granted: None,
+                    error: Some(p),
+                });
                 continue;
             }
-            let o = if v5 { SubOpts { qos, no_local: s.no_local, retain_as_published: s.retain_as_published, retain_handling: s.retain_handling.min(2) } } else { SubOpts::qos(qos) };
+            let o = if v5 {
+                SubOpts {
+                    qos,
+                    no_local: s.no_local,
+                    retain_as_published: s.retain_as_published,
+                    retain_handling: s.retain_handling.min(2),
+                }
+            } else {
+                SubOpts::qos(qos)
+            };
             want.insert(filter, o);
         }
         if !local.is_empty() {
-            emit(MqttEvent::Subscribed { results: local, at_ms: self.at_ms() });
+            emit(MqttEvent::Subscribed {
+                results: local,
+                at_ms: self.at_ms(),
+            });
         }
 
         // a refused filter that's gone was never subscribed: nothing to send, but the list forgets it
-        let forgotten: Vec<String> = self.denied.keys().filter(|f| !want.contains_key(*f)).cloned().collect();
+        let forgotten: Vec<String> = self
+            .denied
+            .keys()
+            .filter(|f| !want.contains_key(*f))
+            .cloned()
+            .collect();
         self.denied.retain(|f, _| want.contains_key(f));
         if !forgotten.is_empty() {
-            emit(MqttEvent::Unsubscribed { filters: forgotten, at_ms: self.at_ms() });
+            emit(MqttEvent::Unsubscribed {
+                filters: forgotten,
+                at_ms: self.at_ms(),
+            });
         }
-        let gone: Vec<(String, SubOpts)> = self.subs.iter().filter(|(f, _)| !want.contains_key(*f)).map(|(f, o)| (f.clone(), o.clone())).collect();
-        let new: Vec<(String, SubOpts)> = want.into_iter().filter(|(f, o)| self.subs.get(f) != Some(o) && self.denied.get(f) != Some(o)).collect();
+        let gone: Vec<(String, SubOpts)> = self
+            .subs
+            .iter()
+            .filter(|(f, _)| !want.contains_key(*f))
+            .map(|(f, o)| (f.clone(), o.clone()))
+            .collect();
+        let new: Vec<(String, SubOpts)> = want
+            .into_iter()
+            .filter(|(f, o)| self.subs.get(f) != Some(o) && self.denied.get(f) != Some(o))
+            .collect();
 
         if !gone.is_empty() {
             for (f, _) in &gone {
@@ -510,7 +757,12 @@ impl Session {
             let pid = self.pid();
             let filters = gone.iter().map(|(f, _)| f.clone()).collect();
             self.pending_unsub.insert(pid, gone);
-            self.write(Packet::Unsubscribe(Unsubscribe { pid, props: Props::default(), filters })).await?;
+            self.write(Packet::Unsubscribe(Unsubscribe {
+                pid,
+                props: Props::default(),
+                filters,
+            }))
+            .await?;
         }
         if !new.is_empty() {
             for (f, o) in &new {
@@ -519,13 +771,26 @@ impl Session {
             }
             let pid = self.pid();
             self.pending_sub.insert(pid, new.clone());
-            self.write(Packet::Subscribe(Subscribe { pid, props: Props::default(), filters: new })).await?;
+            self.write(Packet::Subscribe(Subscribe {
+                pid,
+                props: Props::default(),
+                filters: new,
+            }))
+            .await?;
         }
         Ok(())
     }
 }
 
-fn ack_event(seq: u64, ack_ms: Option<u64>, ack: Option<String>, packet_id: Option<u16>, reason: Option<String>, error: Option<String>, at_ms: u64) -> MqttEvent {
+fn ack_event(
+    seq: u64,
+    ack_ms: Option<u64>,
+    ack: Option<String>,
+    packet_id: Option<u16>,
+    reason: Option<String>,
+    error: Option<String>,
+    at_ms: u64,
+) -> MqttEvent {
     MqttEvent::Message {
         dir: "in",
         kind: "ack",
@@ -551,6 +816,9 @@ fn ack_event(seq: u64, ack_ms: Option<u64>, ack: Option<String>, packet_id: Opti
 pub(super) fn show(bytes: &[u8]) -> (String, bool) {
     match std::str::from_utf8(bytes) {
         Ok(s) => (s.to_string(), false),
-        Err(_) => (base64::engine::general_purpose::STANDARD.encode(bytes), true),
+        Err(_) => (
+            base64::engine::general_purpose::STANDARD.encode(bytes),
+            true,
+        ),
     }
 }

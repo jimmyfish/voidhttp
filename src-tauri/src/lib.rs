@@ -12,8 +12,8 @@ mod net;
 mod platform_tests;
 mod pubsub;
 mod script;
-mod store;
 mod sio;
+mod store;
 mod timing;
 mod util;
 mod ws;
@@ -40,7 +40,13 @@ mod menu {
             true,
             &[
                 // our own About dialog (frontend): the native panel only takes plain text
-                &MenuItem::with_id(app, ABOUT, format!("About {}", pkg.name), true, None::<&str>)?,
+                &MenuItem::with_id(
+                    app,
+                    ABOUT,
+                    format!("About {}", pkg.name),
+                    true,
+                    None::<&str>,
+                )?,
                 &MenuItem::with_id(app, CHECK_UPDATES, "Check for Updates…", true, None::<&str>)?,
                 &PredefinedMenuItem::separator(app)?,
                 &PredefinedMenuItem::services(app, None)?,
@@ -59,7 +65,13 @@ mod menu {
             true,
             &[
                 &MenuItem::with_id(app, CLOSE_TAB, "Close Tab", true, Some("CmdOrCtrl+W"))?,
-                &MenuItem::with_id(app, CLOSE_PROJECT, "Close Project", true, Some("CmdOrCtrl+Shift+W"))?,
+                &MenuItem::with_id(
+                    app,
+                    CLOSE_PROJECT,
+                    "Close Project",
+                    true,
+                    Some("CmdOrCtrl+Shift+W"),
+                )?,
             ],
         )?;
 
@@ -79,7 +91,12 @@ mod menu {
             ],
         )?;
 
-        let view = Submenu::with_items(app, "View", true, &[&PredefinedMenuItem::fullscreen(app, None)?])?;
+        let view = Submenu::with_items(
+            app,
+            "View",
+            true,
+            &[&PredefinedMenuItem::fullscreen(app, None)?],
+        )?;
 
         let window = Submenu::with_items(
             app,

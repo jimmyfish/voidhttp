@@ -17,7 +17,11 @@ pub struct Target {
 }
 
 #[derive(Debug, Deserialize, Clone)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "source")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "source"
+)]
 pub enum SchemaSource {
     Reflection,
     Protos {
@@ -68,7 +72,11 @@ pub struct InvokeRequest {
 }
 
 #[derive(Debug, Serialize, Clone)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "type")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type"
+)]
 pub enum GrpcEvent {
     /// the server's response headers
     Headers { metadata: Vec<Kv> },

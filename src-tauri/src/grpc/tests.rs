@@ -5,10 +5,23 @@ use std::sync::Arc;
 
 #[test]
 fn wire_names_are_camel_case() {
-    let s: SchemaSource = serde_json::from_value(json!({"source":"protos","files":["a.proto"],"importPaths":["/x"]})).unwrap();
-    assert!(matches!(s, SchemaSource::Protos { ref import_paths, .. } if import_paths == &vec!["/x".to_string()]));
-    let e = serde_json::to_value(GrpcEvent::Message { dir: "in", json: "{}".into(), size: 2, at_ms: 5 }).unwrap();
-    assert_eq!(e, json!({"type":"message","dir":"in","json":"{}","size":2,"atMs":5}));
+    let s: SchemaSource =
+        serde_json::from_value(json!({"source":"protos","files":["a.proto"],"importPaths":["/x"]}))
+            .unwrap();
+    assert!(
+        matches!(s, SchemaSource::Protos { ref import_paths, .. } if import_paths == &vec!["/x".to_string()])
+    );
+    let e = serde_json::to_value(GrpcEvent::Message {
+        dir: "in",
+        json: "{}".into(),
+        size: 2,
+        at_ms: 5,
+    })
+    .unwrap();
+    assert_eq!(
+        e,
+        json!({"type":"message","dir":"in","json":"{}","size":2,"atMs":5})
+    );
 }
 
 /// A real .proto from disk, as a pasted grpcurl command names it:
@@ -18,12 +31,27 @@ fn wire_names_are_camel_case() {
 fn local_proto_compiles_and_takes_the_message() {
     let file = std::env::var("VOIDHTTP_PROTO").expect("set VOIDHTTP_PROTO");
     let target = std::env::var("VOIDHTTP_METHOD").expect("set VOIDHTTP_METHOD");
-    let dir = std::path::Path::new(&file).parent().unwrap().to_string_lossy().into_owned();
+    let dir = std::path::Path::new(&file)
+        .parent()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
     let pool = compile_protos(&[file], &[dir]).unwrap();
     let (service, method) = target.rsplit_once('/').unwrap();
     let m = find_method(&pool, service, method).unwrap();
-    let shape = describe(&pool).services.into_iter().flat_map(|s| s.methods).find(|x| x.name == method).unwrap();
-    println!("{service}/{method}: {} → {} ({})\nexample: {}", m.input().full_name(), m.output().full_name(), shape.stream, shape.example);
+    let shape = describe(&pool)
+        .services
+        .into_iter()
+        .flat_map(|s| s.methods)
+        .find(|x| x.name == method)
+        .unwrap();
+    println!(
+        "{service}/{method}: {} → {} ({})\nexample: {}",
+        m.input().full_name(),
+        m.output().full_name(),
+        shape.stream,
+        shape.example
+    );
     if let Ok(msg) = std::env::var("VOIDHTTP_MESSAGE") {
         let parsed = parse_message(m.input(), &msg).unwrap();
         println!("message ok: {}", to_json(&parsed));
@@ -32,11 +60,26 @@ fn local_proto_compiles_and_takes_the_message() {
 
 #[test]
 fn address_gets_scheme_and_port() {
-    assert_eq!(parse_address("localhost:50051", false).unwrap(), ("localhost:50051".into(), false));
-    assert_eq!(parse_address("api.example.com", true).unwrap(), ("api.example.com:443".into(), true));
-    assert_eq!(parse_address("https://api.example.com/x", false).unwrap(), ("api.example.com:443".into(), true));
-    assert_eq!(parse_address("http://10.0.0.1", true).unwrap(), ("10.0.0.1:80".into(), false));
-    assert_eq!(parse_address("[::1]:9000", false).unwrap(), ("[::1]:9000".into(), false));
+    assert_eq!(
+        parse_address("localhost:50051", false).unwrap(),
+        ("localhost:50051".into(), false)
+    );
+    assert_eq!(
+        parse_address("api.example.com", true).unwrap(),
+        ("api.example.com:443".into(), true)
+    );
+    assert_eq!(
+        parse_address("https://api.example.com/x", false).unwrap(),
+        ("api.example.com:443".into(), true)
+    );
+    assert_eq!(
+        parse_address("http://10.0.0.1", true).unwrap(),
+        ("10.0.0.1:80".into(), false)
+    );
+    assert_eq!(
+        parse_address("[::1]:9000", false).unwrap(),
+        ("[::1]:9000".into(), false)
+    );
     assert!(parse_address("  ", true).is_err());
 }
 
@@ -65,14 +108,24 @@ fn protos_compile_and_describe() {
     let info = describe(&sample_pool());
     let svc = &info.services[0];
     assert_eq!(svc.name, "demo.v1.Demo");
-    let shapes: Vec<_> = svc.methods.iter().map(|m| (m.name.as_str(), m.stream)).collect();
-    assert_eq!(shapes, vec![("Get", "unary"), ("Watch", "server"), ("Sync", "bidi")]);
+    let shapes: Vec<_> = svc
+        .methods
+        .iter()
+        .map(|m| (m.name.as_str(), m.stream))
+        .collect();
+    assert_eq!(
+        shapes,
+        vec![("Get", "unary"), ("Watch", "server"), ("Sync", "bidi")]
+    );
     let ex: Value = serde_json::from_str(&svc.methods[0].example).unwrap();
     assert_eq!(ex["view"], "VIEW_FULL");
     assert_eq!(ex["ids"], json!(["0"]));
     assert_eq!(ex["tags"]["key"]["on"], false);
     assert_eq!(ex["at"], "2026-01-01T00:00:00Z");
-    assert!(ex.get("a").is_some() && ex.get("b").is_none(), "one field per oneof");
+    assert!(
+        ex.get("a").is_some() && ex.get("b").is_none(),
+        "one field per oneof"
+    );
     assert_eq!(ex["flag"], false);
 }
 
@@ -92,9 +145,15 @@ fn messages_round_trip_through_json() {
 #[test]
 fn error_details_decode() {
     let pool = DescriptorPool::new();
-    let info = error_details_pool().unwrap().get_message_by_name("google.rpc.ErrorInfo").unwrap();
+    let info = error_details_pool()
+        .unwrap()
+        .get_message_by_name("google.rpc.ErrorInfo")
+        .unwrap();
     let mut m = DynamicMessage::new(info);
-    m.set_field_by_name("reason", prost_reflect::Value::String("CUSTOMER_NOT_FOUND".into()));
+    m.set_field_by_name(
+        "reason",
+        prost_reflect::Value::String("CUSTOMER_NOT_FOUND".into()),
+    );
     let status = RpcStatus {
         code: 5,
         message: "nope".into(),
@@ -103,7 +162,8 @@ fn error_details_decode() {
             value: m.encode_to_vec(),
         }],
     };
-    let out: Value = serde_json::from_str(&decode_details(&status.encode_to_vec(), &pool).unwrap()).unwrap();
+    let out: Value =
+        serde_json::from_str(&decode_details(&status.encode_to_vec(), &pool).unwrap()).unwrap();
     assert_eq!(out[0]["@type"], "type.googleapis.com/google.rpc.ErrorInfo");
     assert_eq!(out[0]["reason"], "CUSTOMER_NOT_FOUND");
 }
@@ -113,9 +173,20 @@ fn error_details_decode() {
 async fn live_reflection_and_calls() {
     use std::sync::Mutex as StdMutex;
     for (address, tls) in [("grpcb.in:9000", false), ("grpcb.in:9001", true)] {
-        let target = Target { address: address.into(), tls, insecure: false, metadata: vec![] };
-        let pool = reflect(&target).await.unwrap_or_else(|e| panic!("{address}: {e}"));
-        let names: Vec<_> = describe(&pool).services.into_iter().map(|s| s.name).collect();
+        let target = Target {
+            address: address.into(),
+            tls,
+            insecure: false,
+            metadata: vec![],
+        };
+        let pool = reflect(&target)
+            .await
+            .unwrap_or_else(|e| panic!("{address}: {e}"));
+        let names: Vec<_> = describe(&pool)
+            .services
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
         assert!(names.iter().any(|n| n == "hello.HelloService"), "{names:?}");
 
         let events = Arc::new(StdMutex::new(Vec::<Value>::new()));
@@ -139,16 +210,24 @@ async fn live_reflection_and_calls() {
         let req = run("SayHello", r#"{"greeting":"void"}"#);
         let m = find_method(&pool, &req.service, &req.method).unwrap();
         let (tx, rx) = mpsc::channel(4);
-        tx.send(parse_message(m.input(), &req.message).unwrap()).await.unwrap();
+        tx.send(parse_message(m.input(), &req.message).unwrap())
+            .await
+            .unwrap();
         drop(tx);
-        run_call(&req, &m, rx, &channel, Instant::now()).await.unwrap();
+        run_call(&req, &m, rx, &channel, Instant::now())
+            .await
+            .unwrap();
         // server streaming
         let req = run("LotsOfReplies", r#"{"greeting":"void"}"#);
         let m = find_method(&pool, &req.service, &req.method).unwrap();
         let (tx, rx) = mpsc::channel(4);
-        tx.send(parse_message(m.input(), &req.message).unwrap()).await.unwrap();
+        tx.send(parse_message(m.input(), &req.message).unwrap())
+            .await
+            .unwrap();
         drop(tx);
-        run_call(&req, &m, rx, &channel, Instant::now()).await.unwrap();
+        run_call(&req, &m, rx, &channel, Instant::now())
+            .await
+            .unwrap();
 
         // bidi: two messages a moment apart, then end sending
         let req = run("BidiHello", "");
@@ -158,23 +237,40 @@ async fn live_reflection_and_calls() {
         let input = m.input();
         tokio::spawn(async move {
             for word in ["one", "two"] {
-                tx.send(parse_message(input.clone(), &format!(r#"{{"greeting":"{word}"}}"#)).unwrap()).await.unwrap();
+                tx.send(
+                    parse_message(input.clone(), &format!(r#"{{"greeting":"{word}"}}"#)).unwrap(),
+                )
+                .await
+                .unwrap();
                 tokio::time::sleep(Duration::from_millis(200)).await;
             }
         });
-        run_call(&req, &m, rx, &channel, Instant::now()).await.unwrap();
+        run_call(&req, &m, rx, &channel, Instant::now())
+            .await
+            .unwrap();
 
         // an error status reaches the end event with its code and message
-        let req = InvokeRequest { service: "grpcbin.GRPCBin".into(), ..run("SpecificError", r#"{"code":5,"reason":"nope"}"#) };
+        let req = InvokeRequest {
+            service: "grpcbin.GRPCBin".into(),
+            ..run("SpecificError", r#"{"code":5,"reason":"nope"}"#)
+        };
         let m = find_method(&pool, &req.service, &req.method).unwrap();
         let (tx, rx) = mpsc::channel(1);
-        tx.send(parse_message(m.input(), &req.message).unwrap()).await.unwrap();
+        tx.send(parse_message(m.input(), &req.message).unwrap())
+            .await
+            .unwrap();
         drop(tx);
-        run_call(&req, &m, rx, &channel, Instant::now()).await.unwrap();
+        run_call(&req, &m, rx, &channel, Instant::now())
+            .await
+            .unwrap();
         {
             let ev = events.lock().unwrap();
             let last = ev.last().unwrap();
-            assert_eq!((last["code"].as_i64(), last["status"].as_str()), (Some(5), Some("NOT_FOUND")), "{last}");
+            assert_eq!(
+                (last["code"].as_i64(), last["status"].as_str()),
+                (Some(5), Some("NOT_FOUND")),
+                "{last}"
+            );
             println!("{address} error: {last}");
         }
         events.lock().unwrap().pop();
@@ -182,11 +278,24 @@ async fn live_reflection_and_calls() {
         let ev = events.lock().unwrap().clone();
         println!("{address}: {}", serde_json::to_string(&ev).unwrap());
         let ends: Vec<_> = ev.iter().filter(|e| e["type"] == "end").collect();
-        assert!(ev.iter().any(|e| e.get("atMs").is_some()), "camelCase fields");
+        assert!(
+            ev.iter().any(|e| e.get("atMs").is_some()),
+            "camelCase fields"
+        );
         assert_eq!(ends.len(), 3);
-        assert!(ev.iter().any(|e| e["type"] == "message" && e["json"].as_str().unwrap().contains("two")), "bidi reply to the second message");
+        assert!(
+            ev.iter()
+                .any(|e| e["type"] == "message" && e["json"].as_str().unwrap().contains("two")),
+            "bidi reply to the second message"
+        );
         assert!(ends.iter().all(|e| e["code"] == 0), "{ends:?}");
-        let replies = ev.iter().filter(|e| e["type"] == "message" && e["dir"] == "in").count();
-        assert!(replies >= 3, "unary reply plus several streamed ones, got {replies}");
+        let replies = ev
+            .iter()
+            .filter(|e| e["type"] == "message" && e["dir"] == "in")
+            .count();
+        assert!(
+            replies >= 3,
+            "unary reply plus several streamed ones, got {replies}"
+        );
     }
 }

@@ -26,7 +26,11 @@ pub(super) fn plural(n: usize, word: &str) -> String {
 }
 
 pub(super) fn nonempty(v: &Value, ptr: &str) -> Option<String> {
-    v.pointer(ptr).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from)
+    v.pointer(ptr)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
 }
 
 /// How a subscription delivers: only Pull ones can be read here.
@@ -44,8 +48,14 @@ pub fn delivery(sub: &Value) -> &'static str {
 
 pub(super) fn dead_letter_of(sub: &Value) -> Option<DeadLetter> {
     let topic = nonempty(sub, "/deadLetterPolicy/deadLetterTopic")?;
-    let max = sub.pointer("/deadLetterPolicy/maxDeliveryAttempts").and_then(Value::as_u64).unwrap_or(5) as u32;
-    Some(DeadLetter { topic: short(&topic).to_string(), max_attempts: max })
+    let max = sub
+        .pointer("/deadLetterPolicy/maxDeliveryAttempts")
+        .and_then(Value::as_u64)
+        .unwrap_or(5) as u32;
+    Some(DeadLetter {
+        topic: short(&topic).to_string(),
+        max_attempts: max,
+    })
 }
 
 pub fn sub_info(sub: &Value) -> Option<SubInfo> {
@@ -54,15 +64,26 @@ pub fn sub_info(sub: &Value) -> Option<SubInfo> {
         name: short(sub.get("name")?.as_str()?).to_string(),
         delivery: d,
         endpoint: match d {
-            "Push" => nonempty(sub, "/pushConfig/pushEndpoint").map(|e| reqwest::Url::parse(&e).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or(e)),
+            "Push" => nonempty(sub, "/pushConfig/pushEndpoint").map(|e| {
+                reqwest::Url::parse(&e)
+                    .ok()
+                    .and_then(|u| u.host_str().map(String::from))
+                    .unwrap_or(e)
+            }),
             "BigQuery" => nonempty(sub, "/bigqueryConfig/table"),
             "Cloud Storage" => nonempty(sub, "/cloudStorageConfig/bucket"),
             _ => None,
         },
-        ack_deadline: sub.get("ackDeadlineSeconds").and_then(Value::as_u64).unwrap_or(10) as u32,
+        ack_deadline: sub
+            .get("ackDeadlineSeconds")
+            .and_then(Value::as_u64)
+            .unwrap_or(10) as u32,
         filter: nonempty(sub, "/filter"),
         dead_letter: dead_letter_of(sub).map(|d| format!("{} · {}", d.topic, d.max_attempts)),
-        ordering: sub.get("enableMessageOrdering").and_then(Value::as_bool).unwrap_or(false),
+        ordering: sub
+            .get("enableMessageOrdering")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     })
 }
 
@@ -72,7 +93,13 @@ pub fn duration_label(s: &str) -> Option<String> {
     if secs == 0 {
         return None;
     }
-    let unit = |n: u64, w: &str| if n == 1 { format!("1 {w}") } else { format!("{n} {w}s") };
+    let unit = |n: u64, w: &str| {
+        if n == 1 {
+            format!("1 {w}")
+        } else {
+            format!("{n} {w}s")
+        }
+    };
     Some(if secs.is_multiple_of(86_400) {
         unit(secs / 86_400, "day")
     } else if secs.is_multiple_of(3600) {
@@ -89,7 +116,11 @@ pub fn rfc3339_ms(s: &str) -> Option<i64> {
     let s = s.trim();
     let (date, rest) = s.split_once('T')?;
     let mut d = date.split('-');
-    let (y, m, day): (i64, i64, i64) = (d.next()?.parse().ok()?, d.next()?.parse().ok()?, d.next()?.parse().ok()?);
+    let (y, m, day): (i64, i64, i64) = (
+        d.next()?.parse().ok()?,
+        d.next()?.parse().ok()?,
+        d.next()?.parse().ok()?,
+    );
     let (time, offset_min) = if let Some(t) = rest.strip_suffix('Z') {
         (t, 0)
     } else {
@@ -98,12 +129,23 @@ pub fn rfc3339_ms(s: &str) -> Option<i64> {
         let (t, off) = rest.split_at(at);
         let sign = if off.starts_with('-') { -1 } else { 1 };
         let (oh, om) = off[1..].split_once(':')?;
-        (t, sign * (oh.parse::<i64>().ok()? * 60 + om.parse::<i64>().ok()?))
+        (
+            t,
+            sign * (oh.parse::<i64>().ok()? * 60 + om.parse::<i64>().ok()?),
+        )
     };
     let (hms, frac) = time.split_once('.').unwrap_or((time, ""));
     let mut t = hms.split(':');
-    let (hh, mm, ss): (i64, i64, i64) = (t.next()?.parse().ok()?, t.next()?.parse().ok()?, t.next()?.parse().ok()?);
-    let ms: i64 = if frac.is_empty() { 0 } else { format!("{:0<3}", &frac[..frac.len().min(3)]).parse().ok()? };
+    let (hh, mm, ss): (i64, i64, i64) = (
+        t.next()?.parse().ok()?,
+        t.next()?.parse().ok()?,
+        t.next()?.parse().ok()?,
+    );
+    let ms: i64 = if frac.is_empty() {
+        0
+    } else {
+        format!("{:0<3}", &frac[..frac.len().min(3)]).parse().ok()?
+    };
     // days from 1970-01-01 (Howard Hinnant's days_from_civil)
     let yy = if m <= 2 { y - 1 } else { y };
     let era = if yy >= 0 { yy } else { yy - 399 } / 400;
@@ -132,17 +174,32 @@ fn attributes_of(msg: &Value) -> Vec<Kv> {
     let mut out: Vec<Kv> = msg
         .get("attributes")
         .and_then(Value::as_object)
-        .map(|o| o.iter().map(|(k, v)| Kv { key: k.clone(), value: v.as_str().unwrap_or_default().to_string() }).collect())
+        .map(|o| {
+            o.iter()
+                .map(|(k, v)| Kv {
+                    key: k.clone(),
+                    value: v.as_str().unwrap_or_default().to_string(),
+                })
+                .collect()
+        })
         .unwrap_or_default();
     out.sort_by(|a, b| a.key.cmp(&b.key));
     out
 }
 
 /// A received message as an event, and its ack id.
-pub(super) fn received(rm: &Value, handed: &'static str, at_ms: u64) -> Option<(PubsubEvent, String, String)> {
+pub(super) fn received(
+    rm: &Value,
+    handed: &'static str,
+    at_ms: u64,
+) -> Option<(PubsubEvent, String, String)> {
     let ack_id = rm.get("ackId")?.as_str()?.to_string();
     let msg = rm.get("message")?;
-    let id = msg.get("messageId").and_then(Value::as_str).unwrap_or_default().to_string();
+    let id = msg
+        .get("messageId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
     let (data, value_bin, size) = data_of(msg.get("data").and_then(Value::as_str).unwrap_or(""));
     let ev = PubsubEvent::Message {
         dir: "in",
@@ -152,8 +209,14 @@ pub(super) fn received(rm: &Value, handed: &'static str, at_ms: u64) -> Option<(
         message_id: Some(id.clone()),
         key: nonempty(msg, "/orderingKey"),
         headers: attributes_of(msg),
-        ts: msg.get("publishTime").and_then(Value::as_str).and_then(rfc3339_ms),
-        attempt: rm.get("deliveryAttempt").and_then(Value::as_u64).map(|n| n as u32),
+        ts: msg
+            .get("publishTime")
+            .and_then(Value::as_str)
+            .and_then(rfc3339_ms),
+        attempt: rm
+            .get("deliveryAttempt")
+            .and_then(Value::as_u64)
+            .map(|n| n as u32),
         handed: Some(handed),
         ack_id: None,
         ack_ms: None,

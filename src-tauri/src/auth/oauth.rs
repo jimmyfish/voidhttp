@@ -113,7 +113,12 @@ pub enum OAuthOut {
 
 impl OAuthOut {
     fn fail(error: impl Into<String>, description: Option<String>, started: Instant) -> Self {
-        Self::Failed(Failed { error: error.into(), description, elapsed_ms: started.elapsed().as_millis() as u64, ..Default::default() })
+        Self::Failed(Failed {
+            error: error.into(),
+            description,
+            elapsed_ms: started.elapsed().as_millis() as u64,
+            ..Default::default()
+        })
     }
 }
 
@@ -137,10 +142,22 @@ impl Drop for PendingGuard<'_> {
 }
 
 #[tauri::command]
-pub async fn oauth2_token(app: AppHandle, http: State<'_, HttpState>, oauth: State<'_, OAuthState>, args: OAuthArgs) -> Result<OAuthOut, String> {
+pub async fn oauth2_token(
+    app: AppHandle,
+    http: State<'_, HttpState>,
+    oauth: State<'_, OAuthState>,
+    args: OAuthArgs,
+) -> Result<OAuthOut, String> {
     let cancel = CancellationToken::new();
-    oauth.pending.lock().map_err(|e| e.to_string())?.insert(args.id.clone(), (cancel.clone(), None));
-    let _guard = PendingGuard { state: &oauth, id: args.id.clone() };
+    oauth
+        .pending
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(args.id.clone(), (cancel.clone(), None));
+    let _guard = PendingGuard {
+        state: &oauth,
+        id: args.id.clone(),
+    };
     tokio::select! {
         out = run(&app, &http, &oauth, &args) => out,
         _ = cancel.cancelled() => Ok(OAuthOut::Cancelled),
@@ -157,15 +174,32 @@ pub fn oauth2_cancel(oauth: State<'_, OAuthState>, id: String) -> Result<(), Str
 
 /// Opens the sign-in page of a browser grant in flight again (the tab was closed).
 #[tauri::command]
-pub fn oauth2_reopen(app: AppHandle, oauth: State<'_, OAuthState>, id: String) -> Result<(), String> {
-    let url = oauth.pending.lock().map_err(|e| e.to_string())?.get(&id).and_then(|(_, u)| u.clone());
+pub fn oauth2_reopen(
+    app: AppHandle,
+    oauth: State<'_, OAuthState>,
+    id: String,
+) -> Result<(), String> {
+    let url = oauth
+        .pending
+        .lock()
+        .map_err(|e| e.to_string())?
+        .get(&id)
+        .and_then(|(_, u)| u.clone());
     match url {
-        Some(u) => app.opener().open_url(u, None::<&str>).map_err(|e| e.to_string()),
+        Some(u) => app
+            .opener()
+            .open_url(u, None::<&str>)
+            .map_err(|e| e.to_string()),
         None => Err("No sign-in is waiting".into()),
     }
 }
 
-async fn run(app: &AppHandle, http: &HttpState, oauth: &OAuthState, a: &OAuthArgs) -> Result<OAuthOut, String> {
+async fn run(
+    app: &AppHandle,
+    http: &HttpState,
+    oauth: &OAuthState,
+    a: &OAuthArgs,
+) -> Result<OAuthOut, String> {
     let started = Instant::now();
     match a.grant {
         Grant::ClientCredentials => {
@@ -176,7 +210,11 @@ async fn run(app: &AppHandle, http: &HttpState, oauth: &OAuthState, a: &OAuthArg
             token_request(http, a, form, started).await
         }
         Grant::Password => {
-            let mut form = vec![("grant_type", "password".to_string()), ("username", a.username.clone()), ("password", a.password.clone())];
+            let mut form = vec![
+                ("grant_type", "password".to_string()),
+                ("username", a.username.clone()),
+                ("password", a.password.clone()),
+            ];
             push_opt(&mut form, "scope", &a.scope);
             push_opt(&mut form, "audience", &a.audience);
             push_opt(&mut form, "resource", &a.resource);
@@ -184,13 +222,22 @@ async fn run(app: &AppHandle, http: &HttpState, oauth: &OAuthState, a: &OAuthArg
         }
         Grant::RefreshToken => {
             if a.refresh_token.is_empty() {
-                return Ok(OAuthOut::fail("no_refresh_token", Some("There is no refresh token to use".into()), started));
+                return Ok(OAuthOut::fail(
+                    "no_refresh_token",
+                    Some("There is no refresh token to use".into()),
+                    started,
+                ));
             }
-            let mut form = vec![("grant_type", "refresh_token".to_string()), ("refresh_token", a.refresh_token.clone())];
+            let mut form = vec![
+                ("grant_type", "refresh_token".to_string()),
+                ("refresh_token", a.refresh_token.clone()),
+            ];
             push_opt(&mut form, "scope", &a.scope);
             token_request(http, a, form, started).await
         }
-        Grant::AuthorizationCode | Grant::Implicit => browser_grant(app, http, oauth, a, started).await,
+        Grant::AuthorizationCode | Grant::Implicit => {
+            browser_grant(app, http, oauth, a, started).await
+        }
     }
 }
 
@@ -201,18 +248,39 @@ fn push_opt(form: &mut Vec<(&'static str, String)>, k: &'static str, v: &str) {
 }
 
 fn form_encode(pairs: &[(&str, String)]) -> String {
-    url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs.iter().map(|(k, v)| (*k, v.as_str()))).finish()
+    url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(pairs.iter().map(|(k, v)| (*k, v.as_str())))
+        .finish()
 }
 
 /// Posts a token request; the client authenticates in a Basic header or in the body.
-async fn token_request(http: &HttpState, a: &OAuthArgs, mut form: Vec<(&'static str, String)>, started: Instant) -> Result<OAuthOut, String> {
+async fn token_request(
+    http: &HttpState,
+    a: &OAuthArgs,
+    mut form: Vec<(&'static str, String)>,
+    started: Instant,
+) -> Result<OAuthOut, String> {
     let url = parse_url(&a.token_url, "Token URL")?;
-    let client = http.client(ClientOpts { follow_redirects: true, insecure: a.insecure, http1: false }, &url)?;
-    let mut req = client.post(url).header("Accept", "application/json").header("Content-Type", "application/x-www-form-urlencoded").timeout(TOKEN_TIMEOUT);
+    let client = http.client(
+        ClientOpts {
+            follow_redirects: true,
+            insecure: a.insecure,
+            http1: false,
+        },
+        &url,
+    )?;
+    let mut req = client
+        .post(url)
+        .header("Accept", "application/json")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .timeout(TOKEN_TIMEOUT);
     let in_header = a.client_auth == ClientAuth::Header && !a.client_secret.is_empty();
     if in_header {
         let enc = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
-        let basic = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, format!("{}:{}", enc(&a.client_id), enc(&a.client_secret)));
+        let basic = base64::Engine::encode(
+            &base64::engine::general_purpose::STANDARD,
+            format!("{}:{}", enc(&a.client_id), enc(&a.client_secret)),
+        );
         req = req.header("Authorization", format!("Basic {basic}"));
     } else {
         push_opt(&mut form, "client_id", &a.client_id);
@@ -220,12 +288,30 @@ async fn token_request(http: &HttpState, a: &OAuthArgs, mut form: Vec<(&'static 
     }
     let resp = match req.body(form_encode(&form)).send().await {
         Ok(r) => r,
-        Err(e) => return Ok(OAuthOut::fail("request_failed", Some(format!("The token URL could not be reached: {}", crate::http::root_cause(&e))), started)),
+        Err(e) => {
+            return Ok(OAuthOut::fail(
+                "request_failed",
+                Some(format!(
+                    "The token URL could not be reached: {}",
+                    crate::http::root_cause(&e)
+                )),
+                started,
+            ))
+        }
     };
     let status = resp.status();
     let text = match resp.text().await {
         Ok(t) => t,
-        Err(e) => return Ok(OAuthOut::fail("request_failed", Some(format!("The token URL's answer could not be read: {}", crate::http::root_cause(&e))), started)),
+        Err(e) => {
+            return Ok(OAuthOut::fail(
+                "request_failed",
+                Some(format!(
+                    "The token URL's answer could not be read: {}",
+                    crate::http::root_cause(&e)
+                )),
+                started,
+            ))
+        }
     };
     Ok(read_token_response(status.as_u16(), &text, started))
 }
@@ -234,9 +320,19 @@ fn read_token_response(status: u16, text: &str, started: Instant) -> OAuthOut {
     let elapsed_ms = started.elapsed().as_millis() as u64;
     // JSON, or form-encoded from servers that ignore Accept (GitHub's old endpoint)
     let v: Value = serde_json::from_str(text).unwrap_or_else(|_| {
-        Value::Object(url::form_urlencoded::parse(text.as_bytes()).map(|(k, v)| (k.into_owned(), Value::String(v.into_owned()))).collect())
+        Value::Object(
+            url::form_urlencoded::parse(text.as_bytes())
+                .map(|(k, v)| (k.into_owned(), Value::String(v.into_owned())))
+                .collect(),
+        )
     });
-    let s = |k: &str| v.get(k).and_then(|x| x.as_str().map(str::to_string).or_else(|| x.as_u64().map(|n| n.to_string())));
+    let s = |k: &str| {
+        v.get(k).and_then(|x| {
+            x.as_str()
+                .map(str::to_string)
+                .or_else(|| x.as_u64().map(|n| n.to_string()))
+        })
+    };
     let body = Some(text.chars().take(4096).collect::<String>());
     if (200..300).contains(&status) {
         if let Some(access_token) = s("access_token").filter(|t| !t.is_empty()) {
@@ -249,9 +345,24 @@ fn read_token_response(status: u16, text: &str, started: Instant) -> OAuthOut {
             });
         }
     }
-    let error = s("error").unwrap_or_else(|| if (200..300).contains(&status) { "no_access_token".into() } else { format!("HTTP {status}") });
-    let description = s("error_description").or_else(|| ((200..300).contains(&status) && s("error").is_none()).then(|| "The answer has no access_token".into()));
-    OAuthOut::Failed(Failed { error, description, status: Some(status), body, elapsed_ms })
+    let error = s("error").unwrap_or_else(|| {
+        if (200..300).contains(&status) {
+            "no_access_token".into()
+        } else {
+            format!("HTTP {status}")
+        }
+    });
+    let description = s("error_description").or_else(|| {
+        ((200..300).contains(&status) && s("error").is_none())
+            .then(|| "The answer has no access_token".into())
+    });
+    OAuthOut::Failed(Failed {
+        error,
+        description,
+        status: Some(status),
+        body,
+        elapsed_ms,
+    })
 }
 
 fn parse_url(raw: &str, what: &str) -> Result<url::Url, String> {
@@ -265,21 +376,30 @@ fn parse_url(raw: &str, what: &str) -> Result<url::Url, String> {
 /// The PKCE verifier and its S256 challenge.
 fn pkce_pair() -> (String, String) {
     let verifier = b64url(&super::random(32));
-    let challenge = b64url(ring::digest::digest(&ring::digest::SHA256, verifier.as_bytes()).as_ref());
+    let challenge =
+        b64url(ring::digest::digest(&ring::digest::SHA256, verifier.as_bytes()).as_ref());
     (verifier, challenge)
 }
 
 /// The loopback address to listen on for a callback URL: http, 127.0.0.1 / localhost / [::1], a port.
 fn callback_bind(cb: &url::Url) -> Result<(String, u16), String> {
     if cb.scheme() != "http" {
-        return Err("The callback URL must be http://127.0.0.1:<port>/… so voidHTTP can catch it".into());
+        return Err(
+            "The callback URL must be http://127.0.0.1:<port>/… so voidHTTP can catch it".into(),
+        );
     }
     let host = match cb.host_str().unwrap_or_default() {
         "127.0.0.1" | "localhost" => "127.0.0.1",
         "[::1]" | "::1" => "::1",
-        _ => return Err("The callback URL must point at this computer (127.0.0.1 or localhost)".into()),
+        _ => {
+            return Err(
+                "The callback URL must point at this computer (127.0.0.1 or localhost)".into(),
+            )
+        }
     };
-    let port = cb.port().ok_or("Give the callback URL a port, like http://127.0.0.1:53682/callback")?;
+    let port = cb
+        .port()
+        .ok_or("Give the callback URL a port, like http://127.0.0.1:53682/callback")?;
     Ok((host.to_string(), port))
 }
 
@@ -287,7 +407,14 @@ fn authorize_url(a: &OAuthArgs, state: &str, challenge: Option<&str>) -> Result<
     let mut u = parse_url(&a.auth_url, "Auth URL")?;
     {
         let mut q = u.query_pairs_mut();
-        q.append_pair("response_type", if a.grant == Grant::Implicit { "token" } else { "code" });
+        q.append_pair(
+            "response_type",
+            if a.grant == Grant::Implicit {
+                "token"
+            } else {
+                "code"
+            },
+        );
         q.append_pair("client_id", &a.client_id);
         q.append_pair("redirect_uri", a.callback_url.trim());
         if !a.scope.trim().is_empty() {
@@ -308,7 +435,13 @@ fn authorize_url(a: &OAuthArgs, state: &str, challenge: Option<&str>) -> Result<
     Ok(u.into())
 }
 
-async fn browser_grant(app: &AppHandle, http: &HttpState, oauth: &OAuthState, a: &OAuthArgs, started: Instant) -> Result<OAuthOut, String> {
+async fn browser_grant(
+    app: &AppHandle,
+    http: &HttpState,
+    oauth: &OAuthState,
+    a: &OAuthArgs,
+    started: Instant,
+) -> Result<OAuthOut, String> {
     let cb = parse_url(&a.callback_url, "Callback URL")?;
     let (host, port) = callback_bind(&cb)?;
     let state = super::hex(&super::random(16));
@@ -326,7 +459,9 @@ async fn browser_grant(app: &AppHandle, http: &HttpState, oauth: &OAuthState, a:
             p.1 = Some(page.clone());
         }
     }
-    app.opener().open_url(page, None::<&str>).map_err(|e| format!("Cannot open the browser: {e}"))?;
+    app.opener()
+        .open_url(page, None::<&str>)
+        .map_err(|e| format!("Cannot open the browser: {e}"))?;
 
     let deadline = tokio::time::Instant::now() + SIGN_IN_WAIT;
     let params = loop {
@@ -334,27 +469,66 @@ async fn browser_grant(app: &AppHandle, http: &HttpState, oauth: &OAuthState, a:
             r = listener.accept() => r.map_err(|e| e.to_string())?,
             _ = tokio::time::sleep_until(deadline) => return Ok(OAuthOut::fail("timed_out", Some("Nobody signed in within 5 minutes".into()), started)),
         };
-        let Some((path, query)) = read_request_line(&mut sock).await else { continue };
+        let Some((path, query)) = read_request_line(&mut sock).await else {
+            continue;
+        };
         if path != cb.path() {
-            respond(&mut sock, 404, "Not found", "This is voidHTTP's sign-in listener.").await;
+            respond(
+                &mut sock,
+                404,
+                "Not found",
+                "This is voidHTTP's sign-in listener.",
+            )
+            .await;
             continue;
         }
-        let params: HashMap<String, String> = url::form_urlencoded::parse(query.as_bytes()).into_owned().collect();
+        let params: HashMap<String, String> = url::form_urlencoded::parse(query.as_bytes())
+            .into_owned()
+            .collect();
         // the implicit grant puts the answer in the URL fragment, which never reaches a server:
         // a small page sends it back as a query
-        if a.grant == Grant::Implicit && !params.contains_key("access_token") && !params.contains_key("error") {
+        if a.grant == Grant::Implicit
+            && !params.contains_key("access_token")
+            && !params.contains_key("error")
+        {
             respond_html(&mut sock, 200, FRAGMENT_PAGE).await;
             continue;
         }
         if let Some(err) = params.get("error") {
-            respond(&mut sock, 200, "Sign-in failed", "voidHTTP got an error from the provider. You can close this tab.").await;
-            return Ok(OAuthOut::fail(err.clone(), params.get("error_description").cloned(), started));
+            respond(
+                &mut sock,
+                200,
+                "Sign-in failed",
+                "voidHTTP got an error from the provider. You can close this tab.",
+            )
+            .await;
+            return Ok(OAuthOut::fail(
+                err.clone(),
+                params.get("error_description").cloned(),
+                started,
+            ));
         }
         if params.get("state").map(String::as_str) != Some(state.as_str()) {
-            respond(&mut sock, 400, "Sign-in refused", "The answer did not match the sign-in voidHTTP started. Try again from voidHTTP.").await;
-            return Ok(OAuthOut::fail("state_mismatch", Some("The callback's state did not match: start the sign-in again".into()), started));
+            respond(
+                &mut sock,
+                400,
+                "Sign-in refused",
+                "The answer did not match the sign-in voidHTTP started. Try again from voidHTTP.",
+            )
+            .await;
+            return Ok(OAuthOut::fail(
+                "state_mismatch",
+                Some("The callback's state did not match: start the sign-in again".into()),
+                started,
+            ));
         }
-        respond(&mut sock, 200, "Signed in", "You can close this tab and go back to voidHTTP.").await;
+        respond(
+            &mut sock,
+            200,
+            "Signed in",
+            "You can close this tab and go back to voidHTTP.",
+        )
+        .await;
         break params;
     };
     drop(listener);
@@ -370,9 +544,17 @@ async fn browser_grant(app: &AppHandle, http: &HttpState, oauth: &OAuthState, a:
         }));
     }
     let Some(code) = params.get("code").cloned() else {
-        return Ok(OAuthOut::fail("no_code", Some("The provider sent no authorization code".into()), started));
+        return Ok(OAuthOut::fail(
+            "no_code",
+            Some("The provider sent no authorization code".into()),
+            started,
+        ));
     };
-    let mut form = vec![("grant_type", "authorization_code".to_string()), ("code", code), ("redirect_uri", a.callback_url.trim().to_string())];
+    let mut form = vec![
+        ("grant_type", "authorization_code".to_string()),
+        ("code", code),
+        ("redirect_uri", a.callback_url.trim().to_string()),
+    ];
     if let Some((verifier, _)) = pkce {
         form.push(("code_verifier", verifier));
     }
@@ -388,7 +570,10 @@ async fn read_request_line(sock: &mut tokio::net::TcpStream) -> Option<(String, 
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 2048];
     loop {
-        let n = tokio::time::timeout(Duration::from_secs(10), sock.read(&mut chunk)).await.ok()?.ok()?;
+        let n = tokio::time::timeout(Duration::from_secs(10), sock.read(&mut chunk))
+            .await
+            .ok()?
+            .ok()?;
         if n == 0 {
             break;
         }
@@ -446,15 +631,37 @@ mod tests {
     #[test]
     fn token_response_json_and_form() {
         let t = Instant::now();
-        let ok = read_token_response(200, r#"{"access_token":"a1","token_type":"Bearer","expires_in":"3600","refresh_token":"r1","scope":"x y"}"#, t);
-        assert_eq!(ok.token(), Some(TokenOut { access_token: "a1".into(), token_type: Some("Bearer".into()), refresh_token: Some("r1".into()), expires_in: Some(3600), scope: Some("x y".into()) }));
+        let ok = read_token_response(
+            200,
+            r#"{"access_token":"a1","token_type":"Bearer","expires_in":"3600","refresh_token":"r1","scope":"x y"}"#,
+            t,
+        );
+        assert_eq!(
+            ok.token(),
+            Some(TokenOut {
+                access_token: "a1".into(),
+                token_type: Some("Bearer".into()),
+                refresh_token: Some("r1".into()),
+                expires_in: Some(3600),
+                scope: Some("x y".into())
+            })
+        );
         let form = read_token_response(200, "access_token=gho_1&scope=repo&token_type=bearer", t);
         assert_eq!(form.token().unwrap().access_token, "gho_1");
-        let bad = read_token_response(401, r#"{"error":"invalid_client","error_description":"Client authentication failed"}"#, t);
+        let bad = read_token_response(
+            401,
+            r#"{"error":"invalid_client","error_description":"Client authentication failed"}"#,
+            t,
+        );
         let f = bad.failed().unwrap();
         assert_eq!((f.error.as_str(), f.status), ("invalid_client", Some(401)));
-        assert_eq!(f.description.as_deref(), Some("Client authentication failed"));
-        let html = read_token_response(500, "<html>oops</html>", t).failed().unwrap();
+        assert_eq!(
+            f.description.as_deref(),
+            Some("Client authentication failed")
+        );
+        let html = read_token_response(500, "<html>oops</html>", t)
+            .failed()
+            .unwrap();
         assert_eq!(html.error, "HTTP 500");
         let empty = read_token_response(200, "{}", t).failed().unwrap();
         assert_eq!(empty.error, "no_access_token");
@@ -463,22 +670,45 @@ mod tests {
     #[test]
     fn outcome_is_tagged_on_the_wire() {
         let t = Instant::now();
-        let ok = serde_json::to_value(read_token_response(200, r#"{"access_token":"a1"}"#, t)).unwrap();
-        assert_eq!(ok, serde_json::json!({ "outcome": "token", "accessToken": "a1" }));
+        let ok =
+            serde_json::to_value(read_token_response(200, r#"{"access_token":"a1"}"#, t)).unwrap();
+        assert_eq!(
+            ok,
+            serde_json::json!({ "outcome": "token", "accessToken": "a1" })
+        );
         let bad = serde_json::to_value(OAuthOut::fail("timed_out", None, t)).unwrap();
-        assert_eq!((bad["outcome"].as_str(), bad["error"].as_str()), (Some("failed"), Some("timed_out")));
-        assert_eq!(serde_json::to_value(OAuthOut::Cancelled).unwrap(), serde_json::json!({ "outcome": "cancelled" }));
+        assert_eq!(
+            (bad["outcome"].as_str(), bad["error"].as_str()),
+            (Some("failed"), Some("timed_out"))
+        );
+        assert_eq!(
+            serde_json::to_value(OAuthOut::Cancelled).unwrap(),
+            serde_json::json!({ "outcome": "cancelled" })
+        );
     }
 
     #[test]
     fn grant_and_client_auth_read_their_wire_names() {
-        let args: OAuthArgs = serde_json::from_str(r#"{"grant":"refresh_token","clientAuth":"body"}"#).unwrap();
-        assert_eq!((args.grant, args.client_auth), (Grant::RefreshToken, ClientAuth::Body));
-        let args: OAuthArgs = serde_json::from_str(r#"{"grant":"client_credentials","clientAuth":"header"}"#).unwrap();
-        assert_eq!((args.grant, args.client_auth), (Grant::ClientCredentials, ClientAuth::Header));
+        let args: OAuthArgs =
+            serde_json::from_str(r#"{"grant":"refresh_token","clientAuth":"body"}"#).unwrap();
+        assert_eq!(
+            (args.grant, args.client_auth),
+            (Grant::RefreshToken, ClientAuth::Body)
+        );
+        let args: OAuthArgs =
+            serde_json::from_str(r#"{"grant":"client_credentials","clientAuth":"header"}"#)
+                .unwrap();
+        assert_eq!(
+            (args.grant, args.client_auth),
+            (Grant::ClientCredentials, ClientAuth::Header)
+        );
         // an empty or unknown client auth is the header, as before
-        let args: OAuthArgs = serde_json::from_str(r#"{"grant":"implicit","clientAuth":""}"#).unwrap();
-        assert_eq!((args.grant, args.client_auth), (Grant::Implicit, ClientAuth::Header));
+        let args: OAuthArgs =
+            serde_json::from_str(r#"{"grant":"implicit","clientAuth":""}"#).unwrap();
+        assert_eq!(
+            (args.grant, args.client_auth),
+            (Grant::Implicit, ClientAuth::Header)
+        );
     }
 
     /// client credentials against a local token URL: Basic client auth, form body, JSON answer
@@ -496,30 +726,59 @@ mod tests {
                 got.push_str(&String::from_utf8_lossy(&buf[..n]));
             }
             // "c1:s 1" form-encoded, then base64
-            let ok = got.contains("authorization: Basic YzE6cysx") && got.contains("grant_type=client_credentials&scope=a+b");
-            let body = if ok { r#"{"access_token":"tok","expires_in":60}"# } else { r#"{"error":"invalid_client"}"# };
+            let ok = got.contains("authorization: Basic YzE6cysx")
+                && got.contains("grant_type=client_credentials&scope=a+b");
+            let body = if ok {
+                r#"{"access_token":"tok","expires_in":60}"#
+            } else {
+                r#"{"error":"invalid_client"}"#
+            };
             let status = if ok { "200 OK" } else { "401 Unauthorized" };
             let resp = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len());
             sock.write_all(resp.as_bytes()).await.unwrap();
         });
-        let a = OAuthArgs { grant: Grant::ClientCredentials, token_url: format!("http://{addr}/token"), client_id: "c1".into(), client_secret: "s 1".into(), scope: "a b".into(), ..Default::default() };
-        let form = vec![("grant_type", "client_credentials".to_string()), ("scope", "a b".to_string())];
-        let out = token_request(&HttpState::default(), &a, form, Instant::now()).await.unwrap();
-        assert_eq!(out.token().map(|t| (t.access_token, t.expires_in)), Some(("tok".to_string(), Some(60))));
+        let a = OAuthArgs {
+            grant: Grant::ClientCredentials,
+            token_url: format!("http://{addr}/token"),
+            client_id: "c1".into(),
+            client_secret: "s 1".into(),
+            scope: "a b".into(),
+            ..Default::default()
+        };
+        let form = vec![
+            ("grant_type", "client_credentials".to_string()),
+            ("scope", "a b".to_string()),
+        ];
+        let out = token_request(&HttpState::default(), &a, form, Instant::now())
+            .await
+            .unwrap();
+        assert_eq!(
+            out.token().map(|t| (t.access_token, t.expires_in)),
+            Some(("tok".to_string(), Some(60)))
+        );
     }
 
     #[test]
     fn pkce_challenge_is_s256_of_verifier() {
         let (v, c) = pkce_pair();
         assert_eq!(v.len(), 43);
-        assert_eq!(c, b64url(ring::digest::digest(&ring::digest::SHA256, v.as_bytes()).as_ref()));
+        assert_eq!(
+            c,
+            b64url(ring::digest::digest(&ring::digest::SHA256, v.as_bytes()).as_ref())
+        );
     }
 
     #[test]
     fn callback_must_be_loopback_with_port() {
         let u = |s: &str| url::Url::parse(s).unwrap();
-        assert_eq!(callback_bind(&u("http://127.0.0.1:53682/callback")).unwrap(), ("127.0.0.1".into(), 53682));
-        assert_eq!(callback_bind(&u("http://localhost:8080/cb")).unwrap(), ("127.0.0.1".into(), 8080));
+        assert_eq!(
+            callback_bind(&u("http://127.0.0.1:53682/callback")).unwrap(),
+            ("127.0.0.1".into(), 53682)
+        );
+        assert_eq!(
+            callback_bind(&u("http://localhost:8080/cb")).unwrap(),
+            ("127.0.0.1".into(), 8080)
+        );
         assert!(callback_bind(&u("https://127.0.0.1:1/cb")).is_err());
         assert!(callback_bind(&u("http://example.com:1/cb")).is_err());
         assert!(callback_bind(&u("http://127.0.0.1/cb")).is_err());
@@ -527,7 +786,15 @@ mod tests {
 
     #[test]
     fn authorize_url_carries_pkce_and_extras() {
-        let a = OAuthArgs { grant: Grant::AuthorizationCode, auth_url: "https://sso.test/authorize?prompt=login".into(), client_id: "c1".into(), callback_url: "http://127.0.0.1:53682/callback".into(), scope: "a b".into(), audience: "api".into(), ..Default::default() };
+        let a = OAuthArgs {
+            grant: Grant::AuthorizationCode,
+            auth_url: "https://sso.test/authorize?prompt=login".into(),
+            client_id: "c1".into(),
+            callback_url: "http://127.0.0.1:53682/callback".into(),
+            scope: "a b".into(),
+            audience: "api".into(),
+            ..Default::default()
+        };
         let u = authorize_url(&a, "st", Some("ch")).unwrap();
         assert!(u.starts_with("https://sso.test/authorize?prompt=login&response_type=code&client_id=c1&redirect_uri=http%3A%2F%2F127.0.0.1%3A53682%2Fcallback&scope=a+b&state=st&code_challenge=ch&code_challenge_method=S256&audience=api"), "{u}");
     }

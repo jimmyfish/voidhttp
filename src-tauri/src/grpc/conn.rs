@@ -48,13 +48,28 @@ pub(super) async fn connect(target: &Target) -> Result<Channel, String> {
 
     // the TCP connection comes from Settings > Network (secure DNS, proxy); rustls and h2 go on top
     let tcp = tower::service_fn(|uri: http::Uri| async move {
-        let host = uri.host().ok_or_else(|| std::io::Error::other("the address has no host"))?.to_string();
-        let port = uri.port_u16().unwrap_or(if uri.scheme_str() == Some("https") { 443 } else { 80 });
+        let host = uri
+            .host()
+            .ok_or_else(|| std::io::Error::other("the address has no host"))?
+            .to_string();
+        let port = uri
+            .port_u16()
+            .unwrap_or(if uri.scheme_str() == Some("https") {
+                443
+            } else {
+                80
+            });
         let stream = crate::net::current().connect(&host, port).await?;
         Ok::<_, std::io::Error>(hyper_util::rt::TokioIo::new(stream))
     });
-    let host = authority.rsplit_once(':').map_or(authority.as_str(), |(h, _)| h).trim_matches(['[', ']']);
-    let port = authority.rsplit_once(':').and_then(|(_, p)| p.parse().ok()).unwrap_or(if tls { 443 } else { 80 });
+    let host = authority
+        .rsplit_once(':')
+        .map_or(authority.as_str(), |(h, _)| h)
+        .trim_matches(['[', ']']);
+    let port = authority
+        .rsplit_once(':')
+        .and_then(|(_, p)| p.parse().ok())
+        .unwrap_or(if tls { 443 } else { 80 });
     let tls_config = crate::certs::tls_config(target.insecure, host, port)?;
     let connector = hyper_rustls::HttpsConnectorBuilder::new()
         .with_tls_config(tls_config)

@@ -50,11 +50,19 @@ pub enum FieldKind {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum RequestBody {
-    Text { content: String },
-    FormUrlEncoded { fields: Vec<Kv> },
-    Multipart { fields: Vec<MultipartField> },
+    Text {
+        content: String,
+    },
+    FormUrlEncoded {
+        fields: Vec<Kv>,
+    },
+    Multipart {
+        fields: Vec<MultipartField>,
+    },
     /// The bytes of a file on disk, as they are. `path` is empty when none was chosen.
-    File { path: String },
+    File {
+        path: String,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -121,7 +129,10 @@ impl BodyEncoding {
     pub fn encode(bytes: Vec<u8>) -> (String, Self) {
         match String::from_utf8(bytes) {
             Ok(text) => (text, Self::Utf8),
-            Err(e) => (base64::engine::general_purpose::STANDARD.encode(e.into_bytes()), Self::Base64),
+            Err(e) => (
+                base64::engine::general_purpose::STANDARD.encode(e.into_bytes()),
+                Self::Base64,
+            ),
         }
     }
 
@@ -149,7 +160,11 @@ pub struct SendError {
 
 impl SendError {
     fn new(message: String) -> Self {
-        Self { message, cancelled: false, timing: None }
+        Self {
+            message,
+            cancelled: false,
+            timing: None,
+        }
     }
 }
 
@@ -194,7 +209,11 @@ impl HttpState {
     /// keep-alive connections are reused across sends. TLS comes from Settings > Certificates.
     /// `http1`: NTLM's three messages must share one connection, which HTTP/2 multiplexing would not promise.
     pub(crate) fn client(&self, opts: ClientOpts, url: &reqwest::Url) -> Result<Client, String> {
-        let ClientOpts { follow_redirects, insecure, http1 } = opts;
+        let ClientOpts {
+            follow_redirects,
+            insecure,
+            http1,
+        } = opts;
         let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
         let port = url.port_or_known_default().unwrap_or(443);
         let key: ClientKey = (opts, crate::certs::client_id_for(host, port));
@@ -204,7 +223,11 @@ impl HttpState {
         }
         let mut tls = crate::certs::tls_config(insecure, host, port)?;
         // reqwest leaves ALPN to a preconfigured rustls config
-        tls.alpn_protocols = if http1 { vec![b"http/1.1".to_vec()] } else { vec![b"h2".to_vec(), b"http/1.1".to_vec()] };
+        tls.alpn_protocols = if http1 {
+            vec![b"http/1.1".to_vec()]
+        } else {
+            vec![b"h2".to_vec(), b"http/1.1".to_vec()]
+        };
         // rustls' default session cache and no key log, each with a timing stamp (timing.rs)
         tls.resumption = rustls::client::Resumption::store(Arc::new(timing::TimedSessions::new()));
         tls.key_log = Arc::new(timing::TlsVersionLog);
@@ -291,7 +314,11 @@ struct Received {
 
 /// One send, timed. The clock starts after the request is checked and its client picked, and the
 /// timing is read once at the end, whether the send got a response, failed or was cancelled.
-async fn send(state: &HttpState, req: HttpRequest, cancel: &CancellationToken) -> Result<HttpResponse, SendError> {
+async fn send(
+    state: &HttpState,
+    req: HttpRequest,
+    cancel: &CancellationToken,
+) -> Result<HttpResponse, SendError> {
     let method = Method::from_bytes(req.method.trim().to_uppercase().as_bytes())
         .map_err(|_| SendError::new(format!("Invalid HTTP method: {}", req.method)))?;
     let url = normalize_url(&req.url).map_err(SendError::new)?;
@@ -309,14 +336,21 @@ async fn send(state: &HttpState, req: HttpRequest, cancel: &CancellationToken) -
     };
     let ended = Instant::now();
     let remote = res.as_ref().ok().and_then(|r| r.remote.clone());
-    let timing = trace.lock().map_err(|e| SendError::new(e.to_string()))?.timing(ended, remote);
+    let timing = trace
+        .lock()
+        .map_err(|e| SendError::new(e.to_string()))?
+        .timing(ended, remote);
 
     let got = match res {
         Ok(got) => got,
         // a failed send keeps the phases it got through; the one it failed in runs to now
         Err((message, cancelled)) => {
             let timing = (!timing.phases.is_empty()).then(|| Box::new(timing));
-            return Err(SendError { message, cancelled, timing });
+            return Err(SendError {
+                message,
+                cancelled,
+                timing,
+            });
         }
     };
     let size = got.bytes.len();
@@ -336,10 +370,19 @@ async fn send(state: &HttpState, req: HttpRequest, cancel: &CancellationToken) -
 }
 
 /// The exchange on the wire: the request, the answer to an auth challenge when there is one, the body.
-async fn execute(client: &Client, req: &HttpRequest, method: &Method, url: reqwest::Url) -> Result<Received, String> {
+async fn execute(
+    client: &Client,
+    req: &HttpRequest,
+    method: &Method,
+    url: reqwest::Url,
+) -> Result<Received, String> {
     let auth = req.auth.as_ref();
     let first = send_once(client, req, method, &url, auth.and_then(|a| a.opening())).await?;
-    let resp = match auth.map(|a| a.answer(&first, method)).transpose()?.flatten() {
+    let resp = match auth
+        .map(|a| a.answer(&first, method))
+        .transpose()?
+        .flatten()
+    {
         Some(answer) => {
             // the challenge is for where the request ended up (after redirects); answer there
             let at = first.url().clone();
@@ -366,7 +409,14 @@ async fn execute(client: &Client, req: &HttpRequest, method: &Method, url: reqwe
 
     let bytes = resp.bytes().await.map_err(describe_error)?;
     timing::body_end();
-    Ok(Received { status, http_version, url: final_url, remote, headers, bytes: bytes.to_vec() })
+    Ok(Received {
+        status,
+        http_version,
+        url: final_url,
+        remote,
+        headers,
+        bytes: bytes.to_vec(),
+    })
 }
 
 async fn drain(resp: reqwest::Response) {
@@ -391,7 +441,10 @@ async fn send_once(
         headers.append(name, value);
     }
     if let Some(a) = authorization {
-        headers.insert(AUTHORIZATION, HeaderValue::from_str(&a).map_err(|_| "Invalid Authorization value".to_string())?);
+        headers.insert(
+            AUTHORIZATION,
+            HeaderValue::from_str(&a).map_err(|_| "Invalid Authorization value".to_string())?,
+        );
     }
 
     let mut builder = client.request(method.clone(), url.clone());
@@ -400,8 +453,10 @@ async fn send_once(
         builder = match body {
             RequestBody::Text { content } => builder.body(content.clone()),
             RequestBody::FormUrlEncoded { fields } => {
-                let pairs: Vec<(String, String)> =
-                    fields.iter().map(|f| (f.key.clone(), f.value.clone())).collect();
+                let pairs: Vec<(String, String)> = fields
+                    .iter()
+                    .map(|f| (f.key.clone(), f.value.clone()))
+                    .collect();
                 if !headers.contains_key(CONTENT_TYPE) {
                     headers.insert(
                         CONTENT_TYPE,
@@ -446,7 +501,10 @@ async fn send_once(
 
 /// The Content-Type a file's extension says, application/octet-stream when it says nothing.
 pub(crate) fn mime_of(path: &Path) -> String {
-    mime_guess::from_path(path).first_or_octet_stream().essence_str().to_string()
+    mime_guess::from_path(path)
+        .first_or_octet_stream()
+        .essence_str()
+        .to_string()
 }
 
 /// Accepts `localhost:3000/x` or `example.com` like Postman does.
@@ -476,13 +534,21 @@ async fn read_body_file(path: &str) -> Result<Vec<u8>, String> {
     }
     match tokio::fs::metadata(path).await {
         Ok(m) if m.is_file() => {}
-        Ok(_) => return Err(format!("The body file {path} is not a file. Choose another one in Body.")),
+        Ok(_) => {
+            return Err(format!(
+                "The body file {path} is not a file. Choose another one in Body."
+            ))
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Err(format!("The body file {path} isn't there any more. Choose it again in Body."))
+            return Err(format!(
+                "The body file {path} isn't there any more. Choose it again in Body."
+            ))
         }
         Err(e) => return Err(format!("Cannot read the body file {path}: {e}")),
     }
-    tokio::fs::read(path).await.map_err(|e| format!("Cannot read the body file {path}: {e}"))
+    tokio::fs::read(path)
+        .await
+        .map_err(|e| format!("Cannot read the body file {path}: {e}"))
 }
 
 async fn build_multipart(fields: &[MultipartField]) -> Result<multipart::Form, String> {
@@ -542,13 +608,21 @@ mod tests {
 
     #[test]
     fn url_without_scheme_defaults_to_http() {
-        assert_eq!(normalize_url("localhost:3000/x").unwrap().as_str(), "http://localhost:3000/x");
-        assert_eq!(normalize_url(" https://a.b/c?d=1 ").unwrap().as_str(), "https://a.b/c?d=1");
+        assert_eq!(
+            normalize_url("localhost:3000/x").unwrap().as_str(),
+            "http://localhost:3000/x"
+        );
+        assert_eq!(
+            normalize_url(" https://a.b/c?d=1 ").unwrap().as_str(),
+            "https://a.b/c?d=1"
+        );
         assert!(normalize_url("").is_err());
     }
 
     /// A one-route HTTP/1.1 server: `answer(request head, connection number)` gives the response head to send.
-    async fn serve(answer: impl Fn(&str, usize) -> String + Send + Sync + 'static) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+    async fn serve(
+        answer: impl Fn(&str, usize) -> String + Send + Sync + 'static,
+    ) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
         use std::sync::atomic::{AtomicUsize, Ordering};
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -564,7 +638,9 @@ mod tests {
                     let mut buf = Vec::new();
                     let mut chunk = [0u8; 4096];
                     loop {
-                        let Ok(k) = sock.read(&mut chunk).await else { return };
+                        let Ok(k) = sock.read(&mut chunk).await else {
+                            return;
+                        };
                         if k == 0 {
                             return;
                         }
@@ -591,13 +667,21 @@ mod tests {
             url: url.into(),
             headers: vec![],
             body: None,
-            options: RequestOptions { timeout_ms: 5_000, follow_redirects: true, insecure: false },
+            options: RequestOptions {
+                timeout_ms: 5_000,
+                follow_redirects: true,
+                insecure: false,
+            },
             auth,
         }
     }
 
     fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
-        head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim()))
+        head.lines().find_map(|l| {
+            l.split_once(':')
+                .filter(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.trim())
+        })
     }
 
     /// Sends the way send_request does, without cancelling.
@@ -611,16 +695,24 @@ mod tests {
 
     #[tokio::test]
     async fn timing_fresh_then_reused_connection() {
-        let (url, conns) = serve(|_, _| "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".to_string()).await;
+        let (url, conns) =
+            serve(|_, _| "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".to_string()).await;
         let state = HttpState::default();
         let req = || get(&url, None);
         let first = timed(&state, req()).await.unwrap();
         // an IP address: no DNS; plain http: all of the connect is TCP
-        assert_eq!(names(&first), vec![PhaseName::Tcp, PhaseName::Wait, PhaseName::Download]);
+        assert_eq!(
+            names(&first),
+            vec![PhaseName::Tcp, PhaseName::Wait, PhaseName::Download]
+        );
         // one measurement: the whole milliseconds of the trace's total
         assert_eq!(first.elapsed_ms, first.timing.total_ms as u64);
         assert!(!first.timing.reused);
-        assert!(first.timing.remote.as_deref().is_some_and(|r| r.starts_with("127.0.0.1:")));
+        assert!(first
+            .timing
+            .remote
+            .as_deref()
+            .is_some_and(|r| r.starts_with("127.0.0.1:")));
         let second = timed(&state, req()).await.unwrap();
         assert_eq!(names(&second), vec![PhaseName::Wait, PhaseName::Download]);
         assert!(second.timing.reused);
@@ -649,9 +741,20 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn timing_live_https() {
-        let res = timed(&HttpState::default(), get("https://example.com/", None)).await.unwrap();
+        let res = timed(&HttpState::default(), get("https://example.com/", None))
+            .await
+            .unwrap();
         println!("{:#?}", res.timing);
-        assert_eq!(names(&res), vec![PhaseName::Dns, PhaseName::Tcp, PhaseName::Tls, PhaseName::Wait, PhaseName::Download]);
+        assert_eq!(
+            names(&res),
+            vec![
+                PhaseName::Dns,
+                PhaseName::Tcp,
+                PhaseName::Tls,
+                PhaseName::Wait,
+                PhaseName::Download
+            ]
+        );
         assert!(res.timing.tls.is_some());
     }
 
@@ -664,7 +767,18 @@ mod tests {
             _ => "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Digest realm=\"r\", nonce=\"n1\", qop=\"auth\"\r\nContent-Length: 0\r\n\r\n".to_string(),
         })
         .await;
-        let res = timed(&HttpState::default(), get(&url, Some(EngineAuth::Digest { username: "u".into(), password: "p".into() }))).await.unwrap();
+        let res = timed(
+            &HttpState::default(),
+            get(
+                &url,
+                Some(EngineAuth::Digest {
+                    username: "u".into(),
+                    password: "p".into(),
+                }),
+            ),
+        )
+        .await
+        .unwrap();
         assert_eq!((res.status, res.body.as_str()), (200, "ok"));
         assert_eq!(res.timing.challenges, 1);
     }
@@ -688,8 +802,15 @@ mod tests {
             _ => "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: NTLM\r\nContent-Length: 0\r\n\r\n".to_string(),
         })
         .await;
-        let auth = EngineAuth::Ntlm { username: "u".into(), password: "p".into(), domain: "D".into(), workstation: String::new() };
-        let res = timed(&HttpState::default(), get(&url, Some(auth))).await.unwrap();
+        let auth = EngineAuth::Ntlm {
+            username: "u".into(),
+            password: "p".into(),
+            domain: "D".into(),
+            workstation: String::new(),
+        };
+        let res = timed(&HttpState::default(), get(&url, Some(auth)))
+            .await
+            .unwrap();
         assert_eq!((res.status, res.body.as_str()), (200, "ok"));
         assert_eq!(conns.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
@@ -697,13 +818,29 @@ mod tests {
     #[tokio::test]
     async fn aws_signs_headers() {
         let (url, _) = serve(|head, _| {
-            let ok = header(head, "authorization").is_some_and(|a| a.starts_with("AWS4-HMAC-SHA256 Credential=AK/") && a.contains("SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token"))
-                && header(head, "x-amz-security-token") == Some("st");
-            format!("HTTP/1.1 {}\r\nContent-Length: 0\r\n\r\n", if ok { "200 OK" } else { "403 Forbidden" })
+            let ok = header(head, "authorization").is_some_and(|a| {
+                a.starts_with("AWS4-HMAC-SHA256 Credential=AK/")
+                    && a.contains(
+                        "SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token",
+                    )
+            }) && header(head, "x-amz-security-token") == Some("st");
+            format!(
+                "HTTP/1.1 {}\r\nContent-Length: 0\r\n\r\n",
+                if ok { "200 OK" } else { "403 Forbidden" }
+            )
         })
         .await;
-        let auth = EngineAuth::Awsv4 { access_key: "AK".into(), secret_key: "SK".into(), session_token: "st".into(), region: "us-east-1".into(), service: "execute-api".into(), r#in: AwsIn::Header };
-        let res = timed(&HttpState::default(), get(&url, Some(auth))).await.unwrap();
+        let auth = EngineAuth::Awsv4 {
+            access_key: "AK".into(),
+            secret_key: "SK".into(),
+            session_token: "st".into(),
+            region: "us-east-1".into(),
+            service: "execute-api".into(),
+            r#in: AwsIn::Header,
+        };
+        let res = timed(&HttpState::default(), get(&url, Some(auth)))
+            .await
+            .unwrap();
         assert_eq!(res.status, 200);
     }
 
@@ -711,19 +848,44 @@ mod tests {
     async fn aws_presigns_in_the_query() {
         let (url, _) = serve(|head, _| {
             let line = head.lines().next().unwrap_or_default();
-            let ok = line.contains("X-Amz-Signature=") && line.contains("X-Amz-Credential=AK%2F") && header(head, "authorization").is_none();
-            format!("HTTP/1.1 {}\r\nContent-Length: 0\r\n\r\n", if ok { "200 OK" } else { "403 Forbidden" })
+            let ok = line.contains("X-Amz-Signature=")
+                && line.contains("X-Amz-Credential=AK%2F")
+                && header(head, "authorization").is_none();
+            format!(
+                "HTTP/1.1 {}\r\nContent-Length: 0\r\n\r\n",
+                if ok { "200 OK" } else { "403 Forbidden" }
+            )
         })
         .await;
-        let auth = EngineAuth::Awsv4 { access_key: "AK".into(), secret_key: "SK".into(), session_token: String::new(), region: "us-east-1".into(), service: "s3".into(), r#in: AwsIn::Query };
-        let res = timed(&HttpState::default(), get(&url, Some(auth))).await.unwrap();
+        let auth = EngineAuth::Awsv4 {
+            access_key: "AK".into(),
+            secret_key: "SK".into(),
+            session_token: String::new(),
+            region: "us-east-1".into(),
+            service: "s3".into(),
+            r#in: AwsIn::Query,
+        };
+        let res = timed(&HttpState::default(), get(&url, Some(auth)))
+            .await
+            .unwrap();
         assert_eq!(res.status, 200);
     }
 
     #[tokio::test]
     async fn a_challenge_without_auth_comes_back_as_is() {
         let (url, conns) = serve(|_, _| "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"r\"\r\nContent-Length: 0\r\n\r\n".to_string()).await;
-        let res = timed(&HttpState::default(), get(&url, Some(EngineAuth::Digest { username: "u".into(), password: "p".into() }))).await.unwrap();
+        let res = timed(
+            &HttpState::default(),
+            get(
+                &url,
+                Some(EngineAuth::Digest {
+                    username: "u".into(),
+                    password: "p".into(),
+                }),
+            ),
+        )
+        .await
+        .unwrap();
         // no Digest challenge to answer: the 401 is the response
         assert_eq!((res.status, res.timing.challenges), (401, 0));
         assert_eq!(conns.load(std::sync::atomic::Ordering::SeqCst), 1);
@@ -746,10 +908,19 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(100)).await;
             stop.cancel();
         });
-        let err = send(&HttpState::default(), get(&url, None), &cancel).await.unwrap_err();
-        assert_eq!((err.message.as_str(), err.cancelled), ("Request cancelled", true));
+        let err = send(&HttpState::default(), get(&url, None), &cancel)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            (err.message.as_str(), err.cancelled),
+            ("Request cancelled", true)
+        );
         // it got as far as waiting for the answer
-        assert_eq!(err.timing.and_then(|t| t.phases.last().map(|p| (p.name, p.open))), Some((PhaseName::Wait, true)));
+        assert_eq!(
+            err.timing
+                .and_then(|t| t.phases.last().map(|p| (p.name, p.open))),
+            Some((PhaseName::Wait, true))
+        );
     }
 
     #[test]
@@ -759,13 +930,25 @@ mod tests {
         let (b64, enc) = BodyEncoding::encode(vec![0xff, 0]);
         assert_eq!((b64.as_str(), enc), ("/wA=", BodyEncoding::Base64));
         assert_eq!(enc.decode(b64).unwrap(), vec![0xff, 0]);
-        assert_eq!(serde_json::to_string(&BodyEncoding::Utf8).unwrap(), r#""utf8""#);
+        assert_eq!(
+            serde_json::to_string(&BodyEncoding::Utf8).unwrap(),
+            r#""utf8""#
+        );
     }
 
     #[test]
     fn field_kind_reads_text_and_file() {
-        let kind = |k: &str| serde_json::from_str::<MultipartField>(&format!(r#"{{"key":"k","value":"v","kind":"{k}"}}"#)).unwrap().kind;
-        assert_eq!((kind("file"), kind("text"), kind("other")), (FieldKind::File, FieldKind::Text, FieldKind::Text));
+        let kind = |k: &str| {
+            serde_json::from_str::<MultipartField>(&format!(
+                r#"{{"key":"k","value":"v","kind":"{k}"}}"#
+            ))
+            .unwrap()
+            .kind
+        };
+        assert_eq!(
+            (kind("file"), kind("text"), kind("other")),
+            (FieldKind::File, FieldKind::Text, FieldKind::Text)
+        );
     }
 
     fn put_file(url: &str, path: &str, headers: Vec<Kv>) -> HttpRequest {
@@ -775,7 +958,11 @@ mod tests {
             url: url.into(),
             headers,
             body: Some(RequestBody::File { path: path.into() }),
-            options: RequestOptions { timeout_ms: 5_000, follow_redirects: true, insecure: false },
+            options: RequestOptions {
+                timeout_ms: 5_000,
+                follow_redirects: true,
+                insecure: false,
+            },
             auth: None,
         }
     }
@@ -787,34 +974,61 @@ mod tests {
         let file = dir.join("scan.png");
         std::fs::write(&file, [0x89, b'P', b'N', b'G', 0, 1, 2, 3, 0xff]).unwrap();
         let (url, _) = serve(|head, _| {
-            let echo = format!("{}|{}", header(head, "content-type").unwrap_or("-"), header(head, "content-length").unwrap_or("-"));
-            format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{echo}", echo.len())
+            let echo = format!(
+                "{}|{}",
+                header(head, "content-type").unwrap_or("-"),
+                header(head, "content-length").unwrap_or("-")
+            );
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{echo}",
+                echo.len()
+            )
         })
         .await;
         let path = file.to_string_lossy().into_owned();
-        let res = timed(&HttpState::default(), put_file(&url, &path, vec![])).await.unwrap();
+        let res = timed(&HttpState::default(), put_file(&url, &path, vec![]))
+            .await
+            .unwrap();
         assert_eq!(res.body, "image/png|9");
         // a Content-Type set in Headers wins
-        let own = vec![Kv { key: "Content-Type".into(), value: "application/octet-stream".into() }];
-        let res = timed(&HttpState::default(), put_file(&url, &path, own)).await.unwrap();
+        let own = vec![Kv {
+            key: "Content-Type".into(),
+            value: "application/octet-stream".into(),
+        }];
+        let res = timed(&HttpState::default(), put_file(&url, &path, own))
+            .await
+            .unwrap();
         assert_eq!(res.body, "application/octet-stream|9");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
     async fn binary_body_without_its_file_is_not_sent() {
-        let (url, conns) = serve(|_, _| "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_string()).await;
-        let gone = std::env::temp_dir().join("voidhttp-no-such-file.bin").to_string_lossy().into_owned();
-        let err = timed(&HttpState::default(), put_file(&url, &gone, vec![])).await.unwrap_err().message;
+        let (url, conns) =
+            serve(|_, _| "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_string()).await;
+        let gone = std::env::temp_dir()
+            .join("voidhttp-no-such-file.bin")
+            .to_string_lossy()
+            .into_owned();
+        let err = timed(&HttpState::default(), put_file(&url, &gone, vec![]))
+            .await
+            .unwrap_err()
+            .message;
         assert!(err.contains("isn't there any more"), "{err}");
-        let err = timed(&HttpState::default(), put_file(&url, "", vec![])).await.unwrap_err().message;
+        let err = timed(&HttpState::default(), put_file(&url, "", vec![]))
+            .await
+            .unwrap_err()
+            .message;
         assert!(err.contains("has no file"), "{err}");
         assert_eq!(conns.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
     #[test]
     fn form_pairs_are_encoded() {
-        let pairs = vec![("a b".to_string(), "c&d=é".to_string()), ("x".into(), "".into())];
+        let pairs = vec![
+            ("a b".to_string(), "c&d=é".to_string()),
+            ("x".into(), "".into()),
+        ];
         assert_eq!(url_encode_pairs(&pairs), "a+b=c%26d%3D%C3%A9&x=");
     }
 }

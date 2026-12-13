@@ -23,7 +23,10 @@ pub(super) fn error_details_pool() -> Option<DescriptorPool> {
     static POOL: OnceLock<Option<DescriptorPool>> = OnceLock::new();
     POOL.get_or_init(|| {
         let mut resolver = protox::file::ChainFileResolver::new();
-        resolver.add(EmbeddedFile { name: "google/rpc/error_details.proto", source: ERROR_DETAILS_PROTO });
+        resolver.add(EmbeddedFile {
+            name: "google/rpc/error_details.proto",
+            source: ERROR_DETAILS_PROTO,
+        });
         resolver.add(protox::file::GoogleFileResolver::new());
         let mut compiler = protox::Compiler::with_file_resolver(resolver);
         compiler.include_imports(true);

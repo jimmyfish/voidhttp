@@ -15,7 +15,9 @@ pub(super) async fn run_call(
     let mut grpc = tonic::client::Grpc::new(channel)
         .max_decoding_message_size(MAX_MESSAGE)
         .max_encoding_message_size(MAX_MESSAGE);
-    grpc.ready().await.map_err(|e| format!("Connection failed: {}", root_cause(&e)))?;
+    grpc.ready()
+        .await
+        .map_err(|e| format!("Connection failed: {}", root_cause(&e)))?;
 
     let mut req = tonic::Request::new(ReceiverStream::new(rx));
     apply_metadata(req.metadata_mut(), &request.target.metadata)?;
@@ -23,9 +25,15 @@ pub(super) async fn run_call(
     if !method.is_server_streaming() && !method.is_client_streaming() && request.timeout_ms > 0 {
         req.set_timeout(Duration::from_millis(request.timeout_ms));
     }
-    let path = PathAndQuery::try_from(format!("/{}/{}", method.parent_service().full_name(), method.name()))
-        .map_err(|e| format!("Invalid method path: {e}"))?;
-    let codec = DynamicCodec { output: method.output() };
+    let path = PathAndQuery::try_from(format!(
+        "/{}/{}",
+        method.parent_service().full_name(),
+        method.name()
+    ))
+    .map_err(|e| format!("Invalid method path: {e}"))?;
+    let codec = DynamicCodec {
+        output: method.output(),
+    };
     let elapsed = || started.elapsed().as_millis() as u64;
 
     let end_with = |status: &Status, pool: &DescriptorPool| GrpcEvent::End {
@@ -45,7 +53,9 @@ pub(super) async fn run_call(
             return Ok(());
         }
     };
-    let _ = events.send(GrpcEvent::Headers { metadata: metadata_list(response.metadata()) });
+    let _ = events.send(GrpcEvent::Headers {
+        metadata: metadata_list(response.metadata()),
+    });
     let mut stream = response.into_inner();
     loop {
         match stream.message().await {
@@ -75,7 +85,12 @@ pub(super) async fn run_call(
     Ok(())
 }
 
-pub(super) fn emit_message(events: &IpcChannel<GrpcEvent>, dir: &'static str, msg: &DynamicMessage, started: Instant) {
+pub(super) fn emit_message(
+    events: &IpcChannel<GrpcEvent>,
+    dir: &'static str,
+    msg: &DynamicMessage,
+    started: Instant,
+) {
     let _ = events.send(GrpcEvent::Message {
         dir,
         json: to_json(msg),
@@ -84,7 +99,11 @@ pub(super) fn emit_message(events: &IpcChannel<GrpcEvent>, dir: &'static str, ms
     });
 }
 
-pub(super) fn find_method(pool: &DescriptorPool, service: &str, method: &str) -> Result<MethodDescriptor, String> {
+pub(super) fn find_method(
+    pool: &DescriptorPool,
+    service: &str,
+    method: &str,
+) -> Result<MethodDescriptor, String> {
     let svc = pool
         .get_service_by_name(service)
         .ok_or_else(|| format!("Service {service} is not in the schema"))?;
@@ -95,14 +114,17 @@ pub(super) fn find_method(pool: &DescriptorPool, service: &str, method: &str) ->
 pub(super) fn parse_message(desc: MessageDescriptor, text: &str) -> Result<DynamicMessage, String> {
     let text = if text.trim().is_empty() { "{}" } else { text };
     let mut de = serde_json::Deserializer::from_str(text);
-    let msg = DynamicMessage::deserialize_with_options(desc.clone(), &mut de, &DeserializeOptions::new())
-        .map_err(|e| format!("Message does not fit {}: {e}", desc.full_name()))?;
+    let msg =
+        DynamicMessage::deserialize_with_options(desc.clone(), &mut de, &DeserializeOptions::new())
+            .map_err(|e| format!("Message does not fit {}: {e}", desc.full_name()))?;
     de.end().map_err(|e| format!("Invalid JSON: {e}"))?;
     Ok(msg)
 }
 
 pub(super) fn to_json(msg: &DynamicMessage) -> String {
-    let opts = SerializeOptions::new().use_proto_field_name(true).skip_default_fields(false);
+    let opts = SerializeOptions::new()
+        .use_proto_field_name(true)
+        .skip_default_fields(false);
     let mut out = Vec::new();
     let mut ser = serde_json::Serializer::new(&mut out);
     match msg.serialize_with_options(&mut ser, &opts) {
@@ -118,10 +140,12 @@ pub(super) fn apply_metadata(map: &mut MetadataMap, metadata: &[Kv]) -> Result<(
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(kv.value.trim())
                 .map_err(|_| format!("Metadata {key} ends in -bin, so its value must be base64"))?;
-            let k = MetadataKey::from_bytes(key.as_bytes()).map_err(|_| format!("Invalid metadata key: {key}"))?;
+            let k = MetadataKey::from_bytes(key.as_bytes())
+                .map_err(|_| format!("Invalid metadata key: {key}"))?;
             map.append_bin(k, BinaryMetadataValue::from_bytes(&bytes));
         } else {
-            let k = MetadataKey::from_bytes(key.as_bytes()).map_err(|_| format!("Invalid metadata key: {key}"))?;
+            let k = MetadataKey::from_bytes(key.as_bytes())
+                .map_err(|_| format!("Invalid metadata key: {key}"))?;
             let v: AsciiMetadataValue = kv
                 .value
                 .parse()
@@ -140,7 +164,10 @@ fn metadata_list(map: &MetadataMap) -> Vec<Kv> {
                 KeyAndValueRef::Ascii(k, _) => k.as_str(),
                 KeyAndValueRef::Binary(k, _) => k.as_str(),
             };
-            !matches!(key, "grpc-status" | "grpc-message" | "grpc-status-details-bin")
+            !matches!(
+                key,
+                "grpc-status" | "grpc-message" | "grpc-status-details-bin"
+            )
         })
         .map(|entry| match entry {
             KeyAndValueRef::Ascii(k, v) => Kv {

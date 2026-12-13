@@ -80,10 +80,30 @@ struct Provider {
 }
 
 const PROVIDERS: &[Provider] = &[
-    Provider { id: "cloudflare", label: "Cloudflare", ips: [v4(1, 1, 1, 1), v4(1, 0, 0, 1)], tls_name: "cloudflare-dns.com" },
-    Provider { id: "google", label: "Google", ips: [v4(8, 8, 8, 8), v4(8, 8, 4, 4)], tls_name: "dns.google" },
-    Provider { id: "quad9", label: "Quad9", ips: [v4(9, 9, 9, 9), v4(149, 112, 112, 112)], tls_name: "dns.quad9.net" },
-    Provider { id: "adguard", label: "AdGuard", ips: [v4(94, 140, 14, 14), v4(94, 140, 15, 15)], tls_name: "dns.adguard-dns.com" },
+    Provider {
+        id: "cloudflare",
+        label: "Cloudflare",
+        ips: [v4(1, 1, 1, 1), v4(1, 0, 0, 1)],
+        tls_name: "cloudflare-dns.com",
+    },
+    Provider {
+        id: "google",
+        label: "Google",
+        ips: [v4(8, 8, 8, 8), v4(8, 8, 4, 4)],
+        tls_name: "dns.google",
+    },
+    Provider {
+        id: "quad9",
+        label: "Quad9",
+        ips: [v4(9, 9, 9, 9), v4(149, 112, 112, 112)],
+        tls_name: "dns.quad9.net",
+    },
+    Provider {
+        id: "adguard",
+        label: "AdGuard",
+        ips: [v4(94, 140, 14, 14), v4(94, 140, 15, 15)],
+        tls_name: "dns.adguard-dns.com",
+    },
 ];
 
 const fn v4(a: u8, b: u8, c: u8, d: u8) -> IpAddr {
@@ -128,7 +148,13 @@ pub fn current() -> Arc<Net> {
 
 impl Net {
     fn direct() -> Self {
-        Self { doh: None, fallback: true, system: Vec::new(), proxy: None, skip: Vec::new() }
+        Self {
+            doh: None,
+            fallback: true,
+            system: Vec::new(),
+            proxy: None,
+            skip: Vec::new(),
+        }
     }
 
     /// Builds the setup. A problem with one part (a bad custom URL, a bad proxy address) leaves
@@ -163,7 +189,9 @@ impl Net {
 
     /// The proxy a connection to `host` goes through, if any.
     pub fn proxy_for(&self, host: &str) -> Option<&Proxy> {
-        self.proxy.as_ref().filter(|_| !matches_any(&self.skip, host))
+        self.proxy
+            .as_ref()
+            .filter(|_| !matches_any(&self.skip, host))
     }
 
     pub fn secure_dns(&self) -> bool {
@@ -177,11 +205,18 @@ impl Net {
             return Ok((vec![ip], "IP address".into()));
         }
         let Some((doh, label)) = &self.doh else {
-            return system_lookup(host).await.map(|ips| (ips, "system DNS".into()));
+            return system_lookup(host)
+                .await
+                .map(|ips| (ips, "system DNS".into()));
         };
         // single-label names (intranet short names), localhost and listed domains stay on the Mac
-        if !host.contains('.') || host.eq_ignore_ascii_case("localhost") || matches_any(&self.system, host) {
-            return system_lookup(host).await.map(|ips| (ips, "system DNS".into()));
+        if !host.contains('.')
+            || host.eq_ignore_ascii_case("localhost")
+            || matches_any(&self.system, host)
+        {
+            return system_lookup(host)
+                .await
+                .map(|ips| (ips, "system DNS".into()));
         }
         let fqdn = format!("{}.", host.trim_end_matches('.'));
         let why = match doh.lookup_ip(fqdn).await {
@@ -195,9 +230,14 @@ impl Net {
             Err(e) => e.to_string(),
         };
         if self.fallback {
-            return system_lookup(host).await.map(|ips| (ips, "system DNS, after secure DNS had no answer".into()));
+            return system_lookup(host)
+                .await
+                .map(|ips| (ips, "system DNS, after secure DNS had no answer".into()));
         }
-        Err(io::Error::new(io::ErrorKind::NotFound, format!("Secure DNS ({label}) could not find {host}: {why}")))
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("Secure DNS ({label}) could not find {host}: {why}"),
+        ))
     }
 
     /// A TCP connection to host:port: through the proxy when one applies, else to the looked-up address.
@@ -211,7 +251,10 @@ impl Net {
 
     /// Hands our lookup and the proxy to a reqwest client. The lookup goes in even with secure DNS
     /// off (it is then the Mac's resolver, as reqwest's own would be) so a send's DNS time is known.
-    pub fn apply(self: &Arc<Self>, mut builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, String> {
+    pub fn apply(
+        self: &Arc<Self>,
+        mut builder: reqwest::ClientBuilder,
+    ) -> Result<reqwest::ClientBuilder, String> {
         builder = builder.dns_resolver(Arc::new(Resolve(self.clone())));
         if let Some(p) = &self.proxy {
             let proxy = reqwest::Proxy::all(&p.url)
@@ -234,18 +277,32 @@ impl Proxy {
     /// Opens a tunnel to host:port through the proxy. The proxy looks the name up itself.
     pub async fn tunnel(&self, host: &str, port: u16) -> io::Result<TcpStream> {
         let host = host.trim_start_matches('[').trim_end_matches(']');
-        let stream = TcpStream::connect((self.host.as_str(), self.port)).await.map_err(|e| {
-            io::Error::new(e.kind(), format!("{} proxy at {}:{} is not reachable: {e}", self.kind_label(), self.host, self.port))
-        })?;
+        let stream = TcpStream::connect((self.host.as_str(), self.port))
+            .await
+            .map_err(|e| {
+                io::Error::new(
+                    e.kind(),
+                    format!(
+                        "{} proxy at {}:{} is not reachable: {e}",
+                        self.kind_label(),
+                        self.host,
+                        self.port
+                    ),
+                )
+            })?;
         let _ = stream.set_nodelay(true);
         match self.kind {
             ProxyKind::Socks5 => {
                 let target = (host, port);
                 let res = match &self.auth {
-                    Some((user, pass)) => Socks5Stream::connect_with_password_and_socket(stream, target, user, pass).await,
+                    Some((user, pass)) => {
+                        Socks5Stream::connect_with_password_and_socket(stream, target, user, pass)
+                            .await
+                    }
                     None => Socks5Stream::connect_with_socket(stream, target).await,
                 };
-                res.map(Socks5Stream::into_inner).map_err(|e| io::Error::other(format!("SOCKS5 proxy: {e}")))
+                res.map(Socks5Stream::into_inner)
+                    .map_err(|e| io::Error::other(format!("SOCKS5 proxy: {e}")))
             }
             ProxyKind::Http => http_connect(stream, host, port, self.auth.as_ref()).await,
         }
@@ -253,23 +310,44 @@ impl Proxy {
 }
 
 /// HTTP CONNECT: ask the proxy for a raw tunnel, read its answer head, keep the socket.
-async fn http_connect(mut stream: TcpStream, host: &str, port: u16, auth: Option<&(String, String)>) -> io::Result<TcpStream> {
-    let authority = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
+async fn http_connect(
+    mut stream: TcpStream,
+    host: &str,
+    port: u16,
+    auth: Option<&(String, String)>,
+) -> io::Result<TcpStream> {
+    let authority = if host.contains(':') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    };
     let auth = auth
-        .map(|(u, p)| format!("Proxy-Authorization: Basic {}\r\n", base64::engine::general_purpose::STANDARD.encode(format!("{u}:{p}"))))
+        .map(|(u, p)| {
+            format!(
+                "Proxy-Authorization: Basic {}\r\n",
+                base64::engine::general_purpose::STANDARD.encode(format!("{u}:{p}"))
+            )
+        })
         .unwrap_or_default();
     stream
-        .write_all(format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n{auth}\r\n").as_bytes())
+        .write_all(
+            format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n{auth}\r\n").as_bytes(),
+        )
         .await?;
     // byte by byte, so nothing after the head (the tunnel's first bytes) is read away
     let mut head = Vec::with_capacity(256);
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
         if head.len() > 8 * 1024 {
-            return Err(io::Error::other("HTTP proxy sent an oversized answer to CONNECT"));
+            return Err(io::Error::other(
+                "HTTP proxy sent an oversized answer to CONNECT",
+            ));
         }
         if stream.read(&mut byte).await? == 0 {
-            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "HTTP proxy closed the connection during CONNECT"));
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "HTTP proxy closed the connection during CONNECT",
+            ));
         }
         head.push(byte[0]);
     }
@@ -278,7 +356,9 @@ async fn http_connect(mut stream: TcpStream, host: &str, port: u16, auth: Option
     if status.split_whitespace().nth(1) == Some("200") {
         Ok(stream)
     } else {
-        Err(io::Error::other(format!("HTTP proxy refused the tunnel: {status}")))
+        Err(io::Error::other(format!(
+            "HTTP proxy refused the tunnel: {status}"
+        )))
     }
 }
 
@@ -293,7 +373,8 @@ impl reqwest::dns::Resolve for Resolve {
             crate::timing::dns_start();
             let (ips, source) = net.lookup(&host).await?;
             crate::timing::dns_end(&source);
-            let addrs: reqwest::dns::Addrs = Box::new(ips.into_iter().map(|ip| SocketAddr::new(ip, 0)));
+            let addrs: reqwest::dns::Addrs =
+                Box::new(ips.into_iter().map(|ip| SocketAddr::new(ip, 0)));
             Ok(addrs)
         })
     }
@@ -303,10 +384,19 @@ async fn doh_resolver(cfg: &NetConfig) -> Result<(TokioResolver, String), String
     let (group, label) = if cfg.provider == "custom" {
         custom_group(&cfg.doh_url).await?
     } else {
-        let p = PROVIDERS.iter().find(|p| p.id == cfg.provider).unwrap_or(&PROVIDERS[0]);
-        (NameServerConfigGroup::from_ips_https(&p.ips, 443, p.tls_name.to_string(), true), p.label.to_string())
+        let p = PROVIDERS
+            .iter()
+            .find(|p| p.id == cfg.provider)
+            .unwrap_or(&PROVIDERS[0]);
+        (
+            NameServerConfigGroup::from_ips_https(&p.ips, 443, p.tls_name.to_string(), true),
+            p.label.to_string(),
+        )
     };
-    let mut builder = TokioResolver::builder_with_config(ResolverConfig::from_parts(None, vec![], group), TokioConnectionProvider::default());
+    let mut builder = TokioResolver::builder_with_config(
+        ResolverConfig::from_parts(None, vec![], group),
+        TokioConnectionProvider::default(),
+    );
     let opts = builder.options_mut();
     opts.timeout = Duration::from_secs(4);
     opts.attempts = 1;
@@ -325,7 +415,12 @@ async fn custom_group(raw: &str) -> Result<(NameServerConfigGroup, String), Stri
     if url.scheme() != "https" {
         return Err("the server URL must start with https://".into());
     }
-    let host = url.host_str().ok_or("the server URL has no host")?.trim_start_matches('[').trim_end_matches(']').to_string();
+    let host = url
+        .host_str()
+        .ok_or("the server URL has no host")?
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_string();
     let port = url.port().unwrap_or(443);
     let path = match url.path() {
         "" | "/" => "/dns-query".to_string(),
@@ -336,7 +431,9 @@ async fn custom_group(raw: &str) -> Result<(NameServerConfigGroup, String), Stri
     };
     let ips = match host.parse::<IpAddr>() {
         Ok(ip) => vec![ip],
-        Err(_) => bootstrap(&host).await.map_err(|e| format!("cannot find {host}: {e}"))?,
+        Err(_) => bootstrap(&host)
+            .await
+            .map_err(|e| format!("cannot find {host}: {e}"))?,
     };
     let servers: Vec<NameServerConfig> = ips
         .into_iter()
@@ -354,8 +451,17 @@ async fn custom_group(raw: &str) -> Result<(NameServerConfigGroup, String), Stri
 async fn bootstrap(host: &str) -> io::Result<Vec<IpAddr>> {
     let p = &PROVIDERS[0];
     let group = NameServerConfigGroup::from_ips_https(&p.ips, 443, p.tls_name.to_string(), true);
-    let resolver = TokioResolver::builder_with_config(ResolverConfig::from_parts(None, vec![], group), TokioConnectionProvider::default()).build();
-    if let Ok(Ok(found)) = timeout(Duration::from_secs(5), resolver.lookup_ip(format!("{host}."))).await {
+    let resolver = TokioResolver::builder_with_config(
+        ResolverConfig::from_parts(None, vec![], group),
+        TokioConnectionProvider::default(),
+    )
+    .build();
+    if let Ok(Ok(found)) = timeout(
+        Duration::from_secs(5),
+        resolver.lookup_ip(format!("{host}.")),
+    )
+    .await
+    {
         let ips: Vec<IpAddr> = found.iter().collect();
         if !ips.is_empty() {
             return Ok(ips);
@@ -365,10 +471,16 @@ async fn bootstrap(host: &str) -> io::Result<Vec<IpAddr>> {
 }
 
 async fn system_lookup(host: &str) -> io::Result<Vec<IpAddr>> {
-    let mut ips: Vec<IpAddr> = tokio::net::lookup_host((host, 0)).await?.map(|a| a.ip()).collect();
+    let mut ips: Vec<IpAddr> = tokio::net::lookup_host((host, 0))
+        .await?
+        .map(|a| a.ip())
+        .collect();
     ips.dedup();
     if ips.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::NotFound, format!("no address for {host}")));
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("no address for {host}"),
+        ));
     }
     Ok(ips)
 }
@@ -381,7 +493,12 @@ async fn connect_any(ips: &[IpAddr], port: u16) -> io::Result<TcpStream> {
         let res = if ips.len() > 1 {
             timeout(Duration::from_secs(5), attempt)
                 .await
-                .unwrap_or_else(|_| Err(io::Error::new(io::ErrorKind::TimedOut, format!("{ip}:{port} did not answer"))))
+                .unwrap_or_else(|_| {
+                    Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        format!("{ip}:{port} did not answer"),
+                    ))
+                })
         } else {
             attempt.await
         };
@@ -399,7 +516,10 @@ async fn connect_any(ips: &[IpAddr], port: u16) -> io::Result<TcpStream> {
 /// "host:port" or "user:pass@host:port"; a bare host gets the usual port of its kind.
 fn parse_proxy(kind: ProxyKind, raw: &str) -> Result<Proxy, String> {
     let raw = raw.trim();
-    let raw = raw.split_once("://").map_or(raw, |(_, rest)| rest).trim_end_matches('/');
+    let raw = raw
+        .split_once("://")
+        .map_or(raw, |(_, rest)| rest)
+        .trim_end_matches('/');
     if raw.is_empty() {
         return Err("enter the proxy address".into());
     }
@@ -410,34 +530,68 @@ fn parse_proxy(kind: ProxyKind, raw: &str) -> Result<Proxy, String> {
         }
         None => (None, raw),
     };
-    let default_port = if kind == ProxyKind::Socks5 { 1080 } else { 8080 };
+    let default_port = if kind == ProxyKind::Socks5 {
+        1080
+    } else {
+        8080
+    };
     let (host, port) = match hostport.rsplit_once(':') {
-        Some((h, p)) if !h.ends_with(':') && !p.contains(']') => {
-            (h.to_string(), p.parse::<u16>().map_err(|_| format!("\"{p}\" is not a port"))?)
-        }
+        Some((h, p)) if !h.ends_with(':') && !p.contains(']') => (
+            h.to_string(),
+            p.parse::<u16>()
+                .map_err(|_| format!("\"{p}\" is not a port"))?,
+        ),
         _ => (hostport.to_string(), default_port),
     };
-    let host = host.trim_start_matches('[').trim_end_matches(']').to_string();
+    let host = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_string();
     if host.is_empty() {
         return Err("the proxy address has no host".into());
     }
-    let scheme = if kind == ProxyKind::Socks5 { "socks5h" } else { "http" };
+    let scheme = if kind == ProxyKind::Socks5 {
+        "socks5h"
+    } else {
+        "http"
+    };
     let url = format!("{scheme}://{raw}");
-    Ok(Proxy { kind, host, port, auth, url })
+    Ok(Proxy {
+        kind,
+        host,
+        port,
+        auth,
+        url,
+    })
 }
 
 /// Comma, space or newline separated domains; "*.corp.local", ".corp.local" and "corp.local" are the same entry.
 fn parse_list(s: &str) -> Vec<String> {
     s.split([',', ' ', '\n', ';'])
-        .map(|e| e.trim().trim_start_matches("*.").trim_start_matches('.').to_ascii_lowercase())
+        .map(|e| {
+            e.trim()
+                .trim_start_matches("*.")
+                .trim_start_matches('.')
+                .to_ascii_lowercase()
+        })
         .filter(|e| !e.is_empty())
         .collect()
 }
 
 /// An entry covers itself and its subdomains; "*" covers everything.
 fn matches_any(list: &[String], host: &str) -> bool {
-    let h = host.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_ascii_lowercase();
-    list.iter().any(|d| d == "*" || h == *d || (h.len() > d.len() && h.ends_with(d.as_str()) && h.as_bytes()[h.len() - d.len() - 1] == b'.'))
+    let h = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    list.iter().any(|d| {
+        d == "*"
+            || h == *d
+            || (h.len() > d.len()
+                && h.ends_with(d.as_str())
+                && h.as_bytes()[h.len() - d.len() - 1] == b'.')
+    })
 }
 
 // ---------- commands ----------
@@ -445,7 +599,10 @@ fn matches_any(list: &[String], host: &str) -> bool {
 /// Applies Settings > Network. Pooled HTTP connections are dropped so the next send uses it.
 /// Ok holds the parts that could not be turned on, as messages for Settings (empty: all good).
 #[tauri::command]
-pub async fn net_configure(http: State<'_, HttpState>, config: NetConfig) -> Result<Vec<String>, String> {
+pub async fn net_configure(
+    http: State<'_, HttpState>,
+    config: NetConfig,
+) -> Result<Vec<String>, String> {
     let (net, problems) = Net::build(&config).await;
     *NET.write().map_err(|e| e.to_string())? = Arc::new(net);
     http.reset_clients();
@@ -487,11 +644,25 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
     let ms = |t: Instant| t.elapsed().as_millis();
 
     let stream = if let Some(p) = net.proxy_for(&host) {
-        steps.push(NetStep { name: "DNS", ok: true, detail: "looked up by the proxy".into() });
+        steps.push(NetStep {
+            name: "DNS",
+            ok: true,
+            detail: "looked up by the proxy".into(),
+        });
         let t = Instant::now();
         match timeout(STEP_TIMEOUT, p.tunnel(&host, port)).await {
             Ok(Ok(s)) => {
-                steps.push(NetStep { name: "Connect", ok: true, detail: format!("{host}:{port} · via {} {}:{} · {} ms", p.kind_label(), p.host, p.port, ms(t)) });
+                steps.push(NetStep {
+                    name: "Connect",
+                    ok: true,
+                    detail: format!(
+                        "{host}:{port} · via {} {}:{} · {} ms",
+                        p.kind_label(),
+                        p.host,
+                        p.port,
+                        ms(t)
+                    ),
+                });
                 s
             }
             res => {
@@ -499,7 +670,11 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
                     Ok(Err(e)) => e.to_string(),
                     _ => format!("no answer within {} s", STEP_TIMEOUT.as_secs()),
                 };
-                steps.push(NetStep { name: "Connect", ok: false, detail });
+                steps.push(NetStep {
+                    name: "Connect",
+                    ok: false,
+                    detail,
+                });
                 return Ok(done(steps, Some("Check that the proxy is running. For Cloudflare WARP: warp-cli mode proxy, then warp-cli connect.")));
             }
         }
@@ -507,8 +682,16 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
         let t = Instant::now();
         let ips = match timeout(STEP_TIMEOUT, net.lookup(&host)).await {
             Ok(Ok((ips, source))) => {
-                let more = if ips.len() > 1 { format!(" (+{})", ips.len() - 1) } else { String::new() };
-                steps.push(NetStep { name: "DNS", ok: true, detail: format!("{}{more} · {source} · {} ms", ips[0], ms(t)) });
+                let more = if ips.len() > 1 {
+                    format!(" (+{})", ips.len() - 1)
+                } else {
+                    String::new()
+                };
+                steps.push(NetStep {
+                    name: "DNS",
+                    ok: true,
+                    detail: format!("{}{more} · {source} · {} ms", ips[0], ms(t)),
+                });
                 ips
             }
             res => {
@@ -516,15 +699,29 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
                     Ok(Err(e)) => e.to_string(),
                     _ => format!("no answer within {} s", STEP_TIMEOUT.as_secs()),
                 };
-                steps.push(NetStep { name: "DNS", ok: false, detail });
-                return Ok(done(steps, Some("Check the hostname. If it is right, try another secure DNS provider.")));
+                steps.push(NetStep {
+                    name: "DNS",
+                    ok: false,
+                    detail,
+                });
+                return Ok(done(
+                    steps,
+                    Some("Check the hostname. If it is right, try another secure DNS provider."),
+                ));
             }
         };
         let t = Instant::now();
         match timeout(STEP_TIMEOUT, connect_any(&ips, port)).await {
             Ok(Ok(s)) => {
-                let peer = s.peer_addr().map(|a| a.to_string()).unwrap_or_else(|_| format!("{}:{port}", ips[0]));
-                steps.push(NetStep { name: "Connect", ok: true, detail: format!("{peer} · direct · {} ms", ms(t)) });
+                let peer = s
+                    .peer_addr()
+                    .map(|a| a.to_string())
+                    .unwrap_or_else(|_| format!("{}:{port}", ips[0]));
+                steps.push(NetStep {
+                    name: "Connect",
+                    ok: true,
+                    detail: format!("{peer} · direct · {} ms", ms(t)),
+                });
                 s
             }
             res => {
@@ -532,7 +729,11 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
                     Ok(Err(e)) => e.to_string(),
                     _ => format!("no answer within {} s", STEP_TIMEOUT.as_secs()),
                 };
-                steps.push(NetStep { name: "Connect", ok: false, detail });
+                steps.push(NetStep {
+                    name: "Connect",
+                    ok: false,
+                    detail,
+                });
                 let hint = if net.secure_dns() {
                     "The address can't be reached from this network. Try the proxy."
                 } else {
@@ -547,8 +748,10 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
         return Ok(done(steps, None));
     }
     let t = Instant::now();
-    let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| format!("Invalid hostname: {e}"))?;
-    let connector = tokio_rustls::TlsConnector::from(Arc::new(crate::certs::tls_config(false, &host, port)?));
+    let name = rustls::pki_types::ServerName::try_from(host.clone())
+        .map_err(|e| format!("Invalid hostname: {e}"))?;
+    let connector =
+        tokio_rustls::TlsConnector::from(Arc::new(crate::certs::tls_config(false, &host, port)?));
     let proxied = net.proxy_for(&host).is_some();
     match timeout(STEP_TIMEOUT, connector.connect(name, stream)).await {
         Ok(Ok(conn)) => {
@@ -557,11 +760,18 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
                 Some(rustls::ProtocolVersion::TLSv1_2) => "TLS 1.2",
                 _ => "TLS",
             };
-            steps.push(NetStep { name: "TLS", ok: true, detail: format!("{version} · certificate valid for {host} · {} ms", ms(t)) });
+            steps.push(NetStep {
+                name: "TLS",
+                ok: true,
+                detail: format!("{version} · certificate valid for {host} · {} ms", ms(t)),
+            });
             Ok(done(steps, None))
         }
         Ok(Err(e)) => {
-            let cert = e.get_ref().and_then(|inner| inner.downcast_ref::<rustls::Error>()).is_some_and(|r| matches!(r, rustls::Error::InvalidCertificate(_)));
+            let cert = e
+                .get_ref()
+                .and_then(|inner| inner.downcast_ref::<rustls::Error>())
+                .is_some_and(|r| matches!(r, rustls::Error::InvalidCertificate(_)));
             let (detail, hint) = if cert {
                 (
                     format!("certificate rejected: {e}"),
@@ -571,7 +781,12 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
                         "Something on the network answered in the site's place. Turn on secure DNS."
                     },
                 )
-            } else if matches!(e.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::UnexpectedEof | io::ErrorKind::BrokenPipe) {
+            } else if matches!(
+                e.kind(),
+                io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::UnexpectedEof
+                    | io::ErrorKind::BrokenPipe
+            ) {
                 (
                     "connection reset after ClientHello".to_string(),
                     if proxied {
@@ -583,12 +798,27 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
             } else {
                 (e.to_string(), "The TLS handshake failed.")
             };
-            steps.push(NetStep { name: "TLS", ok: false, detail });
+            steps.push(NetStep {
+                name: "TLS",
+                ok: false,
+                detail,
+            });
             Ok(done(steps, Some(hint)))
         }
         Err(_) => {
-            steps.push(NetStep { name: "TLS", ok: false, detail: format!("no answer to ClientHello within {} s", STEP_TIMEOUT.as_secs()) });
-            let hint = if proxied { "The proxy did not finish the TLS handshake." } else { "Your network may block this site by name. Turn on the proxy and run WARP in proxy mode." };
+            steps.push(NetStep {
+                name: "TLS",
+                ok: false,
+                detail: format!(
+                    "no answer to ClientHello within {} s",
+                    STEP_TIMEOUT.as_secs()
+                ),
+            });
+            let hint = if proxied {
+                "The proxy did not finish the TLS handshake."
+            } else {
+                "Your network may block this site by name. Turn on the proxy and run WARP in proxy mode."
+            };
             Ok(done(steps, Some(hint)))
         }
     }
@@ -600,10 +830,19 @@ fn parse_target(raw: &str) -> Result<(String, u16, bool), String> {
     if raw.is_empty() {
         return Err("Enter a host to check".into());
     }
-    let with_scheme = if raw.contains("://") { raw.to_string() } else { format!("https://{raw}") };
+    let with_scheme = if raw.contains("://") {
+        raw.to_string()
+    } else {
+        format!("https://{raw}")
+    };
     let url = reqwest::Url::parse(&with_scheme).map_err(|e| format!("Invalid host: {e}"))?;
     let tls = !matches!(url.scheme(), "http" | "ws");
-    let host = url.host_str().ok_or("Invalid host")?.trim_start_matches('[').trim_end_matches(']').to_string();
+    let host = url
+        .host_str()
+        .ok_or("Invalid host")?
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_string();
     let port = url.port().unwrap_or(if tls { 443 } else { 80 });
     Ok((host, port, tls))
 }
@@ -627,20 +866,35 @@ mod tests {
     #[test]
     fn proxy_addresses() {
         let p = parse_proxy(ProxyKind::Socks5, "127.0.0.1:40000").unwrap();
-        assert_eq!((p.host.as_str(), p.port, p.url.as_str()), ("127.0.0.1", 40000, "socks5h://127.0.0.1:40000"));
+        assert_eq!(
+            (p.host.as_str(), p.port, p.url.as_str()),
+            ("127.0.0.1", 40000, "socks5h://127.0.0.1:40000")
+        );
         let p = parse_proxy(ProxyKind::Http, "http://bob:s3cret@proxy.lan:3128/").unwrap();
         assert_eq!((p.host.as_str(), p.port), ("proxy.lan", 3128));
         assert_eq!(p.auth, Some(("bob".into(), "s3cret".into())));
-        assert_eq!(parse_proxy(ProxyKind::Socks5, "warp.lan").unwrap().port, 1080);
+        assert_eq!(
+            parse_proxy(ProxyKind::Socks5, "warp.lan").unwrap().port,
+            1080
+        );
         assert!(parse_proxy(ProxyKind::Socks5, "host:notaport").is_err());
         assert!(parse_proxy(ProxyKind::Socks5, "  ").is_err());
     }
 
     #[test]
     fn targets() {
-        assert_eq!(parse_target("api.binance.com").unwrap(), ("api.binance.com".into(), 443, true));
-        assert_eq!(parse_target("http://intranet:8080/x").unwrap(), ("intranet".into(), 8080, false));
-        assert_eq!(parse_target("wss://stream.bybit.com/v5").unwrap(), ("stream.bybit.com".into(), 443, true));
+        assert_eq!(
+            parse_target("api.binance.com").unwrap(),
+            ("api.binance.com".into(), 443, true)
+        );
+        assert_eq!(
+            parse_target("http://intranet:8080/x").unwrap(),
+            ("intranet".into(), 8080, false)
+        );
+        assert_eq!(
+            parse_target("wss://stream.bybit.com/v5").unwrap(),
+            ("stream.bybit.com".into(), 443, true)
+        );
     }
 
     #[tokio::test]
@@ -654,7 +908,9 @@ mod tests {
             let req = String::from_utf8_lossy(&buf[..n]).to_string();
             assert!(req.starts_with("CONNECT example.com:443 HTTP/1.1\r\n"));
             assert!(req.contains("Proxy-Authorization: Basic Ym9iOnB3\r\n"));
-            s.write_all(b"HTTP/1.1 200 Connection established\r\n\r\nhello").await.unwrap();
+            s.write_all(b"HTTP/1.1 200 Connection established\r\n\r\nhello")
+                .await
+                .unwrap();
         });
         let p = parse_proxy(ProxyKind::Http, &format!("bob:pw@{addr}")).unwrap();
         let mut s = p.tunnel("example.com", 443).await.unwrap();
@@ -672,7 +928,10 @@ mod live {
     #[tokio::test]
     #[ignore]
     async fn secure_dns_and_check() {
-        let cfg = NetConfig { secure_dns: true, ..NetConfig::default() };
+        let cfg = NetConfig {
+            secure_dns: true,
+            ..NetConfig::default()
+        };
         let (net, problems) = Net::build(&cfg).await;
         assert!(problems.is_empty(), "{problems:?}");
         let (ips, source) = net.lookup("example.com").await.unwrap();
@@ -681,9 +940,17 @@ mod live {
         *NET.write().unwrap() = Arc::new(net);
         let check = net_test("api.binance.com".into()).await.unwrap();
         println!("{check:#?}");
-        let custom = NetConfig { secure_dns: true, provider: "custom".into(), doh_url: "https://dns.google/dns-query".into(), ..NetConfig::default() };
+        let custom = NetConfig {
+            secure_dns: true,
+            provider: "custom".into(),
+            doh_url: "https://dns.google/dns-query".into(),
+            ..NetConfig::default()
+        };
         let (net, problems) = Net::build(&custom).await;
         assert!(problems.is_empty(), "{problems:?}");
-        assert_eq!(net.lookup("example.com").await.unwrap().1, "dns.google over HTTPS");
+        assert_eq!(
+            net.lookup("example.com").await.unwrap().1,
+            "dns.google over HTTPS"
+        );
     }
 }

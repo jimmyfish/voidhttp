@@ -18,12 +18,12 @@ use rustls::{
         danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
         verify_server_name, WebPkiServerVerifier,
     },
-    server::ParsedCertificate,
     crypto::CryptoProvider,
     pki_types::{
         pem::{PemObject, SectionKind},
         CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime,
     },
+    server::ParsedCertificate,
     sign::CertifiedKey,
     ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme,
 };
@@ -76,7 +76,10 @@ impl ClientCert {
         let host = host.trim_end_matches('.').to_ascii_lowercase();
         let host_score = if !pat.is_empty() && pat == host {
             2
-        } else if pat.strip_prefix("*.").is_some_and(|base| !base.is_empty() && host.ends_with(&format!(".{base}"))) {
+        } else if pat
+            .strip_prefix("*.")
+            .is_some_and(|base| !base.is_empty() && host.ends_with(&format!(".{base}")))
+        {
             1
         } else {
             return None;
@@ -102,7 +105,8 @@ struct Certs {
     loaded: Mutex<HashMap<String, Arc<Identity>>>,
 }
 
-static CERTS: LazyLock<RwLock<Arc<Certs>>> = LazyLock::new(|| RwLock::new(Arc::new(Certs::build(&CertConfig::default()))));
+static CERTS: LazyLock<RwLock<Arc<Certs>>> =
+    LazyLock::new(|| RwLock::new(Arc::new(Certs::build(&CertConfig::default()))));
 
 fn current() -> Arc<Certs> {
     match CERTS.read() {
@@ -117,7 +121,9 @@ fn provider() -> Arc<CryptoProvider> {
 
 impl Certs {
     fn build(config: &CertConfig) -> Self {
-        let mut roots = RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+        let mut roots = RootCertStore {
+            roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+        };
         let mut pinned = Vec::new();
         if config.ca_enabled {
             for path in &config.ca_files {
@@ -153,7 +159,10 @@ impl Certs {
             return Ok(id.clone());
         }
         let id = Arc::new(load_identity(c, keychain::get(&c.id)?.as_deref())?);
-        self.loaded.lock().map_err(|e| e.to_string())?.insert(c.id.clone(), id.clone());
+        self.loaded
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(c.id.clone(), id.clone());
         Ok(id)
     }
 }
@@ -172,20 +181,29 @@ pub fn tls_config(insecure: bool, host: &str, port: u16) -> Result<ClientConfig,
         .with_safe_default_protocol_versions()
         .map_err(|e| format!("TLS setup failed: {e}"))?;
     let builder = if insecure {
-        builder.dangerous().with_custom_certificate_verifier(Arc::new(NoVerify(provider)))
+        builder
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(NoVerify(provider)))
     } else if certs.pinned.is_empty() {
         builder.with_root_certificates(certs.roots.clone())
     } else {
         let inner = WebPkiServerVerifier::builder_with_provider(certs.roots.clone(), provider)
             .build()
             .map_err(|e| format!("TLS setup failed: {e}"))?;
-        builder.dangerous().with_custom_certificate_verifier(Arc::new(AddedCertVerifier { inner, pinned: certs.pinned.clone() }))
+        builder
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(AddedCertVerifier {
+                inner,
+                pinned: certs.pinned.clone(),
+            }))
     };
     let Some(client) = certs.client_for(host, port) else {
         return Ok(builder.with_no_client_auth());
     };
     let label = client_label(client);
-    let id = certs.identity(client).map_err(|e| format!("Client certificate for {label}: {e}"))?;
+    let id = certs
+        .identity(client)
+        .map_err(|e| format!("Client certificate for {label}: {e}"))?;
     builder
         .with_client_auth_cert(id.chain.clone(), id.key.clone_key())
         .map_err(|e| format!("Client certificate for {label}: {}", key_error(&e)))
@@ -218,11 +236,19 @@ impl ServerCertVerifier for AddedCertVerifier {
         ocsp: &[u8],
         now: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
-        let err = match self.inner.verify_server_cert(end_entity, intermediates, server_name, ocsp, now) {
-            Ok(v) => return Ok(v),
-            Err(e) => e,
-        };
-        if !self.pinned.iter().any(|c| c.as_ref() == end_entity.as_ref()) {
+        let err =
+            match self
+                .inner
+                .verify_server_cert(end_entity, intermediates, server_name, ocsp, now)
+            {
+                Ok(v) => return Ok(v),
+                Err(e) => e,
+            };
+        if !self
+            .pinned
+            .iter()
+            .any(|c| c.as_ref() == end_entity.as_ref())
+        {
             return Err(err);
         }
         added_cert_fits(end_entity, server_name, now)?;
@@ -255,9 +281,14 @@ impl ServerCertVerifier for AddedCertVerifier {
 /// Dates and host of a server certificate that is one of the added CA files. The host comes from the
 /// subject alternative names, or from the common name when the certificate has none (old openssl
 /// commands make those; Postman accepts them).
-fn added_cert_fits(der: &CertificateDer<'_>, server_name: &ServerName<'_>, now: UnixTime) -> Result<(), rustls::Error> {
+fn added_cert_fits(
+    der: &CertificateDer<'_>,
+    server_name: &ServerName<'_>,
+    now: UnixTime,
+) -> Result<(), rustls::Error> {
     use rustls::{CertificateError, Error::InvalidCertificate};
-    let (_, cert) = x509_parser::parse_x509_certificate(der).map_err(|_| InvalidCertificate(CertificateError::BadEncoding))?;
+    let (_, cert) = x509_parser::parse_x509_certificate(der)
+        .map_err(|_| InvalidCertificate(CertificateError::BadEncoding))?;
     let now = now.as_secs() as i64;
     let validity = cert.validity();
     if now < validity.not_before.timestamp() {
@@ -309,7 +340,12 @@ impl ServerCertVerifier for NoVerify {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls12_signature(message, cert, dss, &self.0.signature_verification_algorithms)
+        rustls::crypto::verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &self.0.signature_verification_algorithms,
+        )
     }
 
     fn verify_tls13_signature(
@@ -318,7 +354,12 @@ impl ServerCertVerifier for NoVerify {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls13_signature(message, cert, dss, &self.0.signature_verification_algorithms)
+        rustls::crypto::verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.0.signature_verification_algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
@@ -330,7 +371,9 @@ impl ServerCertVerifier for NoVerify {
 pub fn tls_hint(error: &str) -> Option<&'static str> {
     if error.contains("UnknownIssuer") || error.contains("CaUsedAsEndEntity") {
         Some("The server's certificate is self-signed or from a CA voidHTTP doesn't know. Add that CA in Settings > Certificates.")
-    } else if error.contains("CertificateRequired") || error.contains("HandshakeFailure") && error.contains("alert") {
+    } else if error.contains("CertificateRequired")
+        || error.contains("HandshakeFailure") && error.contains("alert")
+    {
         Some("The server may want a client certificate. Add one for this host in Settings > Certificates.")
     } else {
         None
@@ -339,7 +382,8 @@ pub fn tls_hint(error: &str) -> Option<&'static str> {
 
 // ---------- reading files ----------
 
-const NOT_A_CERT_KEY: &str = "This is a private key, not a certificate. Add the server's certificate or its CA's.";
+const NOT_A_CERT_KEY: &str =
+    "This is a private key, not a certificate. Add the server's certificate or its CA's.";
 const NO_CERT: &str = "No certificate in this file. Expected PEM with BEGIN CERTIFICATE.";
 const MAX_FILE: u64 = 1024 * 1024;
 
@@ -385,14 +429,22 @@ fn certs_in(bytes: &[u8]) -> Result<Vec<CertificateDer<'static>>, String> {
     for section in <(SectionKind, Vec<u8>)>::pem_slice_iter(bytes) {
         match section {
             Ok((SectionKind::Certificate, der)) => certs.push(CertificateDer::from(der)),
-            Ok((SectionKind::PrivateKey | SectionKind::RsaPrivateKey | SectionKind::EcPrivateKey, _)) => key = true,
+            Ok((
+                SectionKind::PrivateKey | SectionKind::RsaPrivateKey | SectionKind::EcPrivateKey,
+                _,
+            )) => key = true,
             Ok(_) => {}
             Err(e) => return Err(format!("Not a valid PEM file: {e}")),
         }
     }
     if certs.is_empty() {
         let encrypted_key = bytes.windows(21).any(|w| w == b"ENCRYPTED PRIVATE KEY");
-        return Err(if key || encrypted_key { NOT_A_CERT_KEY } else { NO_CERT }.into());
+        return Err(if key || encrypted_key {
+            NOT_A_CERT_KEY
+        } else {
+            NO_CERT
+        }
+        .into());
     }
     Ok(certs)
 }
@@ -406,14 +458,24 @@ fn key_in(bytes: &[u8], passphrase: Option<&str>) -> Result<PrivateKeyDer<'stati
         }
         if let Some(start) = text.find("-----BEGIN ENCRYPTED PRIVATE KEY-----") {
             let end_tag = "-----END ENCRYPTED PRIVATE KEY-----";
-            let end = text[start..].find(end_tag).map(|i| start + i + end_tag.len()).ok_or("The encrypted key is cut short")?;
-            let (_, der) = pkcs8::der::pem::decode_vec(text[start..end].as_bytes()).map_err(|e| format!("Not a valid encrypted key: {e}"))?;
-            let pass = passphrase.filter(|p| !p.is_empty()).ok_or("The key is encrypted. Enter its passphrase.")?;
-            let info = pkcs8::EncryptedPrivateKeyInfoRef::try_from(der.as_slice()).map_err(|e| format!("Not a valid encrypted key: {e}"))?;
-            let doc = info.decrypt(pass).map_err(|_| "Wrong passphrase for the key")?;
+            let end = text[start..]
+                .find(end_tag)
+                .map(|i| start + i + end_tag.len())
+                .ok_or("The encrypted key is cut short")?;
+            let (_, der) = pkcs8::der::pem::decode_vec(text[start..end].as_bytes())
+                .map_err(|e| format!("Not a valid encrypted key: {e}"))?;
+            let pass = passphrase
+                .filter(|p| !p.is_empty())
+                .ok_or("The key is encrypted. Enter its passphrase.")?;
+            let info = pkcs8::EncryptedPrivateKeyInfoRef::try_from(der.as_slice())
+                .map_err(|e| format!("Not a valid encrypted key: {e}"))?;
+            let doc = info
+                .decrypt(pass)
+                .map_err(|_| "Wrong passphrase for the key")?;
             return Ok(PrivatePkcs8KeyDer::from(doc.as_bytes().to_vec()).into());
         }
-        return PrivateKeyDer::from_pem_slice(bytes).map_err(|_| "No private key in this file".to_string());
+        return PrivateKeyDer::from_pem_slice(bytes)
+            .map_err(|_| "No private key in this file".to_string());
     }
     PrivateKeyDer::try_from(bytes.to_vec()).map_err(|_| "No private key in this file".to_string())
 }
@@ -425,27 +487,47 @@ fn load_identity(c: &ClientCert, passphrase: Option<&str>) -> Result<Identity, S
             return Err("No PFX file chosen".into());
         }
         let data = read_file(path)?;
-        let store = p12_keystore::KeyStore::from_pkcs12(&data, passphrase.unwrap_or_default(), p12_keystore::Pkcs12ImportPolicy::Strict)
-            .map_err(|e| {
-                if passphrase.is_none_or(str::is_empty) {
-                    format!("Could not open the PFX file. Does it need a passphrase? ({e})")
-                } else {
-                    format!("Wrong passphrase, or not a PFX file ({e})")
-                }
-            })?;
-        let (_, kc) = store.private_key_chain().ok_or("The PFX file holds no private key with a certificate")?;
-        let chain: Vec<_> = kc.certs().iter().map(|c| CertificateDer::from(c.as_der().to_vec())).collect();
-        (chain, PrivatePkcs8KeyDer::from(kc.key().as_der().to_vec()).into())
+        let store = p12_keystore::KeyStore::from_pkcs12(
+            &data,
+            passphrase.unwrap_or_default(),
+            p12_keystore::Pkcs12ImportPolicy::Strict,
+        )
+        .map_err(|e| {
+            if passphrase.is_none_or(str::is_empty) {
+                format!("Could not open the PFX file. Does it need a passphrase? ({e})")
+            } else {
+                format!("Wrong passphrase, or not a PFX file ({e})")
+            }
+        })?;
+        let (_, kc) = store
+            .private_key_chain()
+            .ok_or("The PFX file holds no private key with a certificate")?;
+        let chain: Vec<_> = kc
+            .certs()
+            .iter()
+            .map(|c| CertificateDer::from(c.as_der().to_vec()))
+            .collect();
+        (
+            chain,
+            PrivatePkcs8KeyDer::from(kc.key().as_der().to_vec()).into(),
+        )
     } else {
         let cert_path = c.cert.trim();
         if cert_path.is_empty() {
             return Err("No certificate file chosen".into());
         }
         let cert_bytes = read_file(cert_path)?;
-        let chain = certs_in(&cert_bytes).map_err(|e| if e == NOT_A_CERT_KEY { "The certificate file holds only a key".into() } else { e })?;
+        let chain = certs_in(&cert_bytes).map_err(|e| {
+            if e == NOT_A_CERT_KEY {
+                "The certificate file holds only a key".into()
+            } else {
+                e
+            }
+        })?;
         let key_path = c.key.trim();
         let key = if key_path.is_empty() {
-            key_in(&cert_bytes, passphrase).map_err(|_| "Choose the private key file".to_string())?
+            key_in(&cert_bytes, passphrase)
+                .map_err(|_| "Choose the private key file".to_string())?
         } else {
             key_in(&read_file(key_path)?, passphrase)?
         };
@@ -454,13 +536,16 @@ fn load_identity(c: &ClientCert, passphrase: Option<&str>) -> Result<Identity, S
     if chain.is_empty() {
         return Err("No certificate found".into());
     }
-    CertifiedKey::from_der(chain.clone(), key.clone_key(), &provider()).map_err(|e| key_error(&e))?;
+    CertifiedKey::from_der(chain.clone(), key.clone_key(), &provider())
+        .map_err(|e| key_error(&e))?;
     Ok(Identity { chain, key })
 }
 
 fn key_error(e: &rustls::Error) -> String {
     match e {
-        rustls::Error::InconsistentKeys(_) => "The private key does not match the certificate".into(),
+        rustls::Error::InconsistentKeys(_) => {
+            "The private key does not match the certificate".into()
+        }
         rustls::Error::General(m) if m.contains("key") => format!("Unsupported private key: {m}"),
         other => other.to_string(),
     }
@@ -504,8 +589,14 @@ fn summarize(der: &CertificateDer<'_>) -> Option<CertSummary> {
 
 fn info(result: Result<Vec<CertificateDer<'static>>, String>) -> FileInfo {
     match result {
-        Ok(certs) => FileInfo { certs: certs.iter().filter_map(summarize).collect(), error: None },
-        Err(e) => FileInfo { certs: vec![], error: Some(e) },
+        Ok(certs) => FileInfo {
+            certs: certs.iter().filter_map(summarize).collect(),
+            error: None,
+        },
+        Err(e) => FileInfo {
+            certs: vec![],
+            error: Some(e),
+        },
     }
 }
 
@@ -522,7 +613,9 @@ fn info(result: Result<Vec<CertificateDer<'static>>, String>) -> FileInfo {
 
 #[cfg(target_os = "macos")]
 mod keychain {
-    use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
+    use security_framework::passwords::{
+        delete_generic_password, get_generic_password, set_generic_password,
+    };
 
     const SERVICE: &str = "voidHTTP client certificate";
     /// errSecItemNotFound
@@ -530,14 +623,17 @@ mod keychain {
 
     pub fn get(id: &str) -> Result<Option<String>, String> {
         match get_generic_password(SERVICE, id) {
-            Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| "The saved passphrase is not text".into()),
+            Ok(bytes) => String::from_utf8(bytes)
+                .map(Some)
+                .map_err(|_| "The saved passphrase is not text".into()),
             Err(e) if e.code() == NOT_FOUND => Ok(None),
             Err(e) => Err(format!("Keychain: {e}")),
         }
     }
 
     pub fn set(id: &str, passphrase: &str) -> Result<(), String> {
-        set_generic_password(SERVICE, id, passphrase.as_bytes()).map_err(|e| format!("Keychain: {e}"))
+        set_generic_password(SERVICE, id, passphrase.as_bytes())
+            .map_err(|e| format!("Keychain: {e}"))
     }
 
     pub fn delete(id: &str) -> Result<(), String> {
@@ -555,7 +651,8 @@ mod keychain {
     use std::ptr;
     use windows_sys::Win32::Foundation::{GetLastError, ERROR_NOT_FOUND};
     use windows_sys::Win32::Security::Credentials::{
-        CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_MAX_CREDENTIAL_BLOB_SIZE, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
+        CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_MAX_CREDENTIAL_BLOB_SIZE,
+        CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
     };
 
     const SERVICE: &str = "voidHTTP client certificate";
@@ -580,7 +677,11 @@ mod keychain {
         // SAFETY: `target` is NUL-terminated and alive; `p` receives a system allocation on success
         if unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut p) } == 0 {
             let code = unsafe { GetLastError() };
-            return if code == ERROR_NOT_FOUND { Ok(None) } else { Err(failed("read", code)) };
+            return if code == ERROR_NOT_FOUND {
+                Ok(None)
+            } else {
+                Err(failed("read", code))
+            };
         }
         if p.is_null() {
             return Err(failed("read", 0));
@@ -597,7 +698,9 @@ mod keychain {
             CredFree(p.cast_const().cast());
             bytes
         };
-        String::from_utf8(bytes).map(Some).map_err(|_| "The saved passphrase is not text".into())
+        String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|_| "The saved passphrase is not text".into())
     }
 
     pub fn set(id: &str, passphrase: &str) -> Result<(), String> {
@@ -658,10 +761,16 @@ mod keychain {
 
     /// No Secret Service provider, or no session bus to find one on.
     fn no_provider(e: &Error) -> bool {
-        const MISSING: [&str; 3] = ["org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner", "org.freedesktop.DBus.Error.Spawn"];
+        const MISSING: [&str; 3] = [
+            "org.freedesktop.DBus.Error.ServiceUnknown",
+            "org.freedesktop.DBus.Error.NameHasNoOwner",
+            "org.freedesktop.DBus.Error.Spawn",
+        ];
         match e {
             Error::Unavailable => true,
-            Error::Zbus(zbus::Error::MethodError(name, _, _)) => MISSING.iter().any(|m| name.as_str().starts_with(m)),
+            Error::Zbus(zbus::Error::MethodError(name, _, _)) => {
+                MISSING.iter().any(|m| name.as_str().starts_with(m))
+            }
             Error::Zbus(zbus::Error::FDO(f)) => fdo_missing(f),
             Error::ZbusFdo(f) => fdo_missing(f),
             _ => false,
@@ -670,14 +779,23 @@ mod keychain {
 
     fn fdo_missing(e: &zbus::fdo::Error) -> bool {
         use zbus::fdo::Error as F;
-        matches!(e, F::ServiceUnknown(_) | F::NameHasNoOwner(_) | F::SpawnFailed(_) | F::SpawnServiceNotFound(_) | F::SpawnExecFailed(_))
+        matches!(
+            e,
+            F::ServiceUnknown(_)
+                | F::NameHasNoOwner(_)
+                | F::SpawnFailed(_)
+                | F::SpawnServiceNotFound(_)
+                | F::SpawnExecFailed(_)
+        )
     }
 
     /// `no_keyring` is what to say when no provider is on the bus.
     fn err(e: Error, no_keyring: &str) -> String {
         match e {
             e if no_provider(&e) => no_keyring.into(),
-            Error::Prompt | Error::PromptDisconnected => "Keyring: the keyring stayed locked (its unlock prompt was dismissed).".into(),
+            Error::Prompt | Error::PromptDisconnected => {
+                "Keyring: the keyring stayed locked (its unlock prompt was dismissed).".into()
+            }
             Error::Locked => "Keyring: the keyring is locked. Unlock it, then try again.".into(),
             e => format!("Keyring: {e}"),
         }
@@ -714,7 +832,9 @@ mod keychain {
                 (None, None) => return Ok(None),
             };
             let bytes = item.get_secret().map_err(|e| err(e, NO_KEYRING))?;
-            String::from_utf8(bytes).map(Some).map_err(|_| "The saved passphrase is not text".into())
+            String::from_utf8(bytes)
+                .map(Some)
+                .map_err(|_| "The saved passphrase is not text".into())
         })
     }
 
@@ -739,8 +859,11 @@ mod keychain {
 
     pub fn delete(id: &str) -> Result<(), String> {
         on_own_thread(|| {
-            let ss = SecretService::connect(EncryptionType::Dh).map_err(|e| err(e, NO_KEYRING_DELETE))?;
-            let found = ss.search_items(attrs(id)).map_err(|e| err(e, NO_KEYRING_DELETE))?;
+            let ss = SecretService::connect(EncryptionType::Dh)
+                .map_err(|e| err(e, NO_KEYRING_DELETE))?;
+            let found = ss
+                .search_items(attrs(id))
+                .map_err(|e| err(e, NO_KEYRING_DELETE))?;
             for item in found.locked.iter() {
                 item.unlock().map_err(|e| err(e, NO_KEYRING_DELETE))?;
             }
@@ -761,11 +884,19 @@ mod keychain {
     static SECRETS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 
     pub fn get(id: &str) -> Result<Option<String>, String> {
-        Ok(SECRETS.lock().map_err(|e| e.to_string())?.as_ref().and_then(|m| m.get(id).cloned()))
+        Ok(SECRETS
+            .lock()
+            .map_err(|e| e.to_string())?
+            .as_ref()
+            .and_then(|m| m.get(id).cloned()))
     }
 
     pub fn set(id: &str, passphrase: &str) -> Result<(), String> {
-        SECRETS.lock().map_err(|e| e.to_string())?.get_or_insert_with(HashMap::new).insert(id.into(), passphrase.into());
+        SECRETS
+            .lock()
+            .map_err(|e| e.to_string())?
+            .get_or_insert_with(HashMap::new)
+            .insert(id.into(), passphrase.into());
         Ok(())
     }
 
@@ -804,7 +935,11 @@ pub async fn certs_inspect_client(client: ClientCert) -> FileInfo {
 
 /// Saves (Some) or forgets (None or empty) the passphrase of a client certificate.
 #[tauri::command]
-pub fn certs_set_passphrase(http: State<'_, HttpState>, id: String, passphrase: Option<String>) -> Result<(), String> {
+pub fn certs_set_passphrase(
+    http: State<'_, HttpState>,
+    id: String,
+    passphrase: Option<String>,
+) -> Result<(), String> {
     match passphrase.as_deref().filter(|p| !p.is_empty()) {
         Some(p) => keychain::set(&id, p)?,
         None => keychain::delete(&id)?,
@@ -826,7 +961,13 @@ mod tests {
     use super::*;
 
     fn entry(host: &str, port: Option<u16>) -> ClientCert {
-        ClientCert { id: host.into(), host: host.into(), port, format: "pem".into(), ..Default::default() }
+        ClientCert {
+            id: host.into(),
+            host: host.into(),
+            port,
+            format: "pem".into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -834,13 +975,26 @@ mod tests {
         let certs = Certs {
             roots: Arc::new(RootCertStore::empty()),
             pinned: Arc::default(),
-            clients: vec![entry("*.dev.local", None), entry("api.dev.local", None), entry("api.dev.local", Some(8443))],
+            clients: vec![
+                entry("*.dev.local", None),
+                entry("api.dev.local", None),
+                entry("api.dev.local", Some(8443)),
+            ],
             loaded: Mutex::new(HashMap::new()),
         };
         let pick = |h: &str, p: u16| certs.client_for(h, p).map(|c| (c.host.clone(), c.port));
-        assert_eq!(pick("api.dev.local", 8443), Some(("api.dev.local".into(), Some(8443))));
-        assert_eq!(pick("API.dev.local", 443), Some(("api.dev.local".into(), None)));
-        assert_eq!(pick("web.dev.local", 443), Some(("*.dev.local".into(), None)));
+        assert_eq!(
+            pick("api.dev.local", 8443),
+            Some(("api.dev.local".into(), Some(8443)))
+        );
+        assert_eq!(
+            pick("API.dev.local", 443),
+            Some(("api.dev.local".into(), None))
+        );
+        assert_eq!(
+            pick("web.dev.local", 443),
+            Some(("*.dev.local".into(), None))
+        );
         assert_eq!(pick("dev.local", 443), None);
         assert_eq!(pick("evil-dev.local", 443), None);
         assert_eq!(pick("example.com", 443), None);
@@ -848,17 +1002,23 @@ mod tests {
 
     #[test]
     fn a_private_key_is_not_taken_for_a_ca() {
-        let key = b"-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIHZ8\n-----END PRIVATE KEY-----\n";
+        let key =
+            b"-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIHZ8\n-----END PRIVATE KEY-----\n";
         assert_eq!(certs_in(key).unwrap_err(), NOT_A_CERT_KEY);
-        let enc = b"-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----\n";
+        let enc =
+            b"-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----\n";
         assert_eq!(certs_in(enc).unwrap_err(), NOT_A_CERT_KEY);
         assert_eq!(certs_in(b"hello").unwrap_err(), NO_CERT);
     }
 
     #[test]
     fn tls_failures_point_to_settings() {
-        assert!(tls_hint("invalid peer certificate: UnknownIssuer").unwrap().contains("Add that CA"));
-        assert!(tls_hint("received fatal alert: CertificateRequired").unwrap().contains("client certificate"));
+        assert!(tls_hint("invalid peer certificate: UnknownIssuer")
+            .unwrap()
+            .contains("Add that CA"));
+        assert!(tls_hint("received fatal alert: CertificateRequired")
+            .unwrap()
+            .contains("client certificate"));
         assert_eq!(tls_hint("connection refused"), None);
     }
 
@@ -877,16 +1037,23 @@ mod tests {
         use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair};
         let mut ca_params = CertificateParams::new(Vec::<String>::new()).unwrap();
         ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-        ca_params.distinguished_name.push(DnType::CommonName, "voidHTTP Test CA");
+        ca_params
+            .distinguished_name
+            .push(DnType::CommonName, "voidHTTP Test CA");
         let ca_key = KeyPair::generate().unwrap();
         let ca = ca_params.self_signed(&ca_key).unwrap();
         let issuer = Issuer::new(ca_params, &ca_key);
 
         let server_key = KeyPair::generate().unwrap();
-        let server = CertificateParams::new(vec!["localhost".to_string()]).unwrap().signed_by(&server_key, &issuer).unwrap();
+        let server = CertificateParams::new(vec!["localhost".to_string()])
+            .unwrap()
+            .signed_by(&server_key, &issuer)
+            .unwrap();
 
         let mut client_params = CertificateParams::new(Vec::<String>::new()).unwrap();
-        client_params.distinguished_name.push(DnType::CommonName, "amarbank-dev");
+        client_params
+            .distinguished_name
+            .push(DnType::CommonName, "amarbank-dev");
         let client_key = KeyPair::generate().unwrap();
         let client = client_params.signed_by(&client_key, &issuer).unwrap();
 
@@ -909,7 +1076,9 @@ mod tests {
 
         let mut roots = RootCertStore::empty();
         roots.add_parsable_certificates(certs_in(pki.ca_pem.as_bytes()).unwrap());
-        let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider()).build().unwrap();
+        let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider())
+            .build()
+            .unwrap();
         let server = rustls::ServerConfig::builder_with_provider(provider())
             .with_safe_default_protocol_versions()
             .unwrap()
@@ -922,7 +1091,13 @@ mod tests {
         let serve = tokio::spawn(async move {
             let (tcp, _) = listener.accept().await.unwrap();
             let mut tls = acceptor.accept(tcp).await.map_err(|e| e.to_string())?;
-            let peer = tls.get_ref().1.peer_certificates().and_then(|c| c.first()).and_then(summarize).map(|s| s.name);
+            let peer = tls
+                .get_ref()
+                .1
+                .peer_certificates()
+                .and_then(|c| c.first())
+                .and_then(summarize)
+                .map(|s| s.name);
             tls.write_all(b"ok").await.map_err(|e| e.to_string())?;
             tls.shutdown().await.ok();
             peer.ok_or_else(|| "no client certificate".to_string())
@@ -930,9 +1105,14 @@ mod tests {
 
         let client = async {
             let config = tls_config(false, "localhost", port)?;
-            let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.map_err(|e| e.to_string())?;
+            let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port))
+                .await
+                .map_err(|e| e.to_string())?;
             let name = ServerName::try_from("localhost").unwrap();
-            let mut tls = tokio_rustls::TlsConnector::from(Arc::new(config)).connect(name, tcp).await.map_err(|e| e.to_string())?;
+            let mut tls = tokio_rustls::TlsConnector::from(Arc::new(config))
+                .connect(name, tcp)
+                .await
+                .map_err(|e| e.to_string())?;
             let mut buf = Vec::new();
             tls.read_to_end(&mut buf).await.map_err(|e| e.to_string())?;
             Ok::<_, String>(buf)
@@ -943,7 +1123,9 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
             serve.abort();
         }
-        let served = serve.await.unwrap_or_else(|_| Err("never connected".into()));
+        let served = serve
+            .await
+            .unwrap_or_else(|_| Err("never connected".into()));
         match (client, served) {
             (Ok(buf), Ok(name)) if buf == b"ok" => Ok(name),
             (Err(e), _) => Err(format!("client: {e}")),
@@ -969,7 +1151,10 @@ mod tests {
         let ca = file("rootCA.pem", &pki.ca_pem);
         let crt = file("client.crt", &pki.client_pem);
         let key = file("client.key", &pki.client_key_pem);
-        let both = file("client-both.pem", &format!("{}{}", pki.client_pem, pki.client_key_pem));
+        let both = file(
+            "client-both.pem",
+            &format!("{}{}", pki.client_pem, pki.client_key_pem),
+        );
         let entry = |cert: &str, key: &str| ClientCert {
             id: "voidhttp-test-no-keychain-item".into(),
             host: "localhost".into(),
@@ -986,22 +1171,41 @@ mod tests {
         assert!(err.contains("UnknownIssuer"), "{err}");
 
         // the CA file switched off: still unknown
-        configure(&CertConfig { ca_enabled: false, ca_files: vec![ca.clone()], clients: vec![] });
+        configure(&CertConfig {
+            ca_enabled: false,
+            ca_files: vec![ca.clone()],
+            clients: vec![],
+        });
         assert!(handshake(&pki).await.unwrap_err().contains("UnknownIssuer"));
 
         // CA trusted, but no client certificate: the server refuses
-        configure(&CertConfig { ca_enabled: true, ca_files: vec![ca.clone()], clients: vec![] });
+        configure(&CertConfig {
+            ca_enabled: true,
+            ca_files: vec![ca.clone()],
+            clients: vec![],
+        });
         assert!(handshake(&pki).await.is_err());
 
         // CA trusted and a client certificate for localhost, key in its own file or in the same one
         for (c, k) in [(crt.as_str(), key.as_str()), (both.as_str(), "")] {
-            configure(&CertConfig { ca_enabled: true, ca_files: vec![ca.clone()], clients: vec![entry(c, k)] });
+            configure(&CertConfig {
+                ca_enabled: true,
+                ca_files: vec![ca.clone()],
+                clients: vec![entry(c, k)],
+            });
             assert_eq!(handshake(&pki).await, Ok("amarbank-dev".into()));
         }
 
         // a key that belongs to another certificate
-        let other = file("other.key", &rcgen::KeyPair::generate().unwrap().serialize_pem());
-        configure(&CertConfig { ca_enabled: true, ca_files: vec![ca.clone()], clients: vec![entry(&crt, &other)] });
+        let other = file(
+            "other.key",
+            &rcgen::KeyPair::generate().unwrap().serialize_pem(),
+        );
+        configure(&CertConfig {
+            ca_enabled: true,
+            ca_files: vec![ca.clone()],
+            clients: vec![entry(&crt, &other)],
+        });
         let err = handshake(&pki).await.unwrap_err();
         assert!(err.contains("does not match"), "{err}");
 
@@ -1010,7 +1214,10 @@ mod tests {
     }
 
     /// One TLS connection to a localhost server using `chain`, no client certificate asked.
-    async fn plain_handshake(chain: Vec<CertificateDer<'static>>, key: PrivateKeyDer<'static>) -> Result<(), String> {
+    async fn plain_handshake(
+        chain: Vec<CertificateDer<'static>>,
+        key: PrivateKeyDer<'static>,
+    ) -> Result<(), String> {
         let server = rustls::ServerConfig::builder_with_provider(provider())
             .with_safe_default_protocol_versions()
             .unwrap()
@@ -1025,9 +1232,15 @@ mod tests {
             let _ = acceptor.accept(tcp).await;
         });
         let config = tls_config(false, "localhost", port)?;
-        let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.map_err(|e| e.to_string())?;
+        let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .map_err(|e| e.to_string())?;
         let name = ServerName::try_from("localhost").unwrap();
-        let result = tokio_rustls::TlsConnector::from(Arc::new(config)).connect(name, tcp).await.map(|_| ()).map_err(|e| e.to_string());
+        let result = tokio_rustls::TlsConnector::from(Arc::new(config))
+            .connect(name, tcp)
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string());
         serve.abort();
         result
     }
@@ -1035,21 +1248,32 @@ mod tests {
     /// What `openssl req -x509 -subj /CN=<cn> [-addext subjectAltName=DNS:<san>]` makes: one
     /// self-signed certificate that also says CA:TRUE, used by the server directly. Connects to
     /// localhost before and after adding the certificate.
-    async fn self_signed_case(cn: &str, san: Option<&str>) -> (Result<(), String>, Result<(), String>) {
+    async fn self_signed_case(
+        cn: &str,
+        san: Option<&str>,
+    ) -> (Result<(), String>, Result<(), String>) {
         use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair};
-        let mut params = CertificateParams::new(san.map(String::from).into_iter().collect::<Vec<_>>()).unwrap();
+        let mut params =
+            CertificateParams::new(san.map(String::from).into_iter().collect::<Vec<_>>()).unwrap();
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         params.distinguished_name.push(DnType::CommonName, cn);
         let key = KeyPair::generate().unwrap();
         let cert = params.self_signed(&key).unwrap();
-        let path = std::env::temp_dir().join(format!("voidhttp-selfsigned-{}-{cn}.pem", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "voidhttp-selfsigned-{}-{cn}.pem",
+            std::process::id()
+        ));
         fs::write(&path, cert.pem()).unwrap();
         let chain = vec![cert.der().clone()];
         let server_key = || PrivateKeyDer::from(PrivatePkcs8KeyDer::from(key.serialize_der()));
 
         configure(&CertConfig::default());
         let before = plain_handshake(chain.clone(), server_key()).await;
-        configure(&CertConfig { ca_enabled: true, ca_files: vec![path.to_string_lossy().into()], clients: vec![] });
+        configure(&CertConfig {
+            ca_enabled: true,
+            ca_files: vec![path.to_string_lossy().into()],
+            clients: vec![],
+        });
         let after = plain_handshake(chain, server_key()).await;
         configure(&CertConfig::default());
         let _ = fs::remove_file(&path);
@@ -1086,16 +1310,29 @@ mod tests {
             [p12_keystore::Certificate::from_der(&pki.client_der).unwrap()],
         );
         let mut store = p12_keystore::KeyStore::new();
-        store.add_entry("client", p12_keystore::KeyStoreEntry::PrivateKeyChain(chain));
+        store.add_entry(
+            "client",
+            p12_keystore::KeyStoreEntry::PrivateKeyChain(chain),
+        );
         let pfx = store.writer("s3cret").write().unwrap();
         let path = std::env::temp_dir().join(format!("voidhttp-pfx-{}.p12", std::process::id()));
         fs::write(&path, pfx).unwrap();
-        let entry = ClientCert { id: "t".into(), host: "localhost".into(), format: "pfx".into(), pfx: path.to_string_lossy().into(), ..Default::default() };
+        let entry = ClientCert {
+            id: "t".into(),
+            host: "localhost".into(),
+            format: "pfx".into(),
+            pfx: path.to_string_lossy().into(),
+            ..Default::default()
+        };
 
         let id = load_identity(&entry, Some("s3cret")).unwrap();
         assert_eq!(summarize(&id.chain[0]).unwrap().name, "amarbank-dev");
-        assert!(load_identity(&entry, Some("wrong")).unwrap_err().starts_with("Wrong passphrase"));
-        assert!(load_identity(&entry, None).unwrap_err().contains("need a passphrase"));
+        assert!(load_identity(&entry, Some("wrong"))
+            .unwrap_err()
+            .starts_with("Wrong passphrase"));
+        assert!(load_identity(&entry, None)
+            .unwrap_err()
+            .contains("need a passphrase"));
         let _ = fs::remove_file(&path);
     }
 

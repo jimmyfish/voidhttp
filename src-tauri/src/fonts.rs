@@ -18,7 +18,10 @@ pub async fn list_fonts() -> FontList {
     // Scanning reads every font file header; keep it off the main thread.
     tauri::async_runtime::spawn_blocking(scan)
         .await
-        .unwrap_or_else(|_| FontList { all: vec![], mono: vec![] })
+        .unwrap_or_else(|_| FontList {
+            all: vec![],
+            mono: vec![],
+        })
 }
 
 fn scan() -> FontList {
@@ -29,7 +32,9 @@ fn scan() -> FontList {
     let mut mono = BTreeSet::new();
     for face in db.faces() {
         // The first entry is the English (US) name when the font has one.
-        let Some((name, _)) = face.families.first() else { continue };
+        let Some((name, _)) = face.families.first() else {
+            continue;
+        };
         // Hidden system faces (".SF NS", ".AppleSystemUIFont") are not selectable by name.
         if name.is_empty() || name.starts_with('.') {
             continue;

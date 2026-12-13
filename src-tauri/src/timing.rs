@@ -22,7 +22,10 @@ use std::{
 };
 
 use rustls::{
-    client::{ClientSessionMemoryCache, ClientSessionStore, Tls12ClientSessionValue, Tls13ClientSessionValue},
+    client::{
+        ClientSessionMemoryCache, ClientSessionStore, Tls12ClientSessionValue,
+        Tls13ClientSessionValue,
+    },
     pki_types::ServerName,
     KeyLog, NamedGroup,
 };
@@ -214,7 +217,12 @@ impl Trace {
         let at = |i: Instant| ms(i.saturating_duration_since(self.started));
         let mut phases = Vec::new();
         let mut push = |name: PhaseName, from: Instant, to: Option<Instant>| {
-            phases.push(Phase { name, start_ms: at(from), ms: ms(to.unwrap_or(end).saturating_duration_since(from)), open: to.is_none() });
+            phases.push(Phase {
+                name,
+                start_ms: at(from),
+                ms: ms(to.unwrap_or(end).saturating_duration_since(from)),
+                open: to.is_none(),
+            });
         };
         // where the exchange begins: the end of a fresh connection, or the hop's start on a reused one
         let mut ready = Some(self.hop);
@@ -338,10 +346,17 @@ impl ClientSessionStore for TimedSessions {
     fn remove_tls12_session(&self, server_name: &ServerName<'static>) {
         self.0.remove_tls12_session(server_name)
     }
-    fn insert_tls13_ticket(&self, server_name: ServerName<'static>, value: Tls13ClientSessionValue) {
+    fn insert_tls13_ticket(
+        &self,
+        server_name: ServerName<'static>,
+        value: Tls13ClientSessionValue,
+    ) {
         self.0.insert_tls13_ticket(server_name, value)
     }
-    fn take_tls13_ticket(&self, server_name: &ServerName<'static>) -> Option<Tls13ClientSessionValue> {
+    fn take_tls13_ticket(
+        &self,
+        server_name: &ServerName<'static>,
+    ) -> Option<Tls13ClientSessionValue> {
         tls_start();
         self.0.take_tls13_ticket(server_name)
     }
@@ -384,12 +399,25 @@ mod tests {
         tr.headers = Some(t(b, 129));
         tr.body_end = Some(t(b, 142));
         let tm = tr.timing(t(b, 142), None);
-        let names: Vec<_> = tm.phases.iter().map(|p| (p.name, p.start_ms, p.ms)).collect();
+        let names: Vec<_> = tm
+            .phases
+            .iter()
+            .map(|p| (p.name, p.start_ms, p.ms))
+            .collect();
         assert_eq!(
             names,
-            vec![(PhaseName::Dns, 1.0, 8.0), (PhaseName::Tcp, 9.0, 18.0), (PhaseName::Tls, 27.0, 31.0), (PhaseName::Wait, 58.0, 71.0), (PhaseName::Download, 129.0, 13.0)]
+            vec![
+                (PhaseName::Dns, 1.0, 8.0),
+                (PhaseName::Tcp, 9.0, 18.0),
+                (PhaseName::Tls, 27.0, 31.0),
+                (PhaseName::Wait, 58.0, 71.0),
+                (PhaseName::Download, 129.0, 13.0)
+            ]
         );
-        assert_eq!(serde_json::to_value(&tm.phases[4]).unwrap()["name"], "download");
+        assert_eq!(
+            serde_json::to_value(&tm.phases[4]).unwrap()["name"],
+            "download"
+        );
         assert!(!tm.reused);
         assert!(tm.phases.iter().all(|p| !p.open));
     }
@@ -402,7 +430,10 @@ mod tests {
         tr.body_end = Some(t(b, 84));
         let tm = tr.timing(t(b, 84), None);
         assert!(tm.reused);
-        assert_eq!(tm.phases.iter().map(|p| p.name).collect::<Vec<_>>(), vec![PhaseName::Wait, PhaseName::Download]);
+        assert_eq!(
+            tm.phases.iter().map(|p| p.name).collect::<Vec<_>>(),
+            vec![PhaseName::Wait, PhaseName::Download]
+        );
     }
 
     #[test]
@@ -414,7 +445,10 @@ mod tests {
         tr.tls_start = Some(t(b, 27));
         let tm = tr.timing(t(b, 30_000), None);
         let last = tm.phases.last().unwrap();
-        assert_eq!((last.name, last.open, last.ms), (PhaseName::Tls, true, 29_973.0));
+        assert_eq!(
+            (last.name, last.open, last.ms),
+            (PhaseName::Tls, true, 29_973.0)
+        );
         assert_eq!(tm.phases.len(), 3);
     }
 
@@ -426,6 +460,9 @@ mod tests {
         tr.headers = Some(t(b, 20));
         tr.body_end = Some(t(b, 21));
         let tm = tr.timing(t(b, 21), None);
-        assert_eq!(tm.phases.iter().map(|p| p.name).collect::<Vec<_>>(), vec![PhaseName::Tcp, PhaseName::Wait, PhaseName::Download]);
+        assert_eq!(
+            tm.phases.iter().map(|p| p.name).collect::<Vec<_>>(),
+            vec![PhaseName::Tcp, PhaseName::Wait, PhaseName::Download]
+        );
     }
 }

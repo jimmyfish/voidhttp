@@ -36,9 +36,12 @@ use crate::ws::Conns;
 use connect::*;
 use link::*;
 use opts::*;
+use packet::{
+    Ack, Connect, Disconnect, Packet, Props, Publish, SubOpts, Subscribe, Unsubscribe, Version,
+    Will,
+};
 use session::*;
 pub use types::*;
-use packet::{Ack, Connect, Disconnect, Packet, Props, Publish, SubOpts, Subscribe, Unsubscribe, Version, Will};
 
 /// Largest packet we take from a broker; MQTT 5 brokers are told so in CONNECT.
 const MAX_IN: usize = 64 * 1024 * 1024;
@@ -63,7 +66,11 @@ pub struct MqttState {
 /// Connects, subscribes, then runs until Disconnect. Err only for input that can't be used
 /// (a URL that isn't one); a broker that can't be reached ends with a Failed event instead.
 #[tauri::command]
-pub async fn mqtt_connect(state: State<'_, MqttState>, request: MqttRequest, on_event: IpcChannel<MqttEvent>) -> Result<(), String> {
+pub async fn mqtt_connect(
+    state: State<'_, MqttState>,
+    request: MqttRequest,
+    on_event: IpcChannel<MqttEvent>,
+) -> Result<(), String> {
     let target = Target::parse(&request.url)?;
     let opts = Opts::from(&request)?;
     let (mut rx, _guard) = state.conns.open(&request.id)?;
@@ -75,13 +82,21 @@ pub async fn mqtt_connect(state: State<'_, MqttState>, request: MqttRequest, on_
 }
 
 #[tauri::command]
-pub async fn mqtt_publish(state: State<'_, MqttState>, id: String, message: PublishRequest) -> Result<(), String> {
+pub async fn mqtt_publish(
+    state: State<'_, MqttState>,
+    id: String,
+    message: PublishRequest,
+) -> Result<(), String> {
     send(&state, &id, Cmd::Publish(message)).await
 }
 
 /// The whole Topics list: what isn't subscribed yet is, what's gone is unsubscribed.
 #[tauri::command]
-pub async fn mqtt_subscriptions(state: State<'_, MqttState>, id: String, subs: Vec<SubRequest>) -> Result<(), String> {
+pub async fn mqtt_subscriptions(
+    state: State<'_, MqttState>,
+    id: String,
+    subs: Vec<SubRequest>,
+) -> Result<(), String> {
     send(&state, &id, Cmd::Subs(subs)).await
 }
 
@@ -96,7 +111,9 @@ pub async fn mqtt_close(state: State<'_, MqttState>, id: String) -> Result<(), S
 
 async fn send(state: &State<'_, MqttState>, id: &str, cmd: Cmd) -> Result<(), String> {
     let tx = state.conns.get(id).ok_or("The connection is closed")?;
-    tx.send(cmd).await.map_err(|_| "The connection is closed".to_string())
+    tx.send(cmd)
+        .await
+        .map_err(|_| "The connection is closed".to_string())
 }
 
 type Emit<'a> = &'a (dyn Fn(MqttEvent) + Send + Sync);

@@ -53,7 +53,11 @@ fn eio_default() -> u8 {
 }
 
 #[derive(Debug, Serialize, Clone)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "type")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type"
+)]
 pub enum SioEvent {
     /// the WebSocket upgrade succeeded (101)
     Open(Handshake),
@@ -124,7 +128,11 @@ pub enum SioEvent {
 // ---------- state ----------
 
 enum Cmd {
-    Emit { event: String, args: Vec<Value>, ack_ms: Option<u64> },
+    Emit {
+        event: String,
+        args: Vec<Value>,
+        ack_ms: Option<u64>,
+    },
     Close,
 }
 
@@ -137,7 +145,11 @@ pub struct SioState {
 
 /// Opens the socket, joins the namespace and runs until it closes. Err only when the socket never opened.
 #[tauri::command]
-pub async fn sio_connect(state: State<'_, SioState>, request: SioRequest, on_event: IpcChannel<SioEvent>) -> Result<(), String> {
+pub async fn sio_connect(
+    state: State<'_, SioState>,
+    request: SioRequest,
+    on_event: IpcChannel<SioEvent>,
+) -> Result<(), String> {
     let (url, nsp) = endpoint(&request.url, &request.path, &request.namespace, request.eio)?;
     let (mut rx, _guard) = state.conns.open(&request.id)?;
     let cancelled = async {
@@ -164,18 +176,40 @@ pub async fn sio_connect(state: State<'_, SioState>, request: SioRequest, on_eve
     };
     let _ = on_event.send(SioEvent::Open(handshake));
     let auth = if request.eio >= 4 { request.auth } else { None };
-    run(socket, rx, &on_event, Session { eio: request.eio, nsp, auth }).await;
+    run(
+        socket,
+        rx,
+        &on_event,
+        Session {
+            eio: request.eio,
+            nsp,
+            auth,
+        },
+    )
+    .await;
     Ok(())
 }
 
 /// Emits one event on a joined namespace; `ack_ms` asks for an ack (0 waits as long as the socket is open).
 #[tauri::command]
-pub async fn sio_emit(state: State<'_, SioState>, id: String, event: String, args: Vec<Value>, ack_ms: Option<u64>) -> Result<(), String> {
+pub async fn sio_emit(
+    state: State<'_, SioState>,
+    id: String,
+    event: String,
+    args: Vec<Value>,
+    ack_ms: Option<u64>,
+) -> Result<(), String> {
     if event.trim().is_empty() {
         return Err("Enter an event name".into());
     }
     let tx = state.conns.get(&id).ok_or("The connection is closed")?;
-    tx.send(Cmd::Emit { event, args, ack_ms }).await.map_err(|_| "The connection is closed".to_string())
+    tx.send(Cmd::Emit {
+        event,
+        args,
+        ack_ms,
+    })
+    .await
+    .map_err(|_| "The connection is closed".to_string())
 }
 
 /// Leaves the namespace and closes the socket, or stops a handshake still running.
@@ -259,11 +293,25 @@ fn decode(s: &str) -> Option<Packet> {
         i = (end + 1).min(s.len());
     }
     let digits = s[i..].bytes().take_while(u8::is_ascii_digit).count();
-    let id = if digits > 0 { s[i..i + digits].parse().ok() } else { None };
+    let id = if digits > 0 {
+        s[i..i + digits].parse().ok()
+    } else {
+        None
+    };
     i += digits;
     let rest = &s[i..];
-    let data = if rest.is_empty() { None } else { Some(serde_json::from_str(rest).ok()?) };
-    Some(Packet { kind, attachments, nsp, id, data })
+    let data = if rest.is_empty() {
+        None
+    } else {
+        Some(serde_json::from_str(rest).ok()?)
+    };
+    Some(Packet {
+        kind,
+        attachments,
+        nsp,
+        id,
+        data,
+    })
 }
 
 fn encode(kind: u8, nsp: &str, id: Option<u64>, data: Option<&Value>) -> String {
@@ -285,7 +333,10 @@ fn encode(kind: u8, nsp: &str, id: Option<u64>, data: Option<&Value>) -> String 
 fn fill_placeholders(v: &mut Value, bins: &[Vec<u8>]) {
     match v {
         Value::Object(o) if o.get("_placeholder") == Some(&Value::Bool(true)) => {
-            let bin = o.get("num").and_then(Value::as_u64).and_then(|n| bins.get(n as usize));
+            let bin = o
+                .get("num")
+                .and_then(Value::as_u64)
+                .and_then(|n| bins.get(n as usize));
             if let Some(b) = bin {
                 *v = serde_json::json!({ "$binary": base64::engine::general_purpose::STANDARD.encode(b), "size": b.len() });
             }
@@ -311,8 +362,12 @@ struct Partial {
     size: usize,
 }
 
-async fn run<S>(socket: tokio_tungstenite::WebSocketStream<S>, mut rx: mpsc::Receiver<Cmd>, events: &IpcChannel<SioEvent>, s: Session)
-where
+async fn run<S>(
+    socket: tokio_tungstenite::WebSocketStream<S>,
+    mut rx: mpsc::Receiver<Cmd>,
+    events: &IpcChannel<SioEvent>,
+    s: Session,
+) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     let opened = Instant::now();
@@ -341,7 +396,10 @@ where
         ($why:expr, $by:expr) => {{
             reason.get_or_insert(($why, $by));
             commands_open = false;
-            let frame = CloseFrame { code: CloseCode::Normal, reason: "".into() };
+            let frame = CloseFrame {
+                code: CloseCode::Normal,
+                reason: "".into(),
+            };
             if sink.send(Message::Close(Some(frame))).await.is_err() {
                 break 1000;
             }
@@ -527,7 +585,12 @@ where
     };
 
     let (why, by) = reason.unwrap_or(("io client disconnect", "client"));
-    let _ = events.send(SioEvent::Close { code, reason: why.to_string(), by, elapsed_ms: at() });
+    let _ = events.send(SioEvent::Close {
+        code,
+        reason: why.to_string(),
+        by,
+        elapsed_ms: at(),
+    });
 }
 
 enum Next {
@@ -536,12 +599,28 @@ enum Next {
 }
 
 /// One whole packet of our namespace.
-fn handle(p: Packet, size: usize, joined: &mut bool, waiting: &mut Vec<(u64, Option<tokio::time::Instant>)>, s: &Session, events: &IpcChannel<SioEvent>, at_ms: u64) -> Next {
+fn handle(
+    p: Packet,
+    size: usize,
+    joined: &mut bool,
+    waiting: &mut Vec<(u64, Option<tokio::time::Instant>)>,
+    s: &Session,
+    events: &IpcChannel<SioEvent>,
+    at_ms: u64,
+) -> Next {
     match p.kind {
         CONNECT => {
             *joined = true;
-            let sid = p.data.as_ref().and_then(|d| d["sid"].as_str()).map(str::to_string);
-            let _ = events.send(SioEvent::Joined { namespace: s.nsp.clone(), sid, at_ms });
+            let sid = p
+                .data
+                .as_ref()
+                .and_then(|d| d["sid"].as_str())
+                .map(str::to_string);
+            let _ = events.send(SioEvent::Joined {
+                namespace: s.nsp.clone(),
+                sid,
+                at_ms,
+            });
             Next::Go
         }
         DISCONNECT => Next::Close("io server disconnect", "server"),
@@ -549,14 +628,22 @@ fn handle(p: Packet, size: usize, joined: &mut bool, waiting: &mut Vec<(u64, Opt
             // Socket.IO 3+: {"message", "data"}; Socket.IO 2: a string, or any value
             let (message, data) = match p.data {
                 Some(Value::Object(mut o)) => (
-                    o.get("message").and_then(Value::as_str).unwrap_or("Connection refused").to_string(),
+                    o.get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("Connection refused")
+                        .to_string(),
                     o.remove("data").map(|d| d.to_string()),
                 ),
                 Some(Value::String(m)) => (m, None),
                 Some(v) => (v.to_string(), None),
                 None => ("Connection refused".into(), None),
             };
-            let _ = events.send(SioEvent::ConnectError { namespace: s.nsp.clone(), message, data, at_ms });
+            let _ = events.send(SioEvent::ConnectError {
+                namespace: s.nsp.clone(),
+                message,
+                data,
+                at_ms,
+            });
             Next::Close("connect_error", "server")
         }
         EVENT | BINARY_EVENT => {
@@ -619,26 +706,68 @@ mod tests {
     #[test]
     fn endpoints() {
         let e = |u: &str, p: &str, n: &str, v: u8| endpoint(u, p, n, v).unwrap();
-        assert_eq!(e("https://a.b", "", "", 4), ("wss://a.b/socket.io/?EIO=4&transport=websocket".into(), "/".into()));
-        assert_eq!(e("http://localhost:3000/chat", "", "", 4), ("ws://localhost:3000/socket.io/?EIO=4&transport=websocket".into(), "/chat".into()));
-        assert_eq!(e("https://a.b/chat?token=x", "/rt/", "admin", 3), ("wss://a.b/rt/?token=x&EIO=3&transport=websocket".into(), "/admin".into()));
+        assert_eq!(
+            e("https://a.b", "", "", 4),
+            (
+                "wss://a.b/socket.io/?EIO=4&transport=websocket".into(),
+                "/".into()
+            )
+        );
+        assert_eq!(
+            e("http://localhost:3000/chat", "", "", 4),
+            (
+                "ws://localhost:3000/socket.io/?EIO=4&transport=websocket".into(),
+                "/chat".into()
+            )
+        );
+        assert_eq!(
+            e("https://a.b/chat?token=x", "/rt/", "admin", 3),
+            (
+                "wss://a.b/rt/?token=x&EIO=3&transport=websocket".into(),
+                "/admin".into()
+            )
+        );
         // a pasted Engine.IO URL is not a namespace
-        assert_eq!(e("wss://a.b/socket.io/?EIO=3&transport=polling", "", "/", 4), ("wss://a.b/socket.io/?EIO=4&transport=websocket".into(), "/".into()));
+        assert_eq!(
+            e("wss://a.b/socket.io/?EIO=3&transport=polling", "", "/", 4),
+            (
+                "wss://a.b/socket.io/?EIO=4&transport=websocket".into(),
+                "/".into()
+            )
+        );
     }
 
     #[test]
     fn packets() {
-        assert_eq!(decode("0"), Some(Packet { kind: 0, attachments: 0, nsp: "/".into(), id: None, data: None }));
-        assert_eq!(decode("0/chat,{\"sid\":\"x\"}").unwrap().data.unwrap()["sid"], "x");
+        assert_eq!(
+            decode("0"),
+            Some(Packet {
+                kind: 0,
+                attachments: 0,
+                nsp: "/".into(),
+                id: None,
+                data: None
+            })
+        );
+        assert_eq!(
+            decode("0/chat,{\"sid\":\"x\"}").unwrap().data.unwrap()["sid"],
+            "x"
+        );
         let p = decode("2/chat,12[\"ev\",1]").unwrap();
         assert_eq!((p.kind, p.nsp.as_str(), p.id), (2, "/chat", Some(12)));
         let p = decode("51-/up,[\"f\",{\"_placeholder\":true,\"num\":0}]").unwrap();
         assert_eq!((p.kind, p.attachments, p.nsp.as_str()), (5, 1, "/up"));
         assert_eq!(decode("0/chat?token=x,").unwrap().nsp, "/chat");
-        assert_eq!(decode("4\"Not authorized\"").unwrap().data.unwrap(), "Not authorized");
+        assert_eq!(
+            decode("4\"Not authorized\"").unwrap().data.unwrap(),
+            "Not authorized"
+        );
         assert!(decode("9").is_none());
         assert!(decode("2[oops").is_none());
-        assert_eq!(encode(2, "/", Some(0), Some(&serde_json::json!(["a", 1]))), "20[\"a\",1]");
+        assert_eq!(
+            encode(2, "/", Some(0), Some(&serde_json::json!(["a", 1]))),
+            "20[\"a\",1]"
+        );
         assert_eq!(encode(1, "/chat", None, None), "1/chat,");
         let mut v = serde_json::json!(["f", {"_placeholder": true, "num": 0}]);
         fill_placeholders(&mut v, &[vec![1, 2, 3]]);
@@ -672,10 +801,16 @@ mod tests {
                 let t = t.as_str().to_string();
                 got.push(t.clone());
                 if t.starts_with("40/chat,") {
-                    ws.send(Message::text(r#"40/chat,{"sid":"s1"}"#)).await.unwrap();
+                    ws.send(Message::text(r#"40/chat,{"sid":"s1"}"#))
+                        .await
+                        .unwrap();
                 } else if t.starts_with("42/chat,0") {
-                    ws.send(Message::text(r#"43/chat,0[{"ok":true}]"#)).await.unwrap();
-                    ws.send(Message::text(r#"42/chat,["news","x",2]"#)).await.unwrap();
+                    ws.send(Message::text(r#"43/chat,0[{"ok":true}]"#))
+                        .await
+                        .unwrap();
+                    ws.send(Message::text(r#"42/chat,["news","x",2]"#))
+                        .await
+                        .unwrap();
                 }
             }
             got
@@ -685,19 +820,58 @@ mod tests {
         let (socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
         let (tx, rx) = mpsc::channel(8);
         let (events, seen) = collect();
-        let session = Session { eio: 4, nsp: "/chat".into(), auth: Some(serde_json::json!({"token": "t"})) };
+        let session = Session {
+            eio: 4,
+            nsp: "/chat".into(),
+            auth: Some(serde_json::json!({"token": "t"})),
+        };
         let runner = tokio::spawn(async move { run(socket, rx, &events, session).await });
         tokio::time::sleep(Duration::from_millis(100)).await;
-        tx.send(Cmd::Emit { event: "hi".into(), args: vec![serde_json::json!({"a": 1})], ack_ms: Some(5000) }).await.unwrap();
+        tx.send(Cmd::Emit {
+            event: "hi".into(),
+            args: vec![serde_json::json!({"a": 1})],
+            ack_ms: Some(5000),
+        })
+        .await
+        .unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
         tx.send(Cmd::Close).await.unwrap();
         runner.await.unwrap();
 
         let got = server.await.unwrap();
-        assert_eq!(got, [r#"40/chat,{"token":"t"}"#, r#"42/chat,0["hi",{"a":1}]"#, "41/chat,"]);
+        assert_eq!(
+            got,
+            [
+                r#"40/chat,{"token":"t"}"#,
+                r#"42/chat,0["hi",{"a":1}]"#,
+                "41/chat,"
+            ]
+        );
         let seen = seen.lock().unwrap();
-        let kinds: Vec<String> = seen.iter().map(|e| format!("{}{}", e["type"].as_str().unwrap(), e["kind"].as_str().map(|k| format!(":{k}")).unwrap_or_default())).collect();
-        assert_eq!(kinds, ["engine", "joined", "message:event", "message:ack", "message:event", "close"]);
+        let kinds: Vec<String> = seen
+            .iter()
+            .map(|e| {
+                format!(
+                    "{}{}",
+                    e["type"].as_str().unwrap(),
+                    e["kind"]
+                        .as_str()
+                        .map(|k| format!(":{k}"))
+                        .unwrap_or_default()
+                )
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "engine",
+                "joined",
+                "message:event",
+                "message:ack",
+                "message:event",
+                "close"
+            ]
+        );
         assert_eq!(seen[1]["sid"], "s1");
         assert_eq!(seen[3]["data"], r#"[{"ok":true}]"#);
         assert_eq!(seen[4]["event"], "news");
@@ -713,11 +887,17 @@ mod tests {
         tokio::spawn(async move {
             let (tcp, _) = listener.accept().await.unwrap();
             let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
-            ws.send(Message::text(r#"0{"sid":"eio1","upgrades":[],"pingInterval":25000,"pingTimeout":5000}"#)).await.unwrap();
+            ws.send(Message::text(
+                r#"0{"sid":"eio1","upgrades":[],"pingInterval":25000,"pingTimeout":5000}"#,
+            ))
+            .await
+            .unwrap();
             ws.send(Message::text("40")).await.unwrap();
             while let Some(Ok(m)) = ws.next().await {
                 if m.to_text().unwrap_or_default() == "40/admin," {
-                    ws.send(Message::text(r#"44/admin,"Not authorized""#)).await.unwrap();
+                    ws.send(Message::text(r#"44/admin,"Not authorized""#))
+                        .await
+                        .unwrap();
                 }
             }
         });
@@ -725,7 +905,17 @@ mod tests {
         let (socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
         let (_tx, rx) = mpsc::channel(8);
         let (events, seen) = collect();
-        run(socket, rx, &events, Session { eio: 3, nsp: "/admin".into(), auth: None }).await;
+        run(
+            socket,
+            rx,
+            &events,
+            Session {
+                eio: 3,
+                nsp: "/admin".into(),
+                auth: None,
+            },
+        )
+        .await;
         let seen = seen.lock().unwrap();
         let types: Vec<&str> = seen.iter().map(|e| e["type"].as_str().unwrap()).collect();
         assert_eq!(types, ["engine", "connectError", "close"]);
@@ -741,7 +931,9 @@ mod tests {
     #[ignore]
     async fn live_server() {
         let port: u16 = std::env::var("SIO_LIVE").unwrap().parse().unwrap();
-        let eio: u8 = std::env::var("SIO_EIO").map(|v| v.parse().unwrap()).unwrap_or(4);
+        let eio: u8 = std::env::var("SIO_EIO")
+            .map(|v| v.parse().unwrap())
+            .unwrap_or(4);
         let (url, nsp) = endpoint(&format!("http://localhost:{port}/chat"), "", "", eio).unwrap();
         let run_with = |auth: Option<Value>, script: Vec<Cmd>| {
             let url = url.clone();
@@ -750,14 +942,19 @@ mod tests {
                 let (socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
                 let (tx, rx) = mpsc::channel(8);
                 let (events, seen) = collect();
-                let runner = tokio::spawn(async move { run(socket, rx, &events, Session { eio, nsp, auth }).await });
+                let runner = tokio::spawn(async move {
+                    run(socket, rx, &events, Session { eio, nsp, auth }).await
+                });
                 // past pingInterval + pingTimeout (1 s + 1 s): the heartbeat must keep it open
                 tokio::time::sleep(Duration::from_millis(3000)).await;
                 for c in script {
                     tx.send(c).await.unwrap();
                     tokio::time::sleep(Duration::from_millis(300)).await;
                 }
-                tokio::time::timeout(Duration::from_secs(5), runner).await.unwrap().unwrap();
+                tokio::time::timeout(Duration::from_secs(5), runner)
+                    .await
+                    .unwrap()
+                    .unwrap();
                 let seen = seen.lock().unwrap().clone();
                 seen
             }
@@ -765,16 +962,48 @@ mod tests {
         let seen = run_with(
             Some(serde_json::json!({"token": "t"})),
             vec![
-                Cmd::Emit { event: "hi".into(), args: vec![serde_json::json!({"a": 1})], ack_ms: Some(2000) },
-                Cmd::Emit { event: "bye".into(), args: vec![], ack_ms: None },
+                Cmd::Emit {
+                    event: "hi".into(),
+                    args: vec![serde_json::json!({"a": 1})],
+                    ack_ms: Some(2000),
+                },
+                Cmd::Emit {
+                    event: "bye".into(),
+                    args: vec![],
+                    ack_ms: None,
+                },
             ],
         )
         .await;
         for e in &seen {
             println!("{e}");
         }
-        let kinds: Vec<String> = seen.iter().map(|e| format!("{}{}", e["type"].as_str().unwrap(), e["event"].as_str().map(|k| format!(":{k}")).unwrap_or_default())).collect();
-        assert_eq!(kinds, ["engine", "joined", "message:hi", "message", "message:news", "message:file", "message:bye", "close"]);
+        let kinds: Vec<String> = seen
+            .iter()
+            .map(|e| {
+                format!(
+                    "{}{}",
+                    e["type"].as_str().unwrap(),
+                    e["event"]
+                        .as_str()
+                        .map(|k| format!(":{k}"))
+                        .unwrap_or_default()
+                )
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "engine",
+                "joined",
+                "message:hi",
+                "message",
+                "message:news",
+                "message:file",
+                "message:bye",
+                "close"
+            ]
+        );
         assert_eq!(seen[3]["data"], r#"[{"got":{"a":1},"ok":true}]"#);
         assert_eq!(seen[4]["argc"], 2);
         assert_eq!(seen[5]["data"], r#"[{"$binary":"AQID","size":3}]"#);

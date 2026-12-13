@@ -221,22 +221,47 @@ impl MsgProps {
             response_topic: p.response_topic.clone(),
             correlation,
             correlation_bin,
-            user: p.user.iter().map(|(k, v)| UserProp { key: k.clone(), value: v.clone() }).collect(),
+            user: p
+                .user
+                .iter()
+                .map(|(k, v)| UserProp {
+                    key: k.clone(),
+                    value: v.clone(),
+                })
+                .collect(),
             subscription_ids: p.subscription_ids.clone(),
         };
-        let empty = m.content_type.is_none() && m.utf8.is_none() && m.message_expiry.is_none() && m.response_topic.is_none() && m.correlation.is_none() && m.user.is_empty() && m.subscription_ids.is_empty();
+        let empty = m.content_type.is_none()
+            && m.utf8.is_none()
+            && m.message_expiry.is_none()
+            && m.response_topic.is_none()
+            && m.correlation.is_none()
+            && m.user.is_empty()
+            && m.subscription_ids.is_empty();
         (!empty).then_some(m)
     }
 }
 
 #[derive(Debug, Serialize, Clone)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "type")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type"
+)]
 pub enum MqttEvent {
     /// the broker accepted the connection
-    Connected { info: ConnInfo },
+    Connected {
+        info: ConnInfo,
+    },
     /// the broker's answer to a SUBSCRIBE, or a filter that could not be sent
-    Subscribed { results: Vec<SubResult>, at_ms: u64 },
-    Unsubscribed { filters: Vec<String>, at_ms: u64 },
+    Subscribed {
+        results: Vec<SubResult>,
+        at_ms: u64,
+    },
+    Unsubscribed {
+        filters: Vec<String>,
+        at_ms: u64,
+    },
     /// a message received ("in", kind "publish"), one published ("out", kind "publish"),
     /// or the broker's answer to a publish ("in", kind "ack")
     Message {

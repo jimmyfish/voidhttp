@@ -29,7 +29,8 @@ impl Encoder for DynamicEncoder {
     type Error = Status;
 
     fn encode(&mut self, item: Self::Item, dst: &mut EncodeBuf<'_>) -> Result<(), Self::Error> {
-        item.encode(dst).map_err(|e| Status::internal(format!("Could not encode the message: {e}")))
+        item.encode(dst)
+            .map_err(|e| Status::internal(format!("Could not encode the message: {e}")))
     }
 }
 
@@ -42,6 +43,11 @@ impl Decoder for DynamicDecoder {
     fn decode(&mut self, src: &mut DecodeBuf<'_>) -> Result<Option<Self::Item>, Self::Error> {
         DynamicMessage::decode(self.0.clone(), src)
             .map(Some)
-            .map_err(|e| Status::internal(format!("Could not decode the reply as {}: {e}", self.0.full_name())))
+            .map_err(|e| {
+                Status::internal(format!(
+                    "Could not decode the reply as {}: {e}",
+                    self.0.full_name()
+                ))
+            })
     }
 }

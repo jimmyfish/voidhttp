@@ -27,12 +27,16 @@ use rskafka::{
     protocol::{
         error::Error as ApiError,
         messages::{
-            FetchRequest, FetchRequestPartition, FetchRequestTopic, FetchResponsePartition, IsolationLevel, ListOffsetsRequest,
-            ListOffsetsRequestPartition, ListOffsetsRequestTopic, MetadataRequest, MetadataResponse, ProduceRequest,
+            FetchRequest, FetchRequestPartition, FetchRequestTopic, FetchResponsePartition,
+            IsolationLevel, ListOffsetsRequest, ListOffsetsRequestPartition,
+            ListOffsetsRequestTopic, MetadataRequest, MetadataResponse, ProduceRequest,
             ProduceRequestPartitionData, ProduceRequestTopicData, NORMAL_CONSUMER,
         },
         primitives::{Boolean, Int16, Int32, Int64, NullableString, Records, String_},
-        record::{ControlBatchOrRecords, Record as WireRecord, RecordBatch, RecordBatchCompression, RecordBatchTimestampType, RecordHeader},
+        record::{
+            ControlBatchOrRecords, Record as WireRecord, RecordBatch, RecordBatchCompression,
+            RecordBatchTimestampType, RecordHeader,
+        },
     },
 };
 use serde::{Deserialize, Serialize};
@@ -82,7 +86,11 @@ pub struct KafkaState {
 /// Connects, finds the topic, then reads until Disconnect. Err only for input that can't be used
 /// (no broker, bad port); a cluster that can't be reached ends with a Failed event instead.
 #[tauri::command]
-pub async fn kafka_connect(state: State<'_, KafkaState>, request: KafkaRequest, on_event: IpcChannel<KafkaEvent>) -> Result<(), String> {
+pub async fn kafka_connect(
+    state: State<'_, KafkaState>,
+    request: KafkaRequest,
+    on_event: IpcChannel<KafkaEvent>,
+) -> Result<(), String> {
     let bootstraps = parse_brokers(&request.brokers)?;
     let topic = request.topic.trim().to_string();
     if topic.is_empty() {
@@ -115,23 +123,39 @@ pub async fn kafka_connect(state: State<'_, KafkaState>, request: KafkaRequest, 
             return Ok(());
         }
     };
-    let _ = on_event.send(KafkaEvent::Connected { cluster, from: request.from, elapsed_ms: started.elapsed().as_millis() as u64 });
+    let _ = on_event.send(KafkaEvent::Connected {
+        cluster,
+        from: request.from,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+    });
     session.run(&mut rx, &on_event).await;
     Ok(())
 }
 
 #[tauri::command]
-pub async fn kafka_produce(state: State<'_, KafkaState>, id: String, record: Produce) -> Result<(), String> {
+pub async fn kafka_produce(
+    state: State<'_, KafkaState>,
+    id: String,
+    record: Produce,
+) -> Result<(), String> {
     send(&state, &id, Cmd::Produce(record)).await
 }
 
 #[tauri::command]
-pub async fn kafka_seek(state: State<'_, KafkaState>, id: String, from: Seek) -> Result<(), String> {
+pub async fn kafka_seek(
+    state: State<'_, KafkaState>,
+    id: String,
+    from: Seek,
+) -> Result<(), String> {
     send(&state, &id, Cmd::Seek(from)).await
 }
 
 #[tauri::command]
-pub async fn kafka_pause(state: State<'_, KafkaState>, id: String, paused: bool) -> Result<(), String> {
+pub async fn kafka_pause(
+    state: State<'_, KafkaState>,
+    id: String,
+    paused: bool,
+) -> Result<(), String> {
     send(&state, &id, Cmd::Pause(paused)).await
 }
 
@@ -154,7 +178,9 @@ pub async fn kafka_close(state: State<'_, KafkaState>, id: String) -> Result<(),
 
 async fn send(state: &State<'_, KafkaState>, id: &str, cmd: Cmd) -> Result<(), String> {
     let tx = state.conns.get(id).ok_or("The connection is closed")?;
-    tx.send(cmd).await.map_err(|_| "The connection is closed".to_string())
+    tx.send(cmd)
+        .await
+        .map_err(|_| "The connection is closed".to_string())
 }
 
 #[cfg(test)]

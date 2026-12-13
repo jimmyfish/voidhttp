@@ -34,7 +34,10 @@ pub struct BodyFileNeighbour {
 }
 
 fn ms(t: std::io::Result<std::time::SystemTime>) -> Option<u64> {
-    t.ok()?.duration_since(UNIX_EPOCH).ok().map(|d| d.as_millis() as u64)
+    t.ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_millis() as u64)
 }
 
 fn ext_of(p: &Path) -> Option<String> {
@@ -47,12 +50,26 @@ pub async fn body_file_info(path: String) -> BodyFileInfo {
     let p = Path::new(&path);
     let mime = crate::http::mime_of(p);
     let dir_exists = match p.parent() {
-        Some(d) if !d.as_os_str().is_empty() => tokio::fs::metadata(d).await.is_ok_and(|m| m.is_dir()),
+        Some(d) if !d.as_os_str().is_empty() => {
+            tokio::fs::metadata(d).await.is_ok_and(|m| m.is_dir())
+        }
         _ => false,
     };
     match tokio::fs::metadata(p).await {
-        Ok(m) if m.is_file() => BodyFileInfo { exists: true, dir_exists: true, size: m.len(), modified: ms(m.modified()), mime },
-        _ => BodyFileInfo { exists: false, dir_exists, size: 0, modified: None, mime },
+        Ok(m) if m.is_file() => BodyFileInfo {
+            exists: true,
+            dir_exists: true,
+            size: m.len(),
+            modified: ms(m.modified()),
+            mime,
+        },
+        _ => BodyFileInfo {
+            exists: false,
+            dir_exists,
+            size: 0,
+            modified: None,
+            mime,
+        },
     }
 }
 
@@ -64,7 +81,9 @@ pub async fn body_file_neighbours(path: String) -> Vec<BodyFileNeighbour> {
     let (Some(dir), want) = (p.parent().filter(|d| !d.as_os_str().is_empty()), ext_of(p)) else {
         return vec![];
     };
-    let Ok(mut rd) = tokio::fs::read_dir(dir).await else { return vec![] };
+    let Ok(mut rd) = tokio::fs::read_dir(dir).await else {
+        return vec![];
+    };
     let mut out = Vec::new();
     let mut seen = 0;
     while let Ok(Some(entry)) = rd.next_entry().await {
@@ -77,13 +96,24 @@ pub async fn body_file_neighbours(path: String) -> Vec<BodyFileNeighbour> {
             continue;
         }
         // symlink_metadata: a link is not followed, so it is not a regular file here
-        let Ok(meta) = tokio::fs::symlink_metadata(entry.path()).await else { continue };
+        let Ok(meta) = tokio::fs::symlink_metadata(entry.path()).await else {
+            continue;
+        };
         if !meta.is_file() || ext_of(&entry.path()) != want || entry.path() == p {
             continue;
         }
-        out.push(BodyFileNeighbour { path: entry.path().to_string_lossy().into_owned(), name, size: meta.len(), modified: ms(meta.modified()) });
+        out.push(BodyFileNeighbour {
+            path: entry.path().to_string_lossy().into_owned(),
+            name,
+            size: meta.len(),
+            modified: ms(meta.modified()),
+        });
     }
-    out.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.name.cmp(&b.name)));
+    out.sort_by(|a, b| {
+        b.modified
+            .cmp(&a.modified)
+            .then_with(|| a.name.cmp(&b.name))
+    });
     out.truncate(MAX_NEIGHBOURS);
     out
 }
@@ -115,7 +145,10 @@ mod tests {
         let info = tauri::async_runtime::block_on(body_file_info(gone.clone()));
         assert!(!info.exists && info.dir_exists);
 
-        let mut names: Vec<String> = tauri::async_runtime::block_on(body_file_neighbours(gone)).into_iter().map(|n| n.name).collect();
+        let mut names: Vec<String> = tauri::async_runtime::block_on(body_file_neighbours(gone))
+            .into_iter()
+            .map(|n| n.name)
+            .collect();
         names.sort();
         // same extension, any case; no hidden files, folders, links or files below
         assert_eq!(names, ["ktp (1).jpg", "ktp-v2.JPG"]);

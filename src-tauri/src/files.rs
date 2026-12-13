@@ -57,7 +57,11 @@ fn tmp_sibling(dir: &Path, name: &str) -> PathBuf {
 /// Only spec files (.json, .yaml, .yml) outside hidden folders and outside voidHTTP's own data are read:
 /// a spec saved in Downloads or the home folder must not reach a HAR capture, `.config`, or the vault.
 #[tauri::command]
-pub async fn read_ref_file(app: tauri::AppHandle, spec: String, path: String) -> Result<String, String> {
+pub async fn read_ref_file(
+    app: tauri::AppHandle,
+    spec: String,
+    path: String,
+) -> Result<String, String> {
     read_ref(&spec, &path, &own_data_dirs(&app)).await
 }
 
@@ -74,7 +78,10 @@ async fn read_ref(spec: &str, path: &str, own: &[PathBuf]) -> Result<String, Str
     let Ok(inside) = real.strip_prefix(&dir) else {
         return Err(format!("{path} is outside the spec's folder"));
     };
-    if inside.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) {
+    if inside
+        .components()
+        .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+    {
         return Err(format!("{path} is in a hidden folder"));
     }
     let ext = real.extension().map(|e| e.to_string_lossy().to_lowercase());
@@ -82,7 +89,10 @@ async fn read_ref(spec: &str, path: &str, own: &[PathBuf]) -> Result<String, Str
         return Err(format!("{path} is not a .json, .yaml or .yml file"));
     }
     for d in own {
-        if tokio::fs::canonicalize(d).await.is_ok_and(|d| real.starts_with(d)) {
+        if tokio::fs::canonicalize(d)
+            .await
+            .is_ok_and(|d| real.starts_with(d))
+        {
             return Err(format!("{path} is voidHTTP's own data"));
         }
     }
@@ -98,7 +108,11 @@ pub async fn write_text_file(path: String, contents: String) -> Result<(), Strin
 /// A response body saved where the person chose in the save panel: the bytes as they came, so a body
 /// that is not UTF-8 arrives as base64 and is decoded here.
 #[tauri::command]
-pub async fn write_response_file(path: String, body: String, encoding: BodyEncoding) -> Result<(), String> {
+pub async fn write_response_file(
+    path: String,
+    body: String,
+    encoding: BodyEncoding,
+) -> Result<(), String> {
     write_atomic(&path, &encoding.decode(body)?).await
 }
 
@@ -162,7 +176,10 @@ pub async fn path_is_dir(path: String) -> bool {
 /// Nothing outside the folder is read: symlinks are not followed (files or folders), hidden folders
 /// and `node_modules` are skipped, and voidHTTP's own data is never read, even when it sits below.
 #[tauri::command]
-pub async fn read_bruno_folder(app: tauri::AppHandle, path: String) -> Result<Vec<FolderFile>, String> {
+pub async fn read_bruno_folder(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<Vec<FolderFile>, String> {
     read_folder(&path, &own_data_dirs(&app)).await
 }
 
@@ -207,11 +224,17 @@ async fn read_folder(path: &str, own: &[PathBuf]) -> Result<Vec<FolderFile>, Str
                 continue;
             }
             // the entry itself, not what a symlink points at: a link is never followed
-            let Ok(kind) = entry.file_type().await else { continue };
+            let Ok(kind) = entry.file_type().await else {
+                continue;
+            };
             if kind.is_symlink() {
                 continue;
             }
-            let rel_path = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+            let rel_path = if rel.is_empty() {
+                name.clone()
+            } else {
+                format!("{rel}/{name}")
+            };
             let real = entry.path();
             if own_real.iter().any(|d| real.starts_with(d)) {
                 continue;
@@ -237,7 +260,9 @@ async fn read_folder(path: &str, own: &[PathBuf]) -> Result<Vec<FolderFile>, Str
                 continue;
             }
             if out.len() >= MAX_FOLDER_FILES {
-                return Err(format!("{path} holds more than {MAX_FOLDER_FILES} .bru and .json files"));
+                return Err(format!(
+                    "{path} holds more than {MAX_FOLDER_FILES} .bru and .json files"
+                ));
             }
             let len = entry.metadata().await.map(|m| m.len()).unwrap_or(0);
             total += len;
@@ -245,7 +270,10 @@ async fn read_folder(path: &str, own: &[PathBuf]) -> Result<Vec<FolderFile>, Str
                 return Err(format!("the files in {path} are larger than 64 MB in all"));
             }
             let text = read_utf8(&resolved, &rel_path).await?;
-            out.push(FolderFile { path: rel_path, text });
+            out.push(FolderFile {
+                path: rel_path,
+                text,
+            });
         }
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
@@ -264,7 +292,11 @@ fn plain_part(p: &str) -> bool {
 /// only when it is empty. Everything is written into a fresh hidden folder beside it first, then renamed
 /// into place, so a failed export leaves nothing half-written, and a planted symlink is never followed.
 #[tauri::command]
-pub async fn write_bruno_folder(parent: String, name: String, files: Vec<FolderFile>) -> Result<String, String> {
+pub async fn write_bruno_folder(
+    parent: String,
+    name: String,
+    files: Vec<FolderFile>,
+) -> Result<String, String> {
     if !plain_part(&name) {
         return Err(format!("“{name}” is not a folder name"));
     }
@@ -286,7 +318,9 @@ pub async fn write_bruno_folder(parent: String, name: String, files: Vec<FolderF
     let mut replace_empty = false;
     if let Ok(meta) = tokio::fs::symlink_metadata(&target).await {
         if !meta.is_dir() {
-            return Err(format!("{name} already exists in that folder and is not a folder"));
+            return Err(format!(
+                "{name} already exists in that folder and is not a folder"
+            ));
         }
         let mut entries = tokio::fs::read_dir(&target)
             .await
@@ -297,7 +331,9 @@ pub async fn write_bruno_folder(parent: String, name: String, files: Vec<FolderF
             .map_err(|e| format!("cannot read {}: {e}", target.display()))?
             .is_none();
         if !empty {
-            return Err(format!("{name} already exists in that folder and is not empty"));
+            return Err(format!(
+                "{name} already exists in that folder and is not empty"
+            ));
         }
         replace_empty = true;
     }
@@ -316,7 +352,9 @@ pub async fn write_bruno_folder(parent: String, name: String, files: Vec<FolderF
                 match tokio::fs::symlink_metadata(&dir).await {
                     Ok(m) if m.is_dir() => {}
                     Ok(_) => return Err(format!("{} is not a folder", f.path)),
-                    Err(_) => tokio::fs::create_dir(&dir).await.map_err(|e| format!("cannot write {}: {e}", f.path))?,
+                    Err(_) => tokio::fs::create_dir(&dir)
+                        .await
+                        .map_err(|e| format!("cannot write {}: {e}", f.path))?,
                 }
             }
             let mut file = tokio::fs::OpenOptions::new()
@@ -325,14 +363,18 @@ pub async fn write_bruno_folder(parent: String, name: String, files: Vec<FolderF
                 .open(dir.join(parts[parts.len() - 1]))
                 .await
                 .map_err(|e| format!("cannot write {}: {e}", f.path))?;
-            file.write_all(f.text.as_bytes()).await.map_err(|e| format!("cannot write {}: {e}", f.path))?;
-            file.flush().await.map_err(|e| format!("cannot write {}: {e}", f.path))?;
+            file.write_all(f.text.as_bytes())
+                .await
+                .map_err(|e| format!("cannot write {}: {e}", f.path))?;
+            file.flush()
+                .await
+                .map_err(|e| format!("cannot write {}: {e}", f.path))?;
         }
         if replace_empty {
             // fails if something was put there meanwhile, which is what we want
-            tokio::fs::remove_dir(&target)
-                .await
-                .map_err(|e| format!("{name} already exists in that folder and is not empty: {e}"))?;
+            tokio::fs::remove_dir(&target).await.map_err(|e| {
+                format!("{name} already exists in that folder and is not empty: {e}")
+            })?;
         }
         tokio::fs::rename(&tmp, &target)
             .await
@@ -348,9 +390,9 @@ pub async fn write_bruno_folder(parent: String, name: String, files: Vec<FolderF
 
 #[cfg(test)]
 mod tests {
-    use super::{read_ref, write_response_file, BodyEncoding};
     #[cfg(unix)]
     use super::{read_folder, write_bruno_folder, write_text_file, FolderFile};
+    use super::{read_ref, write_response_file, BodyEncoding};
     use std::fs;
 
     #[test]
@@ -361,11 +403,21 @@ mod tests {
         let repo = home.join("code").join("vendor-api");
         fs::create_dir_all(repo.join("schemas")).unwrap();
         fs::create_dir_all(home.join(".config").join("voidhttp")).unwrap();
-        fs::write(home.join(".config/voidhttp/workspace.json"), "CANARY-SECRET").unwrap();
+        fs::write(
+            home.join(".config/voidhttp/workspace.json"),
+            "CANARY-SECRET",
+        )
+        .unwrap();
         fs::write(repo.join("schemas/pet.yaml"), "type: object").unwrap();
-        std::os::unix::fs::symlink("../../../.config/voidhttp/workspace.json", repo.join("schemas/common.json")).unwrap();
+        std::os::unix::fs::symlink(
+            "../../../.config/voidhttp/workspace.json",
+            repo.join("schemas/common.json"),
+        )
+        .unwrap();
         let spec = repo.join("openapi.yaml").to_string_lossy().into_owned();
-        let read = |p: &str| tauri::async_runtime::block_on(read_ref(&spec, &repo.join(p).to_string_lossy(), &[]));
+        let read = |p: &str| {
+            tauri::async_runtime::block_on(read_ref(&spec, &repo.join(p).to_string_lossy(), &[]))
+        };
 
         assert_eq!(read("schemas/pet.yaml").unwrap(), "type: object");
         let err = read("schemas/common.json").unwrap_err();
@@ -387,12 +439,20 @@ mod tests {
         fs::write(home.join("schema.yml"), "type: string").unwrap();
         let spec = home.join("openapi.yaml").to_string_lossy().into_owned();
         let own = [vault.clone()];
-        let read = |p: &str| tauri::async_runtime::block_on(read_ref(&spec, &home.join(p).to_string_lossy(), &own));
+        let read = |p: &str| {
+            tauri::async_runtime::block_on(read_ref(&spec, &home.join(p).to_string_lossy(), &own))
+        };
 
         assert_eq!(read("schema.yml").unwrap(), "type: string");
-        assert!(read(".config/voidhttp/workspace.json").unwrap_err().contains("hidden folder"));
-        assert!(read("app.vendor.com.har").unwrap_err().contains(".json, .yaml or .yml"));
-        assert!(read("vault/workspace.json").unwrap_err().contains("own data"));
+        assert!(read(".config/voidhttp/workspace.json")
+            .unwrap_err()
+            .contains("hidden folder"));
+        assert!(read("app.vendor.com.har")
+            .unwrap_err()
+            .contains(".json, .yaml or .yml"));
+        assert!(read("vault/workspace.json")
+            .unwrap_err()
+            .contains("own data"));
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -406,10 +466,14 @@ mod tests {
         // the old predictable temp name, pointing out of the folder
         std::os::unix::fs::symlink("../zshrc", dir.join("repo/.export.json.tmp")).unwrap();
         let target = dir.join("repo/export.json").to_string_lossy().into_owned();
-        tauri::async_runtime::block_on(write_text_file(target.clone(), "{\"a\":1}".into())).unwrap();
+        tauri::async_runtime::block_on(write_text_file(target.clone(), "{\"a\":1}".into()))
+            .unwrap();
         assert_eq!(fs::read_to_string(dir.join("zshrc")).unwrap(), "ORIGINAL");
         assert_eq!(fs::read_to_string(&target).unwrap(), "{\"a\":1}");
-        assert!(!fs::symlink_metadata(&target).unwrap().file_type().is_symlink());
+        assert!(!fs::symlink_metadata(&target)
+            .unwrap()
+            .file_type()
+            .is_symlink());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -420,12 +484,27 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let png = dir.join("logo.png").to_string_lossy().into_owned();
         // 0x89 'P' 'N' 'G' 0xff: not UTF-8, so it travels as base64
-        tauri::async_runtime::block_on(write_response_file(png.clone(), "iVBOR/8=".into(), BodyEncoding::Base64)).unwrap();
+        tauri::async_runtime::block_on(write_response_file(
+            png.clone(),
+            "iVBOR/8=".into(),
+            BodyEncoding::Base64,
+        ))
+        .unwrap();
         assert_eq!(fs::read(&png).unwrap(), [0x89, b'P', b'N', b'G', 0xff]);
         let json = dir.join("cus.json").to_string_lossy().into_owned();
-        tauri::async_runtime::block_on(write_response_file(json.clone(), "{\"a\":\"é\"}".into(), BodyEncoding::Utf8)).unwrap();
+        tauri::async_runtime::block_on(write_response_file(
+            json.clone(),
+            "{\"a\":\"é\"}".into(),
+            BodyEncoding::Utf8,
+        ))
+        .unwrap();
         assert_eq!(fs::read_to_string(&json).unwrap(), "{\"a\":\"é\"}");
-        assert!(tauri::async_runtime::block_on(write_response_file(json, "%%".into(), BodyEncoding::Base64)).is_err());
+        assert!(tauri::async_runtime::block_on(write_response_file(
+            json,
+            "%%".into(),
+            BodyEncoding::Base64
+        ))
+        .is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -451,16 +530,22 @@ mod tests {
         // a file link and a folder link, both pointing out of the collection
         std::os::unix::fs::symlink("../../secret.json", col.join("leak.json")).unwrap();
         std::os::unix::fs::symlink("../../outside", col.join("linked")).unwrap();
-        let read = tauri::async_runtime::block_on(read_folder(&col.to_string_lossy(), &[])).unwrap();
+        let read =
+            tauri::async_runtime::block_on(read_folder(&col.to_string_lossy(), &[])).unwrap();
         let paths: Vec<&str> = read.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(paths, ["bruno.json", "customers/list.bru", "health.bru"]);
         assert!(read.iter().all(|f| !f.text.contains("CANARY")));
         // voidHTTP's own data is refused as a folder, and skipped below one
         fs::write(home.join("vault/workspace.json"), "CANARY-VAULT").unwrap();
         let own = [home.join("vault")];
-        let err = tauri::async_runtime::block_on(read_folder(&home.join("vault").to_string_lossy(), &own)).unwrap_err();
+        let err = tauri::async_runtime::block_on(read_folder(
+            &home.join("vault").to_string_lossy(),
+            &own,
+        ))
+        .unwrap_err();
         assert!(err.contains("own data"), "{err}");
-        let all = tauri::async_runtime::block_on(read_folder(&home.to_string_lossy(), &own)).unwrap();
+        let all =
+            tauri::async_runtime::block_on(read_folder(&home.to_string_lossy(), &own)).unwrap();
         assert!(all.iter().all(|f| !f.text.contains("CANARY-VAULT")));
         let _ = fs::remove_dir_all(&home);
     }
@@ -477,33 +562,69 @@ mod tests {
         let parent = dir.join("exports").to_string_lossy().into_owned();
         let files = || {
             vec![
-                FolderFile { path: "bruno.json".into(), text: "{}".into() },
-                FolderFile { path: "customers/folder.bru".into(), text: "meta {}".into() },
-                FolderFile { path: "customers/List.bru".into(), text: "get {}".into() },
+                FolderFile {
+                    path: "bruno.json".into(),
+                    text: "{}".into(),
+                },
+                FolderFile {
+                    path: "customers/folder.bru".into(),
+                    text: "meta {}".into(),
+                },
+                FolderFile {
+                    path: "customers/List.bru".into(),
+                    text: "get {}".into(),
+                },
             ]
         };
-        let write = |name: &str, files: Vec<FolderFile>| tauri::async_runtime::block_on(write_bruno_folder(parent.clone(), name.into(), files));
+        let write = |name: &str, files: Vec<FolderFile>| {
+            tauri::async_runtime::block_on(write_bruno_folder(parent.clone(), name.into(), files))
+        };
 
         let out = write("api", files()).unwrap();
         assert!(out.ends_with("api"));
-        assert_eq!(fs::read_to_string(dir.join("exports/api/customers/List.bru")).unwrap(), "get {}");
+        assert_eq!(
+            fs::read_to_string(dir.join("exports/api/customers/List.bru")).unwrap(),
+            "get {}"
+        );
         // an empty folder may be used, a folder with something in it may not
         write("empty", files()).unwrap();
         assert!(dir.join("exports/empty/bruno.json").is_file());
         assert!(write("taken", files()).unwrap_err().contains("not empty"));
-        assert_eq!(fs::read_to_string(dir.join("exports/taken/keep.bru")).unwrap(), "KEEP");
+        assert_eq!(
+            fs::read_to_string(dir.join("exports/taken/keep.bru")).unwrap(),
+            "KEEP"
+        );
         assert!(!dir.join("exports/taken/bruno.json").exists());
         // a link planted where the folder goes is not followed
         std::os::unix::fs::symlink("../elsewhere", dir.join("exports/planted")).unwrap();
         assert!(write("planted", files()).is_err());
         assert_eq!(fs::read_dir(dir.join("elsewhere")).unwrap().count(), 0);
         // paths that climb out, hide, or name the folder oddly are refused before anything is written
-        assert!(write("bad", vec![FolderFile { path: "../x.bru".into(), text: String::new() }]).is_err());
-        assert!(write("bad", vec![FolderFile { path: "a/.hidden".into(), text: String::new() }]).is_err());
+        assert!(write(
+            "bad",
+            vec![FolderFile {
+                path: "../x.bru".into(),
+                text: String::new()
+            }]
+        )
+        .is_err());
+        assert!(write(
+            "bad",
+            vec![FolderFile {
+                path: "a/.hidden".into(),
+                text: String::new()
+            }]
+        )
+        .is_err());
         assert!(write("../up", files()).is_err());
         assert!(!dir.join("exports/bad").exists());
         // no temporary folder is left behind
-        let left: Vec<_> = fs::read_dir(dir.join("exports")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with('.')).collect();
+        let left: Vec<_> = fs::read_dir(dir.join("exports"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with('.'))
+            .collect();
         assert!(left.is_empty(), "{left:?}");
         let _ = fs::remove_dir_all(&dir);
     }

@@ -18,25 +18,37 @@ pub struct Clients {
 
 impl Clients {
     pub fn new(insecure: bool) -> Self {
-        Self { insecure, map: Mutex::new(HashMap::new()) }
+        Self {
+            insecure,
+            map: Mutex::new(HashMap::new()),
+        }
     }
 
     pub fn get(&self, url: &str) -> Result<Client, String> {
         let u = reqwest::Url::parse(url).map_err(|e| format!("Invalid URL {url}: {e}"))?;
-        let host = u.host_str().unwrap_or_default().trim_matches(['[', ']']).to_string();
+        let host = u
+            .host_str()
+            .unwrap_or_default()
+            .trim_matches(['[', ']'])
+            .to_string();
         let port = u.port_or_known_default().unwrap_or(443);
         let key = format!("{}://{host}:{port}", u.scheme());
         let mut map = self.map.lock().map_err(|e| e.to_string())?;
         if let Some(c) = map.get(&key) {
             return Ok(c.clone());
         }
-        let mut builder = Client::builder().user_agent(USER_AGENT).connect_timeout(Duration::from_secs(15));
+        let mut builder = Client::builder()
+            .user_agent(USER_AGENT)
+            .connect_timeout(Duration::from_secs(15));
         if u.scheme() == "https" {
             let mut tls = crate::certs::tls_config(self.insecure, &host, port)?;
             tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
             builder = builder.use_preconfigured_tls(tls);
         }
-        let client = crate::net::current().apply(builder)?.build().map_err(|e| format!("failed to build HTTP client: {e}"))?;
+        let client = crate::net::current()
+            .apply(builder)?
+            .build()
+            .map_err(|e| format!("failed to build HTTP client: {e}"))?;
         map.insert(key, client.clone());
         Ok(client)
     }
@@ -48,7 +60,11 @@ pub fn google_error(status: u16, body: &[u8]) -> String {
     if let Ok(v) = serde_json::from_slice::<Value>(body) {
         match v.get("error") {
             Some(Value::Object(e)) => {
-                let msg = e.get("message").and_then(Value::as_str).unwrap_or("").trim();
+                let msg = e
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
                 let code = e.get("status").and_then(Value::as_str).unwrap_or("").trim();
                 match (code.is_empty(), msg.is_empty()) {
                     (false, false) => return format!("{code}: {msg}"),
@@ -58,7 +74,12 @@ pub fn google_error(status: u16, body: &[u8]) -> String {
                 }
             }
             Some(Value::String(code)) => {
-                return match v.get("error_description").and_then(Value::as_str).map(str::trim).filter(|d| !d.is_empty()) {
+                return match v
+                    .get("error_description")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|d| !d.is_empty())
+                {
                     Some(d) => format!("{code}: {d}"),
                     None => code.clone(),
                 };

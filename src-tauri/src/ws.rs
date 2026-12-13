@@ -76,7 +76,11 @@ pub struct Handshake {
 }
 
 #[derive(Debug, Serialize, Clone)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "type")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type"
+)]
 pub enum WsEvent {
     /// the handshake succeeded (101)
     Open(Handshake),
@@ -116,7 +120,9 @@ pub(crate) struct Conns<C> {
 
 impl<C> Default for Conns<C> {
     fn default() -> Self {
-        Self { map: Mutex::new(HashMap::new()) }
+        Self {
+            map: Mutex::new(HashMap::new()),
+        }
     }
 }
 
@@ -124,8 +130,17 @@ impl<C> Conns<C> {
     /// Registers a connection; it is removed when the guard drops, however the connection ends.
     pub(crate) fn open(&self, id: &str) -> Result<(mpsc::Receiver<C>, ConnGuard<'_, C>), String> {
         let (tx, rx) = mpsc::channel::<C>(64);
-        self.map.lock().map_err(|e| e.to_string())?.insert(id.to_string(), tx);
-        Ok((rx, ConnGuard { conns: self, id: id.to_string() }))
+        self.map
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(id.to_string(), tx);
+        Ok((
+            rx,
+            ConnGuard {
+                conns: self,
+                id: id.to_string(),
+            },
+        ))
     }
 
     pub(crate) fn get(&self, id: &str) -> Option<mpsc::Sender<C>> {
@@ -156,7 +171,11 @@ pub struct WsState {
 /// Opens the socket and runs it until it closes. Err only when it never opened:
 /// bad URL or header, no connection, TLS failure, timeout, or cancelled while connecting.
 #[tauri::command]
-pub async fn ws_connect(state: State<'_, WsState>, request: WsRequest, on_event: IpcChannel<WsEvent>) -> Result<(), String> {
+pub async fn ws_connect(
+    state: State<'_, WsState>,
+    request: WsRequest,
+    on_event: IpcChannel<WsEvent>,
+) -> Result<(), String> {
     let (mut rx, _guard) = state.conns.open(&request.id)?;
     // Disconnect while the handshake runs stops it; a send before the socket is open has nowhere to go
     let cancelled = async {
@@ -177,18 +196,34 @@ pub async fn ws_connect(state: State<'_, WsState>, request: WsRequest, on_event:
     Ok(())
 }
 
-pub(crate) type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+pub(crate) type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 /// Connects and runs the upgrade. The socket is None when the server refused it with plain HTTP.
 /// Err when it never got that far: bad URL or header, no connection, TLS failure, timeout, or `cancelled`.
-pub(crate) async fn upgrade(request: &WsRequest, cancelled: impl std::future::Future<Output = ()>) -> Result<(Option<Socket>, Handshake), String> {
+pub(crate) async fn upgrade(
+    request: &WsRequest,
+    cancelled: impl std::future::Future<Output = ()>,
+) -> Result<(Option<Socket>, Handshake), String> {
     let req = build_request(request)?;
     let request_headers = header_list(req.headers());
     let secure = req.uri().scheme_str() == Some("wss");
-    let host = req.uri().host().unwrap_or_default().trim_matches(['[', ']']).to_string();
-    let port = req.uri().port_u16().unwrap_or(if secure { 443 } else { 80 });
+    let host = req
+        .uri()
+        .host()
+        .unwrap_or_default()
+        .trim_matches(['[', ']'])
+        .to_string();
+    let port = req
+        .uri()
+        .port_u16()
+        .unwrap_or(if secure { 443 } else { 80 });
     let connector = if secure {
-        Connector::Rustls(Arc::new(crate::certs::tls_config(request.insecure, &host, port)?))
+        Connector::Rustls(Arc::new(crate::certs::tls_config(
+            request.insecure,
+            &host,
+            port,
+        )?))
     } else {
         Connector::Plain
     };
@@ -196,7 +231,10 @@ pub(crate) async fn upgrade(request: &WsRequest, cancelled: impl std::future::Fu
     let started = Instant::now();
     // the socket comes from Settings > Network (secure DNS, proxy); tungstenite does TLS and the upgrade
     let connect = async move {
-        let stream = crate::net::current().connect(&host, port).await.map_err(tungstenite::Error::Io)?;
+        let stream = crate::net::current()
+            .connect(&host, port)
+            .await
+            .map_err(tungstenite::Error::Io)?;
         client_async_tls_with_config(req, stream, None, Some(connector)).await
     };
     let timeout_ms = request.timeout_ms;
@@ -253,7 +291,9 @@ pub(crate) async fn upgrade(request: &WsRequest, cancelled: impl std::future::Fu
 #[tauri::command]
 pub async fn ws_send(state: State<'_, WsState>, id: String, message: String) -> Result<(), String> {
     let tx = state.conns.get(&id).ok_or("The connection is closed")?;
-    tx.send(Cmd::Send(message)).await.map_err(|_| "The connection is closed".to_string())
+    tx.send(Cmd::Send(message))
+        .await
+        .map_err(|_| "The connection is closed".to_string())
 }
 
 /// Starts a normal close (1000), or stops a handshake still running.
@@ -267,8 +307,12 @@ pub async fn ws_close(state: State<'_, WsState>, id: String) -> Result<(), Strin
 
 // ---------- the open socket ----------
 
-async fn run<S>(socket: tokio_tungstenite::WebSocketStream<S>, mut rx: mpsc::Receiver<Cmd>, events: &IpcChannel<WsEvent>, ping_sec: u64)
-where
+async fn run<S>(
+    socket: tokio_tungstenite::WebSocketStream<S>,
+    mut rx: mpsc::Receiver<Cmd>,
+    events: &IpcChannel<WsEvent>,
+    ping_sec: u64,
+) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     let opened = Instant::now();
@@ -346,7 +390,12 @@ where
     };
 
     let (code, reason, by) = close;
-    let _ = events.send(WsEvent::Close { code, reason, by, elapsed_ms: at() });
+    let _ = events.send(WsEvent::Close {
+        code,
+        reason,
+        by,
+        elapsed_ms: at(),
+    });
 }
 
 pub(crate) fn lost(e: &tungstenite::Error) -> (u16, String, &'static str) {
@@ -373,20 +422,31 @@ pub(crate) async fn until(deadline: Option<tokio::time::Instant>) {
 
 fn build_request(r: &WsRequest) -> Result<tungstenite::handshake::client::Request, String> {
     let url = normalize_url(&r.url)?;
-    let mut req = url.as_str().into_client_request().map_err(|e| format!("Invalid URL: {e}"))?;
+    let mut req = url
+        .as_str()
+        .into_client_request()
+        .map_err(|e| format!("Invalid URL: {e}"))?;
     let headers = req.headers_mut();
     for h in &r.headers {
-        let name = HeaderName::from_bytes(h.key.trim().as_bytes()).map_err(|_| format!("Invalid header name: {}", h.key))?;
+        let name = HeaderName::from_bytes(h.key.trim().as_bytes())
+            .map_err(|_| format!("Invalid header name: {}", h.key))?;
         // the handshake's own headers stay as tungstenite wrote them
         if is_handshake_header(&name) {
             continue;
         }
-        let value = HeaderValue::from_str(&h.value).map_err(|_| format!("Invalid value for header {}", h.key))?;
+        let value = HeaderValue::from_str(&h.value)
+            .map_err(|_| format!("Invalid value for header {}", h.key))?;
         headers.append(name, value);
     }
-    let offered: Vec<&str> = r.subprotocols.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+    let offered: Vec<&str> = r
+        .subprotocols
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
     if !offered.is_empty() && !headers.contains_key("sec-websocket-protocol") {
-        let v = HeaderValue::from_str(&offered.join(", ")).map_err(|_| "Invalid subprotocol name".to_string())?;
+        let v = HeaderValue::from_str(&offered.join(", "))
+            .map_err(|_| "Invalid subprotocol name".to_string())?;
         headers.insert("sec-websocket-protocol", v);
     }
     if !headers.contains_key("user-agent") {
@@ -409,24 +469,32 @@ pub(crate) fn normalize_url(raw: &str) -> Result<String, String> {
         return Err("Enter a ws:// or wss:// URL".into());
     }
     let lower = s.to_ascii_lowercase();
-    Ok(if lower.starts_with("ws://") || lower.starts_with("wss://") {
-        s.to_string()
-    } else if lower.starts_with("http://") {
-        format!("ws://{}", &s[7..])
-    } else if lower.starts_with("https://") {
-        format!("wss://{}", &s[8..])
-    } else if lower.contains("://") {
-        return Err(format!("Not a WebSocket URL: {s}"));
-    } else if ["localhost", "127.", "0.0.0.0", "[::1]"].iter().any(|p| lower.starts_with(p)) {
-        format!("ws://{s}")
-    } else {
-        format!("wss://{s}")
-    })
+    Ok(
+        if lower.starts_with("ws://") || lower.starts_with("wss://") {
+            s.to_string()
+        } else if lower.starts_with("http://") {
+            format!("ws://{}", &s[7..])
+        } else if lower.starts_with("https://") {
+            format!("wss://{}", &s[8..])
+        } else if lower.contains("://") {
+            return Err(format!("Not a WebSocket URL: {s}"));
+        } else if ["localhost", "127.", "0.0.0.0", "[::1]"]
+            .iter()
+            .any(|p| lower.starts_with(p))
+        {
+            format!("ws://{s}")
+        } else {
+            format!("wss://{s}")
+        },
+    )
 }
 
 fn header_list(h: &HeaderMap) -> Vec<Kv> {
     h.iter()
-        .map(|(k, v)| Kv { key: k.as_str().to_string(), value: String::from_utf8_lossy(v.as_bytes()).into_owned() })
+        .map(|(k, v)| Kv {
+            key: k.as_str().to_string(),
+            value: String::from_utf8_lossy(v.as_bytes()).into_owned(),
+        })
         .collect()
 }
 
@@ -442,7 +510,15 @@ mod tests {
     use super::*;
 
     fn req(url: &str) -> WsRequest {
-        WsRequest { id: "t".into(), url: url.into(), headers: vec![], subprotocols: vec![], insecure: false, ping_sec: 0, timeout_ms: 0 }
+        WsRequest {
+            id: "t".into(),
+            url: url.into(),
+            headers: vec![],
+            subprotocols: vec![],
+            insecure: false,
+            ping_sec: 0,
+            timeout_ms: 0,
+        }
     }
 
     #[test]
@@ -450,8 +526,14 @@ mod tests {
         assert_eq!(normalize_url("wss://a.b/x").unwrap(), "wss://a.b/x");
         assert_eq!(normalize_url("https://a.b/x").unwrap(), "wss://a.b/x");
         assert_eq!(normalize_url("http://a.b").unwrap(), "ws://a.b");
-        assert_eq!(normalize_url("localhost:8080/ws").unwrap(), "ws://localhost:8080/ws");
-        assert_eq!(normalize_url("echo.example.com").unwrap(), "wss://echo.example.com");
+        assert_eq!(
+            normalize_url("localhost:8080/ws").unwrap(),
+            "ws://localhost:8080/ws"
+        );
+        assert_eq!(
+            normalize_url("echo.example.com").unwrap(),
+            "wss://echo.example.com"
+        );
         assert!(normalize_url("ftp://a").is_err());
         assert!(normalize_url("  ").is_err());
     }
@@ -460,8 +542,14 @@ mod tests {
     fn handshake_headers_are_kept_and_extras_added() {
         let mut r = req("ws://localhost:9/ws");
         r.headers = vec![
-            Kv { key: "Authorization".into(), value: "Bearer x".into() },
-            Kv { key: "Upgrade".into(), value: "nope".into() },
+            Kv {
+                key: "Authorization".into(),
+                value: "Bearer x".into(),
+            },
+            Kv {
+                key: "Upgrade".into(),
+                value: "nope".into(),
+            },
         ];
         r.subprotocols = vec!["graphql-ws".into(), " ".into(), "json".into()];
         let built = build_request(&r).unwrap();
@@ -476,7 +564,10 @@ mod tests {
     #[test]
     fn bad_header_is_an_error() {
         let mut r = req("ws://localhost:9");
-        r.headers = vec![Kv { key: "bad header".into(), value: "x".into() }];
+        r.headers = vec![Kv {
+            key: "bad header".into(),
+            value: "x".into(),
+        }];
         assert!(build_request(&r).is_err());
     }
 
@@ -496,7 +587,14 @@ mod tests {
         });
 
         let req = build_request(&req(&format!("ws://{addr}/"))).unwrap();
-        let (socket, res) = tokio_tungstenite::connect_async_tls_with_config(req, None, true, Some(Connector::Plain)).await.unwrap();
+        let (socket, res) = tokio_tungstenite::connect_async_tls_with_config(
+            req,
+            None,
+            true,
+            Some(Connector::Plain),
+        )
+        .await
+        .unwrap();
         assert_eq!(res.status().as_u16(), 101);
 
         let (tx, rx) = mpsc::channel(8);
@@ -516,7 +614,11 @@ mod tests {
                     _ => WsEvent::Close {
                         code: v["code"].as_u64().unwrap() as u16,
                         reason: String::new(),
-                        by: if v["by"] == "client" { "client" } else { "other" },
+                        by: if v["by"] == "client" {
+                            "client"
+                        } else {
+                            "other"
+                        },
                         elapsed_ms: 0,
                     },
                 };
@@ -539,6 +641,13 @@ mod tests {
             })
             .collect();
         assert_eq!(texts, ["out:hello", "in:hello"]);
-        assert!(matches!(seen.last(), Some(WsEvent::Close { code: 1000, by: "client", .. })));
+        assert!(matches!(
+            seen.last(),
+            Some(WsEvent::Close {
+                code: 1000,
+                by: "client",
+                ..
+            })
+        ));
     }
 }

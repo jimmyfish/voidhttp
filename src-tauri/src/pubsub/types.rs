@@ -121,12 +121,21 @@ pub struct Info {
 }
 
 #[derive(Debug, Serialize, Clone)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "type")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type"
+)]
 pub enum PubsubEvent {
     /// signed in, the topic is there and reading (if any) is set up
-    Connected { info: Info, elapsed_ms: u64 },
+    Connected {
+        info: Info,
+        elapsed_ms: u64,
+    },
     /// fresh topic facts (Refresh on the Topic tab)
-    Topic { info: Info },
+    Topic {
+        info: Info,
+    },
     /// a message read ("in", kind "record"), one published ("out", kind "record"), or Google's answer to a publish ("in", kind "ack")
     Message {
         dir: &'static str,
@@ -164,10 +173,20 @@ pub enum PubsubEvent {
         at_ms: u64,
     },
     /// Peek: pull number `n` brought `count` new messages and `skipped` already shown; its messages follow
-    Pulled { n: u32, count: usize, skipped: usize, at_ms: u64 },
-    Paused { paused: bool, at_ms: u64 },
+    Pulled {
+        n: u32,
+        count: usize,
+        skipped: usize,
+        at_ms: u64,
+    },
+    Paused {
+        paused: bool,
+        at_ms: u64,
+    },
     /// something to say that doesn't end the connection
-    Notice { message: String },
+    Notice {
+        message: String,
+    },
     /// the connection never got to reading; it ends here
     Failed {
         /// "auth", "topic" or "subscription"

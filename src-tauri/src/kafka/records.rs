@@ -4,27 +4,50 @@ use super::*;
 
 pub(super) fn produce_error(e: ApiError) -> String {
     match e {
-        ApiError::NotEnoughReplicas | ApiError::NotEnoughReplicasAfterAppend => format!("{e}: fewer in-sync replicas than the topic's min.insync.replicas. Try Acks: Leader."),
-        ApiError::MessageTooLarge | ApiError::RecordListTooLarge => format!("{e}: the record is bigger than the topic allows"),
+        ApiError::NotEnoughReplicas | ApiError::NotEnoughReplicasAfterAppend => format!(
+            "{e}: fewer in-sync replicas than the topic's min.insync.replicas. Try Acks: Leader."
+        ),
+        ApiError::MessageTooLarge | ApiError::RecordListTooLarge => {
+            format!("{e}: the record is bigger than the topic allows")
+        }
         ApiError::TopicAuthorizationFailed => format!("{e}: this user may not write to the topic"),
         other => other.to_string(),
     }
 }
 
 pub(super) fn chrono_now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// Text when the bytes are UTF-8, else base64 and a flag.
 pub(super) fn show(bytes: &[u8]) -> (String, bool) {
     match std::str::from_utf8(bytes) {
         Ok(s) => (s.to_string(), false),
-        Err(_) => (base64::engine::general_purpose::STANDARD.encode(bytes), true),
+        Err(_) => (
+            base64::engine::general_purpose::STANDARD.encode(bytes),
+            true,
+        ),
     }
 }
 
-pub(super) fn record_event(dir: &'static str, partition: i32, offset: Option<i64>, ts: Option<i64>, r: WireRecord, ack_id: Option<u64>, at_ms: u64) -> KafkaEvent {
-    let size = r.key.as_ref().map_or(0, Vec::len) + r.value.as_ref().map_or(0, Vec::len) + r.headers.iter().map(|h| h.key.len() + h.value.len()).sum::<usize>();
+pub(super) fn record_event(
+    dir: &'static str,
+    partition: i32,
+    offset: Option<i64>,
+    ts: Option<i64>,
+    r: WireRecord,
+    ack_id: Option<u64>,
+    at_ms: u64,
+) -> KafkaEvent {
+    let size = r.key.as_ref().map_or(0, Vec::len)
+        + r.value.as_ref().map_or(0, Vec::len)
+        + r.headers
+            .iter()
+            .map(|h| h.key.len() + h.value.len())
+            .sum::<usize>();
     let (key, key_bin) = match &r.key {
         Some(k) => {
             let (s, b) = show(k);
@@ -49,7 +72,11 @@ pub(super) fn record_event(dir: &'static str, partition: i32, offset: Option<i64
             .into_iter()
             .map(|h| {
                 let (value, bin) = show(&h.value);
-                Header { key: h.key, value, bin }
+                Header {
+                    key: h.key,
+                    value,
+                    bin,
+                }
             })
             .collect(),
         ack_id,
@@ -61,7 +88,15 @@ pub(super) fn record_event(dir: &'static str, partition: i32, offset: Option<i64
     }
 }
 
-pub(super) fn ack_event(seq: u64, partition: i32, offset: Option<i64>, ms: Option<u64>, error: Option<String>, acks: i16, at_ms: u64) -> KafkaEvent {
+pub(super) fn ack_event(
+    seq: u64,
+    partition: i32,
+    offset: Option<i64>,
+    ms: Option<u64>,
+    error: Option<String>,
+    acks: i16,
+    at_ms: u64,
+) -> KafkaEvent {
     KafkaEvent::Message {
         dir: "in",
         kind: "ack",

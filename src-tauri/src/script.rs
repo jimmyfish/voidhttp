@@ -22,7 +22,10 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// Runs one script. `input` is what the prelude reads (phase, request, response, variables);
 /// the result is the prelude's `__finish()` JSON, with `error` set when the script threw.
 #[tauri::command]
-pub async fn run_script(code: String, input: serde_json::Value) -> Result<serde_json::Value, String> {
+pub async fn run_script(
+    code: String,
+    input: serde_json::Value,
+) -> Result<serde_json::Value, String> {
     let input = input.to_string();
     tauri::async_runtime::spawn_blocking(move || run(&code, &input, TIMEOUT))
         .await
@@ -33,7 +36,10 @@ pub async fn run_script(code: String, input: serde_json::Value) -> Result<serde_
 /// The editor asks while the user types, so a mistake shows before Send.
 #[tauri::command]
 pub async fn check_script(code: String) -> Option<serde_json::Value> {
-    tauri::async_runtime::spawn_blocking(move || check(&code)).await.ok().flatten()
+    tauri::async_runtime::spawn_blocking(move || check(&code))
+        .await
+        .ok()
+        .flatten()
 }
 
 pub fn check(code: &str) -> Option<serde_json::Value> {
@@ -45,10 +51,17 @@ pub fn check(code: &str) -> Option<serde_json::Value> {
     let ctx = Context::full(&rt).ok()?;
     ctx.with(|ctx| {
         // compiled as the run compiles it (global, sloppy mode, named "script"), but never run
-        let flags = (rquickjs::qjs::JS_EVAL_TYPE_GLOBAL | rquickjs::qjs::JS_EVAL_FLAG_COMPILE_ONLY) as i32;
+        let flags =
+            (rquickjs::qjs::JS_EVAL_TYPE_GLOBAL | rquickjs::qjs::JS_EVAL_FLAG_COMPILE_ONLY) as i32;
         // SAFETY: `src` is NUL-terminated and outlives the call; the returned value is owned and freed on drop
         let compiled = unsafe {
-            let v = rquickjs::qjs::JS_Eval(ctx.as_raw().as_ptr(), src.as_ptr(), code.len() as _, c"script".as_ptr(), flags);
+            let v = rquickjs::qjs::JS_Eval(
+                ctx.as_raw().as_ptr(),
+                src.as_ptr(),
+                code.len() as _,
+                c"script".as_ptr(),
+                flags,
+            );
             Value::from_raw(ctx.clone(), v)
         };
         if !compiled.is_exception() {
@@ -58,7 +71,12 @@ pub fn check(code: &str) -> Option<serde_json::Value> {
         let obj = err.as_object()?;
         let message: String = obj.get("message").unwrap_or_default();
         let stack: String = obj.get("stack").unwrap_or_default();
-        let line = stack.split("script:").nth(1).and_then(|s| s.split(|c: char| !c.is_ascii_digit()).next()?.parse::<u32>().ok());
+        let line = stack.split("script:").nth(1).and_then(|s| {
+            s.split(|c: char| !c.is_ascii_digit())
+                .next()?
+                .parse::<u32>()
+                .ok()
+        });
         Some(serde_json::json!({ "message": message, "line": line }))
     })
 }
@@ -85,7 +103,9 @@ pub fn run(code: &str, input: &str, timeout: Duration) -> Result<serde_json::Val
     // the handler stops the script once the deadline passes; disarmed so the prelude can still report
     let armed = Arc::new(AtomicBool::new(true));
     let watch = armed.clone();
-    rt.set_interrupt_handler(Some(Box::new(move || watch.load(Ordering::Relaxed) && Instant::now() > deadline)));
+    rt.set_interrupt_handler(Some(Box::new(move || {
+        watch.load(Ordering::Relaxed) && Instant::now() > deadline
+    })));
     let ctx = Context::full(&rt).map_err(|e| e.to_string())?;
     let secs = timeout.as_secs();
     let stopped = || format!("The script ran longer than {secs} s and was stopped");
@@ -101,12 +121,21 @@ pub fn run(code: &str, input: &str, timeout: Duration) -> Result<serde_json::Val
     };
 
     ctx.with(|ctx| -> Result<(), String> {
-        ctx.globals().set("__input", input).map_err(|e| e.to_string())?;
-        // the prelude calls this once, on the first {{$random…}}: most scripts never pay for faker
-        let load_fake = Function::new(ctx.clone(), |ctx: Ctx<'_>| ctx.eval_with_options::<(), _>(FAKE, opts("faker")))
+        ctx.globals()
+            .set("__input", input)
             .map_err(|e| e.to_string())?;
-        ctx.globals().set("__loadFake", load_fake).map_err(|e| e.to_string())?;
-        if ctx.eval_with_options::<(), _>(PRELUDE, opts("prelude")).is_err() {
+        // the prelude calls this once, on the first {{$random…}}: most scripts never pay for faker
+        let load_fake = Function::new(ctx.clone(), |ctx: Ctx<'_>| {
+            ctx.eval_with_options::<(), _>(FAKE, opts("faker"))
+        })
+        .map_err(|e| e.to_string())?;
+        ctx.globals()
+            .set("__loadFake", load_fake)
+            .map_err(|e| e.to_string())?;
+        if ctx
+            .eval_with_options::<(), _>(PRELUDE, opts("prelude"))
+            .is_err()
+        {
             let e = format!("{:?}", ctx.catch());
             return Err(if e.contains("out of memory") {
                 "The response is too large for scripts to read".into()
@@ -114,7 +143,9 @@ pub fn run(code: &str, input: &str, timeout: Duration) -> Result<serde_json::Val
                 format!("The script sandbox did not start: {e}")
             });
         }
-        if let Err(rquickjs::Error::Exception) = ctx.eval_with_options::<(), _>(code, opts("script")) {
+        if let Err(rquickjs::Error::Exception) =
+            ctx.eval_with_options::<(), _>(code, opts("script"))
+        {
             report(&ctx, Instant::now() > deadline)?;
         }
         Ok(())
@@ -139,7 +170,9 @@ pub fn run(code: &str, input: &str, timeout: Duration) -> Result<serde_json::Val
 
     armed.store(false, Ordering::Relaxed);
     ctx.with(|ctx| {
-        let json: String = ctx.eval("__finish()").map_err(|_| format!("The script's results could not be read: {:?}", ctx.catch()))?;
+        let json: String = ctx
+            .eval("__finish()")
+            .map_err(|_| format!("The script's results could not be read: {:?}", ctx.catch()))?;
         serde_json::from_str(&json).map_err(|e| e.to_string())
     })
 }
@@ -193,7 +226,10 @@ tests["legacy"] = responseCode.code === 201;
         assert_eq!(tests.len(), 10, "{out}");
         assert_eq!(failed.len(), 1, "{out}");
         assert_eq!(failed[0]["name"], "Currency is IDR");
-        assert_eq!(failed[0]["error"], "AssertionError: expected 'EUR' to deeply equal 'IDR'");
+        assert_eq!(
+            failed[0]["error"],
+            "AssertionError: expected 'EUR' to deeply equal 'IDR'"
+        );
         assert_eq!(failed[0]["line"], 6);
         assert!(out["error"].is_null());
     }
@@ -210,11 +246,18 @@ console.log("got", { id: 1 }, [1, "a"]);
             post(),
         );
         let vars = out["vars"].as_array().unwrap();
-        assert_eq!(vars[0], json!({ "scope": "environment", "op": "set", "key": "customerId", "value": "cus_8f2c41" }));
+        assert_eq!(
+            vars[0],
+            json!({ "scope": "environment", "op": "set", "key": "customerId", "value": "cus_8f2c41" })
+        );
         assert_eq!(vars[1]["value"], "5");
         assert_eq!(out["locals"]["local"], "x");
         let logs = out["logs"].as_array().unwrap();
-        assert!(logs.iter().any(|l| l["text"] == r#"got { id: 1 } [ 1, "a" ]"#), "{out}");
+        assert!(
+            logs.iter()
+                .any(|l| l["text"] == r#"got { id: 1 } [ 1, "a" ]"#),
+            "{out}"
+        );
     }
 
     #[test]
@@ -236,13 +279,19 @@ pm.request.body.raw = JSON.stringify({ a: 1 });
         let req = &out["request"];
         assert_eq!(req["url"], "{{baseUrl}}/v1/customers?page=2");
         assert_eq!(req["headers"][1]["key"], "X-Id");
-        assert!(req["headers"][1]["value"].as_str().unwrap().starts_with("abc-"));
+        assert!(req["headers"][1]["value"]
+            .as_str()
+            .unwrap()
+            .starts_with("abc-"));
         assert_eq!(req["body"]["raw"], r#"{"a":1}"#);
     }
 
     #[test]
     fn untouched_request_is_not_returned() {
-        let out = go("1 + 1", json!({ "phase": "pre", "request": { "method": "GET", "url": "x", "headers": [], "body": null } }));
+        let out = go(
+            "1 + 1",
+            json!({ "phase": "pre", "request": { "method": "GET", "url": "x", "headers": [], "body": null } }),
+        );
         assert!(out["request"].is_null());
     }
 
@@ -281,11 +330,28 @@ pm.environment.set("token", pm.variables.get("token") === "abc" ? "env-wins" : "
             input,
         );
         let vars = out["vars"].as_array().unwrap();
-        assert_eq!(vars[0], json!({ "scope": "globals", "op": "set", "key": "seen", "value": "amarbank" }), "{out}");
-        assert_eq!(vars[1], json!({ "scope": "globals", "op": "set", "key": "legacy", "value": "1" }));
-        assert_eq!(vars[2], json!({ "scope": "globals", "op": "unset", "key": "token" }));
+        assert_eq!(
+            vars[0],
+            json!({ "scope": "globals", "op": "set", "key": "seen", "value": "amarbank" }),
+            "{out}"
+        );
+        assert_eq!(
+            vars[1],
+            json!({ "scope": "globals", "op": "set", "key": "legacy", "value": "1" })
+        );
+        assert_eq!(
+            vars[2],
+            json!({ "scope": "globals", "op": "unset", "key": "token" })
+        );
         assert_eq!(vars[3]["value"], "env-wins");
-        assert!(out["logs"].as_array().unwrap().iter().all(|l| l["level"] != "warn"), "{out}");
+        assert!(
+            out["logs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|l| l["level"] != "warn"),
+            "{out}"
+        );
     }
 
     #[test]
@@ -321,7 +387,10 @@ pm.environment.set("legacy", data.amount);
 
     #[test]
     fn iteration_data_is_empty_without_a_run() {
-        let out = go(r#"pm.environment.set("seen", JSON.stringify(pm.iterationData.toObject()) + "," + pm.iterationData.has("a"));"#, post());
+        let out = go(
+            r#"pm.environment.set("seen", JSON.stringify(pm.iterationData.toObject()) + "," + pm.iterationData.has("a"));"#,
+            post(),
+        );
         assert_eq!(out["vars"][0]["value"], "{},false", "{out}");
     }
 
@@ -351,7 +420,10 @@ pm.environment.set("seen", [v.get("token"), v.get("region"), v.get("only"), v.re
             input,
         );
         // token: the row beats the environment's "abc"; region: pm.variables beats the row; only: the row beats the collection
-        assert_eq!(out["vars"][0]["value"], "row,local,data,row-local,row", "{out}");
+        assert_eq!(
+            out["vars"][0]["value"], "row,local,data,row-local,row",
+            "{out}"
+        );
     }
 
     #[test]
@@ -371,16 +443,30 @@ pm.environment.set("seen", pm.iterationData.get("a") + "," + pm.iterationData.ha
         let vars = out["vars"].as_array().unwrap();
         assert_eq!(vars.len(), 1, "{out}");
         assert_eq!(vars[0]["value"], "1,false,1");
-        let warns: Vec<_> = out["logs"].as_array().unwrap().iter().filter(|l| l["level"] == "warn").collect();
+        let warns: Vec<_> = out["logs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|l| l["level"] == "warn")
+            .collect();
         assert_eq!(warns.len(), 4, "{out}");
-        assert_eq!(warns[0]["text"], "pm.iterationData is read-only: iterationData.set a was not kept");
-        assert_eq!(warns[3]["text"], "pm.iterationData is read-only: iterationData.clear was not kept");
+        assert_eq!(
+            warns[0]["text"],
+            "pm.iterationData is read-only: iterationData.set a was not kept"
+        );
+        assert_eq!(
+            warns[3]["text"],
+            "pm.iterationData is read-only: iterationData.clear was not kept"
+        );
         assert!(out["error"].is_null());
     }
 
     #[test]
     fn set_next_request_warns_and_does_nothing() {
-        let out = go(r#"pm.execution.setNextRequest("Next"); postman.setNextRequest(null);"#, post());
+        let out = go(
+            r#"pm.execution.setNextRequest("Next"); postman.setNextRequest(null);"#,
+            post(),
+        );
         let logs = out["logs"].as_array().unwrap();
         assert_eq!(logs.len(), 2, "{out}");
         for l in logs {
@@ -393,20 +479,49 @@ pm.environment.set("seen", pm.iterationData.get("a") + "," + pm.iterationData.ha
     #[test]
     fn endless_loop_is_stopped() {
         let t = Instant::now();
-        let out = run("while (true) {}", &post().to_string(), Duration::from_millis(300)).unwrap();
+        let out = run(
+            "while (true) {}",
+            &post().to_string(),
+            Duration::from_millis(300),
+        )
+        .unwrap();
         assert!(t.elapsed() < Duration::from_secs(3));
-        assert!(out["error"]["message"].as_str().unwrap().contains("longer than"), "{out}");
+        assert!(
+            out["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("longer than"),
+            "{out}"
+        );
     }
 
     #[test]
     fn endless_promise_jobs_are_stopped() {
         let t = Instant::now();
-        let code = "Promise.resolve().then(function f() { Promise.resolve().then(f); }); while (true) {}";
+        let code =
+            "Promise.resolve().then(function f() { Promise.resolve().then(f); }); while (true) {}";
         let out = run(code, &post().to_string(), Duration::from_millis(300)).unwrap();
         assert!(t.elapsed() < Duration::from_secs(3));
-        assert!(out["error"]["message"].as_str().unwrap().contains("longer than"), "{out}");
-        let out = run("Promise.resolve().then(function f() { Promise.resolve().then(f); });", &post().to_string(), Duration::from_millis(300)).unwrap();
-        assert!(out["error"]["message"].as_str().unwrap().contains("longer than"), "{out}");
+        assert!(
+            out["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("longer than"),
+            "{out}"
+        );
+        let out = run(
+            "Promise.resolve().then(function f() { Promise.resolve().then(f); });",
+            &post().to_string(),
+            Duration::from_millis(300),
+        )
+        .unwrap();
+        assert!(
+            out["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("longer than"),
+            "{out}"
+        );
     }
 
     #[test]
@@ -446,20 +561,32 @@ pm.request.url.query.add({ key: "q", value: "a&b #c" });
         let out = go("for (let i = 0; i < 5000; i++) console.log(i);", post());
         let logs = out["logs"].as_array().unwrap();
         assert!(logs.len() <= 1001, "{}", logs.len());
-        assert!(logs.last().unwrap()["text"].as_str().unwrap().contains("more lines"));
+        assert!(logs.last().unwrap()["text"]
+            .as_str()
+            .unwrap()
+            .contains("more lines"));
     }
 
     #[test]
     fn async_tests_settle() {
-        let out = go(r#"pm.test("later", async () => { await null; pm.expect(1).to.equal(2); });"#, post());
+        let out = go(
+            r#"pm.test("later", async () => { await null; pm.expect(1).to.equal(2); });"#,
+            post(),
+        );
         assert_eq!(out["tests"][0]["passed"], false, "{out}");
     }
 
     #[test]
     fn no_host_access() {
-        let out = go(r#"pm.test("sandbox", () => { pm.expect(typeof fetch).to.equal("undefined"); pm.expect(typeof __TAURI__).to.equal("undefined"); }); require("fs");"#, post());
+        let out = go(
+            r#"pm.test("sandbox", () => { pm.expect(typeof fetch).to.equal("undefined"); pm.expect(typeof __TAURI__).to.equal("undefined"); }); require("fs");"#,
+            post(),
+        );
         assert_eq!(out["tests"][0]["passed"], true, "{out}");
-        assert!(out["error"]["message"].as_str().unwrap().contains("require('fs')"));
+        assert!(out["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("require('fs')"));
     }
 
     #[test]
@@ -476,7 +603,12 @@ pm.test("built-in int", () => pm.expect(Number(pm.variables.replaceIn("{{$random
 "#,
             post(),
         );
-        let failed: Vec<_> = out["tests"].as_array().unwrap().iter().filter(|t| t["passed"] == false).collect();
+        let failed: Vec<_> = out["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["passed"] == false)
+            .collect();
         assert!(failed.is_empty(), "{out}");
         assert!(out["error"].is_null(), "{out}");
     }
@@ -526,7 +658,12 @@ pm.test("not an error", () => pm.response.to.be.error);
 "#,
             grpc_post(),
         );
-        let failed: Vec<_> = out["tests"].as_array().unwrap().iter().filter(|t| t["passed"] == false).collect();
+        let failed: Vec<_> = out["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["passed"] == false)
+            .collect();
         assert_eq!(failed.len(), 1, "{out}");
         assert_eq!(failed[0]["name"], "not an error");
         assert!(out["error"].is_null(), "{out}");
@@ -548,7 +685,10 @@ pm.test("says why", () => pm.expect(pm.response.statusMessage).to.include("not f
         );
         let t = out["tests"].as_array().unwrap();
         assert_eq!(t[0]["passed"], false);
-        assert_eq!(t[1]["error"], "AssertionError: expected the response to have status code 0 but got 5 NOT_FOUND");
+        assert_eq!(
+            t[1]["error"],
+            "AssertionError: expected the response to have status code 0 but got 5 NOT_FOUND"
+        );
         assert_eq!(t[2]["passed"], true, "{out}");
     }
 
@@ -571,7 +711,10 @@ m.customer_id = pm.environment.get("customerId");
         );
         assert!(out["error"].is_null(), "{out}");
         let req = &out["request"];
-        assert_eq!(req["headers"][0], json!({ "key": "x-request-id", "value": "r1" }));
+        assert_eq!(
+            req["headers"][0],
+            json!({ "key": "x-request-id", "value": "r1" })
+        );
         let sent: J = serde_json::from_str(req["body"]["raw"].as_str().unwrap()).unwrap();
         assert_eq!(sent, json!({ "customer_id": "cus_8f2c41", "view": "FULL" }));
     }

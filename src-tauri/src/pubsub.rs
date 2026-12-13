@@ -14,10 +14,10 @@ mod api;
 mod auth;
 mod client;
 mod session;
-mod types;
-mod values;
 #[cfg(test)]
 mod tests;
+mod types;
+mod values;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -75,7 +75,9 @@ type Emit = Arc<dyn Fn(PubsubEvent) + Send + Sync>;
 /// Who the credentials are and which projects they name, read from files only.
 #[tauri::command]
 pub async fn pubsub_inspect(auth: AuthReq) -> Result<Inspect, String> {
-    tokio::task::spawn_blocking(move || auth::inspect(&auth)).await.map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(move || auth::inspect(&auth))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Projects, the project's topics, or the topic's subscriptions, for the pickers.
@@ -104,29 +106,46 @@ pub async fn pubsub_list(
                 .iter()
                 .filter_map(|p| {
                     let id = p.get("projectId")?.as_str()?.to_string();
-                    let name = p.get("name").and_then(Value::as_str).filter(|n| *n != id).map(String::from);
-                    Some(ListItem { name: id, detail: name, disabled: false })
+                    let name = p
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .filter(|n| *n != id)
+                        .map(String::from);
+                    Some(ListItem {
+                        name: id,
+                        detail: name,
+                        disabled: false,
+                    })
                 })
                 .collect())
         }
         "topics" => {
             check_id(project, "a project ID")?;
-            let topics = api.list_all(&format!("{}/v1/projects/{project}/topics?pageSize=1000", api.base), "topics").await.map_err(|e| e.message)?;
+            let topics = api
+                .list_all(
+                    &format!("{}/v1/projects/{project}/topics?pageSize=1000", api.base),
+                    "topics",
+                )
+                .await
+                .map_err(|e| e.message)?;
             // one more call for how many subscriptions each topic has; skipped when not allowed
-            let counts: Option<HashMap<String, usize>> = api.subscriptions(project).await.ok().map(|subs| {
-                let mut m = HashMap::new();
-                for s in subs {
-                    if let Some(t) = s.get("topic").and_then(Value::as_str) {
-                        *m.entry(short(t).to_string()).or_insert(0) += 1;
+            let counts: Option<HashMap<String, usize>> =
+                api.subscriptions(project).await.ok().map(|subs| {
+                    let mut m = HashMap::new();
+                    for s in subs {
+                        if let Some(t) = s.get("topic").and_then(Value::as_str) {
+                            *m.entry(short(t).to_string()).or_insert(0) += 1;
+                        }
                     }
-                }
-                m
-            });
+                    m
+                });
             Ok(topics
                 .iter()
                 .filter_map(|t| t.get("name")?.as_str().map(short))
                 .map(|name| ListItem {
-                    detail: counts.as_ref().map(|c| plural(c.get(name).copied().unwrap_or(0), "subscription")),
+                    detail: counts
+                        .as_ref()
+                        .map(|c| plural(c.get(name).copied().unwrap_or(0), "subscription")),
                     name: name.to_string(),
                     disabled: false,
                 })
@@ -144,7 +163,11 @@ pub async fn pubsub_list(
                 .filter_map(|s| {
                     let name = short(s.get("name")?.as_str()?).to_string();
                     let d = delivery(s);
-                    Some(ListItem { name, detail: Some(d.into()), disabled: d != "Pull" })
+                    Some(ListItem {
+                        name,
+                        detail: Some(d.into()),
+                        disabled: d != "Pull",
+                    })
                 })
                 .collect())
         }
@@ -155,9 +178,18 @@ pub async fn pubsub_list(
 /// Signs in, checks the topic, sets reading up, then runs until Disconnect. Err only for input
 /// that can't be used; a refusal from Google ends with a Failed event instead.
 #[tauri::command]
-pub async fn pubsub_connect(state: State<'_, PubsubState>, request: PubsubRequest, on_event: IpcChannel<PubsubEvent>) -> Result<(), String> {
+pub async fn pubsub_connect(
+    state: State<'_, PubsubState>,
+    request: PubsubRequest,
+    on_event: IpcChannel<PubsubEvent>,
+) -> Result<(), String> {
     check_request(&request)?;
-    let api = Arc::new(Api::new(&request.auth, &request.endpoint, request.insecure, request.timeout_ms)?);
+    let api = Arc::new(Api::new(
+        &request.auth,
+        &request.endpoint,
+        request.insecure,
+        request.timeout_ms,
+    )?);
     let (rx, _guard) = state.conns.open(&request.id)?;
     let emit: Emit = Arc::new(move |e| {
         let _ = on_event.send(e);
@@ -167,17 +199,29 @@ pub async fn pubsub_connect(state: State<'_, PubsubState>, request: PubsubReques
 }
 
 #[tauri::command]
-pub async fn pubsub_publish(state: State<'_, PubsubState>, id: String, message: Publish) -> Result<(), String> {
+pub async fn pubsub_publish(
+    state: State<'_, PubsubState>,
+    id: String,
+    message: Publish,
+) -> Result<(), String> {
     send(&state, &id, Cmd::Publish(message)).await
 }
 
 #[tauri::command]
-pub async fn pubsub_pull(state: State<'_, PubsubState>, id: String, max: u32) -> Result<(), String> {
+pub async fn pubsub_pull(
+    state: State<'_, PubsubState>,
+    id: String,
+    max: u32,
+) -> Result<(), String> {
     send(&state, &id, Cmd::Pull(max)).await
 }
 
 #[tauri::command]
-pub async fn pubsub_pause(state: State<'_, PubsubState>, id: String, paused: bool) -> Result<(), String> {
+pub async fn pubsub_pause(
+    state: State<'_, PubsubState>,
+    id: String,
+    paused: bool,
+) -> Result<(), String> {
     send(&state, &id, Cmd::Pause(paused)).await
 }
 
@@ -193,7 +237,9 @@ pub async fn pubsub_close(state: State<'_, PubsubState>, id: String) -> Result<(
 
 async fn send(state: &State<'_, PubsubState>, id: &str, cmd: Cmd) -> Result<(), String> {
     let tx = state.conns.get(id).ok_or("The connection is closed")?;
-    tx.send(cmd).await.map_err(|_| "The connection is closed".to_string())
+    tx.send(cmd)
+        .await
+        .map_err(|_| "The connection is closed".to_string())
 }
 
 fn check_id(s: &str, what: &str) -> Result<(), String> {
@@ -201,7 +247,9 @@ fn check_id(s: &str, what: &str) -> Result<(), String> {
         return Err(format!("Enter {what}"));
     }
     if s.contains('/') || s.contains(char::is_whitespace) {
-        return Err(format!("\"{s}\" is not a valid ID: use the short name, without spaces or slashes"));
+        return Err(format!(
+            "\"{s}\" is not a valid ID: use the short name, without spaces or slashes"
+        ));
     }
     Ok(())
 }
@@ -219,4 +267,3 @@ fn check_request(r: &PubsubRequest) -> Result<(), String> {
     }
     Ok(())
 }
-

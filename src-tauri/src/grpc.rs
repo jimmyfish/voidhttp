@@ -22,7 +22,7 @@ use base64::Engine;
 use http::uri::PathAndQuery;
 use prost::Message as _;
 use prost_reflect::{
-    DeserializeOptions, DescriptorPool, DynamicMessage, FieldDescriptor, Kind, MessageDescriptor,
+    DescriptorPool, DeserializeOptions, DynamicMessage, FieldDescriptor, Kind, MessageDescriptor,
     MethodDescriptor, SerializeOptions,
 };
 use serde::{Deserialize, Serialize};
@@ -129,7 +129,11 @@ pub async fn grpc_invoke(
         request.id.clone(),
         Call {
             token: token.clone(),
-            sender: if client_streams { Some(tx.clone()) } else { None },
+            sender: if client_streams {
+                Some(tx.clone())
+            } else {
+                None
+            },
             input: method.input(),
             started,
             events: on_event.clone(),
@@ -142,7 +146,9 @@ pub async fn grpc_invoke(
 
     if let Some(msg) = first {
         emit_message(&on_event, "out", &msg, started);
-        tx.send(msg).await.map_err(|_| "Could not queue the message".to_string())?;
+        tx.send(msg)
+            .await
+            .map_err(|_| "Could not queue the message".to_string())?;
     }
     // unary and server-streaming: the one message is all the client sends
     drop(tx);
@@ -166,16 +172,31 @@ pub async fn grpc_invoke(
 
 /// Sends one more message on an open client or bidi stream.
 #[tauri::command]
-pub async fn grpc_send(state: State<'_, GrpcState>, id: String, message: String) -> Result<(), String> {
+pub async fn grpc_send(
+    state: State<'_, GrpcState>,
+    id: String,
+    message: String,
+) -> Result<(), String> {
     let (sender, input, started, events) = {
         let calls = state.calls.lock().map_err(|e| e.to_string())?;
         let call = calls.get(&id).ok_or("The call has ended")?;
-        let sender = call.sender.clone().ok_or("Sending has ended for this call")?;
-        (sender, call.input.clone(), call.started, call.events.clone())
+        let sender = call
+            .sender
+            .clone()
+            .ok_or("Sending has ended for this call")?;
+        (
+            sender,
+            call.input.clone(),
+            call.started,
+            call.events.clone(),
+        )
     };
     let msg = parse_message(input, &message)?;
     emit_message(&events, "out", &msg, started);
-    sender.send(msg).await.map_err(|_| "The call has ended".to_string())
+    sender
+        .send(msg)
+        .await
+        .map_err(|_| "The call has ended".to_string())
 }
 
 /// Half-closes a client or bidi stream: no more messages from the client, replies keep coming.
