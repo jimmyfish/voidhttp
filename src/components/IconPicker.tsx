@@ -1,11 +1,11 @@
 import "./IconPicker.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Check, ChevronDown, Search, SearchX, Shuffle, X, ico } from "./Icon";
-import { PROJECT_COLORS, PROJECT_ICONS, PROJECT_ICON_GROUPS, PROJECT_ICON_WORDS, ProjectTile, randomMark, tileStyle } from "./ProjectIcon";
+import { PROJECT_COLORS, PROJECT_ICONS, PROJECT_ICON_GROUPS, PROJECT_ICON_WORDS, ProjectGlyph, ProjectTile, randomMark, tileStyle } from "./ProjectIcon";
 
 type Mark = { icon: string; color: number };
 
-const GROUP_OF = Object.fromEntries(PROJECT_ICON_GROUPS.flatMap((g) => g.icons.map(([k]) => [k, g.label])));
+const GROUP_OF = Object.fromEntries(PROJECT_ICON_GROUPS.flatMap((g) => g.icons.map((k) => [k, g.label])));
 const TOTAL = Object.keys(PROJECT_ICONS).length;
 /** "building-2" → "Building", "credit-card" → "Credit card" */
 const nice = (k: string) => k.replace(/-\d+$/, "").replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -95,12 +95,11 @@ export function IconPicker({ value, onChange }: { value: Mark; onChange: (m: Mar
 
   const needle = q.trim().toLowerCase();
   const groups = useMemo(
-    () => PROJECT_ICON_GROUPS.map((g) => ({ ...g, icons: g.icons.filter(([k]) => matches(k, needle)) })).filter((g) => g.icons.length),
+    () => PROJECT_ICON_GROUPS.map((g) => ({ ...g, icons: g.icons.filter((k) => matches(k, needle)) })).filter((g) => g.icons.length),
     [needle],
   );
   const found = groups.reduce((n, g) => n + g.icons.length, 0);
   const shown = hover && PROJECT_ICONS[hover] ? hover : value.icon;
-  const Shown = PROJECT_ICONS[shown];
 
   // arrow keys walk the whole grid as one list, a row being the grid's column count
   const onGridKey = (e: ReactKeyboardEvent) => {
@@ -207,7 +206,7 @@ export function IconPicker({ value, onChange }: { value: Mark; onChange: (m: Mar
                     <span>{g.icons.length}</span>
                   </h4>
                   <div className="pi-grid" role="radiogroup" aria-label={g.label}>
-                    {g.icons.map(([k, I]) => (
+                    {g.icons.map((k) => (
                       <button
                         key={k}
                         type="button"
@@ -224,7 +223,7 @@ export function IconPicker({ value, onChange }: { value: Mark; onChange: (m: Mar
                           close();
                         }}
                       >
-                        <I {...ico} />
+                        <ProjectGlyph name={k} {...ico} />
                       </button>
                     ))}
                   </div>
@@ -243,7 +242,7 @@ export function IconPicker({ value, onChange }: { value: Mark; onChange: (m: Mar
             )}
           </div>
           <div className="pi-foot">
-            {Shown && <Shown {...ico} />}
+            {PROJECT_ICONS[shown] && <ProjectGlyph name={PROJECT_ICONS[shown]} {...ico} />}
             <b>{nice(shown)}</b>
             <span>{GROUP_OF[shown]}</span>
             <span className="pi-count">{needle ? `${found} of ${TOTAL}` : `${TOTAL} icons`}</span>

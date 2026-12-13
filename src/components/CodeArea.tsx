@@ -468,7 +468,7 @@ export function CodeArea({ value, onChange, placeholder, json, js, graphql, xml,
   const pointBox = (p: NonNullable<ReturnType<typeof layerPoint>>, st: CSSStyleDeclaration) => {
     const lh = parseFloat(st.lineHeight) || 20;
     const g = glyphBox(st.font);
-    if (p.node && p.node.length) {
+    if (p.node?.length) {
       // a one-character range, not a collapsed one: WebKit measures those reliably
       const r = document.createRange();
       const after = p.off < p.node.length;

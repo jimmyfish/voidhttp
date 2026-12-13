@@ -19,7 +19,7 @@ export const codeRows = (pre: HTMLElement) => ([...pre.children] as HTMLElement[
 
 /** A point's x, and the middle of its line on screen. */
 function pointAt(p: SelPoint, lh: number): { x: number; mid: number } {
-  if (p.node && p.node.length) {
+  if (p.node?.length) {
     // a one-character range, not a collapsed one: WebKit measures those reliably
     const r = document.createRange();
     const after = p.off < p.node.length;
@@ -180,8 +180,8 @@ export function useCodeSelection(ref: React.RefObject<HTMLElement | null>, conte
       }
       pre.setAttribute("data-selpaint", "");
       const sel = getSelection();
-      const r = sel && sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
-      const a = r && r.intersectsNode(pre) ? boundary(pre, rows, r.startContainer, r.startOffset, false) : null;
+      const r = sel?.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
+      const a = r?.intersectsNode(pre) ? boundary(pre, rows, r.startContainer, r.startOffset, false) : null;
       const b = a && r ? boundary(pre, rows, r.endContainer, r.endOffset, true) : null;
       if (!a || !b) {
         if (layer) layer.hidden = true;

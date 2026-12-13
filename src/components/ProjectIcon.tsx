@@ -1,6 +1,6 @@
 import "./ProjectIcon.css";
 import type { CSSProperties } from "react";
-import { PhIcon, type IconProps, type IconType } from "./Icon";
+import { PhIcon, type IconProps } from "./Icon";
 import type { PhName } from "./phosphor";
 
 /**
@@ -101,19 +101,15 @@ const GROUPS: { id: string; label: string; icons: PhName[] }[] = [
   },
 ];
 
-/** One stable component per key, built once here so renders never make a new component type. */
-const component = (name: PhName): IconType => {
-  const C = (p: IconProps) => <PhIcon {...p} name={name} />;
-  C.displayName = `ProjectIcon(${name})`;
-  return C;
-};
+/** A project's mark: one module-level component that draws any icon by name, so no component type is ever made per icon. */
+export function ProjectGlyph({ name, ...p }: IconProps & { name: PhName }) {
+  return <PhIcon {...p} name={name} />;
+}
 
-export const PROJECT_ICON_GROUPS: { id: string; label: string; icons: [string, IconType][] }[] = GROUPS.map((g) => ({
-  ...g,
-  icons: g.icons.map((name): [string, IconType] => [name, component(name)]),
-}));
+export const PROJECT_ICON_GROUPS: { id: string; label: string; icons: PhName[] }[] = GROUPS;
 
-export const PROJECT_ICONS: Record<string, IconType> = Object.fromEntries(PROJECT_ICON_GROUPS.flatMap((g) => g.icons));
+/** Every project icon by its key (the Lucide-era name a project keeps). */
+export const PROJECT_ICONS: Record<string, PhName> = Object.fromEntries(GROUPS.flatMap((g) => g.icons.map((n) => [n, n])));
 
 /** Words people search for that are not in the icon's own name. */
 export const PROJECT_ICON_WORDS: Record<string, string> = {
@@ -296,7 +292,7 @@ export const PROJECT_ICON_WORDS: Record<string, string> = {
 };
 
 /** Fallback for a project created before icons existed (the migrated "My project"). */
-const FALLBACK = PROJECT_ICONS.layers;
+const FALLBACK: PhName = "layers";
 
 export const PROJECT_COLORS: { id: number; name: string }[] = [
   { id: 1, name: "Blue" },
@@ -311,10 +307,9 @@ export const tileStyle = (color: number) =>
   ({ "--fg": `var(--proj-${color}-fg)`, "--bg": `var(--proj-${color}-bg)` }) as CSSProperties;
 
 export function ProjectTile({ icon, color, small }: { icon: string; color: number; small?: boolean }) {
-  const I = PROJECT_ICONS[icon] ?? FALLBACK;
   return (
     <span className={`proj-tile${small ? " proj-tile--sm" : ""}`} style={tileStyle(color)}>
-      <I className="ico" size={small ? 13 : 22} aria-hidden="true" />
+      <ProjectGlyph name={PROJECT_ICONS[icon] ?? FALLBACK} className="ico" size={small ? 13 : 22} aria-hidden="true" />
     </span>
   );
 }
