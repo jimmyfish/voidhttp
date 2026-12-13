@@ -34,11 +34,11 @@
 
 - [x] **Declarative assertions.** An `assert:` block per request, no script needed: `status`, `statusText`, `responseTime`, `sizeBytes`, body paths, with `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`, `contains`, `notContains`, `exists`, `type`, `length`, `matches`. [`src-tauri/src/scripting/assertions.rs`]
 - [x] **Globals.** They keep `ark.globals.set`. Ours warns and drops `pm.globals.set`. [`scripting/engine.rs`]
-- [ ] **Collection runner.** Already on our wishlist. Theirs has:
-  - [ ] run a whole collection or folder in order
-  - [ ] iterations, delay between requests, stop on first failure
-  - [ ] data-driven runs from a CSV or JSON file, one iteration per row
-  - [ ] results table, export as JUnit XML, HTML or JSON
+- [x] **Collection runner.** Already on our wishlist. Theirs has:
+  - [x] run a whole collection or folder in order
+  - [x] iterations, delay between requests, stop on first failure
+  - [x] data-driven runs from a CSV or JSON file, one iteration per row
+  - [x] results table, export as JUnit XML, HTML or JSON
   [`src-tauri/src/runner/`, `components/runner/`, `lib/export-results.ts`]
 
 ## Local tools (no cloud, fits our rules)
