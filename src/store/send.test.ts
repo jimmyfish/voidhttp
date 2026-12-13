@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS } from "./persist";
 import type { Assertion, Collection, Environment, FolderNode, HttpResponse, KV, RequestNode, RequestTab } from "../types";
 import type { ScriptOutput } from "../lib/script";
 import { newRequest, toRequestDef } from "../lib/model";
+import { dayKey } from "../lib/activity";
 
 const kv = (key: string, value: string, enabled = true): KV => ({ id: `${key}=${value}`, key, value, enabled });
 
@@ -282,5 +283,52 @@ describe("sendTab: scripts", () => {
     await useStore.getState().sendTab("t1", { skipScripts: true });
     expect(scriptsRun()).toEqual([]);
     expect(tab().scripts?.tests[0]).toMatchObject({ assert: "a1", passed: false });
+  });
+});
+
+describe("sendTab: activity", () => {
+  const today = () => useStore.getState().activity[dayKey(Date.now())] ?? {};
+
+  test("a send with a response counts once, under its method, on today", async () => {
+    useStore.setState({ activity: {} });
+    engine();
+    await useStore.getState().sendTab("t1", { skipScripts: true });
+    expect(today()).toEqual({ GET: 1 });
+    await useStore.getState().sendTab("t1", { skipScripts: true });
+    expect(today()).toEqual({ GET: 2 });
+  });
+
+  // counted like its history entry: the request as the tab sent it (a GraphQL request stays GQL), not the wire a script rewrote
+  test("a send counts under the method history keeps, not the one a pre-request script put on the wire", async () => {
+    useStore.setState({ activity: {} });
+    engine({ "req-pre": { request: { method: "POST", url: "{{base}}/users/{{id}}", headers: [], body: null } } });
+    await useStore.getState().sendTab("t1");
+    expect(today()).toEqual({ GET: 1 });
+    expect(useStore.getState().history[0].request.method).toBe("GET");
+  });
+
+  test("a failed send counts, like its history entry", async () => {
+    useStore.setState({ activity: {} });
+    engine({}, () => {
+      throw { message: "Connection refused", cancelled: false };
+    });
+    await useStore.getState().sendTab("t1", { skipScripts: true });
+    expect(today()).toEqual({ GET: 1 });
+  });
+
+  test("a cancelled send counts nothing", async () => {
+    useStore.setState({ activity: {} });
+    engine({}, () => {
+      throw { message: "Request cancelled", cancelled: true };
+    });
+    await useStore.getState().sendTab("t1", { skipScripts: true });
+    expect(useStore.getState().activity).toEqual({});
+  });
+
+  test("a failing pre-request script sends nothing and counts nothing", async () => {
+    useStore.setState({ activity: {} });
+    engine({ "folder-pre": { error: { name: "Error", message: "boom" } } });
+    await useStore.getState().sendTab("t1");
+    expect(useStore.getState().activity).toEqual({});
   });
 });

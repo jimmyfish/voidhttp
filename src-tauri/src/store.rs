@@ -23,8 +23,9 @@ use tauri::{AppHandle, Manager};
 
 use crate::util::{abs_var, expand_in, home_in, is_absolute, Os, HOST};
 
-/// Portable documents, kept in the vault.
-const VAULT_DOCS: &[&str] = &["workspace", "history"];
+/// Portable documents, kept in the vault. `activity` is Home's count of requests sent per day, kept apart from
+/// history because history keeps only its latest entries.
+const VAULT_DOCS: &[&str] = &["workspace", "history", "activity"];
 /// Per-device documents, kept in the app data dir.
 const LOCAL_DOCS: &[&str] = &["session", "tokens"];
 /// Write-only documents (never loaded back): the v1 data kept once before the projects migration.
@@ -215,7 +216,7 @@ fn migrate_to_vault(app: &AppHandle) -> Result<(), String> {
     std::fs::write(&marker, vault.to_string_lossy().as_bytes()).map_err(|e| format!("write {marker:?}: {e}"))
 }
 
-/// Returns `{ workspace, history, session }`, each `null` when absent or corrupt.
+/// Returns `{ workspace, history, activity, session, tokens }`, each `null` when absent or corrupt.
 /// Fails when a file exists but cannot be read (permissions, a cloud-offloaded file), so the
 /// frontend never mistakes real data for a fresh install and saves an empty state over it.
 #[tauri::command]
@@ -322,7 +323,13 @@ pub async fn prune_responses(app: AppHandle, keep: Vec<String>) -> Result<u32, S
 
 #[cfg(test)]
 mod tests {
-    use super::valid_id;
+    use super::{valid_id, LOCAL_DOCS, VAULT_DOCS};
+
+    #[test]
+    fn activity_is_loaded_and_travels_with_the_vault() {
+        assert!(VAULT_DOCS.contains(&"activity"));
+        assert!(!LOCAL_DOCS.contains(&"activity"));
+    }
 
     #[test]
     fn response_ids_cannot_escape_the_folder() {

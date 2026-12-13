@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import "../test/tauri";
+import { dayKey } from "../lib/activity";
 import { kv, newRequest, uid } from "../lib/model";
 import type { Collection, Environment, RequestTab, SettingsTab, WorkspaceV2 } from "../types";
 import { DEFAULT_SETTINGS, readState, type RawState } from "./persist";
@@ -159,5 +160,76 @@ describe("readState: OAuth tokens", () => {
     expect(readState(raw({ tokens: { tokens } })).tokens).toEqual(tokens);
     expect(readState(raw({ tokens: { tokens: "x" } })).tokens).toBeUndefined();
     expect(readState(raw({ tokens: {} })).tokens).toBeUndefined();
+  });
+});
+
+describe("readState: activity", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const today = dayKey(Date.now());
+  const ago = (n: number) => dayKey(Date.now() - n * DAY);
+  const meta = (name: string) => ({ id: uid(), name, icon: "layers", color: 2, createdAt: 1, openedAt: 2 });
+  const workspace = (...ps: ReturnType<typeof meta>[]): WorkspaceV2 => ({
+    version: 2,
+    settings: { ...DEFAULT_SETTINGS },
+    projects: ps.map((p) => ({ ...p, collections: [], environments: [], activeEnvironmentId: null })),
+    appGlobals: [],
+    appEnvironments: [],
+  });
+  const sent = (at: number, method: string) => ({ id: uid(), at, request: newRequest({ method }) });
+
+  test("activity.json version 1 is read and checked: bad days and counts are dropped, case variants merged", () => {
+    const days = { [today]: { GET: 2, get: 1, POST: 0 }, [ago(3)]: { GRPC: 4, PUT: -1, PATCH: 1.5 }, nope: { GET: 1 }, [ago(4)]: [1] };
+    const s = readState(raw({ activity: { version: 1, days, void: { best: 7, teapots: 2 } } }));
+    expect(s.activity).toEqual({ [today]: { GET: 3 }, [ago(3)]: { GRPC: 4 } });
+    expect(s.voidScore).toEqual({ best: 7, teapots: 2 });
+  });
+
+  test("activity.json wins over history: history doesn't add to it", () => {
+    const s = readState(raw({ history: [sent(Date.now(), "POST")], activity: { version: 1, days: { [today]: { GET: 1 } } } }));
+    expect(s.activity).toEqual({ [today]: { GET: 1 } });
+  });
+
+  test("a void score that isn't a whole number of 0 or more reads as 0", () => {
+    const score = (v: unknown) => readState(raw({ activity: { version: 1, days: {}, void: v } })).voidScore;
+    expect(score({ best: -1, teapots: 2.5 })).toEqual({ best: 0, teapots: 0 });
+    expect(score({ best: "3", teapots: NaN })).toEqual({ best: 0, teapots: 0 });
+    expect(score({ best: 0, teapots: 4 })).toEqual({ best: 0, teapots: 4 });
+    expect(score("x")).toEqual({ best: 0, teapots: 0 });
+    expect(score(undefined)).toEqual({ best: 0, teapots: 0 });
+    expect(readState(raw({ activity: { version: 1, days: "x" } })).activity).toEqual({});
+  });
+
+  test("no activity.json: history of every project seeds it, and the score starts at 0", () => {
+    const a = meta("Alpha");
+    const b = meta("Beta");
+    const now = Date.now();
+    const s = readState(
+      raw({
+        workspace: workspace(a, b),
+        history: { [a.id]: [sent(now, "GET"), sent(now, "post"), sent(now - 2 * DAY, "GET")], [b.id]: [sent(now, "GET"), sent(now, "GRPC")] },
+      }),
+    );
+    expect(s.activity).toEqual({ [dayKey(now)]: { GET: 2, POST: 1, GRPC: 1 }, [dayKey(now - 2 * DAY)]: { GET: 1 } });
+    expect(s.voidScore).toEqual({ best: 0, teapots: 0 });
+  });
+
+  test("an activity.json of another version is seeded from history too", () => {
+    const a = meta("Alpha");
+    const now = Date.now();
+    const s = readState(
+      raw({ workspace: workspace(a), history: { [a.id]: [sent(now, "PUT")] }, activity: { version: 2, days: { [today]: { GET: 9 } }, void: { best: 5, teapots: 5 } } }),
+    );
+    expect(s.activity).toEqual({ [dayKey(now)]: { PUT: 1 } });
+    expect(s.voidScore).toEqual({ best: 0, teapots: 0 });
+  });
+
+  test("version 1 workspace or a fresh install: the flat history seeds it", () => {
+    const now = Date.now();
+    const s = readState(raw({ workspace: { version: 1, collections: [], environments: [] }, history: [sent(now, "DELETE"), sent(now, "DELETE"), sent(now - DAY, "WS")] }));
+    expect(s.activity).toEqual({ [dayKey(now)]: { DELETE: 2 }, [dayKey(now - DAY)]: { WS: 1 } });
+    expect(s.voidScore).toEqual({ best: 0, teapots: 0 });
+    const fresh = readState(raw({}));
+    expect(fresh.activity).toEqual({});
+    expect(fresh.voidScore).toEqual({ best: 0, teapots: 0 });
   });
 });

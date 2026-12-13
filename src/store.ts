@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { create } from "zustand";
 import type {
+  ActivityDays,
   Collection,
   Environment,
   Example,
@@ -20,6 +21,7 @@ import type {
   RunnerConfig,
   RunnerRef,
   SettingsRef,
+  VoidScore,
 } from "./types";
 import type { CompareRef, OAuth2Auth, OAuth2Token } from "./types";
 import { findNode, pathTo, sameRequest, type DropWhere } from "./lib/model";
@@ -42,6 +44,7 @@ import { DEFAULT_SETTINGS, loadState, persistStore } from "./store/persist";
 import { createProjects } from "./store/projects";
 import { createHistory } from "./store/history";
 import { createTree } from "./store/tree";
+import { addSend } from "./lib/activity";
 
 // the environment lookup lives with the other variable helpers; importers keep reading it from the store
 export { envOf };
@@ -295,6 +298,13 @@ export interface State extends ProjectData {
   setActiveEnvironment(id: string | null): void;
   setSettings(s: Partial<Settings>): void;
   clearHistory(): void;
+  /** Requests sent per local day, by kind (activity.json). Home's heatmap reads it. */
+  activity: ActivityDays;
+  /** Ping the void's best streak and teapots found (activity.json). */
+  voidScore: VoidScore;
+  /** Counts one send of `method` (the request's method: an HTTP method, GQL, GRPC, WS, …) on the day of `at` (default now). */
+  countSend(method: string, at?: number): void;
+  setVoidScore(v: VoidScore): void;
 }
 
 
@@ -349,6 +359,8 @@ export const useStore = create<State>((set, get) => {
     openProjectIds: [],
     view: "home",
     stash: {},
+    activity: {},
+    voidScore: { best: 0, teapots: 0 },
 
     ...sessions,
     ...createSend(set, get, deps, subscribeGql),
@@ -460,10 +472,18 @@ export const useStore = create<State>((set, get) => {
     setThemePeek(id) {
       set({ themePeek: id });
     },
+
+    countSend(method, at) {
+      set((s) => ({ activity: addSend(s.activity, method, at) }));
+    },
+
+    setVoidScore(voidScore) {
+      set({ voidScore });
+    },
   };
 });
 
-// writes workspace, history, session and tokens as they change (src/store/persist.ts)
+// writes workspace, history, session, tokens and activity as they change (src/store/persist.ts)
 persistStore(useStore);
 
 /**

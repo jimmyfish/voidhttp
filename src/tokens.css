@@ -11,7 +11,7 @@
   --text-lg: calc(var(--font-size-ui) * 1.143); --text-xl: calc(var(--font-size-ui) * 1.286); --text-2xl: calc(var(--font-size-ui) * 1.429); --text-3xl: calc(var(--font-size-ui) * 1.6);
   --text-code: var(--font-size-code);
   --text-display: var(--text-2xl); --text-section: var(--text-xl); --text-title: var(--text-lg); --text-lead: var(--text-md);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
 

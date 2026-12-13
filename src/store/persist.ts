@@ -1,10 +1,11 @@
 /** Loading the saved files at start, and writing them back as the state changes. */
 import { invoke } from "@tauri-apps/api/core";
 import type { StoreApi, UseBoundStore } from "zustand";
-import type { Environment, KV, ProjectData, ProjectMeta, SessionV2, Settings, Tab, WorkspaceV2 } from "../types";
+import type { ActivityDays, ActivityDoc, Environment, KV, ProjectData, ProjectMeta, SessionV2, Settings, Tab, VoidScore, WorkspaceV2 } from "../types";
 import type { State } from "../store";
 import { uid } from "../lib/model";
 import { snapshotTab } from "../lib/tabs";
+import { fromHistory, pruneDays, readDays } from "../lib/activity";
 import { emptyData, type GetState, type SetState } from "./common";
 import { restoreTabs } from "./tabs";
 
@@ -24,9 +25,9 @@ function migrateTab(t: any): Tab {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const migrateTabs = (tabs: any): Tab[] => (Array.isArray(tabs) ? tabs.map(migrateTab) : []);
 
-/** What `load_state` hands back: the four files as JSON, each missing on a fresh install, none of them checked yet. */
+/** What `load_state` hands back: the five files as JSON, each missing on a fresh install, none of them checked yet. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type RawState = { workspace: any; history: any; session: any; tokens: any };
+export type RawState = { workspace: any; history: any; session: any; tokens: any; activity?: any };
 
 /** The saved files read into the store's shape: projects, each project's data, the session to reopen, and the app-wide parts. */
 export interface ReadState {
@@ -38,7 +39,13 @@ export interface ReadState {
   appEnvironments: Environment[];
   /** OAuth 2.0 tokens, when the tokens file has them */
   tokens?: State["oauthTokens"];
+  /** requests sent per day: activity.json, or counted from history when there is none yet */
+  activity: ActivityDays;
+  voidScore: VoidScore;
 }
+
+/** A score from activity.json: a whole number of 0 or more, else 0. */
+const count = (n: unknown): number => (typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : 0);
 
 /**
  * Reads the saved files without touching the store. Version 2 keeps its projects; version 1 (one flat workspace) or a
@@ -90,6 +97,12 @@ export function readState(raw: RawState): ReadState {
     session = { view: "project", currentProjectId: id, openProjectIds: [id], perProject: {} };
   }
 
+  // No activity.json yet (a fresh install, or an upgrade from before it): history seeds it, so Home doesn't start empty.
+  const doc = raw.activity;
+  const known = doc?.version === 1;
+  const activity = known ? readDays(doc.days) : fromHistory(Object.values(data).flatMap((d) => (Array.isArray(d.history) ? d.history : [])));
+  const voidScore: VoidScore = known ? { best: count(doc.void?.best), teapots: count(doc.void?.teapots) } : { best: 0, teapots: 0 };
+
   return {
     projects,
     data,
@@ -98,12 +111,14 @@ export function readState(raw: RawState): ReadState {
     appGlobals: Array.isArray(ws?.appGlobals) ? ws.appGlobals : [],
     appEnvironments: Array.isArray(ws?.appEnvironments) ? ws.appEnvironments : [],
     ...(raw.tokens?.tokens && typeof raw.tokens.tokens === "object" && { tokens: raw.tokens.tokens }),
+    activity,
+    voidScore,
   };
 }
 
 let initStarted = false;
 
-/** `init`: reads workspace, history, session and tokens, and opens the project the last session had open. */
+/** `init`: reads workspace, history, session, tokens and activity, and opens the project the last session had open. */
 export async function loadState(set: SetState, get: GetState) {
   if (initStarted) return; // React StrictMode runs effects twice in dev
   initStarted = true;
@@ -111,7 +126,7 @@ export async function loadState(set: SetState, get: GetState) {
     const raw = await invoke<RawState>("load_state");
     // keep the untouched v1 files once, before anything is rewritten in v2 shape
     if (raw.workspace && raw.workspace.version !== 2) await invoke("save_state", { name: "backup-v1", data: raw }).catch(() => undefined);
-    const { projects, data, session, settings, appGlobals, appEnvironments, tokens } = readState(raw);
+    const { projects, data, session, settings, appGlobals, appEnvironments, tokens, activity, voidScore } = readState(raw);
     if (tokens) set({ oauthTokens: tokens });
     // By default launch lands on Home with no project open. Each project's own tabs stay in the stash and come back
     // when that project is opened (openProject swaps them in). With restoreProjects on, the last session's open
@@ -124,6 +139,8 @@ export async function loadState(set: SetState, get: GetState) {
       settings,
       appGlobals,
       appEnvironments,
+      activity,
+      voidScore,
       openProjectIds: restore ? session.openProjectIds.filter((id) => known.has(id)) : [],
     });
     const target = restore && session.currentProjectId && known.has(session.currentProjectId) ? session.currentProjectId : null;
@@ -166,7 +183,7 @@ const refs = (s: State) => ({
 type Refs = ReturnType<typeof refs>;
 const dataOf = (v: Refs, id: string): ProjectData => (id === v.current ? v : (v.stash[id] ?? emptyData()));
 
-/** Writes workspace, history, session and tokens whenever what each holds changes. Called once, with the store. */
+/** Writes workspace, history, session, tokens and activity whenever what each holds changes. Called once, with the store. */
 export function persistStore(store: UseBoundStore<StoreApi<State>>) {
   function persist<T>(name: string, select: (s: State) => T, toFile: (v: T) => unknown, delay = 400, after?: (v: T) => void) {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -247,5 +264,13 @@ export function persistStore(store: UseBoundStore<StoreApi<State>>) {
     (s) => ({ tokens: s.oauthTokens }),
     (v) => ({ version: 1, tokens: v.tokens }),
     300,
+  );
+
+  // sends per day and Ping the void's score, in the vault beside history. Days older than the heatmap needs drop off here.
+  persist(
+    "activity",
+    (s) => ({ activity: s.activity, voidScore: s.voidScore }),
+    (v): ActivityDoc => ({ version: 1, days: pruneDays(v.activity), void: v.voidScore }),
+    1000,
   );
 }

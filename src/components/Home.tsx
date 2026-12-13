@@ -7,6 +7,9 @@ import { ago } from "../lib/time";
 import { ProjectTile, tileStyle } from "./ProjectIcon";
 import { Braces, Ellipsis, FileText, Folder, Import, Pencil, Plus, Trash2, ico, icoLg } from "./Icon";
 import { RowMenu, openAtPointer, type MenuItem, type MenuState } from "./RowMenu";
+import { StatusOfDay } from "./StatusOfDay";
+import { PingVoid } from "./PingVoid";
+import { ActivityHeat } from "./ActivityHeat";
 
 const greeting = (h: number) => (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
 
@@ -20,7 +23,7 @@ const FIRST_RUN_PICKS: [string, number][] = [
   ["user-round", 2],
 ];
 
-/** Home: greeting, and your projects. */
+/** Home: greeting, today's playful cards and request heatmap, and your projects. */
 export function Home() {
   const projects = useStore((s) => s.projects);
   // re-render when any project's data changes
@@ -113,6 +116,21 @@ export function Home() {
                 <span>New project</span>
               </button>
             </div>
+          </section>
+        )}
+
+        {/* the work first: projects (or the two ways in) right under the greeting, the playful cards after */}
+        {first ? (
+          // first run: the two playful cards, no heatmap
+          <section className="hm-fun" aria-label="While you're here">
+            <StatusOfDay />
+            <PingVoid />
+          </section>
+        ) : (
+          <section className="hm-fun" aria-label="Today">
+            <StatusOfDay />
+            <PingVoid />
+            <ActivityHeat />
           </section>
         )}
       </div>

@@ -75,6 +75,8 @@ export function session<R extends Received, E>(spec: SessionSpec<R, E>, deps: De
   const record = (entry: Omit<HistoryEntry, "id" | "at" | "request">, kept?: (entryId: string) => HistoryEntry["kept"]) => {
     const entryId = uid();
     applyToProject(pid, (d) => ({ history: [{ id: entryId, at: Date.now(), request, ref, ...entry, kept: kept?.(entryId) }, ...d.history].slice(0, HISTORY_LIMIT) }));
+    // one count per history entry, as for a plain send
+    get().countSend(request.method);
   };
   const finish = () => {
     if (finished) return;

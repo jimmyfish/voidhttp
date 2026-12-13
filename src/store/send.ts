@@ -196,6 +196,8 @@ export function createSend(set: SetState, get: GetState, deps: Deps, subscribeGq
               ...d.history,
             ].slice(0, HISTORY_LIMIT),
           }));
+          // counted with its history entry, so activity.json and a history-seeded start agree
+          get().countSend(request.method);
         },
       });
 
@@ -220,6 +222,8 @@ export function createSend(set: SetState, get: GetState, deps: Deps, subscribeGq
           // a cancelled send leaves no history entry
           history: out.cancelled ? d.history : [{ id: uid(), at: Date.now(), request: out.request, ref }, ...d.history].slice(0, HISTORY_LIMIT),
         }));
+        // a failed send counts, like its history entry; a cancelled one doesn't
+        if (!out.cancelled) get().countSend(out.request.method);
       }
     },
   };

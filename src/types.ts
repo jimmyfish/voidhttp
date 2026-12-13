@@ -329,6 +329,25 @@ export interface CompareRef {
   id: string;
 }
 
+/**
+ * Requests sent per local day: "YYYY-MM-DD" -> send kind -> count. The kind is the request's `method` upper-cased:
+ * an HTTP method, or GQL, GRPC, WS, SIO, KAFKA, MQTT, PUBSUB.
+ */
+export type ActivityDays = Record<string, Record<string, number>>;
+
+/** Ping the void on Home: the best 2xx streak and the teapots (418) found. */
+export interface VoidScore {
+  best: number;
+  teapots: number;
+}
+
+/** activity.json in the vault. Kept apart from history, which keeps only its latest HISTORY_LIMIT entries per project. */
+export interface ActivityDoc {
+  version: 1;
+  days: ActivityDays;
+  void?: VoidScore;
+}
+
 export interface HistoryEntry {
   id: string;
   at: number;

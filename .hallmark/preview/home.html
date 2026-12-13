@@ -42,6 +42,7 @@
   <symbol id="i-package" viewBox="0 0 256 256"><g fill="none" stroke="none"><g fill="currentColor"><path d="M128 129.09V232a8 8 0 0 1-3.84-1l-88-48.18a8 8 0 0 1-4.16-7V80.18a8 8 0 0 1 .7-3.25Z" opacity=".2"/><path d="m223.68 66.15l-88-48.15a15.88 15.88 0 0 0-15.36 0l-88 48.17a16 16 0 0 0-8.32 14v95.64a16 16 0 0 0 8.32 14l88 48.17a15.88 15.88 0 0 0 15.36 0l88-48.17a16 16 0 0 0 8.32-14V80.18a16 16 0 0 0-8.32-14.03M128 32l80.34 44l-29.77 16.3l-80.35-44Zm0 88L47.66 76l33.9-18.56l80.34 44ZM40 90l80 43.78v85.79l-80-43.75Zm176 85.78l-80 43.79v-85.75l32-17.51V152a8 8 0 0 0 16 0v-44.45L216 90v85.77Z"/></g></g></symbol>
   <symbol id="i-cloud" viewBox="0 0 256 256"><g fill="none" stroke="none"><g fill="currentColor"><path d="M240,128a80,80,0,0,1-80,80H72A56,56,0,1,1,85.92,97.74l0,.1A80,80,0,0,1,240,128Z" opacity="0.2"/><path d="M160,40A88.09,88.09,0,0,0,81.29,88.67,64,64,0,1,0,72,216h88a88,88,0,0,0,0-176Zm0,160H72a48,48,0,0,1,0-96c1.1,0,2.2,0,3.29.11A88,88,0,0,0,72,128a8,8,0,0,0,16,0,72,72,0,1,1,72,72Z"/></g></g></symbol>
   <symbol id="i-upload" viewBox="0 0 256 256"><g fill="none" stroke="none"><g transform="translate(0 8)"><g fill="currentColor"><path d="M216,48V208H40V48A16,16,0,0,1,56,32H200A16,16,0,0,1,216,48Z" opacity="0.2"/><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0ZM93.66,77.66,120,51.31V144a8,8,0,0,0,16,0V51.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,77.66Z"/></g></g></g></symbol>
+  <symbol id="i-dice-5" viewBox="0 0 256 256"><g fill="none" stroke="none"><g fill="currentColor"><path d="M216,64V192a24,24,0,0,1-24,24H64a24,24,0,0,1-24-24V64A24,24,0,0,1,64,40H192A24,24,0,0,1,216,64Z" opacity="0.2"/><path d="M192,32H64A32,32,0,0,0,32,64V192a32,32,0,0,0,32,32H192a32,32,0,0,0,32-32V64A32,32,0,0,0,192,32Zm16,160a16,16,0,0,1-16,16H64a16,16,0,0,1-16-16V64A16,16,0,0,1,64,48H192a16,16,0,0,1,16,16ZM104,92A12,12,0,1,1,92,80,12,12,0,0,1,104,92Zm72,0a12,12,0,1,1-12-12A12,12,0,0,1,176,92Zm-72,72a12,12,0,1,1-12-12A12,12,0,0,1,104,164Zm36-36a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm36,36a12,12,0,1,1-12-12A12,12,0,0,1,176,164Z"/></g></g></symbol>
 </svg>
 
 <header class="pv-bar">
@@ -50,7 +51,14 @@
     <a class="btn btn--quiet" href="./index.html" style="min-height:var(--control)">← Base</a>
     <button type="button" data-show="projects">Projects</button>
     <button type="button" data-show="first">First run</button>
+    <button type="button" data-show="fun">Playful</button>
+    <button type="button" data-show="fun-first">Playful · first run</button>
   </nav>
+  <div class="pv-mock" role="group" aria-label="Mock history">
+    <button type="button" data-mock="http" aria-pressed="true">Mock: HTTP-heavy</button>
+    <button type="button" data-mock="grpc" aria-pressed="false">gRPC-heavy</button>
+    <button type="button" data-mock="none" aria-pressed="false">Nothing sent</button>
+  </div>
   <div class="pv-theme" role="group" aria-label="Theme">
     <button type="button" data-theme-set="light" aria-pressed="true">Light</button>
     <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
@@ -83,7 +91,9 @@
   const tile = (p, sm) => `<span class="proj-tile${sm ? " proj-tile--sm" : ""}" style="--fg: var(--proj-${p.color}-fg); --bg: var(--proj-${p.color}-bg)">${icon(p.icon)}</span>`;
 
   function render(screen) {
-    const projects = screen === "first" ? [] : PROJECTS;
+    const projects = screen === "first" || screen === "fun-first" ? [] : PROJECTS;
+    const fun = screen === "fun" || screen === "fun-first";
+    F.noHeat = !projects.length; // no projects means no history: the heatmap waits for the first request
 
     document.getElementById("ptabs").innerHTML = `<button type="button" class="ptab" aria-current="page">${icon("house")}Home</button>` +
       (projects.length ? `<span class="ptab-sep" aria-hidden="true"></span>` : "") +
@@ -118,7 +128,8 @@
             <strong>Import</strong>
             <span>Bring requests over from Postman, OpenAPI or Swagger, HAR, cURL or a voidHTTP export. Or drop a file anywhere on the window.</span>
           </button>
-        </section>`;
+        </section>` + (fun ? `<section class="hm-fun" id="fun" aria-label="While you're here"></section>` : "");
+      if (fun) paintFun();
       return;
     }
 
@@ -152,14 +163,243 @@
         <div class="projects">${cards}
           <button type="button" class="project-card project-card--new">${icon("plus")}<span>New project</span></button>
         </div>
-      </section>`;
+      </section>` + (fun ? `<section class="hm-fun" id="fun" aria-label="Today"></section>` : "");
 
     document.querySelectorAll(".card-more > .icon-btn").forEach((b) => b.addEventListener("click", (e) => {
       e.stopPropagation(); const m = b.nextElementSibling, open = m.hidden;
       document.querySelectorAll(".card-more .menu").forEach((x) => { x.hidden = true; x.previousElementSibling.setAttribute("aria-expanded", "false"); });
       m.hidden = !open; b.setAttribute("aria-expanded", String(open));
     }));
+    if (fun) paintFun();
   }
+  // ---------- playful home ----------
+  const STATUSES = [
+    [100, "Continue", "Go on, the server is listening. Sent before a big body, so you don't upload it for nothing."],
+    [202, "Accepted", "Got it. No promises about when, or whether."],
+    [204, "No Content", "It worked, and the server has nothing more to say."],
+    [206, "Partial Content", "Here's the slice you asked for with Range. The rest is still there."],
+    [301, "Moved Permanently", "It lives somewhere else now. Update your bookmarks."],
+    [304, "Not Modified", "You already have it. Your cache was right all along."],
+    [308, "Permanent Redirect", "Like 301, but the method and body must survive the move."],
+    [401, "Unauthorized", "Really means unauthenticated. The name has been wrong since the 1990s."],
+    [402, "Payment Required", "Reserved for future use since 1997. The future is still pending."],
+    [404, "Not Found", "The story about a room 404 at CERN is a myth. The page is still missing."],
+    [405, "Method Not Allowed", "Right URL, wrong verb. The Allow header lists the ones it takes."],
+    [409, "Conflict", "Someone changed it first. Fetch again and retry."],
+    [410, "Gone", "Not found, and not coming back."],
+    [413, "Content Too Large", "Called Payload Too Large until RFC 9110 renamed it in 2022."],
+    [418, "I'm a teapot", "From RFC 2324, the 1998 April Fools' coffee pot protocol. It refuses to brew coffee."],
+    [425, "Too Early", "The server won't risk replaying a request sent in TLS early data."],
+    [429, "Too Many Requests", "Slow down. Retry-After says how long."],
+    [451, "Unavailable For Legal Reasons", "Its number is a nod to Fahrenheit 451."],
+    [500, "Internal Server Error", "Something broke, and the server won't say what."],
+    [502, "Bad Gateway", "The proxy asked upstream and got nonsense back."],
+    [503, "Service Unavailable", "Down for now. Maybe maintenance, maybe a bad day."],
+    [504, "Gateway Timeout", "The proxy waited for upstream and gave up first."],
+    [508, "Loop Detected", "A WebDAV server noticed it was going in circles."],
+  ];
+  const tone = (c) => (c === 418 ? "tea" : c < 300 ? "ok" : c < 400 ? "redir" : c < 500 ? "warn" : "err");
+  const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+  const mvar = (m) => `var(--m-${m.toLowerCase()})`;
+  // a send's kind on Home (src/lib/activity.ts): HTTP methods as they are, the other protocols by name, coloured by their method token
+  const KIND_LABELS = { GQL: "GraphQL", GRPC: "gRPC", WS: "WebSocket", SIO: "Socket.IO", KAFKA: "Kafka", MQTT: "MQTT", PUBSUB: "Pub/Sub" };
+  const KIND_TOKENS = new Set(["get", "post", "put", "patch", "delete", "head", "options", "gql", "grpc", "ws", "sio", "kafka", "mqtt", "pubsub"]);
+  const kindLabel = (k) => KIND_LABELS[k] ?? k;
+  const kindColor = (k) => `var(--m-${KIND_TOKENS.has(k.toLowerCase()) ? k.toLowerCase() : "other"})`;
+  const rnd = (n) => Math.floor(Math.random() * n);
+  const today0 = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; })();
+  const dayNo = Math.floor((today0.getTime() - today0.getTimezoneOffset() * 6e4) / 864e5);
+
+  const saved = JSON.parse(localStorage.getItem("pv-void") || "{}");
+  const F = {
+    sotd: (dayNo * 2654435761 >>> 0) % STATUSES.length, rolling: false, shown: null,
+    v: { phase: "idle", method: "GET", status: null, streak: 0, best: saved.best || 0, teapots: saved.teapots || 0, sends: 0, msg: "Click Send, or the void itself.", pokes: 0 },
+    sel: 0,
+  };
+
+  // mock local history: 26 weeks of requests, weekdays busier, some days off. Each request draws its kind from the mix,
+  // so the rarer protocols show up on some days only. Seeded per mix, so a mix always paints the same history.
+  const WEEKS = 26;
+  const MIXES = {
+    http: { seed: 0x9e3779b9, w: { GET: 44, POST: 20, PUT: 6, PATCH: 5, DELETE: 4, GRPC: 7, GQL: 5, WS: 3, MQTT: 2, KAFKA: 2, SIO: 1, PUBSUB: 1 } },
+    grpc: { seed: 0x2545f491, w: { GRPC: 48, GET: 14, POST: 7, PUT: 2, DELETE: 1, GQL: 6, KAFKA: 7, PUBSUB: 5, WS: 4, MQTT: 3, SIO: 3 } },
+    none: { seed: 1, w: {} },
+  };
+  function mockHist(mix) {
+    const { seed, w } = MIXES[mix];
+    let a = seed; const r = () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const kinds = Object.entries(w), sum = kinds.reduce((s, [, k]) => s + k, 0);
+    const draw = () => { let x = r() * sum; for (const [m, k] of kinds) { if ((x -= k) < 0) return m; } return kinds[0][0]; };
+    const out = [];
+    for (let i = WEEKS * 7 - 1; i >= 0; i--) {
+      const d = new Date(today0); d.setDate(d.getDate() - i);
+      const wd = (d.getDay() + 6) % 7, weekend = wd >= 5;
+      const off = !sum || r() < (weekend ? 0.6 : 0.12);
+      const n = off ? 0 : Math.round((weekend ? 3 : 8) + r() * (weekend ? 6 : 26) * (0.6 + 0.4 * Math.sin(i / 9)));
+      const by = {};
+      for (let j = 0; j < n; j++) { const m = draw(); by[m] = (by[m] || 0) + 1; }
+      out.push({ d, n, by });
+    }
+    return out;
+  }
+  F.mock = "http";
+  let HIST = mockHist(F.mock);
+  F.sel = HIST.length - 1;
+  const fmtDay = (d) => d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+
+  // as heatFacts in src/lib/activity.ts
+  function heatFacts() {
+    let total = 0, busiest = null, longest = 0, run = 0; const by = {};
+    for (const x of HIST) {
+      total += x.n;
+      if (x.n > 0 && (!busiest || x.n > busiest.n)) busiest = x;
+      run = x.n ? run + 1 : 0; longest = Math.max(longest, run);
+      for (const [m, k] of Object.entries(x.by)) by[m] = (by[m] || 0) + k;
+    }
+    // today still empty doesn't break the streak: it counts up to yesterday
+    let i = HIST.length - 1; if (i >= 0 && !HIST[i].n) i--;
+    let current = 0; for (; i >= 0 && HIST[i].n; i--) current++;
+    // most sent first; a tie goes to the kind named first alphabetically
+    const best = Object.entries(by).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+    const top = best && total > 0 ? { key: best[0], n: best[1], share: Math.round((best[1] / total) * 100) } : null;
+    return { total, busiest, longest, current, top };
+  }
+
+  function sotdCard() {
+    const [c, name, note] = F.shown || STATUSES[F.sotd];
+    return `<div class="hm-card" data-tone="${tone(c)}">
+      <div class="hm-card-head"><h2>Status of the day</h2>
+        <button type="button" class="btn btn--quiet" data-act="roll"${F.rolling ? " disabled" : ""}>${icon("dice-5")}Another</button></div>
+      <div class="hm-sotd${F.rolling ? " is-rolling" : ""}"><span class="hm-code">${c}</span><span class="hm-code-name">${esc(name)}</span></div>
+      <p class="hm-note">${F.rolling ? "&nbsp;" : esc(note)}</p>
+    </div>`;
+  }
+
+  function voidCard() {
+    const v = F.v;
+    const pill = v.phase === "fly" ? `<span class="hm-pill is-fly" style="--mc:${mvar(v.method)}">${v.method}</span>`
+      : v.phase === "idle" ? `<span class="hm-pill" style="--mc:${mvar(v.method)}">${v.method}</span>` : "";
+    const out = v.phase === "done" && v.status ? `<span class="hm-out" data-tone="${tone(v.status[0])}">${v.status[0]} ${esc(v.status[1])}</span>` : "";
+    return `<div class="hm-card">
+      <div class="hm-card-head"><h2>Ping the void</h2>
+        <button type="button" class="btn" data-act="send"${v.phase === "fly" || v.phase === "wait" ? " disabled" : ""}>${icon("send")}Send</button></div>
+      <div class="hm-void-stage${v.phase === "wait" ? " is-wait" : ""}">
+        ${pill}
+        <button type="button" class="hm-vortex" data-act="poke" aria-label="The void">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="56" fill="currentColor" opacity=".06"/>
+            <circle class="ring" cx="60" cy="60" r="50" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 9" opacity=".35"/>
+            <circle class="ring ring--b" cx="60" cy="60" r="38" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="20 12" opacity=".55"/>
+            <circle cx="60" cy="60" r="24" fill="currentColor" opacity=".85"/>
+            <circle cx="60" cy="60" r="12" fill="var(--color-paper)" opacity=".9"/>
+            <path d="M30 90L90 30" stroke="var(--color-paper)" stroke-width="7" stroke-linecap="round"/>
+            <path d="M30 90L90 30" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        </button>
+        ${out}
+      </div>
+      <div class="hm-void-foot">
+        <span class="hm-void-msg" aria-live="polite">${esc(v.msg)}</span>
+        <span class="hm-tally"><span>Streak <b${v.streak && v.streak >= v.best ? ' class="is-up"' : ""}>${v.streak}</b></span><span>Best <b>${v.best}</b></span><span>Teapots <b>${v.teapots}</b></span></span>
+      </div>
+    </div>`;
+  }
+
+  function heatCard() {
+    const f = heatFacts();
+    const max = Math.max(0, ...HIST.map((x) => x.n));
+    const lvl = (n) => (!n ? 0 : Math.min(4, 1 + Math.floor((n / max) * 4)));
+    const lead = (HIST[0].d.getDay() + 6) % 7; // blanks so rows are Mon..Sun
+    const cells = Array.from({ length: lead }, () => `<span class="hm-cell hm-cell--future"></span>`).concat(
+      HIST.map((x, i) => `<button type="button" class="hm-cell" data-act="day" data-i="${i}" data-l="${lvl(x.n)}" aria-pressed="${i === F.sel}" title="${fmtDay(x.d)}: ${x.n} request${x.n === 1 ? "" : "s"}"></button>`)).join("");
+    let months = "", last = -1;
+    for (let w = 0; w < Math.ceil((lead + HIST.length) / 7); w++) {
+      const x = HIST[Math.max(0, w * 7 - lead)]; const m = x.d.getMonth();
+      months += `<span>${m !== last && w > 0 ? x.d.toLocaleDateString(undefined, { month: "short" })  : ""}</span>`; last = m;
+    }
+    const day = HIST[F.sel];
+    const parts = Object.entries(day.by).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    return `<div class="hm-card hm-card--wide">
+      <div class="hm-card-head"><h2>Your last 26 weeks</h2><span class="hm-kicker">Requests sent, from local history</span></div>
+      <div class="hm-heat-wrap">
+        <div class="hm-heat">
+          <div class="hm-heat-months" aria-hidden="true">${months}</div>
+          <div class="hm-heat-days" aria-hidden="true"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>
+          <div class="hm-heat-grid">${cells}</div>
+        </div>
+        <dl class="hm-facts">
+          <div><dt>Sent</dt><dd>${f.total.toLocaleString()}</dd></div>
+          <div><dt>Busiest day</dt><dd>${f.busiest ? `${f.busiest.n} <small>${fmtDay(f.busiest.d)}</small>` : "—"}</dd></div>
+          <div><dt>Longest streak</dt><dd>${f.longest} <small>days</small></dd></div>
+          <div><dt>Current streak</dt><dd>${f.current} <small>day${f.current === 1 ? "" : "s"}</small></dd></div>
+          <div><dt>Most sent</dt>${f.top ? `<dd style="color:${kindColor(f.top.key)};font-family:var(--font-mono)">${esc(kindLabel(f.top.key))} <small>${f.top.share}%</small></dd>` : "<dd>—</dd>"}</div>
+        </dl>
+        <div class="hm-day">
+          <span class="hm-day-title">${fmtDay(day.d)}${F.sel === HIST.length - 1 ? " (today)" : ""} <span>· ${day.n ? `${day.n} request${day.n === 1 ? "" : "s"}` : "nothing sent. A day off."}</span></span>
+          ${day.n ? `<div class="hm-bar">${parts.map(([m, k]) => `<i style="--n:${k};--mc:${kindColor(m)}" title="${esc(kindLabel(m))} ${k}"></i>`).join("")}</div>
+          <div class="hm-legend">${parts.map(([m, k]) => `<span style="--mc:${kindColor(m)}">${esc(kindLabel(m))} <b>${k}</b></span>`).join("")}</div>` : ""}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function paintFun(only) {
+    const root = document.getElementById("fun"); if (!root) return;
+    if (!only) { root.innerHTML = sotdCard() + voidCard() + (F.noHeat ? "" : heatCard()); return; }
+    const idx = { sotd: 0, void: 1, heat: 2 }[only];
+    const tmp = document.createElement("div"); tmp.innerHTML = { sotd: sotdCard, void: voidCard, heat: heatCard }[only]();
+    root.children[idx].replaceWith(tmp.firstElementChild);
+  }
+
+  function roll() {
+    if (F.rolling) return;
+    F.rolling = true; let ticks = 0;
+    const t = setInterval(() => {
+      F.shown = STATUSES[rnd(STATUSES.length)];
+      if (++ticks > 12) { clearInterval(t); F.rolling = false; let k; do { k = rnd(STATUSES.length); } while (k === F.sotd); F.sotd = k; F.shown = null; }
+      paintFun("sotd");
+    }, 45);
+  }
+
+  const OUTCOMES = [[200, "OK", 40], [201, "Created", 14], [204, "No Content", 10], [301, "Moved Permanently", 4], [304, "Not Modified", 4], [404, "Not Found", 9], [429, "Too Many Requests", 5], [500, "Internal Server Error", 5], [503, "Service Unavailable", 5], [418, "I'm a teapot", 2]];
+  const pickOutcome = () => { let r = rnd(OUTCOMES.reduce((s, o) => s + o[2], 0)); for (const o of OUTCOMES) { if ((r -= o[2]) < 0) return o; } return OUTCOMES[0]; };
+
+  function send() {
+    const v = F.v; if (v.phase === "fly" || v.phase === "wait") return;
+    v.method = METHODS[rnd(METHODS.length)]; v.phase = "fly"; v.msg = `${v.method} into the void…`; paintFun("void");
+    setTimeout(() => { v.phase = "wait"; paintFun("void"); }, 460);
+    setTimeout(() => {
+      const [c, name] = pickOutcome(); v.status = [c, name]; v.phase = "done"; v.sends++;
+      const lost = v.streak;
+      if (c === 418) { v.teapots++; v.msg = "The void is a teapot today. Streak kept, teapot found."; }
+      else if (c < 300) { v.streak++; v.msg = v.streak > v.best ? `New best: ${v.streak} in a row.` : v.streak >= 5 ? `${v.streak} in a row. The void likes you.` : "The void answered."; }
+      else if (c < 400) v.msg = "The void moved. Streak kept.";
+      else if (c === 429) { v.streak = 0; v.msg = lost ? `Rate limited. Streak lost at ${lost}.` : "Rate limited. The void needs a minute."; }
+      else if (c < 500) { v.streak = 0; v.msg = lost ? `Not found. Streak lost at ${lost}.` : "Nothing there. It is a void, after all."; }
+      else { v.streak = 0; v.msg = lost ? `The void broke. Streak lost at ${lost}.` : "The void is having a bad day."; }
+      v.best = Math.max(v.best, v.streak);
+      localStorage.setItem("pv-void", JSON.stringify({ best: v.best, teapots: v.teapots }));
+      paintFun("void");
+    }, 460 + 250 + rnd(650));
+  }
+
+  function poke(btn) {
+    const v = F.v; v.pokes++;
+    btn.classList.remove("is-poke"); void btn.offsetWidth; btn.classList.add("is-poke");
+    if (v.pokes === 10) { v.msg = "You stared into the void. The void stares back."; paintFun("void"); }
+    else if (v.pokes === 25) { v.msg = "It's still empty. That's the whole point."; paintFun("void"); }
+    else if (v.phase === "idle" || v.phase === "done") send();
+  }
+
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-act]"); if (!t || !t.closest("#fun")) return;
+    const a = t.dataset.act;
+    if (a === "roll") roll();
+    else if (a === "send") send();
+    else if (a === "poke") poke(t);
+    else if (a === "day") { F.sel = +t.dataset.i; paintFun("heat"); document.querySelector(`#fun .hm-cell[data-i="${F.sel}"]`)?.focus(); }
+  });
+
   document.addEventListener("click", () => document.querySelectorAll(".card-more .menu").forEach((x) => { x.hidden = true; }));
 
   const show = (k) => {
@@ -167,6 +407,12 @@
     history.replaceState(null, "", "#" + k); render(k);
   };
   document.querySelectorAll("[data-show]").forEach((b) => b.addEventListener("click", () => show(b.dataset.show)));
+  document.querySelector(".pv-mock").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mock]"); if (!b || b.dataset.mock === F.mock) return;
+    F.mock = b.dataset.mock; HIST = mockHist(F.mock); F.sel = HIST.length - 1;
+    document.querySelectorAll("[data-mock]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    if (document.querySelector("#fun .hm-heat")) paintFun("heat");
+  });
   document.querySelectorAll("[data-theme-set]").forEach((b) => b.addEventListener("click", () => {
     document.documentElement.dataset.theme = b.dataset.themeSet;
     document.querySelectorAll("[data-theme-set]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
@@ -174,7 +420,7 @@
   if (new URLSearchParams(location.search).get("theme") === "dark") document.querySelector('[data-theme-set="dark"]').click();
   else document.documentElement.dataset.theme = "light";
   const h0 = location.hash.slice(1);
-  show(["projects", "first"].includes(h0) ? h0 : "projects");
+  show(["projects", "first", "fun", "fun-first"].includes(h0) ? h0 : "projects");
 }
 </script>
 </body>

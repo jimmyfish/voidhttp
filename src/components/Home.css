@@ -60,3 +60,19 @@
 @media (max-width: 40rem) {
   .hm-start { grid-template-columns: minmax(0, 1fr); }
 }
+/* today: Status of the day, Ping the void and the heatmap (StatusOfDay.tsx, PingVoid.tsx, ActivityHeat.tsx). The card frame and the tone colours
+ * are shared by all three, so they live here and load before each card's own file */
+.hm-fun { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); }
+.hm-card {
+  position: relative; display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; padding: var(--space-lg);
+  border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper);
+}
+.hm-card--wide { grid-column: 1 / -1; }
+.hm-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: var(--control); }
+.hm-kicker { color: var(--color-muted); font-size: var(--text-xs); }
+[data-tone="ok"] { --tone: var(--color-ok); }
+[data-tone="redir"] { --tone: var(--color-redir); }
+[data-tone="warn"] { --tone: var(--color-warn); }
+[data-tone="err"] { --tone: var(--color-error); }
+[data-tone="tea"] { --tone: var(--m-patch); }
+@media (max-width: 52rem) { .hm-fun { grid-template-columns: minmax(0, 1fr); } }
