@@ -5,7 +5,7 @@ import { promptNewFolder, useStore } from "../store";
 import type { Collection, Example, TreeNode } from "../types";
 import { countRequests, entryStatus, findNode, methodLabel, rowsSummary } from "../lib/model";
 import { requestTab } from "../lib/tabs";
-import { Bookmark, Braces, ChevronDown, ChevronRight, CopyPlus, Ellipsis, FileOutput, FilePlus, Folder, FolderInput, FolderPlus, Pencil, Play, SlidersHorizontal, Trash2, ico } from "./Icon";
+import { Bookmark, Braces, ChevronDown, ChevronRight, Cookie, CopyPlus, Ellipsis, FileOutput, FilePlus, Folder, FolderInput, FolderPlus, Pencil, Play, SlidersHorizontal, Trash2, ico } from "./Icon";
 import { DragCtx, OpenCtx, SelCtx, focusRow, nodeOf, type DragItem } from "./sidebarCtx";
 import { isMod } from "../lib/platform";
 import { KEYS } from "../shortcuts";
@@ -200,7 +200,10 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
         ] as MenuItem[])
       : []),
     ...(isCollection
-      ? ([{ label: "Edit variables", icon: <Braces {...ico} />, run: () => s.openModal({ kind: "environments", select: collectionId }) }] as MenuItem[])
+      ? ([
+          { label: "Edit variables", icon: <Braces {...ico} />, run: () => s.openModal({ kind: "environments", select: collectionId }) },
+          { label: "Cookies…", icon: <Cookie {...ico} />, run: () => s.openModal({ kind: "cookies", collectionId }) },
+        ] as MenuItem[])
       : []),
     ...(container ? (["sep"] as MenuItem[]) : []),
     { label: "Rename", icon: <Pencil {...ico} />, run: rename },

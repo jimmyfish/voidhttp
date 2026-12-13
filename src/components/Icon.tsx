@@ -53,6 +53,7 @@ export const CopyX: IconType = (p) => <PhIcon {...p} name="copy-x" />;
 export const CornerDownLeft: IconType = (p) => <PhIcon {...p} name="corner-down-left" />;
 export const CornerDownRight: IconType = (p) => <PhIcon {...p} name="corner-down-right" />;
 export const Cloud: IconType = (p) => <PhIcon {...p} name="cloud" />;
+export const Cookie: IconType = (p) => <PhIcon {...p} name="cookie" />;
 export const Download: IconType = (p) => <PhIcon {...p} name="download" />;
 export const Ellipsis: IconType = (p) => <PhIcon {...p} name="ellipsis" />;
 export const Equal: IconType = (p) => <PhIcon {...p} name="equal" />;

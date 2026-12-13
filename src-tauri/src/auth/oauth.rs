@@ -19,6 +19,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 use crate::{
+    cookies::CookieScope,
     http::{ClientOpts, HttpState},
     util::b64url,
 };
@@ -268,6 +269,7 @@ async fn token_request(
             http1: false,
         },
         &url,
+        &CookieScope::default(),
     )?;
     let mut req = client
         .post(url)

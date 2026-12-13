@@ -11,7 +11,6 @@ use std::{
 
 use base64::Engine;
 use reqwest::{
-    cookie::Jar,
     header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, CONTENT_TYPE},
     multipart, redirect, Client, Method, StatusCode,
 };
@@ -19,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use tokio_util::sync::CancellationToken;
 
+use crate::cookies::{CookieScope, Jars};
 use crate::timing::{self, Hop, Timing};
 
 const USER_AGENT: &str = concat!("voidHTTP/", env!("CARGO_PKG_VERSION"));
@@ -96,6 +96,9 @@ pub struct HttpRequest {
     /// Digest, NTLM or AWS Signature: applied here, after the body is known (src/auth.rs)
     #[serde(default)]
     pub auth: Option<crate::auth::EngineAuth>,
+    /// the collection's cookie jar and its switches (src/cookies.rs); None = the default jar
+    #[serde(default)]
+    pub cookies: Option<CookieScope>,
 }
 
 #[derive(Debug, Serialize)]
@@ -177,12 +180,12 @@ pub(crate) struct ClientOpts {
     pub http1: bool,
 }
 
-/// the options, and the id of the client certificate in use
-type ClientKey = (ClientOpts, Option<String>);
+/// the options, the id of the client certificate in use, and the cookie jar with its switches
+type ClientKey = (ClientOpts, Option<String>, CookieScope);
 
-/// Shared HTTP state: pooled clients and in-flight cancellation tokens.
+/// Shared HTTP state: pooled clients, cookie jars and in-flight cancellation tokens.
 pub struct HttpState {
-    jar: Arc<Jar>,
+    pub(crate) cookies: Jars,
     clients: Mutex<HashMap<ClientKey, Client>>,
     inflight: Mutex<HashMap<String, CancellationToken>>,
 }
@@ -190,7 +193,7 @@ pub struct HttpState {
 impl Default for HttpState {
     fn default() -> Self {
         Self {
-            jar: Arc::new(Jar::default()),
+            cookies: Jars::default(),
             clients: Mutex::new(HashMap::new()),
             inflight: Mutex::new(HashMap::new()),
         }
@@ -205,10 +208,22 @@ impl HttpState {
         }
     }
 
-    /// One pooled client per (follow_redirects, insecure, HTTP/1.1 only, client certificate) combination so
-    /// keep-alive connections are reused across sends. TLS comes from Settings > Certificates.
+    /// Drops the pooled clients of cookie jar `jar` (its collection was deleted).
+    pub(crate) fn drop_jar_clients(&self, jar: &str) {
+        if let Ok(mut clients) = self.clients.lock() {
+            clients.retain(|(_, _, scope), _| scope.jar != jar);
+        }
+    }
+
+    /// One pooled client per (follow_redirects, insecure, HTTP/1.1 only, client certificate, cookie scope)
+    /// combination so keep-alive connections are reused across sends. TLS comes from Settings > Certificates.
     /// `http1`: NTLM's three messages must share one connection, which HTTP/2 multiplexing would not promise.
-    pub(crate) fn client(&self, opts: ClientOpts, url: &reqwest::Url) -> Result<Client, String> {
+    pub(crate) fn client(
+        &self,
+        opts: ClientOpts,
+        url: &reqwest::Url,
+        cookies: &CookieScope,
+    ) -> Result<Client, String> {
         let ClientOpts {
             follow_redirects,
             insecure,
@@ -216,7 +231,11 @@ impl HttpState {
         } = opts;
         let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
         let port = url.port_or_known_default().unwrap_or(443);
-        let key: ClientKey = (opts, crate::certs::client_id_for(host, port));
+        let key: ClientKey = (
+            opts,
+            crate::certs::client_id_for(host, port),
+            cookies.clone(),
+        );
         let mut clients = self.clients.lock().map_err(|e| e.to_string())?;
         if let Some(c) = clients.get(&key) {
             return Ok(c.clone());
@@ -249,7 +268,7 @@ impl HttpState {
             .redirect(policy)
             .use_preconfigured_tls(tls)
             .connector_layer(timing::ConnectLayer)
-            .cookie_provider(self.jar.clone());
+            .cookie_provider(self.cookies.provider(cookies));
         if http1 {
             builder = builder.http1_only();
         }
@@ -327,7 +346,8 @@ async fn send(
         insecure: req.options.insecure,
         http1: req.auth.as_ref().is_some_and(|a| a.http1_only()),
     };
-    let client = state.client(opts, &url).map_err(SendError::new)?;
+    let cookies = req.cookies.clone().unwrap_or_default();
+    let client = state.client(opts, &url, &cookies).map_err(SendError::new)?;
 
     let trace = timing::trace();
     let res = tokio::select! {
@@ -673,6 +693,7 @@ mod tests {
                 insecure: false,
             },
             auth,
+            cookies: None,
         }
     }
 
@@ -964,6 +985,7 @@ mod tests {
                 insecure: false,
             },
             auth: None,
+            cookies: None,
         }
     }
 

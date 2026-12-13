@@ -1,6 +1,7 @@
 mod auth;
 mod bodyfile;
 mod certs;
+mod cookies;
 mod files;
 mod fonts;
 mod grpc;
@@ -143,6 +144,15 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             store::move_old_app_data(app.handle());
+            // Saved cookie jars ("Keep after quit") live in the app data folder, per device.
+            use tauri::Manager as _;
+            match store::local_dir(app.handle()) {
+                Ok(dir) => app
+                    .state::<http::HttpState>()
+                    .cookies
+                    .set_dir(dir.join("cookies")),
+                Err(e) => eprintln!("voidHTTP: cookie jars will not be saved: {e}"),
+            }
             Ok(())
         })
         .manage(http::HttpState::default())
@@ -158,6 +168,12 @@ pub fn run() {
             script::check_script,
             http::send_request,
             http::cancel_request,
+            cookies::cookies_list,
+            cookies::cookies_set,
+            cookies::cookies_delete,
+            cookies::cookies_clear,
+            cookies::cookies_persist,
+            cookies::cookies_forget,
             auth::jwt::auth_jwt_sign,
             auth::oauth::oauth2_token,
             auth::oauth::oauth2_cancel,

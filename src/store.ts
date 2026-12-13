@@ -78,6 +78,8 @@ export type Modal =
   | { kind: "import"; source?: Source }
   /** export a collection to a file */
   | { kind: "export"; collectionId: string }
+  /** a collection's cookie jar: its switches and the cookies in it */
+  | { kind: "cookies"; collectionId: string }
   /** sidebar "Move to…": pick a collection or folder for one or more rows */
   | { kind: "move"; items: SavedRef[] }
   /** save a response (or an ended gRPC call) as an example; target is the request it goes under when known */

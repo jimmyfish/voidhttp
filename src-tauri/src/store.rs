@@ -94,7 +94,7 @@ fn dev_config_dir() -> Option<&'static PathBuf> {
 }
 
 
-fn local_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn local_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let mut dir = app_data_dir(app)?;
     if dev_config_dir().is_some() {
         dir = dir.join("dev");

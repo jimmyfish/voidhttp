@@ -35,6 +35,10 @@ reqwest = { version = "0.12", default-features = false, features = [
   "stream",
   "socks",
 ] }
+# Cookie jars per collection (src/cookies.rs): a store we can list, edit and save as JSON.
+reqwest_cookie_store = "0.9"
+# the cookie type itself (domain, expiry), for the dialog and the saved file; the version reqwest uses
+cookie_store = "0.22"
 tokio = { version = "1", features = ["fs", "sync", "time", "macros", "net", "io-util"] }
 tokio-util = "0.7"
 base64 = "0.22"

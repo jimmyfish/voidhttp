@@ -13,6 +13,7 @@ import {
   Braces,
   ChevronRight,
   CircleX,
+  Cookie,
   Folder,
   FolderPlus,
   House,
@@ -209,6 +210,9 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
       const zoom = Math.round((settings.zoom ?? 1) * 100);
       const reopen = st.lastClosedTab();
       const dark = document.documentElement.dataset.theme === "dark";
+      // the collection the active tab belongs to: its jar is the one the Cookies action opens
+      const colId = req?.savedRef?.collectionId ?? (active?.kind === "settings" ? active.settings.collectionId : runner?.runner.collectionId);
+      const col = colId ? collections.find((c) => c.id === colId) : undefined;
       const list: { group: string; icon: ReactNode; name: string; where?: string; keys?: string; run: () => void; when?: boolean }[] = [
         { group: "Request", icon: <Send {...ico} />, name: "Send request", keys: KEYS.send, run: act.send, when: !!req && !req.example },
         { group: "Request", icon: <CircleX {...ico} />, name: "Cancel request", keys: KEYS.cancel, run: act.cancel, when: !!req?.inflightId },
@@ -247,6 +251,14 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
         { group: "View", icon: <RotateCcw {...ico} />, name: "Reset zoom", where: `${zoom}%`, keys: KEYS.zoomReset, run: act.zoomReset },
         { group: "View", icon: <SunMoon {...ico} />, name: `Theme: switch to ${dark ? "Light" : "Dark"}`, run: act.toggleTheme },
         { group: "App", icon: <Braces {...ico} />, name: "Variables", keys: KEYS.variables, run: act.variables },
+        {
+          group: "App",
+          icon: <Cookie {...ico} />,
+          name: "Cookies",
+          where: col?.name,
+          run: () => col && st.openModal({ kind: "cookies", collectionId: col.id }),
+          when: !!col,
+        },
         { group: "App", icon: <Layers {...ico} />, name: "Switch environment", keys: KEYS.environment, run: act.environment },
         { group: "App", icon: <Import {...ico} />, name: "Import…", keys: KEYS.import, run: act.importDialog },
         { group: "App", icon: <FolderPlus {...ico} />, name: "New collection", run: act.newCollection },

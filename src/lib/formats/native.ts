@@ -24,8 +24,9 @@ export interface NativeFile {
 }
 
 export function exportNative(collections: Collection[], environments: Environment[]): string {
-  // runner configs hold local paths (the data file) and node ids that are fresh on import: they stay on this machine
-  const shared = collections.map(({ runners: _runners, ...c }) => c);
+  // runner configs hold local paths (the data file) and node ids that are fresh on import: they stay on this machine,
+  // and so do the cookie jar switches, which go with this device's jar
+  const shared = collections.map(({ runners: _runners, cookies: _cookies, ...c }) => c);
   const file: NativeFile = { voidhttp: NATIVE_VERSION, exportedAt: new Date().toISOString(), collections: shared, environments };
   return JSON.stringify(file, null, 2);
 }

@@ -5,6 +5,7 @@ import { uid, withPathVars } from "./model";
 import { stripJsonComments } from "./jsonc";
 import { gqlAsHttp } from "./graphql";
 import { engineAuth, type EngineAuth } from "./auth";
+import type { CookieScope } from "./cookies";
 
 type WireKV = { key: string; value: string };
 type WireBody =
@@ -121,7 +122,8 @@ export class SendError extends Error {
   }
 }
 
-export async function send(p: Prepared, inflightId: string = uid()): Promise<HttpResponse> {
+/** `cookies`: the jar the request reads and fills; none = the default jar (requests outside a collection) */
+export async function send(p: Prepared, inflightId: string = uid(), cookies?: CookieScope): Promise<HttpResponse> {
   try {
     return await invoke<HttpResponse>("send_request", {
       request: {
@@ -132,6 +134,7 @@ export async function send(p: Prepared, inflightId: string = uid()): Promise<Htt
         body: p.body,
         auth: p.auth ?? null,
         options: p.options,
+        cookies: cookies ?? null,
       },
     });
   } catch (e) {

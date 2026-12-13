@@ -6,6 +6,7 @@ import { requestTab } from "../lib/tabs";
 import { patchSettingsTab, patchTab, type GetState, type SetState } from "./common";
 import { pristine, retireTab, sameExample, settingsExist, withoutTabs } from "./tabs";
 import { savedSettings } from "./settingsTabs";
+import { forgetCookies } from "../lib/cookies";
 
 export type TreeActions = Pick<
   State,
@@ -227,6 +228,8 @@ export function createTree(set: SetState, get: GetState): TreeActions {
       );
       for (const t of orphans) retireTab(s.currentProjectId, t, s.stopRun);
       set({ collections, ...withoutTabs(s, orphans.map((t) => t.id)) });
+      // the collection's cookie jar goes with it, file included; nothing to tell the person if it was never there
+      if (nodeId === collectionId) void forgetCookies(collectionId).catch(() => undefined);
     },
 
     moveNode(fromId, nodeId, toId, targetId, where) {

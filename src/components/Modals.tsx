@@ -11,6 +11,7 @@ import { ExampleModal } from "./ExampleModal";
 import { CodeModal } from "./CodeModal";
 import { ImportModal } from "./ImportModal";
 import { ExportModal } from "./ExportModal";
+import { CookieJarModal } from "./CookieJarModal";
 import { SettingsModal } from "./SettingsModal";
 import { CloseUnsavedModal } from "./CloseUnsavedModal";
 import { BookmarkPlus, Check, ChevronDown, ChevronRight, CircleAlert, Folder, FolderInput, FolderPlus, HistoryIcon, LibraryBig, Pencil, Plus, Trash2, ico } from "./Icon";
@@ -65,6 +66,8 @@ export function Modals() {
       return <ImportModal source={modal.source} onClose={close} />;
     case "export":
       return <ExportModal collectionId={modal.collectionId} onClose={close} />;
+    case "cookies":
+      return <CookieJarModal collectionId={modal.collectionId} onClose={close} />;
     case "example":
       return <ExampleModal request={modal.request} response={modal.response} target={modal.target} onClose={close} />;
     case "code":

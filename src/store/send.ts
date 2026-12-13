@@ -5,6 +5,7 @@ import type { State } from "../store";
 import { uid } from "../lib/model";
 import { fakeReady, type VarScope } from "../lib/vars";
 import { cancel, prepare, send, SendError } from "../lib/http";
+import { cookieScope, cookieSettings } from "../lib/cookies";
 import { checkAssertions } from "../lib/assert";
 import { levelsFor, scriptChain, withInherited } from "../lib/inherit";
 import { isGrpc } from "../lib/grpc";
@@ -78,7 +79,8 @@ export async function sendCore(set: SetState, get: GetState, deps: Deps, o: Core
   const { pid, inflightId, alive } = o;
   const subscription = !!o.subscribe && isGqlSub(o.request);
   // the send's own project: a runner keeps going after another project is opened
-  const levels = levelsFor(projectOf(pid)?.collections ?? [], o.savedRef);
+  const collections = projectOf(pid)?.collections ?? [];
+  const levels = levelsFor(collections, o.savedRef);
   // what the request inherits from its collection and folders goes in here; history keeps it as it went out
   const request = withInherited(structuredClone(o.request), levels);
   const ref = o.savedRef?.nodeId;
@@ -89,6 +91,8 @@ export async function sendCore(set: SetState, get: GetState, deps: Deps, o: Core
   const post = o.scriptsOn ? scriptChain(levels, o.request.scripts, "post") : [];
   const envId = o.envId;
   const colId = o.savedRef?.collectionId;
+  // the collection's own jar, with its switches; a request outside any collection uses the default jar
+  const cookies = cookieScope(colId, cookieSettings(collections.find((c) => c.id === colId)));
   const scripts = scriptHost(set, get, deps, { pid, colId, envId, ref, iteration: o.iteration, writeVars: o.writeVars });
   const run: ScriptRun = { tests: [], logs: [] };
   // the Assert tab's rows: data, not script, so they run even with scripts off
@@ -132,7 +136,7 @@ export async function sendCore(set: SetState, get: GetState, deps: Deps, o: Core
       }
       const prepared = prepare(await get().authorize(o.tabId ?? "", toSend, { scope, tokenKey: o.tokenKey }), scope, get().settings);
       url = prepared.url;
-      const response = await send(prepared, inflightId);
+      const response = await send(prepared, inflightId, cookies);
       o.onResponse?.(response, request, run, pre.length > 0 || post.length > 0 || asserts.length > 0);
       if (!post.length && !asserts.length) return { kind: "response", request, wire: toSend, url, response, run, checked: false };
       // every post-response script runs, even after one fails: the first failure is the one shown

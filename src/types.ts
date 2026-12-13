@@ -125,6 +125,18 @@ export interface Collection extends Inherited {
   variables: KV[];
   /** how the collection ("") and each folder (by folder id) run in a runner tab; never exported or imported */
   runners?: Record<string, RunnerConfig>;
+  /** the collection's cookie jar switches; missing = COOKIE_DEFAULTS (src/lib/cookies.ts) */
+  cookies?: CookieSettings;
+}
+
+/** a collection's cookie jar switches (src/lib/cookies.ts); missing = COOKIE_DEFAULTS */
+export interface CookieSettings {
+  /** attach the jar's cookies to requests */
+  send: boolean;
+  /** keep the cookies responses set */
+  store: boolean;
+  /** save the jar to disk on this device (app data, never the vault), so it outlives a restart */
+  persist: boolean;
 }
 
 export interface Environment {

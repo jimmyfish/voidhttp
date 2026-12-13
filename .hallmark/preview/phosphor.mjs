@@ -49,6 +49,7 @@ const VOID = {
   "corner-down-left": "arrow-elbow-down-left",
   "corner-down-right": "arrow-elbow-down-right",
   cloud: "cloud",
+  cookie: "cookie",
   equal: "equals",
   "file-badge": "certificate",
   "file-json": "file-js",

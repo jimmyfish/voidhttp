@@ -1,0 +1,92 @@
+/* CookieJarModal.tsx: a collection's cookie jar, in the Shell (wide). Ported from the cj-* rules of .hallmark/preview/modals.css.
+   Shell gives the dialog no class of its own, so the dialog is found by its body (:has). The switches, notes, filter bar
+   and add form keep their height; only the list scrolls, with its column heads and each domain's row stuck to the top
+   while its cookies pass under. */
+.dialog.sh:has(> .cj-body) { height: min(640px, calc(100vh - 64px)); }
+.sh-body.cj-body { display: flex; flex-direction: column; gap: var(--space-sm); overflow: hidden; padding-bottom: 0; }
+.cj-body > * { flex-shrink: 0; }
+
+/* the three switches side by side; .dialog label (styles.css) would make each a grid with a bottom margin */
+.cj-body .cj-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+.dialog .cj-opts .set-item { display: flex; margin: 0; gap: var(--space-sm); min-height: 52px; padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-md); cursor: pointer; }
+.dialog .cj-opts .set-item + .set-item { border-top: none; border-left: 1px solid var(--color-rule); }
+.cj-opts .set-text .desc { font-size: var(--text-xs); }
+
+.cj-note { display: grid; gap: var(--space-3xs); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-control); background: color-mix(in oklab, var(--color-warn) 10%, var(--color-paper)); color: var(--color-ink-2); font-size: var(--text-sm); }
+.dialog .cj-note p { display: flex; align-items: center; gap: var(--space-xs); margin: 0; max-width: none; color: var(--color-ink-2); }
+.cj-note .ico { width: 14px; height: 14px; flex-shrink: 0; color: var(--color-warn); }
+.cj-note b { color: var(--color-ink); font-weight: 600; }
+.cj-note code { font: var(--text-code) var(--font-mono); }
+
+.cj-bar { display: flex; align-items: center; gap: var(--space-xs); }
+.cj-bar .search .field { height: 32px; }
+.cj-bar .icon-btn { width: 32px; height: 32px; }
+.cj-bar .btn, .cj-edit-foot .btn, .cj-add .btn, .sh-foot.cj-foot .btn { display: inline-flex; align-items: center; gap: var(--space-2xs); }
+.cj-bar .btn { min-height: 32px; }
+.cj-body .btn .ico, .cj-foot .btn .ico { width: 15px; height: 15px; }
+
+.dialog .cj-body label.search { display: flex; margin: 0; }
+.dialog .cj-body label.cj-edit-label { display: block; margin: 0; color: var(--color-muted); font-size: var(--text-xs); font-weight: 500; }
+.cj-body .cj-line { width: 100%; height: 32px; font: var(--text-code) var(--font-mono); }
+.cj-body .cj-line[aria-invalid="true"] { border-color: var(--color-error); }
+.cj-body .cj-line[aria-invalid="true"]:focus, .cj-body .cj-line[aria-invalid="true"]:focus-visible { outline-color: var(--color-error); }
+.dialog .cj-body p.sh-err { margin: 0; max-width: none; color: var(--color-error); }
+
+.cj-add { display: grid; gap: var(--space-2xs); padding: var(--space-sm); border: 1px solid var(--color-rule); border-radius: 10px; background: var(--color-paper-3); animation: sh-in var(--dur-short) var(--ease-out); }
+.cj-add-grid { display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; column-gap: var(--space-xs); row-gap: var(--space-3xs); align-items: center; }
+.cj-add-btns { display: flex; gap: var(--space-2xs); }
+.cj-add .btn { min-height: 32px; }
+
+.cj-body > .cj-list { flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--color-rule); border-radius: 10px; margin-bottom: var(--space-sm); }
+.cj-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.5fr) 76px 92px 156px 28px; align-items: center; column-gap: var(--space-sm); padding: 0 var(--space-xs) 0 calc(var(--space-md) + 18px); }
+.cj-cols { position: sticky; top: 0; z-index: 3; height: 28px; background: var(--color-paper-2); border-bottom: 1px solid var(--color-rule); color: var(--color-muted); font-size: var(--text-xs); font-weight: 500; }
+.cj-dom { position: sticky; top: 28px; z-index: 2; display: flex; align-items: center; height: 32px; padding: 0 var(--space-xs) 0 var(--space-2xs); background: var(--color-paper); border-bottom: 1px solid var(--color-rule); }
+.cj-dom-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-xs); height: 28px; padding: 0 var(--space-2xs); border: none; border-radius: 6px; background: none; color: var(--color-ink); font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.cj-dom-btn:hover { background: var(--color-paper-2); }
+.cj-dom-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.cj-dom-btn .ico { width: 14px; height: 14px; flex-shrink: 0; color: var(--color-muted); }
+.cj-dom-btn .ico.caret { width: 12px; height: 12px; }
+.cj-dom-btn b { font: 600 var(--text-code) var(--font-mono); }
+.cj-sub { color: var(--color-muted); font-size: var(--text-xs); }
+.cj-count { min-width: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--color-paper-2); color: var(--color-muted); font-size: var(--text-xs); line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.cj-dom .icon-btn, .cj-acts .icon-btn { width: 26px; height: 26px; }
+
+.cj-row { min-height: 34px; border-bottom: 1px solid var(--color-rule); font-size: var(--text-sm); cursor: pointer; }
+.cj-group:last-child .cj-row:last-child:not(.is-open) { border-bottom: none; }
+.cj-row:hover { background: var(--color-paper-3); }
+.cj-row:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.cj-row.is-open { background: var(--color-accent-soft); border-bottom-color: transparent; }
+.cj-row.is-new { animation: cj-new 1.6s var(--ease-out); }
+.cj-name, .cj-val, .cj-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-code) var(--font-mono); }
+.cj-name { font-weight: 600; color: var(--color-ink); }
+.cj-val { color: var(--color-ink-2); }
+.cj-val.is-masked { color: var(--color-placeholder); letter-spacing: 1px; }
+.cj-blank { color: var(--color-placeholder); font-family: var(--font-ui); }
+.cj-path { color: var(--color-muted); }
+.cj-exp { color: var(--color-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cj-exp.is-soon { color: var(--color-warn); }
+.cj-flags { display: flex; gap: var(--space-3xs); overflow: hidden; }
+.cj-flag { padding: 0 6px; border-radius: var(--radius-pill); background: var(--color-paper-2); color: var(--color-ink-2); font-size: var(--text-xs); line-height: 18px; white-space: nowrap; }
+.cj-row.is-open .cj-flag { background: var(--color-paper); }
+.cj-acts { display: flex; justify-content: flex-end; }
+
+.cj-edit { display: grid; gap: var(--space-2xs); padding: var(--space-2xs) var(--space-sm) var(--space-sm) calc(var(--space-md) + 18px); background: var(--color-accent-soft); border-bottom: 1px solid var(--color-rule); }
+.cj-edit-foot { display: flex; align-items: center; gap: var(--space-2xs); }
+.cj-edit-foot > p { flex: 1; min-width: 0; margin: 0; }
+.cj-edit-foot .btn { min-height: 30px; }
+.dialog .cj-edit-foot p.cj-hint { color: var(--color-muted); font-size: var(--text-xs); }
+.cj-hint b { color: var(--color-ink-2); font: 600 var(--text-xs) var(--font-mono); }
+.cj-hint code { font-size: var(--text-xs); }
+
+.cj-empty { display: grid; justify-items: center; align-content: center; gap: var(--space-2xs); min-height: 100%; padding: var(--space-xl); color: var(--color-muted); font-size: var(--text-sm); text-align: center; }
+.cj-empty .ico { width: 32px; height: 32px; margin-bottom: var(--space-2xs); color: var(--color-placeholder); }
+.cj-empty b { color: var(--color-ink); font-size: var(--text-md); font-weight: 600; }
+
+/* Clear jar on the left, Done on the right (Shell.css's .dialog footer.sh-foot puts everything at the end) */
+.dialog .sh-foot.cj-foot { justify-content: flex-start; }
+.cj-spacer { flex: 1; }
+.cj-ask { color: var(--color-ink); font-size: var(--text-sm); font-weight: 500; }
+.cj-foot .cj-clear:not(:disabled):hover { color: var(--color-error); }
+
+@keyframes cj-new { from { background: color-mix(in oklab, var(--color-ok) 22%, var(--color-paper)); } }
+@media (prefers-reduced-motion: reduce) { .cj-add, .cj-row.is-new { animation: none; } }
