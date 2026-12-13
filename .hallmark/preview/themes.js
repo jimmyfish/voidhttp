@@ -39,6 +39,9 @@
     { id: "solarized-dark-higher-contrast", name: "Solarized Dark Higher Contrast", family: "Solarized", g: G("#001e27", "#9cc2c3", "#002831 #d11c24 #6cbe6c #a57706 #2176c7 #c61c6f #259286 #eae3cb #006488 #f5163b #51ef84 #b27e28 #178ec8 #e24d8e #00b39e #fcf4dc") },
     { id: "solarized-dark-patched", name: "Solarized Dark Patched", family: "Solarized", g: G("#001e27", "#708284", "#002831 #d11c24 #738a05 #a57706 #2176c7 #c61c6f #259286 #eae3cb #475b62 #bd3613 #475b62 #536870 #708284 #5956ba #819090 #fcf4dc") },
     { id: "solarized-osaka-night", name: "Solarized Osaka Night", family: "Solarized", g: G("#1a1b26", "#c0caf5", "#15161e #f7768e #9ece6a #e0af68 #7aa2f7 #bb9af7 #7dcfff #a9b1d6 #414868 #f7768e #9ece6a #e0af68 #7aa2f7 #bb9af7 #7dcfff #c0caf5") },
+    // not from Ghostty: Slack's brand palette; side: the frame and the sidebar take Slack's aubergine, with white text (sideCss)
+    { id: "slack-light", name: "Slack Light", family: "Slack", side: "#3f0e40", g: G("#ffffff", "#1d1c1d", "#1d1c1d #e01e5a #2eb67d #ecb22e #1164a3 #4a154b #36c5f0 #e8e8e8 #616061 #e01e5a #2eb67d #ecb22e #36c5f0 #4a154b #36c5f0 #ffffff") },
+    { id: "slack-dark", name: "Slack Dark", family: "Slack", side: "#3f0e40", g: G("#1a1d21", "#d1d2d3", "#1a1d21 #e01e5a #2eb67d #ecb22e #1164a3 #4a154b #36c5f0 #d1d2d3 #616061 #e01e5a #2eb67d #ecb22e #36c5f0 #4a154b #36c5f0 #ffffff") },
   ];
 
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -97,5 +100,29 @@
   /** five dots for the picker: background, then the hues requests are coloured with */
   const swatch = (s) => [s.g.bg, ...[2, 3, 4, 1].map((n) => pick(s.g.p, n, s.g.bg))];
 
-  window.VoidThemes = { SCHEMES, tokens, isDark, swatch };
+  /** a scheme with a side colour: CSS for the frame and the sidebar, as sideCss in src/lib/themes.ts. "" for every other scheme */
+  function sideCss(s) {
+    if (!s?.side) return "";
+    const main = tokens(s);
+    const side = tokens({ ...s, g: { bg: s.side, fg: "#ffffff", p: s.g.p } });
+    const decl = (t) => Object.entries(t).filter(([k]) => k.startsWith("--")).map(([k, v]) => `${k}: ${v}`).join("; ");
+    const mainSet = `${decl(main)}; color-scheme: ${main["color-scheme"]}; color: ${main["--color-ink"]};`;
+    const sideSet = `${decl(side)}; color-scheme: dark; color: ${side["--color-ink"]};`;
+    const on = side["--color-accent-ink"];
+    const frame = ":is(.app-strip, .rail, .sidebar)";
+    const home = isDark(s)
+      ? `.home { ${sideSet} }
+.home :is(.project-card:not(.project-card--new), .hm-way:not(.hm-way--import), .hm-card) { ${mainSet} }`
+      : `.home { background: ${main["--color-canvas"]}; }
+.app-strip .ptab--project[aria-current="page"] { ${mainSet} }`;
+    return `${frame} { ${sideSet} }
+body { background: ${side["--color-canvas"]}; }
+.sidebar { background: ${side["--color-paper"]}; border-right-color: ${side["--color-canvas"]}; }
+.panel:not(.no-side) { background: linear-gradient(90deg, ${side["--color-paper"]} var(--radius-card), ${main["--color-paper"]} var(--radius-card)); }
+.sidebar .row[aria-current="page"] { background: ${side["--color-accent"]}; --color-ink: ${on}; --color-ink-2: ${on}; --color-muted: ${mix(on, side["--color-accent"], 0.25)}; }
+${home}
+:is(${frame}, .home) :is(.menu, .dialog) { ${mainSet} }`;
+  }
+
+  window.VoidThemes = { SCHEMES, tokens, isDark, swatch, sideCss };
 })();

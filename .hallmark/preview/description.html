@@ -335,6 +335,9 @@
       const sc = SCHEMES.find((x) => x.id === id);
       root.dataset.theme = sc ? (isDark(sc) ? "dark" : "light") : id === "void-dark" ? "dark" : "light";
       if (sc) Object.entries(tokens(sc)).forEach(([k, v]) => { root.style.setProperty(k, v); set.push(k); });
+      // a scheme with its own side colour (Slack's aubergine) recolours the window frame and the sidebar
+      const tint = document.getElementById("side-tint") ?? document.head.appendChild(Object.assign(document.createElement("style"), { id: "side-tint" }));
+      tint.textContent = window.VoidThemes.sideCss(sc);
       // rows: both slots under Auto, one under Light or Dark
       const auto = st.mode === "auto";
       document.querySelectorAll("[data-scheme-row]").forEach((row) => {

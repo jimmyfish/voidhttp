@@ -12,7 +12,7 @@ import { RunnerResults } from "./components/RunnerResults";
 import { Modals } from "./components/Modals";
 import { Home } from "./components/Home";
 import { ProjectTile } from "./components/ProjectIcon";
-import { DEFAULT_SCHEME, findScheme, isDark, schemeTokens } from "./lib/themes";
+import { DEFAULT_SCHEME, findScheme, isDark, schemeTokens, sideCss } from "./lib/themes";
 import { Braces, CircleCheck, FolderOpen, HistoryIcon, House, Layers, Mark, Settings2, Undo2, X, ico, icoLg } from "./components/Icon";
 import { DropImport } from "./components/DropImport";
 import { UpdateChip } from "./components/UpdateChip";
@@ -57,8 +57,12 @@ function useTheme() {
     const vars = scheme ? schemeTokens(scheme) : {};
     root.dataset.theme = scheme ? (isDark(scheme) ? "dark" : "light") : id === "void-dark" ? "dark" : id === "void-light" ? "light" : look;
     for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+    // a scheme with its own side colour (Slack's aubergine) recolours the window frame and the sidebar
+    const tint = document.head.appendChild(document.createElement("style"));
+    tint.textContent = sideCss(scheme);
     return () => {
       for (const k of Object.keys(vars)) root.style.removeProperty(k);
+      tint.remove();
     };
   }, [theme, osDark, lightScheme, darkScheme, peek]);
 }
@@ -320,7 +324,7 @@ export default function App() {
             </button>
           </nav>
 
-          <div className="panel" style={{ gridTemplateColumns: sideHidden ? "minmax(0, 1fr)" : `${sideWidth}px minmax(0, 1fr)` }}>
+          <div className={sideHidden ? "panel no-side" : "panel"} style={{ gridTemplateColumns: sideHidden ? "minmax(0, 1fr)" : `${sideWidth}px minmax(0, 1fr)` }}>
             {!sideHidden && <Sidebar view={view} onResizeStart={startSideResize} />}
             <main className="work">
               <TabsBar />

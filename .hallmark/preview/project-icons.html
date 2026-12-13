@@ -483,6 +483,9 @@ document.querySelectorAll("[data-st]").forEach((b) => b.addEventListener("click"
     const sc = SCHEMES.find((x) => x.id === id);
     root.dataset.theme = sc ? (isDark(sc) ? "dark" : "light") : id === "void-dark" ? "dark" : "light";
     if (sc) Object.entries(tokens(sc)).forEach(([k, v]) => { root.style.setProperty(k, v); set.push(k); });
+    // a scheme with its own side colour (Slack's aubergine) recolours the window frame and the sidebar
+    const tint = document.getElementById("side-tint") ?? document.head.appendChild(Object.assign(document.createElement("style"), { id: "side-tint" }));
+    tint.textContent = window.VoidThemes.sideCss(sc);
   };
   sel.addEventListener("change", () => apply(sel.value));
   const q0 = new URLSearchParams(location.search);

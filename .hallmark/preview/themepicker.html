@@ -63,6 +63,9 @@
     set.forEach((k) => root.style.removeProperty(k)); set = [];
     root.dataset.theme = x.dark ? "dark" : "light";
     if (x.s) Object.entries(tokens(x.s)).forEach(([k, v]) => { root.style.setProperty(k, v); set.push(k); });
+    // a scheme with its own side colour (Slack's aubergine) recolours the window frame and the sidebar
+    const tint = document.getElementById("side-tint") ?? document.head.appendChild(Object.assign(document.createElement("style"), { id: "side-tint" }));
+    tint.textContent = window.VoidThemes.sideCss(x.s);
   }
 
   // the light slot lists light schemes only, the dark slot dark ones; a saved pick of the other tone stays listed so it can be seen
