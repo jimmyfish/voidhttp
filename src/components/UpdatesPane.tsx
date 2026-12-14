@@ -74,7 +74,7 @@ function SettingsRows({ dev }: { dev: boolean }) {
         </div>
         <div className="set-ctl">
           <button type="button" className="upd-link" onClick={() => void openUrl(dev ? `${RELEASES_URL}/latest` : RELEASES_URL)}>
-            {dev ? "Get the release" : "Open on GitHub"}
+            <span>{dev ? "Get the release" : "Open on GitHub"}</span>
             <ExternalLink {...ico} />
           </button>
         </div>

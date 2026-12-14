@@ -229,7 +229,6 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .url-tip .tip-k.is-path { color: var(--m-patch); }
 .url-tip .tip-link {
   justify-self: start; margin-top: 2px; padding: 0; border: none; background: none; color: var(--color-link); font: inherit; cursor: pointer;
-  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--color-link) 40%, transparent); text-underline-offset: 3px;
 }
 .request-line .btn { min-height: 32px; padding: 0 var(--space-md); }
 .request-line .joined-tail { padding: 0; }
@@ -347,12 +346,20 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .kv .add td { color: var(--color-placeholder); }
 /* a text button that reads as a link: tinted underline that firms up and lifts on hover */
 .link {
-  display: inline; padding: 0; border: none; background: none; font: inherit; color: var(--color-link); cursor: pointer;
-  text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px;
-  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
-  transition: text-decoration-color var(--dur-short) var(--ease-out), text-underline-offset var(--dur-short) var(--ease-out);
+  display: inline; padding: 0; border: none; font: inherit; color: var(--color-link); cursor: pointer;
 }
-.link:hover { text-decoration-color: currentColor; text-underline-offset: 2px; }
+/* every underlined text link, one animation (first made for "Add description"): the line stays put; the full color
+   sweeps in from the left over a faint line (and leaves to the right). Two background lines so the fill can grow. */
+.link, .url-tip .tip-link, .upd-link > span {
+  text-decoration: none;
+  background:
+    linear-gradient(currentColor, currentColor) right bottom / 0% 1.5px no-repeat,
+    linear-gradient(color-mix(in srgb, currentColor 35%, transparent), color-mix(in srgb, currentColor 35%, transparent)) left bottom / 100% 1.5px no-repeat;
+  padding-bottom: 2px;
+  transition: color var(--dur-long) var(--ease-out), background-size var(--dur-long) var(--ease-out);
+}
+.link:hover, .url-tip .tip-link:hover, .upd-link:hover > span { background-position: left bottom, left bottom; background-size: 100% 1.5px, 100% 1.5px; }
+@media (prefers-reduced-motion: reduce) { .link, .url-tip .tip-link, .upd-link > span { transition: none; } }
 .link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 3px; }
 
 /* response */
@@ -887,7 +894,7 @@ fieldset.ro { display: contents; }
 }
 .upd-link {
   display: inline-flex; align-items: center; gap: 4px; padding: 0; border: none; background: none;
-  color: var(--color-link); font-size: var(--text-sm); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px;
+  color: var(--color-link); font-size: var(--text-sm);
 }
 .upd-link .ico { width: 12px; height: 12px; }
 .upd-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 2px; }

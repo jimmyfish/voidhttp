@@ -160,7 +160,7 @@ export function UpdateChip() {
           <p className="upd-err">{state.message}</p>
           <div className="upd-actions">
             <button type="button" className="upd-link" onClick={() => void openUrl(`${RELEASES_URL}/latest`)}>
-              Download from GitHub
+              <span>Download from GitHub</span>
               <ExternalLink {...ico} />
             </button>
             <button type="button" className="btn" onClick={() => void install()}>
@@ -178,7 +178,7 @@ function Notes({ notes, version }: { notes?: string; version: string }) {
   if (!lines.length) {
     return (
       <button type="button" className="upd-link" onClick={() => void openUrl(`${RELEASES_URL}/tag/v${version}`)}>
-        See what's new on GitHub
+        <span>See what's new on GitHub</span>
         <ExternalLink {...ico} />
       </button>
     );
