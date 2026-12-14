@@ -43,7 +43,7 @@
 
 ## Local tools (no cloud, fits our rules)
 
-- [ ] **Local mock server.** Serve a collection's saved responses from a local port (axum), with simulated latency and an error rate. [`src-tauri/src/mock/server.rs`, `components/mock/mock-server-dialog.tsx`]
+- [x] **Local mock server.** Serve a collection's saved responses from a local port (axum), with simulated latency and an error rate. [`src-tauri/src/mock/server.rs`, `components/mock/mock-server-dialog.tsx`]
 
 ## Storage and files
 
