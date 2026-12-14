@@ -258,10 +258,10 @@ describe("stopMock", () => {
   });
 });
 
-describe("useMockEnvironment", () => {
+describe("setMockEnvironment", () => {
   test("on: a Mock environment with the base URL pointed at the server, made active", async () => {
     await startOn();
-    useStore.getState().useMockEnvironment("c1", true);
+    useStore.getState().setMockEnvironment("c1", true);
     const s = useStore.getState();
     const mockEnv = s.environments.find((e) => e.name === "Mock");
     expect(mockEnv).toBeDefined();
@@ -275,8 +275,8 @@ describe("useMockEnvironment", () => {
 
   test("off: the environment before is active again", async () => {
     await startOn();
-    useStore.getState().useMockEnvironment("c1", true);
-    useStore.getState().useMockEnvironment("c1", false);
+    useStore.getState().setMockEnvironment("c1", true);
+    useStore.getState().setMockEnvironment("c1", false);
     expect(useStore.getState().activeEnvironmentId).toBe("e1");
     expect(server().envBefore).toBeUndefined();
   });
@@ -284,15 +284,15 @@ describe("useMockEnvironment", () => {
   test("no environment before: off goes back to none", async () => {
     useStore.setState({ activeEnvironmentId: null });
     await startOn();
-    useStore.getState().useMockEnvironment("c1", true);
+    useStore.getState().setMockEnvironment("c1", true);
     expect(useStore.getState().activeEnvironmentId).not.toBeNull();
-    useStore.getState().useMockEnvironment("c1", false);
+    useStore.getState().setMockEnvironment("c1", false);
     expect(useStore.getState().activeEnvironmentId).toBeNull();
   });
 
   test("stopping the server puts the environment back", async () => {
     await startOn();
-    useStore.getState().useMockEnvironment("c1", true);
+    useStore.getState().setMockEnvironment("c1", true);
     await useStore.getState().stopMock("c1");
     await until(() => server().status === "off");
     expect(useStore.getState().activeEnvironmentId).toBe("e1");

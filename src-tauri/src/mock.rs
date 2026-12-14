@@ -182,7 +182,7 @@ pub struct MockStarted {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum MockEvent {
-    Hit { hit: MockHit },
+    Hit { hit: Box<MockHit> },
     Stopped { error: Option<String> },
 }
 
@@ -264,7 +264,7 @@ pub async fn mock_start(
     }));
     let hits = on_event.clone();
     let on_hit: Arc<dyn Fn(MockHit) + Send + Sync> = Arc::new(move |hit| {
-        let _ = hits.send(MockEvent::Hit { hit });
+        let _ = hits.send(MockEvent::Hit { hit: Box::new(hit) });
     });
     let (shutdown, shutdown_rx) = oneshot::channel();
     let task = tokio::spawn(serve(listener, shared.clone(), on_hit, shutdown_rx));
@@ -401,7 +401,7 @@ pub(crate) fn match_route<'a>(
                 continue;
             }
         }
-        if best.map_or(true, |(_, s)| score > s) {
+        if best.is_none_or(|(_, s)| score > s) {
             best = Some((route, score));
         }
     }

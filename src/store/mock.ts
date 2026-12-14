@@ -12,7 +12,7 @@ import { buildMockItems, mockBaseVar, mockConfigOf, mockSettings, mockStart, moc
 import type { Deps, GetState, SetState } from "./common";
 import { pinIn, pristine } from "./tabs";
 
-export type MockActions = Pick<State, "openMock" | "updateMockConfig" | "startMock" | "stopMock" | "clearMockLog" | "useMockEnvironment">;
+export type MockActions = Pick<State, "openMock" | "updateMockConfig" | "startMock" | "stopMock" | "clearMockLog" | "setMockEnvironment">;
 
 /** The environment "Send them here" switches a project to. */
 export const MOCK_ENV_NAME = "Mock";
@@ -175,7 +175,7 @@ export function createMock(set: SetState, get: GetState, deps: Deps): MockAction
       patchMock(collectionId, () => ({ log: [] }));
     },
 
-    useMockEnvironment(collectionId, on) {
+    setMockEnvironment(collectionId, on) {
       if (!on) return restoreEnv(collectionId);
       const s = get();
       const m = s.mocks[collectionId];

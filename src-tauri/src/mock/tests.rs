@@ -272,8 +272,7 @@ fn parse(raw: &[u8]) -> Reply {
 
 fn dechunk(mut b: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
-    loop {
-        let Some(eol) = b.windows(2).position(|w| w == b"\r\n") else { break };
+    while let Some(eol) = b.windows(2).position(|w| w == b"\r\n") {
         let size_line = String::from_utf8_lossy(&b[..eol]);
         let size = usize::from_str_radix(size_line.split(';').next().unwrap().trim(), 16).unwrap_or(0);
         if size == 0 {
@@ -348,7 +347,7 @@ async fn no_route_is_a_404_miss() {
     assert_eq!(body["error"], "No mock route for GET /nothing/here");
     let h = &srv.hits(1).await[0];
     assert_eq!(h["outcome"], "miss");
-    assert!(h.get("routeId").map_or(true, Value::is_null));
+    assert!(h.get("routeId").is_none_or(Value::is_null));
 }
 
 #[tokio::test]

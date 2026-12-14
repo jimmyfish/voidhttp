@@ -100,14 +100,14 @@ export function MockPane({ tab, grow }: { tab: MockTab; grow: number }) {
         {mockEnvOn ? (
           <>
             Requests in {project} go here through the <b>Mock</b> environment.{" "}
-            <button type="button" className="link" onClick={() => st.useMockEnvironment(tab.collectionId, false)}>
+            <button type="button" className="link" onClick={() => st.setMockEnvironment(tab.collectionId, false)}>
               Back to {beforeName}
             </button>
           </>
         ) : baseVar ? (
           <>
             Requests in {project} still go to {envName ?? "their own addresses"}.{" "}
-            <button type="button" className="link" onClick={() => st.useMockEnvironment(tab.collectionId, true)}>
+            <button type="button" className="link" onClick={() => st.setMockEnvironment(tab.collectionId, true)}>
               Send them here
             </button>
           </>

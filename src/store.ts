@@ -264,7 +264,7 @@ export interface State extends ProjectData {
    * with the collection's base variable (mockBaseVar, else baseUrl) set to the server's url, and is made active; the one
    * active before is kept on the server. Off ("Back to …"): that one is made active again.
    */
-  useMockEnvironment(collectionId: string, on: boolean): void;
+  setMockEnvironment(collectionId: string, on: boolean): void;
 
   /** The section each mounted request pane shows, by tab id (src/store/paneUi.ts). */
   paneUi: Record<string, PaneUi>;
