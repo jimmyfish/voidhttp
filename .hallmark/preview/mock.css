@@ -1,0 +1,154 @@
+/* Local mock server · design preview (2026-12-14). Ports into src/components/MockPane.css + MockLog.css.
+ * Reuses .req-pane, .inh-head, .inh-sub, .subtabs, .section, .set-list, .seg, .res-tools, .menu, .switch, .unit-field, .select-wrap, .empty, .toast from the app. */
+
+/* ---------- tab and sidebar: the server mark, green while it listens ---------- */
+.tab .tab-kind.mk-kind { color: var(--color-muted); }
+.tab .tab-kind.mk-kind.is-on { color: var(--color-ok); }
+.mk-side {
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; height: 20px; margin-right: 2px; padding: 0 6px;
+  border: none; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-ok) 12%, transparent);
+  color: var(--color-ok); font: 600 var(--text-xs) var(--font-mono); cursor: pointer;
+}
+.mk-side .ico { width: 12px; height: 12px; }
+.mk-side:hover { background: color-mix(in srgb, var(--color-ok) 20%, transparent); }
+.mk-side:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+
+/* ---------- head: like the runner, Start where Run sits ---------- */
+.mk-head > .mk-state { color: var(--color-muted); }
+.mk-head > .mk-state.is-on { color: var(--color-ok); }
+.mk-head .mk-go, .mk-head .ws-disconnect { margin-left: auto; min-width: 96px; gap: 6px; justify-content: center; flex-shrink: 0; display: inline-flex; align-items: center; }
+.mk-head .ico.spin { animation: spin 0.9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .mk-head .ico.spin { animation: none; } }
+.mk-sub b { color: var(--color-ink-2); font-weight: 600; }
+.mk-sub .link { font-size: inherit; }
+.mk-url { display: inline-flex; align-items: center; gap: 2px; margin-right: var(--space-2xs); vertical-align: middle; }
+.mk-url code { font: 600 var(--text-code) var(--font-mono); color: var(--color-ink); }
+.mk-url .icon-btn { width: 22px; height: 22px; min-height: 22px; }
+
+/* ---------- Routes ---------- */
+.mk-routes { display: flex; flex-direction: column; flex-shrink: 0; }
+.mk-tools { display: flex; align-items: center; gap: var(--space-xs); min-height: 32px; padding: 0 var(--space-sm); color: var(--color-ink-2); font-size: var(--text-sm); }
+.mk-tools .push { margin-left: auto; }
+.mk-hint { color: var(--color-muted); }
+.mk-hint code { font: var(--text-xs) var(--font-mono); }
+.mk-list { border: 1px solid var(--color-rule); border-radius: 10px; }
+.mk-route {
+  display: grid; grid-template-columns: 16px auto minmax(0, 1fr) 56px minmax(0, 220px) 28px; align-items: center; gap: var(--space-xs);
+  min-height: 40px; padding: 0 var(--space-2xs) 0 var(--space-sm); background: var(--color-paper);
+}
+.mk-route:first-child { border-radius: 10px 10px 0 0; }
+.mk-route:last-child { border-radius: 0 0 10px 10px; }
+.mk-route + .mk-route { border-top: 1px solid var(--color-rule); }
+.mk-route .m { min-width: 40px; }
+.mk-path { display: flex; align-items: baseline; gap: var(--space-xs); min-width: 0; }
+.mk-path code { font: var(--text-code) var(--font-mono); color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; }
+.mk-path code em { font-style: normal; color: var(--color-link); }
+.mk-path > span { color: var(--color-muted); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 2; min-width: 0; }
+.mk-hits { color: var(--color-muted); font: var(--text-xs) var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mk-none { color: var(--color-muted); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-none .link { margin-left: var(--space-2xs); font-size: inherit; }
+.mk-route.is-off .m, .mk-route.is-off .mk-path code, .mk-route.is-off .mk-path > span { opacity: 0.5; }
+.mk-route.is-live .m, .mk-route.is-live .mk-path { opacity: 0.45; }
+
+/* the example a route answers with: a quiet picker, its menu under it */
+.mk-pick { position: relative; min-width: 0; }
+.mk-ex {
+  display: flex; align-items: center; gap: var(--space-xs); width: 100%; min-height: 28px; padding: 0 var(--space-xs);
+  border: 1px solid var(--color-field-edge); border-radius: var(--radius-control); background: var(--color-paper);
+  color: var(--color-ink); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer;
+}
+.mk-ex:hover:not(:disabled) { background: var(--color-paper-2); }
+.mk-ex:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.mk-ex:disabled { opacity: 0.5; cursor: default; }
+.mk-ex .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-ex .mk-of { color: var(--color-muted); font: var(--text-xs) var(--font-mono); }
+.mk-ex .chev { width: 12px; height: 12px; color: var(--color-muted); }
+.mk-exmenu { top: calc(100% + 2px); left: 0; right: 0; z-index: 5; }
+.mk-exmenu button { width: 100%; gap: var(--space-xs); }
+.mk-exmenu button[aria-checked="true"] { background: var(--color-paper-2); font-weight: 600; }
+.mk-exmenu .nm { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-exmenu .mk-tick { width: 14px; height: 14px; color: var(--color-link); }
+
+/* a status code wherever one shows: green, amber, red as the response line does */
+.mk-st { font: 600 var(--text-code) var(--font-mono); font-variant-numeric: tabular-nums; }
+.mk-st.ok { color: var(--color-ok); }
+.mk-st.warn { color: var(--color-warn); }
+.mk-st.fail { color: var(--color-error); }
+
+/* ---------- Settings ---------- */
+.mk-range { display: flex; align-items: center; gap: var(--space-xs); }
+.mk-range .mk-to { color: var(--color-muted); font-size: var(--text-sm); }
+.set-item.is-dim .set-label, .set-item.is-dim .desc { opacity: 0.55; }
+
+/* ---------- Log ---------- */
+.mk-log .subtabs .meta { display: inline-flex; align-items: center; gap: var(--space-sm); }
+.mk-live { display: inline-flex; align-items: center; gap: 4px; color: var(--color-ok); font-weight: 600; }
+.mk-live .ico { width: 12px; height: 12px; }
+.mk-out { flex: 1; min-height: 0; overflow: auto; padding: 0 0 var(--space-md); }
+.mk-row {
+  display: grid; grid-template-columns: 64px auto minmax(0, 1.2fr) minmax(0, 1fr) 40px 56px 16px; align-items: center; gap: var(--space-xs);
+  width: 100%; min-height: 34px; padding: 0 var(--space-md); border: none; border-bottom: 1px solid var(--color-rule);
+  background: none; color: var(--color-ink); text-align: left; font: inherit; cursor: pointer;
+}
+.mk-row:hover { background: var(--color-paper-2); }
+.mk-row:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.mk-row .m { min-width: 40px; }
+.mk-t, .mk-ms { font: var(--text-code) var(--font-mono); color: var(--color-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mk-ms { text-align: right; }
+.mk-row .mk-st { text-align: right; }
+.mk-p { font: var(--text-code) var(--font-mono); color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mk-what { display: flex; align-items: baseline; gap: var(--space-xs); min-width: 0; font-size: var(--text-sm); color: var(--color-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-what i { font-style: normal; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; }
+.mk-what i.warn { color: var(--color-warn); font-weight: 600; }
+.mk-what i.fail { color: var(--color-error); font-weight: 600; }
+.mk-row .caret { width: 14px; height: 14px; color: var(--color-muted); transition: transform var(--dur-micro) var(--ease-out); }
+.mk-row[aria-expanded="true"] { background: var(--color-paper-2); border-bottom-color: transparent; }
+.mk-row[aria-expanded="true"] .caret { transform: rotate(90deg); }
+
+/* a clicked row opens below itself, as runner rows do */
+.mk-detail { padding: 0 var(--space-md) var(--space-sm) calc(var(--space-md) + 64px + var(--space-xs)); background: var(--color-paper-2); border-bottom: 1px solid var(--color-rule); }
+.mk-why { margin: 0; padding: var(--space-2xs) 0 var(--space-xs); font-size: var(--text-sm); color: var(--color-ink-2); }
+.mk-why b { font-weight: 600; color: var(--color-ink); }
+.mk-why code { font: var(--text-xs) var(--font-mono); }
+.mk-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-sm); }
+.mk-pair h3 { display: flex; align-items: baseline; gap: var(--space-xs); margin: 0 0 4px; font-size: var(--text-sm); font-weight: 600; color: var(--color-ink-2); }
+.mk-pair { align-items: stretch; }
+.mk-pair > div { display: flex; flex-direction: column; min-width: 0; }
+.mk-pre {
+  flex: 1; margin: 0; max-height: 200px; overflow: auto; padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-rule); border-radius: 8px; background: var(--color-paper);
+  font: var(--text-code)/1.5 var(--font-mono); color: var(--color-ink); white-space: pre;
+}
+.mk-hk { color: var(--color-muted); }
+.mk-acts { display: flex; gap: var(--space-md); padding-top: var(--space-xs); font-size: var(--text-sm); }
+.mk-end { padding: var(--space-sm) var(--space-md); color: var(--color-muted); font-size: var(--text-sm); }
+.mk-end b { color: var(--color-ink-2); font-weight: 600; }
+
+/* Start failed: the reason and the way out, in the log's place */
+.mk-fail {
+  display: flex; gap: var(--space-sm); margin: var(--space-md); padding: var(--space-sm) var(--space-md);
+  border: 1px solid color-mix(in srgb, var(--color-error) 40%, transparent); border-radius: 10px;
+  background: color-mix(in srgb, var(--color-error) 6%, var(--color-paper));
+}
+.mk-fail > .ico { width: 20px; height: 20px; flex-shrink: 0; color: var(--color-error); }
+.mk-fail strong { display: block; color: var(--color-ink); font-weight: 600; }
+.mk-fail p { margin: 2px 0 var(--space-sm); color: var(--color-ink-2); font-size: var(--text-sm); }
+.mk-fail-acts { display: flex; align-items: center; gap: var(--space-md); }
+
+/* side by side: head and its line across the top, routes left, log right (columns set inline, as App.tsx does) */
+.work-body.split > .req-pane > .mk-head { grid-column: 1 / -1; grid-row: 1; }
+.work-body.split > .req-pane > .mk-sub { grid-column: 1 / -1; grid-row: 2; }
+
+
+/* a log row opens and closes in place: the detail grows out of its row (grid rows 0fr to 1fr, no height animation) */
+.mk-fold { display: grid; grid-template-rows: 1fr; }
+.mk-fold > div { min-height: 0; overflow: hidden; }
+.mk-fold.is-opening { animation: mk-fold-in var(--dur-long) var(--ease-out); }
+.mk-fold.is-closing { animation: mk-fold-out var(--dur-long) var(--ease-out) forwards; }
+@keyframes mk-fold-in { from { grid-template-rows: 0fr; opacity: 0; } }
+@keyframes mk-fold-out { to { grid-template-rows: 0fr; opacity: 0; } }
+.mk-row.is-opening .caret { animation: mk-caret-in var(--dur-long) var(--ease-out); }
+.mk-row.is-closing .caret { animation: mk-caret-out var(--dur-long) var(--ease-out); }
+@keyframes mk-caret-in { from { transform: rotate(0deg); } }
+@keyframes mk-caret-out { from { transform: rotate(90deg); } }
+@media (prefers-reduced-motion: reduce) { .mk-fold.is-opening, .mk-fold.is-closing, .mk-row.is-opening .caret, .mk-row.is-closing .caret { animation: none; } }

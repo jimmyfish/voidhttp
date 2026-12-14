@@ -9,6 +9,8 @@ import { ResponsePane } from "./components/ResponsePane";
 import { InheritPane } from "./components/InheritPane";
 import { RunnerPane } from "./components/RunnerPane";
 import { RunnerResults } from "./components/RunnerResults";
+import { MockPane } from "./components/MockPane";
+import { MockLog } from "./components/MockLog";
 import { Modals } from "./components/Modals";
 import { Home } from "./components/Home";
 import { ProjectTile } from "./components/ProjectIcon";
@@ -333,23 +335,33 @@ export default function App() {
                   <InheritPane key={tab.id} tab={tab} />
                 </div>
               )}
-              {/* a runner tab splits like a request: its requests and settings, then its results */}
-              {(tab?.kind === "request" || tab?.kind === "runner") && (
+              {/* a runner tab splits like a request: its requests and settings, then its results; a mock tab: its routes, then its log */}
+              {(tab?.kind === "request" || tab?.kind === "runner" || tab?.kind === "mock") && (
                 <div
                   className={`work-body${sideSplit ? " split" : ""}`}
                   ref={bodyRef}
                   style={sideSplit ? { gridTemplateColumns: `minmax(0, ${splitX}fr) 12px minmax(0, ${1 - splitX}fr)` } : undefined}
                 >
-                  {tab.kind === "runner" ? <RunnerPane key={tab.id} tab={tab} grow={split} /> : <RequestPane key={tab.id} tab={tab} grow={split} />}
+                  {tab.kind === "runner" ? (
+                    <RunnerPane key={tab.id} tab={tab} grow={split} />
+                  ) : tab.kind === "mock" ? (
+                    <MockPane key={tab.id} tab={tab} grow={split} />
+                  ) : (
+                    <RequestPane key={tab.id} tab={tab} grow={split} />
+                  )}
                   <div
                     className="divider"
                     role="separator"
                     aria-orientation={sideSplit ? "vertical" : "horizontal"}
-                    aria-label={tab.kind === "runner" ? "Resize runner and results" : "Resize request and response"}
+                    aria-label={
+                      tab.kind === "runner" ? "Resize runner and results" : tab.kind === "mock" ? "Resize routes and log" : "Resize request and response"
+                    }
                     onMouseDown={startDrag}
                   />
                   {tab.kind === "runner" ? (
                     <RunnerResults key={`r-${tab.id}`} tab={tab} grow={1 - split} />
+                  ) : tab.kind === "mock" ? (
+                    <MockLog key={`r-${tab.id}`} tab={tab} grow={1 - split} />
                   ) : (
                     <ResponsePane key={`r-${tab.id}`} tab={tab} grow={1 - split} />
                   )}

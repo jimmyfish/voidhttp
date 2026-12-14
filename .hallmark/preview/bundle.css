@@ -46,6 +46,8 @@
 @import url("../../src/components/InheritPane.css");
 @import url("../../src/components/RunnerPane.css");
 @import url("../../src/components/RunnerResults.css");
+@import url("../../src/components/MockPane.css");
+@import url("../../src/components/MockLog.css");
 @import url("../../src/components/Modals.css");
 @import url("../../src/components/Shell.css");
 @import url("../../src/components/VariablesModal.css");
@@ -70,5 +72,8 @@
 @import url("../../src/components/ProjectIcon.css");
 @import url("../../src/components/IconPicker.css");
 @import url("../../src/components/Home.css");
+@import url("../../src/components/StatusOfDay.css");
+@import url("../../src/components/PingVoid.css");
+@import url("../../src/components/ActivityHeat.css");
 @import url("../../src/components/UpdateChip.css");
 @import url("../../src/components/LayoutSwitch.css");

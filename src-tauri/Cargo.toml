@@ -82,6 +82,12 @@ pkcs8 = { version = "0.11", features = ["encryption", "pem", "std"] }
 rskafka = { version = "=0.6.0", default-features = false, features = ["unstable-fuzzing", "compression-gzip", "compression-lz4", "compression-snappy", "compression-zstd"] }
 # Pre-request and post-response scripts: QuickJS, run in its own sandbox per script (src/script.rs).
 rquickjs = "0.14.0"
+# Local mock server (src/mock.rs): hyper's HTTP/1.1 server, a body type to answer with,
+# and a small RNG for latency and error injection.
+hyper = { version = "1", features = ["server", "http1"] }
+http-body-util = "0.1"
+bytes = "1"
+fastrand = "2"
 
 [profile.release]
 codegen-units = 1

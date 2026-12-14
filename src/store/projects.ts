@@ -9,6 +9,13 @@ import { stopInflight } from "./inflight";
 export type ProjectActions = Pick<State, "projectData" | "openProject" | "goHome" | "closeProject" | "createProject" | "updateProject" | "deleteProject" | "applyImport">;
 
 export function createProjects(set: SetState, get: GetState): ProjectActions {
+  /** Closing or deleting a project stops the mock servers of its collections. */
+  const stopMocksOf = (id: string) => {
+    const s = get();
+    const cols = s.currentProjectId === id ? s.collections : (s.stash[id]?.collections ?? []);
+    for (const c of cols) if (s.mocks[c.id]) void s.stopMock(c.id);
+  };
+
   return {
     projectData(id) {
       const s = get();
@@ -42,6 +49,7 @@ export function createProjects(set: SetState, get: GetState): ProjectActions {
     closeProject(id) {
       const s = get();
       const openProjectIds = s.openProjectIds.filter((p) => p !== id);
+      stopMocksOf(id);
       set({ openProjectIds });
       // closing only hides the tab; the project and its data stay
       if (s.view === "project" && s.currentProjectId === id) {
@@ -70,6 +78,7 @@ export function createProjects(set: SetState, get: GetState): ProjectActions {
       if (s.currentProjectId === id) for (const t of s.tabs) stopInflight(t);
       // a runner keeps going in a stashed project too: stop any run the deleted project has
       for (const t of s.currentProjectId === id ? s.tabs : (s.stash[id]?.tabs ?? [])) if (t.kind === "runner" && t.run?.status === "running") s.stopRun(t.id);
+      stopMocksOf(id);
       const stash = { ...s.stash };
       delete stash[id];
       const openProjectIds = s.openProjectIds.filter((p) => p !== id);

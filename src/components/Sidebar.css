@@ -46,3 +46,12 @@
 /* history rows: when it was sent, then the status */
 .htime { margin-left: auto; color: var(--color-muted); font: var(--text-xs) var(--font-mono); font-variant-numeric: tabular-nums; }
 .htime + .hstatus { margin-left: var(--space-xs); min-width: 3ch; text-align: right; }
+/* a collection whose mock server is on: a green pill with the port before its "…", opens the mock tab */
+.mk-side {
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; height: 20px; margin-right: 2px; padding: 0 6px;
+  border: none; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-ok) 12%, transparent);
+  color: var(--color-ok); font: 600 var(--text-xs) var(--font-mono); cursor: pointer;
+}
+.mk-side .ico { width: 12px; height: 12px; }
+.mk-side:hover { background: color-mix(in srgb, var(--color-ok) 20%, transparent); }
+.mk-side:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }

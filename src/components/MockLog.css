@@ -1,0 +1,74 @@
+/* MockLog.tsx: the mock server's log, the right (or bottom) half of a mock tab.
+ * Ported from .hallmark/preview/mock.css (approved 2026-12-14). Reuses .response, .subtabs, .seg, .res-tools, .empty and .link
+ * from the app; the status colours (.mk-st) are in MockPane.css, which MockLog.tsx loads through its import of MockPane. */
+
+.mk-log .subtabs .meta { display: inline-flex; align-items: center; gap: var(--space-sm); }
+.mk-live { display: inline-flex; align-items: center; gap: 4px; color: var(--color-ok); font-weight: 600; }
+.mk-live .ico { width: 12px; height: 12px; }
+.mk-log .res-tools { flex-shrink: 0; }
+.mk-out { flex: 1; min-height: 0; overflow: auto; padding: 0 0 var(--space-md); }
+
+/* one row per request answered */
+.mk-row {
+  display: grid; grid-template-columns: 64px auto minmax(0, 1.2fr) minmax(0, 1fr) 40px 56px 16px; align-items: center; gap: var(--space-xs);
+  width: 100%; min-height: 34px; padding: 0 var(--space-md); border: none; border-bottom: 1px solid var(--color-rule);
+  background: none; color: var(--color-ink); text-align: left; font: inherit; cursor: pointer;
+}
+.mk-row:hover { background: var(--color-paper-2); }
+.mk-row:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.mk-row .m { min-width: 40px; }
+.mk-t, .mk-ms { font: var(--text-code) var(--font-mono); color: var(--color-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mk-ms { text-align: right; }
+.mk-row .mk-st { text-align: right; }
+.mk-p { font: var(--text-code) var(--font-mono); color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mk-what { display: flex; align-items: baseline; gap: var(--space-xs); min-width: 0; font-size: var(--text-sm); color: var(--color-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-what i { font-style: normal; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; }
+.mk-what i.warn { color: var(--color-warn); font-weight: 600; }
+.mk-what i.fail { color: var(--color-error); font-weight: 600; }
+.mk-row .caret { width: 14px; height: 14px; color: var(--color-muted); transition: transform var(--dur-micro) var(--ease-out); }
+.mk-row[aria-expanded="true"] { background: var(--color-paper-2); border-bottom-color: transparent; }
+.mk-row[aria-expanded="true"] .caret { transform: rotate(90deg); }
+
+/* a clicked row opens below itself, as runner rows do */
+.mk-detail { padding: 0 var(--space-md) var(--space-sm) calc(var(--space-md) + 64px + var(--space-xs)); background: var(--color-paper-2); border-bottom: 1px solid var(--color-rule); }
+.mk-why { margin: 0; padding: var(--space-2xs) 0 var(--space-xs); font-size: var(--text-sm); color: var(--color-ink-2); }
+.mk-why b { font-weight: 600; color: var(--color-ink); }
+.mk-why code { font: var(--text-xs) var(--font-mono); }
+.mk-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-sm); align-items: stretch; }
+.mk-pair h3 { display: flex; align-items: baseline; gap: var(--space-xs); margin: 0 0 4px; font-size: var(--text-sm); font-weight: 600; color: var(--color-ink-2); }
+.mk-pair > div { display: flex; flex-direction: column; min-width: 0; }
+.mk-pre {
+  flex: 1; margin: 0; max-height: 200px; overflow: auto; padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-rule); border-radius: 8px; background: var(--color-paper);
+  font: var(--text-code)/1.5 var(--font-mono); color: var(--color-ink); white-space: pre;
+}
+.mk-hk { color: var(--color-muted); }
+.mk-pre .mk-none { color: var(--color-muted); font-family: var(--font-ui); }
+.mk-acts { display: flex; gap: var(--space-md); padding-top: var(--space-xs); font-size: var(--text-sm); }
+.mk-acts:empty { display: none; }
+.mk-end { margin: 0; padding: var(--space-sm) var(--space-md); color: var(--color-muted); font-size: var(--text-sm); }
+.mk-end b { color: var(--color-ink-2); font-weight: 600; }
+
+/* Start failed: the reason and the way out, in the log's place */
+.mk-fail {
+  display: flex; gap: var(--space-sm); margin: var(--space-md); padding: var(--space-sm) var(--space-md);
+  border: 1px solid color-mix(in srgb, var(--color-error) 40%, transparent); border-radius: 10px;
+  background: color-mix(in srgb, var(--color-error) 6%, var(--color-paper));
+}
+.mk-fail > .ico { width: 20px; height: 20px; flex-shrink: 0; color: var(--color-error); }
+.mk-fail strong { display: block; color: var(--color-ink); font-weight: 600; }
+.mk-fail p { margin: 2px 0 var(--space-sm); color: var(--color-ink-2); font-size: var(--text-sm); }
+.mk-fail-acts { display: flex; align-items: center; gap: var(--space-md); }
+
+/* a log row opens and closes in place: the detail grows out of its row (grid rows 0fr to 1fr, no height animation) */
+.mk-fold { display: grid; grid-template-rows: 1fr; }
+.mk-fold > div { min-height: 0; overflow: hidden; }
+.mk-fold.is-opening { animation: mk-fold-in var(--dur-long) var(--ease-out); }
+.mk-fold.is-closing { animation: mk-fold-out var(--dur-long) var(--ease-out) forwards; }
+@keyframes mk-fold-in { from { grid-template-rows: 0fr; opacity: 0; } }
+@keyframes mk-fold-out { to { grid-template-rows: 0fr; opacity: 0; } }
+.mk-row.is-opening .caret { animation: mk-caret-in var(--dur-long) var(--ease-out); }
+.mk-row.is-closing .caret { animation: mk-caret-out var(--dur-long) var(--ease-out); }
+@keyframes mk-caret-in { from { transform: rotate(0deg); } }
+@keyframes mk-caret-out { from { transform: rotate(90deg); } }
+@media (prefers-reduced-motion: reduce) { .mk-fold.is-opening, .mk-fold.is-closing, .mk-row.is-opening .caret, .mk-row.is-closing .caret { animation: none; } }

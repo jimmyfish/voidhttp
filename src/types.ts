@@ -127,6 +127,8 @@ export interface Collection extends Inherited {
   runners?: Record<string, RunnerConfig>;
   /** the collection's cookie jar switches; missing = COOKIE_DEFAULTS (src/lib/cookies.ts) */
   cookies?: CookieSettings;
+  /** how the collection's local mock server serves its examples (src/lib/mock.ts); never exported or imported */
+  mock?: MockConfig;
 }
 
 /** a collection's cookie jar switches (src/lib/cookies.ts); missing = COOKIE_DEFAULTS */
@@ -321,7 +323,123 @@ export interface RunnerTab extends TabBase {
   run?: RunState;
 }
 
-export type Tab = RequestTab | SettingsTab | RunnerTab;
+/** A tab that runs a collection's local mock server: its settings live in Collection.mock, the server in State.mocks. */
+export interface MockTab extends TabBase {
+  kind: "mock";
+  /** the collection's name, kept in step with the tree */
+  name: string;
+  collectionId: string;
+}
+
+export type Tab = RequestTab | SettingsTab | RunnerTab | MockTab;
+
+/** How a collection's mock server serves (Collection.mock). Anything missing takes MOCK_DEFAULTS (src/lib/mock.ts). */
+export interface MockConfig {
+  /** default 4010 */
+  port?: number;
+  /** each answer waits a random time in [latencyMinMs, latencyMaxMs]; defaults 40 and 180 */
+  latencyMinMs?: number;
+  latencyMaxMs?: number;
+  /** percent (0 to 100) of matched requests that get `errorStatus` instead of their example; default 0 */
+  errorRate?: number;
+  /** 500, 502, 503 or 504; default 500 */
+  errorStatus?: number;
+  /** answer CORS preflights and add Access-Control-Allow-Origin; default true */
+  cors?: boolean;
+  /** listen on 0.0.0.0 instead of 127.0.0.1; default false */
+  lan?: boolean;
+  /** request node ids not served (turned off in Routes) */
+  skip?: string[];
+  /** request node id -> id of the example it answers with; the first example when missing or gone */
+  picks?: Record<string, string>;
+}
+
+/** A saved example as the mock replays it. */
+export interface MockExample {
+  /** the Example's id */
+  id: string;
+  name: string;
+  status: number;
+  statusText: string;
+  headers: { key: string; value: string }[];
+  body: string;
+  bodyEncoding: "utf8" | "base64";
+}
+
+/** One request of a collection as a mock route (buildMockItems in src/lib/mock.ts); the HTTP ones go to mock_start / mock_update. */
+export interface MockRoute {
+  /** request node id */
+  id: string;
+  name: string;
+  /** folders between the collection and the request, " / " between them; "" at the top */
+  folder: string;
+  /** the request's own method (RequestDef.method: "GET", "GQL", "WS", …), for display */
+  requestMethod: string;
+  /** the method matched on the wire: "POST" for GraphQL */
+  method: string;
+  /** the URL's path after its base, query dropped, `{{var}}` and `:var` segments as `:var`, e.g. "/v1/customers/:customerId" */
+  path: string;
+  /** GraphQL: the operation the request sends; requests to the same path are told apart by the body's operationName */
+  operation?: string;
+  /** false when turned off (MockConfig.skip) */
+  enabled: boolean;
+  /** index into `examples` of the one it answers with (MockConfig.picks) */
+  pick: number;
+  examples: MockExample[];
+  /** set for a request the mock can't serve (a live connection: "WebSocket", "gRPC", …); never sent to Rust */
+  live?: string;
+}
+
+/** What happened to one request the mock got. */
+export type MockOutcome = "ok" | "miss" | "off" | "noex" | "inject";
+
+/** One request the mock answered: the "hit" event of mock_start's channel. */
+export interface MockHit {
+  /** 1-based, per server start */
+  seq: number;
+  /** epoch ms when the request came in */
+  at: number;
+  method: string;
+  /** with the query string */
+  path: string;
+  /** the route it matched (also for "off" and "noex") */
+  routeId?: string;
+  /** ok: an example; miss: no route; off: the route is turned off; noex: the route has no example; inject: the error rate fired */
+  outcome: MockOutcome;
+  /** ok: the example's name */
+  example?: string;
+  /** ok: picked by the x-mock-example header, not the route's pick */
+  byHeader: boolean;
+  status: number;
+  statusText: string;
+  /** latency included */
+  elapsedMs: number;
+  requestHeaders: { key: string; value: string }[];
+  requestBody: string;
+  requestBodyEncoding: "utf8" | "base64";
+  responseHeaders: { key: string; value: string }[];
+  responseBody: string;
+  responseBodyEncoding: "utf8" | "base64";
+}
+
+/** A collection's mock server (State.mocks, by collection id): runtime only, never saved. */
+export interface MockServer {
+  status: "starting" | "on" | "off" | "failed";
+  /** the port it listens (or tried to listen) on */
+  port: number;
+  /** while on: e.g. "http://127.0.0.1:4010" (the Mac's LAN address when MockConfig.lan) */
+  url?: string;
+  /** failed: why */
+  error?: string;
+  /** failed because something else listens on the port */
+  portInUse?: boolean;
+  /** newest last, at most MOCK_LOG_MAX (src/lib/mock.ts) */
+  log: MockHit[];
+  startedAt?: number;
+  stoppedAt?: number;
+  /** "Send them here" switched the project to the Mock environment: the environment id active before (null for none), put back by Back / Stop */
+  envBefore?: string | null;
+}
 
 /** What a response is compared with: an earlier run (a history entry id) or a saved example of the request. */
 export interface CompareRef {

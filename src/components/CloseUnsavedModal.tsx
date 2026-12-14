@@ -2,7 +2,7 @@ import "./CloseUnsavedModal.css";
 import { useEffect, useState } from "react";
 import { Shell } from "./Shell";
 import { useStore } from "../store";
-import { FilePenLine, Folder, Info, Layers, Play, Save, X, ico } from "./Icon";
+import { FilePenLine, Folder, Info, Layers, Play, Save, Server, X, ico } from "./Icon";
 import { methodLabel, pathTo } from "../lib/model";
 import { tabName, unsaved } from "../lib/tabs";
 import { changesOf, type Change } from "../lib/changes";
@@ -14,8 +14,9 @@ function whereOf(t: Tab, collections: Collection[]): string {
     const col = collections.find((c) => c.id === t.settings.collectionId);
     return t.settings.folderId ? `folder settings${col ? ` · ${col.name}` : ""}` : "collection settings";
   }
-  // never asked about (a runner tab is never unsaved), but the union has it
+  // never asked about (a runner or mock tab is never unsaved), but the union has them
   if (t.kind === "runner") return t.runner.folderId ? "folder runner" : "collection runner";
+  if (t.kind === "mock") return "mock server";
   const ref = t.savedRef;
   const col = ref && collections.find((c) => c.id === ref.collectionId);
   if (!col || !ref) return "";
@@ -26,6 +27,7 @@ function whereOf(t: Tab, collections: Collection[]): string {
 function Lead({ t }: { t: Tab }) {
   if (t.kind === "settings") return t.settings.folderId ? <Folder {...ico} /> : <Layers {...ico} />;
   if (t.kind === "runner") return <Play {...ico} className="ico tab-kind run-kind" />;
+  if (t.kind === "mock") return <Server {...ico} className="ico tab-kind mk-kind" />;
   return <span className={`m m-${t.request.method}`}>{methodLabel(t.request.method)}</span>;
 }
 

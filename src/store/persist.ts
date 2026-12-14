@@ -17,7 +17,7 @@ export const DEFAULT_SETTINGS: Settings = { timeoutMs: 30000, followRedirects: t
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function migrateTab(t: any): Tab {
-  if (t.kind === "request" || t.kind === "settings" || t.kind === "runner") return t;
+  if (t.kind === "request" || t.kind === "settings" || t.kind === "runner" || t.kind === "mock") return t;
   if (t.settings) return { kind: "settings", id: t.id, name: t.request?.name ?? "", settings: t.settings, draft: t.draft ?? {}, dirty: !!t.dirty, pinned: t.pinned };
   const { settings: _s, draft: _d, ...rest } = t;
   return { ...rest, kind: "request" };

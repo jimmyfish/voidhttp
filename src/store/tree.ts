@@ -39,6 +39,8 @@ function followTabs(tabs: Tab[], colOf: (nodeId: string) => string | undefined):
       const c = t.runner.folderId && colOf(t.runner.folderId);
       return c ? { ...t, runner: { ...t.runner, collectionId: c } } : t;
     }
+    // a mock tab serves a whole collection, which never moves into another
+    if (t.kind === "mock") return t;
     const saved = t.savedRef && colOf(t.savedRef.nodeId);
     if (saved) return { ...t, savedRef: { ...t.savedRef!, collectionId: saved } };
     const ex = t.example && colOf(t.example.nodeId);
@@ -115,8 +117,8 @@ export function createTree(set: SetState, get: GetState): TreeActions {
         if (collections) set((s) => ({ collections, tabs: patchSettingsTab(s.tabs, tabId, (t) => ({ ...t, dirty: false })) }));
         return;
       }
-      // a runner tab has nothing to save: its config saves as it changes
-      if (!tab || tab.kind === "runner" || tab.example) return;
+      // a runner or mock tab has nothing to save: its config saves as it changes
+      if (!tab || tab.kind === "runner" || tab.kind === "mock" || tab.example) return;
       const ref = tab.savedRef;
       const col = ref && get().collections.find((c) => c.id === ref.collectionId);
       if (!ref || !col || !findNode(col.children, ref.nodeId)) {
@@ -208,7 +210,11 @@ export function createTree(set: SetState, get: GetState): TreeActions {
               ? (t.runner.folderId ?? t.runner.collectionId) === nodeId
                 ? { ...t, name }
                 : t
-              : t.savedRef?.nodeId === nodeId
+              : t.kind === "mock"
+                ? t.collectionId === nodeId
+                  ? { ...t, name }
+                  : t
+                : t.savedRef?.nodeId === nodeId
               ? { ...t, request: { ...t.request, name } }
               : t,
         ),
@@ -222,12 +228,17 @@ export function createTree(set: SetState, get: GetState): TreeActions {
           ? s.collections.filter((c) => c.id !== collectionId)
           : s.collections.map((c) => (c.id === collectionId ? { ...c, children: removeFromTree(c.children, nodeId) } : c));
       // the settings of a deleted collection or folder (or one inside it) have nothing left to edit: they close in the same change,
-      // and so do its runners (a run in one stops)
+      // and so do its runners (a run in one stops) and its mock tab
       const orphans = s.tabs.filter(
-        (t) => (t.kind === "settings" && !settingsExist(collections, t.settings)) || (t.kind === "runner" && !settingsExist(collections, t.runner)),
+        (t) =>
+          (t.kind === "settings" && !settingsExist(collections, t.settings)) ||
+          (t.kind === "runner" && !settingsExist(collections, t.runner)) ||
+          (t.kind === "mock" && !collections.some((c) => c.id === t.collectionId)),
       );
       for (const t of orphans) retireTab(s.currentProjectId, t, s.stopRun);
       set({ collections, ...withoutTabs(s, orphans.map((t) => t.id)) });
+      // a deleted collection's mock server stops, and the Mock environment pick goes back
+      if (nodeId === collectionId) void get().stopMock(collectionId);
       // the collection's cookie jar goes with it, file included; nothing to tell the person if it was never there
       if (nodeId === collectionId) void forgetCookies(collectionId).catch(() => undefined);
     },

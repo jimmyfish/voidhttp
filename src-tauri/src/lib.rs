@@ -7,6 +7,7 @@ mod fonts;
 mod grpc;
 mod http;
 mod kafka;
+mod mock;
 mod mqtt;
 mod net;
 #[cfg(test)]
@@ -163,6 +164,7 @@ pub fn run() {
         .manage(kafka::KafkaState::default())
         .manage(mqtt::MqttState::default())
         .manage(pubsub::PubsubState::default())
+        .manage(mock::MockState::default())
         .invoke_handler(tauri::generate_handler![
             script::run_script,
             script::check_script,
@@ -207,6 +209,9 @@ pub fn run() {
             pubsub::pubsub_pause,
             pubsub::pubsub_refresh,
             pubsub::pubsub_close,
+            mock::mock_start,
+            mock::mock_update,
+            mock::mock_stop,
             net::net_configure,
             net::net_test,
             certs::certs_configure,

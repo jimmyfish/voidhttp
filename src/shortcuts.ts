@@ -1,6 +1,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { promptNewCollection, useStore } from "./store";
-import { requestTab, runnerTab } from "./lib/tabs";
+import { mockTab, requestTab, runnerTab } from "./lib/tabs";
 import { isMod } from "./lib/platform";
 
 /**
@@ -179,6 +179,12 @@ export const act = {
     // in a runner tab ⌘↵ is its Run button, which turns into Stop while it runs
     const r = runnerTab(s.tabs, s.activeTabId);
     if (r) return r.run?.status === "running" ? s.stopRun(r.id) : void s.startRun(r.id);
+    // in a mock tab it is Start, which turns into Stop while the server is on (or starting)
+    const m = mockTab(s.tabs, s.activeTabId);
+    if (m) {
+      const st = s.mocks[m.collectionId]?.status;
+      return void (st === "on" || st === "starting" ? s.stopMock(m.collectionId) : s.startMock(m.collectionId));
+    }
     void s.sendTab(s.activeTabId);
   },
   /** ⇧⌘R: the runner of the collection the active tab belongs to; a runner tab is already there */
@@ -186,7 +192,8 @@ export const act = {
     const s = useStore.getState();
     const t = s.tabs.find((x) => x.id === s.activeTabId);
     if (t?.kind === "runner") return;
-    const ref = t?.kind === "settings" ? t.settings : t?.savedRef && { collectionId: t.savedRef.collectionId };
+    const ref =
+      t?.kind === "settings" ? t.settings : t?.kind === "mock" ? { collectionId: t.collectionId } : t?.savedRef && { collectionId: t.savedRef.collectionId };
     if (ref) s.openRunner(ref);
     else s.notify("Open a saved request first, or pick Run collection in a collection’s menu");
   },

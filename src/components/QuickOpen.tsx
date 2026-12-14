@@ -12,6 +12,7 @@ import {
   Bookmark,
   Braces,
   ChevronRight,
+  CircleStop,
   CircleX,
   Cookie,
   Folder,
@@ -33,6 +34,7 @@ import {
   Search,
   SearchX,
   Send,
+  Server,
   Settings2,
   SunMoon,
   Undo2,
@@ -145,6 +147,7 @@ function pathOf(collections: Collection[], tab: Tab): string {
     const trail = col ? (pathTo(col.children, tab.runner.folderId) ?? []) : [];
     return `${[col?.name ?? "", ...trail].join(" / ")} · folder runner`;
   }
+  if (tab.kind === "mock") return "Mock server";
   const ref = tab.savedRef ?? tab.example;
   if (ref) {
     for (const f of requests(collections.filter((c) => c.id === ref.collectionId))) {
@@ -207,11 +210,13 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
       // Send, Cancel and Save as… are for a request; a settings tab only saves; a runner tab runs and saves nothing
       const req = active?.kind === "request" ? active : undefined;
       const runner = active?.kind === "runner" ? active : undefined;
+      const mock = active?.kind === "mock" ? active : undefined;
+      const mockOn = mock && (st.mocks[mock.collectionId]?.status === "on" || st.mocks[mock.collectionId]?.status === "starting");
       const zoom = Math.round((settings.zoom ?? 1) * 100);
       const reopen = st.lastClosedTab();
       const dark = document.documentElement.dataset.theme === "dark";
       // the collection the active tab belongs to: its jar is the one the Cookies action opens
-      const colId = req?.savedRef?.collectionId ?? (active?.kind === "settings" ? active.settings.collectionId : runner?.runner.collectionId);
+      const colId = req?.savedRef?.collectionId ?? (active?.kind === "settings" ? active.settings.collectionId : (runner?.runner.collectionId ?? mock?.collectionId));
       const col = colId ? collections.find((c) => c.id === colId) : undefined;
       const list: { group: string; icon: ReactNode; name: string; where?: string; keys?: string; run: () => void; when?: boolean }[] = [
         { group: "Request", icon: <Send {...ico} />, name: "Send request", keys: KEYS.send, run: act.send, when: !!req && !req.example },
@@ -219,15 +224,23 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
         { group: "Request", icon: <Play {...ico} />, name: runner?.run?.status === "running" ? "Stop run" : "Run", keys: KEYS.send, run: act.send, when: !!runner },
         {
           group: "Request",
+          icon: mockOn ? <CircleStop {...ico} /> : <Play {...ico} />,
+          name: mockOn ? "Stop mock server" : "Start mock server",
+          keys: KEYS.send,
+          run: act.send,
+          when: !!mock,
+        },
+        {
+          group: "Request",
           icon: <Play {...ico} />,
           name: "Run collection",
           keys: KEYS.runCollection,
           run: act.runCollection,
-          when: active?.kind === "settings" || !!req?.savedRef,
+          when: active?.kind === "settings" || !!mock || !!req?.savedRef,
         },
-        { group: "Request", icon: <Save {...ico} />, name: "Save", keys: KEYS.save, run: act.save, when: !!active && !runner && !req?.example },
+        { group: "Request", icon: <Save {...ico} />, name: "Save", keys: KEYS.save, run: act.save, when: !!active && !runner && !mock && !req?.example },
         { group: "Request", icon: <Save {...ico} />, name: "Save as…", keys: KEYS.saveAs, run: act.saveAs, when: !!req && !req.example },
-        { group: "Request", icon: <Link {...ico} />, name: "Go to URL", keys: KEYS.focusUrl, run: act.focusUrl, when: !!active && !runner },
+        { group: "Request", icon: <Link {...ico} />, name: "Go to URL", keys: KEYS.focusUrl, run: act.focusUrl, when: !!active && !runner && !mock },
         { group: "Tabs", icon: <Plus {...ico} />, name: "New tab", keys: KEYS.newTab, run: act.newTab },
         { group: "Tabs", icon: <X {...ico} />, name: "Close tab", keys: KEYS.closeTab, run: act.closeTab, when: !!active && !active.pinned },
         { group: "Tabs", icon: <Undo2 {...ico} />, name: "Reopen closed tab", where: reopen, keys: KEYS.reopenTab, run: act.reopenTab, when: !!reopen },
@@ -285,6 +298,8 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
           t.settings.folderId ? <Folder {...ico} /> : <Layers {...ico} />
         ) : t.kind === "runner" ? (
           <Play {...ico} className="ico tab-kind run-kind" />
+        ) : t.kind === "mock" ? (
+          <Server {...ico} className="ico tab-kind mk-kind" />
         ) : t.example ? (
           <ExIcon />
         ) : (

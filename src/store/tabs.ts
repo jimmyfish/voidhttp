@@ -40,6 +40,8 @@ export function restoreTabs(tabs: Tab[], collections: Collection[]): Tab[] {
       if (t.kind === "settings") return settingsExist(collections, t.settings) ? [t] : [];
       // so does a runner tab, the one it runs
       if (t.kind === "runner") return settingsExist(collections, t.runner) ? [t] : [];
+      // and a mock tab, the collection it serves
+      if (t.kind === "mock") return collections.some((c) => c.id === t.collectionId) ? [t] : [];
       if (!t.example) return [t];
       const ex = findExample(collections, t.example);
       return ex ? [{ ...t, response: ex.response, grpc: ex.grpc }] : [];
@@ -52,7 +54,7 @@ const blankTab = (): RequestTab => ({ kind: "request", id: uid(), request: newRe
 /** Stops what a closing tab has in flight and puts it on the ⇧⌘T list of `project`, unless it is a blank scratch tab. */
 export function retireTab(project: string | null, tab: Tab, stopRun?: (id: string) => void) {
   stopInflight(tab);
-  // a runner tab takes its run with it
+  // a runner tab takes its run with it; a mock tab leaves its server running (Stop it from the sidebar)
   if (tab.kind === "runner" && tab.run?.status === "running") stopRun?.(tab.id);
   if (pristine(tab)) return;
   const key = project ?? "";
@@ -184,6 +186,11 @@ export function createTabs(set: SetState, get: GetState): TabActions {
         if (t.kind === "runner") {
           if (!settingsExist(get().collections, t.runner)) continue;
           return get().openRunner(t.runner, { pinned: t.pinned });
+        }
+        // a mock tab opens again on its server, which kept running; one whose collection is gone is skipped
+        if (t.kind === "mock") {
+          if (!get().collections.some((c) => c.id === t.collectionId)) continue;
+          return get().openMock(t.collectionId, { pinned: t.pinned });
         }
         // an example opens from its collection again; a deleted one is skipped
         if (t.example) {

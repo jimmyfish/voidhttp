@@ -11,6 +11,8 @@ import type {
   Inherited,
   KafkaSeek,
   KV,
+  MockConfig,
+  MockServer,
   ProjectData,
   ProjectMeta,
   RequestDef,
@@ -39,6 +41,7 @@ import { createTabs } from "./store/tabs";
 import { createSettingsTabs } from "./store/settingsTabs";
 import { createSend } from "./store/send";
 import { createRunner } from "./store/runner";
+import { createMock, watchMocks } from "./store/mock";
 import { createPaneUi, type PaneUi, type RequestSection, type ScriptPhase } from "./store/paneUi";
 import { DEFAULT_SETTINGS, loadState, persistStore } from "./store/persist";
 import { createProjects } from "./store/projects";
@@ -245,6 +248,24 @@ export interface State extends ProjectData {
   /** Stop the run in tab `tabId`: the request on the wire is cancelled, nothing more is sent. */
   stopRun(tabId: string): void;
 
+  /** Each collection's local mock server, by collection id (src/store/mock.ts). Runtime only, never saved: it outlives its tab and a project switch. */
+  mocks: Record<string, MockServer>;
+  /** Open a collection's mock server in a tab (one per collection; an open one is focused). */
+  openMock(collectionId: string, opts?: { pinned?: boolean }): void;
+  /** Change how a collection's mock serves: saved at once to Collection.mock; a running server gets it live (port and LAN wait for the next start). */
+  updateMockConfig(collectionId: string, patch: Partial<MockConfig>): void;
+  /** Start the collection's mock server: starting, then on (with its url) or failed (error; portInUse when the port is taken). */
+  startMock(collectionId: string): Promise<void>;
+  /** Stop the collection's mock server (off, stoppedAt); the environment active before "Send them here" comes back when Mock is still picked. */
+  stopMock(collectionId: string): Promise<void>;
+  clearMockLog(collectionId: string): void;
+  /**
+   * "Send them here" (on): the project's "Mock" environment, made or updated, holds the active environment's variables
+   * with the collection's base variable (mockBaseVar, else baseUrl) set to the server's url, and is made active; the one
+   * active before is kept on the server. Off ("Back to …"): that one is made active again.
+   */
+  useMockEnvironment(collectionId: string, on: boolean): void;
+
   /** The section each mounted request pane shows, by tab id (src/store/paneUi.ts). */
   paneUi: Record<string, PaneUi>;
   /** Show a section of a request tab's pane; `phase` picks the script, `line` puts Query's caret on a line. */
@@ -359,6 +380,7 @@ export const useStore = create<State>((set, get) => {
     openProjectIds: [],
     view: "home",
     stash: {},
+    mocks: {},
     activity: {},
     voidScore: { best: 0, teapots: 0 },
 
@@ -368,6 +390,7 @@ export const useStore = create<State>((set, get) => {
     ...createTabs(set, get),
     ...createSettingsTabs(set),
     ...createRunner(set, get, deps),
+    ...createMock(set, get, deps),
     ...createPaneUi(set),
     ...createProjects(set, get),
     ...createHistory(set, get, deps),
@@ -485,6 +508,8 @@ export const useStore = create<State>((set, get) => {
 
 // writes workspace, history, session, tokens and activity as they change (src/store/persist.ts)
 persistStore(useStore);
+// while a mock server is on, its collection's edits reach it (src/store/mock.ts)
+watchMocks(useStore);
 
 /**
  * A tab's variables, as `scopeFor` makes them, for a render: re-renders when any slice they come from changes.

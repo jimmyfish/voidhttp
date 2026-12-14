@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import { methodLabel } from "../lib/model";
 import { tabName, unsaved } from "../lib/tabs";
-import type { Tab } from "../types";
+import type { MockServer, Tab } from "../types";
 import { KEYS } from "../shortcuts";
 import { EnvMenu } from "./EnvMenu";
 import { RowMenu, type MenuItem } from "./RowMenu";
@@ -23,9 +23,17 @@ import {
   PinOff,
   Play,
   Plus,
+  Server,
   X,
   ico,
 } from "./Icon";
+
+/** The collections whose mock server is on, one id a line: a string, so the selector settles (src/test/storeSelectors.test.ts). */
+function mocksOnKey(mocks: Record<string, MockServer>): string {
+  let out = "";
+  for (const id in mocks) if (mocks[id].status === "on") out += `${id}\n`;
+  return out;
+}
 
 export function TabsBar() {
   const tabs = useStore((s) => s.tabs);
@@ -35,6 +43,8 @@ export function TabsBar() {
   const sharedEnvironments = useStore((s) => s.appEnvironments);
   const projectName = useStore((s) => s.projects.find((p) => p.id === s.currentProjectId)?.name);
   const sidebarHidden = useStore((s) => !!s.settings.sidebarHidden);
+  // collections whose mock server is on, one id a line (a string, so a hit in the log doesn't re-render the strip)
+  const mocksOn = useStore((s) => mocksOnKey(s.mocks));
   const s = useStore.getState(); // actions only
   const pins = tabs.filter((t) => t.pinned);
   const rest = tabs.filter((t) => !t.pinned);
@@ -206,11 +216,13 @@ export function TabsBar() {
           title={t.kind === "request" && t.request.url ? `${name}\n${t.request.url}` : name}
           onClick={() => s.setActiveTab(t.id)}
         >
-          {/* a collection's or folder's settings: its icon where a request shows its method; a runner: Play */}
+          {/* a collection's or folder's settings: its icon where a request shows its method; a runner: Play; a mock: Server, green while on */}
           {t.kind === "settings" ? (
             t.settings.folderId ? <Folder {...ico} className="ico tab-kind" /> : <Layers {...ico} className="ico tab-kind" />
           ) : t.kind === "runner" ? (
             <Play {...ico} className="ico tab-kind run-kind" />
+          ) : t.kind === "mock" ? (
+            <Server {...ico} className={`ico tab-kind mk-kind${mocksOn.split("\n").includes(t.collectionId) ? " is-on" : ""}`} />
           ) : t.example ? (
             <Bookmark {...ico} className="ico ex-ico" />
           ) : (

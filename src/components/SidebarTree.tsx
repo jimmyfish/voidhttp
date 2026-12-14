@@ -5,7 +5,7 @@ import { promptNewFolder, useStore } from "../store";
 import type { Collection, Example, TreeNode } from "../types";
 import { countRequests, entryStatus, findNode, methodLabel, rowsSummary } from "../lib/model";
 import { requestTab } from "../lib/tabs";
-import { Bookmark, Braces, ChevronDown, ChevronRight, Cookie, CopyPlus, Ellipsis, FileOutput, FilePlus, Folder, FolderInput, FolderPlus, Pencil, Play, SlidersHorizontal, Trash2, ico } from "./Icon";
+import { Bookmark, Braces, ChevronDown, ChevronRight, Cookie, CopyPlus, Ellipsis, FileOutput, FilePlus, Folder, FolderInput, FolderPlus, Pencil, Play, Server, SlidersHorizontal, Trash2, ico } from "./Icon";
 import { DragCtx, OpenCtx, SelCtx, focusRow, nodeOf, type DragItem } from "./sidebarCtx";
 import { isMod } from "../lib/platform";
 import { KEYS } from "../shortcuts";
@@ -187,6 +187,8 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
             kbd: KEYS.runCollection,
             run: () => s.openRunner(isCollection ? { collectionId } : { collectionId, folderId: nodeId }),
           },
+          // a collection serves its saved examples from a local mock server, opened in a tab like the runner
+          ...(isCollection ? ([{ label: "Mock server", icon: <Server {...ico} />, run: () => s.openMock(collectionId) }] as MenuItem[]) : []),
           "sep",
           { label: "Add request", icon: <FilePlus {...ico} />, run: () => s.addRequest(collectionId, parentId) },
           { label: "Add folder", icon: <FolderPlus {...ico} />, run: addFolder },
@@ -292,6 +294,7 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
         )}
         {container && <span className="count">({count})</span>}
       </RowMain>
+      {isCollection && <MockSide collectionId={collectionId} />}
       <button
         ref={moreRef}
         type="button"
@@ -317,6 +320,27 @@ function Row({ collectionId, nodeId, name, depth, method, count, open, active, f
         />
       )}
     </div>
+  );
+}
+
+/** A collection's mock server while it is on: a green pill with its port that opens the mock tab. */
+function MockSide({ collectionId }: { collectionId: string }) {
+  const url = useStore((s) => (s.mocks[collectionId]?.status === "on" ? s.mocks[collectionId].url : undefined));
+  const port = useStore((s) => s.mocks[collectionId]?.port);
+  if (!url) return null;
+  return (
+    <button
+      type="button"
+      className="mk-side"
+      title={`Mock server on ${url}`}
+      aria-label={`Mock server running on port ${port}`}
+      // a click opens the tab, it doesn't drag the collection
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={() => useStore.getState().openMock(collectionId)}
+    >
+      <Server {...ico} />
+      <span>{port}</span>
+    </button>
   );
 }
 

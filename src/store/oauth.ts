@@ -35,6 +35,7 @@ export function createOAuth(set: SetState, get: GetState): OAuthSlice {
       // a settings tab edits the collection's or folder's own auth; a runner tab runs under it
       if (tab.kind === "settings") return tab.settings.folderId ?? tab.settings.collectionId;
       if (tab.kind === "runner") return tab.runner.folderId ?? tab.runner.collectionId;
+      if (tab.kind === "mock") return tab.collectionId;
       return tokenKeyFor(levelsFor(get().collections, tab.savedRef), tab.request.auth, tab.savedRef, tabId);
     },
 
