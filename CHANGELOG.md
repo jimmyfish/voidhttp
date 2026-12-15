@@ -8,6 +8,11 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 
 - **New app icon.** The app icon is redrawn as a ring with a slash through it. The DEV badge on dev builds uses the new icon too.
 - **History shows which day you're in.** Each day's header in History now stays pinned at the top of the list while you scroll through that day, so the date is always in view. Days before today are in ink with an orange dot, so an old request isn't mistaken for a fresh one. Past days read as `Wed, 9 Dec` (with the year when it isn't this year) instead of `09/12/2026`, with how long ago on the right: `5 days ago`, `2 wk ago`, `3 mo ago`. Today and Yesterday stay as they were.
+- **Smaller app.** The download is about 0.4 MB smaller and the app about 1 MB smaller. The `{{$random…}}` values carry only the word lists they use, the copy scripts run is stored compressed until a script first needs it, and the app builds on one version of its HTTP library instead of two. Requests, proxies, certificates and cookies work as before.
+
+### Fixed
+
+- **`{{$randomImageDataUri}}` in scripts.** In pre-request and post-response scripts it could fail with `TextEncoder is not defined`. Scripts now have `TextEncoder`, so it returns an image data URI as it does in the request fields.
 
 ## [0.1.16] - 2026-12-14
 
