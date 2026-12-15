@@ -8,10 +8,14 @@ edition = "2021"
 
 [lib]
 name = "voidhttp_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop only: the binary links the rlib. staticlib/cdylib are for mobile targets and cost two extra
+# fat-LTO links per release build.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+# Compresses src/script/fake.js into OUT_DIR at build time (the same brotli tauri-codegen builds).
+brotli = "9"
 
 [dependencies]
 tauri = { version = "2", features = [] }
@@ -23,8 +27,10 @@ tauri-plugin-process = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.12", default-features = false, features = [
-  "rustls-tls",
+# 0.13, the same line tauri-plugin-updater uses, so one reqwest is linked. rustls without a
+# built-in provider: every client gets a preconfigured ring config from certs.rs, and aws-lc stays out.
+reqwest = { version = "0.13", default-features = false, features = [
+  "rustls-no-provider",
   "http2",
   "gzip",
   "brotli",
@@ -35,9 +41,9 @@ reqwest = { version = "0.12", default-features = false, features = [
   "stream",
   "socks",
 ] }
-# Cookie jars per collection (src/cookies.rs): a store we can list, edit and save as JSON.
-reqwest_cookie_store = "0.9"
-# the cookie type itself (domain, expiry), for the dialog and the saved file; the version reqwest uses
+# Cookie jars per collection (src/cookies.rs): a store we can list, edit and save as JSON, behind
+# our own mutex; also the cookie type itself (domain, expiry), for the dialog and the saved file.
+# The version reqwest uses.
 cookie_store = "0.22"
 tokio = { version = "1", features = ["fs", "sync", "time", "macros", "net", "io-util"] }
 tokio-util = "0.7"
@@ -88,6 +94,8 @@ hyper = { version = "1", features = ["server", "http1"] }
 http-body-util = "0.1"
 bytes = "1"
 fastrand = "2"
+# Decodes the embedded fake.js.br on a script's first {{$random…}} (already linked through reqwest).
+brotli-decompressor = "6"
 
 [profile.release]
 codegen-units = 1

@@ -266,7 +266,7 @@ impl HttpState {
         let mut builder = Client::builder()
             .user_agent(USER_AGENT)
             .redirect(policy)
-            .use_preconfigured_tls(tls)
+            .tls_backend_preconfigured(tls)
             .connector_layer(timing::ConnectLayer)
             .cookie_provider(self.cookies.provider(cookies));
         if http1 {

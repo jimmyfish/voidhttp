@@ -11,13 +11,14 @@ use std::{
     collections::HashMap,
     io::ErrorKind,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, LockResult, Mutex, MutexGuard},
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use cookie_store::{Cookie, CookieDomain, CookieExpiration, CookieStore};
+use cookie_store::{
+    Cookie, CookieDomain, CookieExpiration, CookieStore, RawCookie, RawCookieParseError,
+};
 use reqwest::{cookie::CookieStore as Provider, header::HeaderValue};
-use reqwest_cookie_store::{CookieStoreMutex, RawCookie};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use url::Url;
@@ -72,9 +73,48 @@ pub struct CookieKey {
     pub name: String,
 }
 
+/// A `CookieStore` behind a mutex, as reqwest's cookie provider: Set-Cookie headers go in through
+/// `store_response_cookies`, the Cookie header comes out of `get_request_values`.
+#[derive(Default)]
+struct StoreMutex(Mutex<CookieStore>);
+
+impl StoreMutex {
+    fn lock(&self) -> LockResult<MutexGuard<'_, CookieStore>> {
+        self.0.lock()
+    }
+}
+
+impl Provider for StoreMutex {
+    fn set_cookies(&self, cookie_headers: &mut dyn Iterator<Item = &HeaderValue>, url: &Url) {
+        let cookies = cookie_headers.filter_map(|val| {
+            std::str::from_utf8(val.as_bytes())
+                .map_err(RawCookieParseError::from)
+                .and_then(RawCookie::parse)
+                .map(|c| c.into_owned())
+                .ok()
+        });
+        self.0.lock().unwrap().store_response_cookies(cookies, url);
+    }
+
+    fn cookies(&self, url: &Url) -> Option<HeaderValue> {
+        let s = self
+            .0
+            .lock()
+            .unwrap()
+            .get_request_values(url)
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        if s.is_empty() {
+            return None;
+        }
+        HeaderValue::from_maybe_shared(bytes::Bytes::from(s)).ok()
+    }
+}
+
 /// One jar: the store the clients share, and the file state.
 struct Jar {
-    store: Arc<CookieStoreMutex>,
+    store: Arc<StoreMutex>,
     /// one load or save at a time
     io: Mutex<JarFile>,
 }
@@ -90,7 +130,7 @@ struct JarFile {
 impl Jar {
     fn new() -> Self {
         Self {
-            store: Arc::new(CookieStoreMutex::default()),
+            store: Arc::new(StoreMutex::default()),
             io: Mutex::new(JarFile::default()),
         }
     }

@@ -6,18 +6,33 @@
 //! a changed request. The `pm` API lives in `script/prelude.js`; the app applies what comes back.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use rquickjs::context::EvalOptions;
 use rquickjs::{Context, Ctx, Function, Runtime, Value};
 
 const PRELUDE: &str = include_str!("script/prelude.js");
-/// faker (English) for {{$random…}}, built by scripts/build-fake.mjs; evaluated only when a script first asks for one
-const FAKE: &str = include_str!("script/fake.js");
+/// faker (English) for {{$random…}}, built by scripts/build-fake.mjs; evaluated only when a script first asks for one.
+/// Stored brotli-compressed (build.rs writes it to OUT_DIR) and decoded by `fake()` on that first use.
+const FAKE_BR: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/fake.js.br"));
 const MEMORY_LIMIT: usize = 64 << 20;
 const STACK_LIMIT: usize = 1 << 20;
 const TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The faker source, decoded from `FAKE_BR` once, the first time any script needs it; never at startup.
+fn fake() -> &'static str {
+    static FAKE: OnceLock<String> = OnceLock::new();
+    FAKE.get_or_init(|| {
+        let mut js = String::new();
+        std::io::Read::read_to_string(
+            &mut brotli_decompressor::Decompressor::new(FAKE_BR, 64 << 10),
+            &mut js,
+        )
+        .expect("fake.js.br is made by build.rs and must decode to UTF-8 JavaScript");
+        js
+    })
+}
 
 /// Runs one script. `input` is what the prelude reads (phase, request, response, variables);
 /// the result is the prelude's `__finish()` JSON, with `error` set when the script threw.
@@ -126,7 +141,7 @@ pub fn run(code: &str, input: &str, timeout: Duration) -> Result<serde_json::Val
             .map_err(|e| e.to_string())?;
         // the prelude calls this once, on the first {{$random…}}: most scripts never pay for faker
         let load_fake = Function::new(ctx.clone(), |ctx: Ctx<'_>| {
-            ctx.eval_with_options::<(), _>(FAKE, opts("faker"))
+            ctx.eval_with_options::<(), _>(fake(), opts("faker"))
         })
         .map_err(|e| e.to_string())?;
         ctx.globals()
@@ -611,6 +626,24 @@ pm.test("built-in int", () => pm.expect(Number(pm.variables.replaceIn("{{$random
             .collect();
         assert!(failed.is_empty(), "{out}");
         assert!(out["error"].is_null(), "{out}");
+    }
+
+    /// faker's svg data URI falls back to TextEncoder + btoa when there is no Buffer, as in QuickJS
+    #[test]
+    fn faker_image_data_uri_works_in_quickjs() {
+        let out = go(
+            r#"
+let bad = null;
+for (let i = 0; i < 50 && bad === null; i++) {
+  const v = pm.variables.replaceIn("{{$randomImageDataUri}}");
+  if (!v.startsWith("data:image/")) bad = v;
+}
+pm.test("data uri", () => pm.expect(bad).to.equal(null));
+"#,
+            post(),
+        );
+        assert!(out["error"].is_null(), "{out}");
+        assert!(out["tests"][0]["passed"] == true, "{out}");
     }
 
     fn grpc_post() -> J {

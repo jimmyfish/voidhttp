@@ -40,11 +40,13 @@ impl Clients {
         let mut builder = Client::builder()
             .user_agent(USER_AGENT)
             .connect_timeout(Duration::from_secs(15));
-        if u.scheme() == "https" {
-            let mut tls = crate::certs::tls_config(self.insecure, &host, port)?;
-            tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-            builder = builder.use_preconfigured_tls(tls);
-        }
+        let mut tls = if u.scheme() == "https" {
+            crate::certs::tls_config(self.insecure, &host, port)?
+        } else {
+            plain_tls()?
+        };
+        tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        builder = builder.tls_backend_preconfigured(tls);
         let client = crate::net::current()
             .apply(builder)?
             .build()
@@ -52,6 +54,24 @@ impl Clients {
         map.insert(key, client.clone());
         Ok(client)
     }
+}
+
+/// TLS for a plain-HTTP endpoint (an emulator), used only if it redirects to https: the public
+/// roots on ring, as reqwest's own default was. reqwest is built without a crypto provider of its
+/// own, so a client must never fall back to its default TLS setup.
+fn plain_tls() -> Result<rustls::ClientConfig, String> {
+    let roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    Ok(
+        rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .map_err(|e| format!("TLS setup failed: {e}"))?
+        .with_root_certificates(roots)
+        .with_no_client_auth(),
+    )
 }
 
 /// `{"error":{"status":"PERMISSION_DENIED","message":"…"}}` -> "PERMISSION_DENIED: …";

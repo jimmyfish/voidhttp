@@ -859,6 +859,26 @@
     }
     return o;
   };
+  // QuickJS has no TextEncoder; faker's svg data URI (and some Postman scripts) need its UTF-8 encode
+  if (typeof globalThis.TextEncoder === "undefined") {
+    globalThis.TextEncoder = class TextEncoder {
+      get encoding() {
+        return "utf-8";
+      }
+      encode(s = "") {
+        const out = [];
+        for (const ch of String(s)) {
+          let c = ch.codePointAt(0);
+          if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd; // lone surrogate, as the web API replaces it
+          if (c < 0x80) out.push(c);
+          else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+          else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+          else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+        }
+        return new Uint8Array(out);
+      }
+    };
+  }
   globalThis.require = (name) => {
     throw new Error(`require('${name}') is not available in voidHTTP`);
   };

@@ -1,10 +1,44 @@
 // Bundles src/lib/fake.ts (faker, English only) for the script sandbox: QuickJS cannot import npm
 // packages, so the Rust side compiles this one file in and evaluates it on a script's first {{$random…}}.
 // Run after changing fake.ts or upgrading @faker-js/faker: `bun run fake`. The output is committed.
+//
+// First it writes src/lib/fake-locale.json: faker's en locale cut down to the modules fake.ts's generators
+// read (base comes from faker itself, see fake.ts). Bundlers can't drop unused properties of the `en` object, so importing it
+// whole ships every module (animal, music, airline, ...) in both the webview chunk and fake.js.
 import { build } from "esbuild";
+import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { en } from "@faker-js/faker";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+
+// Top-level en modules the GEN table reaches, directly or through locale patterns ({{person.last_name}}
+// in street and company names, person names in emails and usernames, word in domain words, ...).
+// Checked by calling every generator with only these. Add a module here when a new generator needs it:
+// faker throws "The locale data for '…' aren't applicable to this locale." when one is missing.
+// Left out: airline, animal, app, book, cell_phone, food, music, science, team, vehicle. Only
+// commerce.productDescription points into animal, food and science, and fake.ts doesn't call it.
+const KEEP = [
+  "metadata",
+  "color",
+  "commerce",
+  "company",
+  "database",
+  "date",
+  "finance",
+  "hacker",
+  "internet",
+  "location",
+  "lorem",
+  "person",
+  "phone_number",
+  "word",
+];
+
+const trimmed = Object.fromEntries(Object.keys(en).filter((k) => KEEP.includes(k)).map((k) => [k, en[k]]));
+const missing = KEEP.filter((k) => !(k in en));
+if (missing.length) throw new Error(`faker's en locale has no ${missing.join(", ")}`);
+writeFileSync(`${root}src/lib/fake-locale.json`, JSON.stringify({ en: trimmed }) + "\n");
 
 await build({
   stdin: {

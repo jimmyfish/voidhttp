@@ -1,8 +1,15 @@
 // The faker-backed {{$random…}} values, English only. Loaded on first use, never at startup:
 // the webview imports it as its own chunk (vars.ts), and scripts get the same code bundled by
 // scripts/build-fake.mjs into src-tauri/src/script/fake.js, which QuickJS evaluates on first use.
-import { faker } from "@faker-js/faker/locale/en";
+// The locale data is trimmed: fake-locale.json holds only the en modules these generators read
+// `bun run fake` generates it; run it after changing GEN or upgrading faker. base comes from faker
+// itself, not the JSON: its data sits in the same module as the Faker class and stays in the bundle
+// either way (its .split() calls keep esbuild from dropping it), so a JSON copy would ship twice.
+import { Faker, base, type LocaleDefinition } from "@faker-js/faker";
+import { en } from "./fake-locale.json";
 import type { FakeName } from "./fakeNames";
+
+const faker = new Faker({ locale: [en as LocaleDefinition, base] });
 
 /** loremflickr by topic, as Postman's category images; faker's own helper for it is deprecated. */
 const topic = (t: string) => () => `https://loremflickr.com/640/480/${t}?lock=${faker.number.int({ max: 1e6 })}`;
