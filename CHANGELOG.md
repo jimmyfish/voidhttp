@@ -2,6 +2,13 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **New app icon.** The app icon is redrawn as a ring with a slash through it. The DEV badge on dev builds uses the new icon too.
+- **History shows which day you're in.** Each day's header in History now stays pinned at the top of the list while you scroll through that day, so the date is always in view. Days before today are in ink with an orange dot, so an old request isn't mistaken for a fresh one. Past days read as `Wed, 9 Dec` (with the year when it isn't this year) instead of `09/12/2026`, with how long ago on the right: `5 days ago`, `2 wk ago`, `3 mo ago`. Today and Yesterday stay as they were.
+
 ## [0.1.16] - 2026-12-14
 
 ### Added
