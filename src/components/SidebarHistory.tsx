@@ -68,6 +68,19 @@ function historyText(h: HistoryEntry): string {
   return [h.request.url, methodLabel(h.request.method), g?.method ? `${g.service}/${g.method}` : ""].join(" ").toLowerCase();
 }
 
+/** A day header: "Today", "Yesterday", or "Wed, 9 Dec" (year only when not this year), with how long ago. */
+function dayLabel(at: number): { label: string; ago: string; past: boolean } {
+  const d = new Date(at);
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(new Date()) - start(d)) / 86_400_000);
+  if (days <= 0) return { label: "Today", ago: "", past: false };
+  if (days === 1) return { label: "Yesterday", ago: "", past: true };
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  const label = d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+  const ago = days < 7 ? `${days} days ago` : days < 30 ? `${Math.floor(days / 7)} wk ago` : days < 365 ? `${Math.floor(days / 30)} mo ago` : `${Math.floor(days / 365)} yr ago`;
+  return { label, ago, past: true };
+}
+
 export function HistoryList({ filter }: { filter: string }) {
   const history = useStore((s) => s.history);
   const items = history.filter((h) => !filter || historyText(h).includes(filter));
@@ -87,21 +100,28 @@ export function HistoryList({ filter }: { filter: string }) {
       </div>
     );
 
-  const today = new Date().toLocaleDateString();
-  const yesterday = new Date(Date.now() - 86_400_000).toLocaleDateString();
-  let lastDay = "";
+  // one group per day, so its header stays pinned while that day's rows scroll by
+  const groups: { key: string; at: number; rows: HistoryEntry[] }[] = [];
+  for (const h of items) {
+    const key = new Date(h.at).toDateString();
+    const last = groups[groups.length - 1];
+    if (last?.key === key) last.rows.push(h);
+    else groups.push({ key, at: h.at, rows: [h] });
+  }
   return (
     <div className="tree">
-      {items.map((h) => {
-        const d = new Date(h.at).toLocaleDateString();
-        const day = d === today ? "Today" : d === yesterday ? "Yesterday" : d;
-        const header = day !== lastDay ? <div className="day">{day}</div> : null;
-        lastDay = day;
+      {groups.map((g) => {
+        const { label, ago, past } = dayLabel(g.at);
         return (
-          <div key={h.id}>
-            {header}
-            <HistoryRow entry={h} />
-          </div>
+          <section key={g.key} className="hday">
+            <div className={`day${past ? " past" : ""}`}>
+              <span className="day-name">{label}</span>
+              {ago && <span className="day-ago">{ago}</span>}
+            </div>
+            {g.rows.map((h) => (
+              <HistoryRow key={h.id} entry={h} />
+            ))}
+          </section>
         );
       })}
     </div>
