@@ -4,6 +4,10 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- **Timing for gRPC calls.** The time in a gRPC call's status line now opens the same waterfall HTTP has: DNS lookup, TCP connect and TLS handshake, then Waiting and Download, with the server's address and gRPC with its TLS version. For a stream it shows the time until the response headers, and says so in its title. A call that fails to connect shows the timing in its error box, with the phase it failed in. While a unary call runs, the time just ticks.
+
 ### Changed
 
 - **New app icon.** The app icon is redrawn as a ring with a slash through it. The DEV badge on dev builds uses the new icon too.
@@ -13,6 +17,11 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 ### Fixed
 
 - **`{{$randomImageDataUri}}` in scripts.** In pre-request and post-response scripts it could fail with `TextEncoder is not defined`. Scripts now have `TextEncoder`, so it returns an image data URI as it does in the request fields.
+- **Timing popover cut off.** The timing popover could be clipped by the row the status line sits in. It now floats above the page, stays inside the window, and closes when the window is resized or scrolled.
+- **Bruno asserts named like built-ins.** Importing a Bruno assert whose check word is `constructor`, `toString` or another built-in name could make a broken Assert row. Such a line is now skipped, as other unknown checks are.
+- **Two saves of one file at once.** Saving the same file twice at the same moment (variables, cookie jars, exports) could make both writes share one temp file. Each save now writes its own.
+- **Pub/Sub after a network change.** Pub/Sub kept using the old proxy, DNS and certificate settings after they changed in Settings. It now picks up the new ones, as HTTP does, even in a session that is already open.
+- **MQTT cancel time.** Cancelling an MQTT connect showed `after 0 ms`. It now shows how long it ran.
 
 ## [0.1.16] - 2026-12-14
 
