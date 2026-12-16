@@ -30,6 +30,8 @@ const BRU_RULE: Record<string, AssertRule> = {
 const TYPE_CHECK: Record<string, string> = { string: "isString", number: "isNumber", boolean: "isBoolean", array: "isArray", object: "isJson" };
 /** The same, by check word. */
 const CHECK_TYPE: Record<string, string> = Object.fromEntries(Object.entries(TYPE_CHECK).map(([type, check]) => [check, type]));
+/** A table's own entry for a key: a word like `constructor` must not find Object.prototype's. */
+const own = (table: Record<string, string>, k: string): string | undefined => (Object.prototype.hasOwnProperty.call(table, k) ? table[k] : undefined);
 
 /** One assert line (`res.body.id: isDefined`) as an Assert tab row; null when the tab has no row for it. */
 export function assertFromBruno(subject: string, value: string, enabled: boolean): Assertion | null {
@@ -39,10 +41,10 @@ export function assertFromBruno(subject: string, value: string, enabled: boolean
   const [, op, arg] = m;
   let rule: AssertRule;
   let val = arg.trim();
-  if (BRU_RULE[op]) rule = BRU_RULE[op];
+  if (own(BRU_RULE, op)) rule = BRU_RULE[op];
   else if (op === "isDefined" || op === "isUndefined") [rule, val] = [op === "isDefined" ? "exists" : "notExists", ""];
   else if (op === "isNull") [rule, val] = ["eq", "null"];
-  else if (CHECK_TYPE[op]) [rule, val] = ["type", CHECK_TYPE[op]];
+  else if (own(CHECK_TYPE, op)) [rule, val] = ["type", CHECK_TYPE[op]];
   else return null;
   let row: Assertion;
   const header = /^res\.headers(?:\.([\w-]+)|\[(["'])(.+)\2\])$/.exec(subj);
@@ -79,7 +81,7 @@ export function assertToBruno(a: Assertion): BruEntry | null {
         : a.rule === "type"
           ? type === "null"
             ? "isNull"
-            : TYPE_CHECK[type]
+            : own(TYPE_CHECK, type)
           : `${a.rule} ${t}`;
   return value ? { key, value, enabled: a.enabled } : null;
 }

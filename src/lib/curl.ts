@@ -1,6 +1,7 @@
 import type { Prepared } from "./http";
 import type { Auth, KV, MultipartField, RequestBody, RequestDef, RequestOptions } from "../types";
 import { kv, paramsFromUrl } from "./model";
+import { headerOf } from "./headerNames";
 import { shellQuote as q } from "./shell";
 
 /** NTLM's user as curl, HTTPie and requests_ntlm take it: `DOMAIN\user`, or the bare user when no domain is set. */
@@ -260,7 +261,7 @@ export function parseCurl(text: string): ParsedCurl | null {
     body.mode = "multipart";
     body.multipart = formFields;
   } else if (data.length) {
-    const ctype = headers.find((h) => h.key.toLowerCase() === "content-type")?.value.toLowerCase() ?? "";
+    const ctype = headerOf(headers, "content-type")?.toLowerCase() ?? "";
     if (ctype.includes("json") || (!ctype && looksJson(joined))) {
       body.mode = "json";
       body.raw = looksJson(joined) ? JSON.stringify(JSON.parse(joined), null, 2) : joined;

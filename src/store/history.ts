@@ -1,6 +1,6 @@
 /** History: stored responses, opening an entry in a tab, showing an earlier run, comparing. */
 import { invoke } from "@tauri-apps/api/core";
-import type { GrpcResult, HttpResponse, WsResult } from "../types";
+import type { GrpcResult, HttpResponse, RequestDef, WsResult } from "../types";
 import type { State } from "../store";
 import { toRequestDef } from "../lib/model";
 import { isGrpc } from "../lib/grpc";
@@ -10,13 +10,20 @@ import { loadingRun, patchTab, type Deps, type GetState, type SetState } from ".
 
 export type HistoryActions = Pick<State, "historyResponse" | "openHistory" | "showRun" | "setCompare" | "deleteHistory" | "clearHistory">;
 
+/**
+ * Where a stored response lands on its tab: a gRPC entry keeps its call (messages, status, metadata) in the same file,
+ * a WebSocket or Socket.IO entry its session (handshake, messages, close); anything else is an HTTP response.
+ */
+const resultSlot = (request: RequestDef, r: HttpResponse | GrpcResult | WsResult) =>
+  isGrpc(request) ? { grpc: r as GrpcResult } : isStreaming(request) ? { ws: r as WsResult } : { response: r as HttpResponse };
+
 export function createHistory(set: SetState, get: GetState, { applyToProject }: Deps): HistoryActions {
   return {
     async historyResponse(entryId) {
       const entry = get().history.find((h) => h.id === entryId);
       if (!entry?.kept) return null;
       try {
-        return (await invoke<HttpResponse | null>("load_response", { id: entryId })) ?? null;
+        return (await invoke<HttpResponse | GrpcResult | WsResult | null>("load_response", { id: entryId })) ?? null;
       } catch {
         return null;
       }
@@ -32,21 +39,10 @@ export function createHistory(set: SetState, get: GetState, { applyToProject }: 
       const response = await get().historyResponse(entryId);
       if (!response) return get().notify("The saved response is missing");
       const fromHistory = { at: entry.at, bodyDropped: entry.kept === "meta", entryId };
-      // a gRPC entry keeps its call (messages, status, metadata) in the same file
-      const grpc = isGrpc(entry.request) ? (response as unknown as GrpcResult) : undefined;
-      // a WebSocket or Socket.IO entry keeps its session (handshake, messages, close) the same way
-      const ws = isStreaming(entry.request) ? (response as unknown as WsResult) : undefined;
+      const slot = resultSlot(entry.request, response);
       // the tab may have been sent (or closed) while the file was read
       applyToProject(pid, (d) => ({
-        tabs: patchTab(d.tabs, tabId, (t) =>
-          t.response || t.grpc || t.ws || t.inflightId || t.error
-            ? t
-            : grpc
-              ? { ...t, grpc, fromHistory }
-              : ws
-                ? { ...t, ws, fromHistory }
-                : { ...t, response, fromHistory },
-        ),
+        tabs: patchTab(d.tabs, tabId, (t) => (t.response || t.grpc || t.ws || t.inflightId || t.error ? t : { ...t, ...slot, fromHistory })),
       }));
     },
 
@@ -62,23 +58,9 @@ export function createHistory(set: SetState, get: GetState, { applyToProject }: 
       loadingRun.delete(tabId);
       if (!response) return get().notify("The saved response is missing");
       const fromHistory = { at: entry.at, bodyDropped: entry.kept === "meta", entryId };
-      const grpc = isGrpc(entry.request) ? (response as unknown as GrpcResult) : undefined;
-      const ws = isStreaming(entry.request) ? (response as unknown as WsResult) : undefined;
+      const slot = resultSlot(entry.request, response);
       applyToProject(pid, (d) => ({
-        tabs: patchTab(d.tabs, tabId, (t) =>
-          t.inflightId
-            ? t
-            : {
-                ...t,
-                error: undefined,
-                fromHistory,
-                ...(grpc
-                  ? { grpc, response: undefined, ws: undefined }
-                  : ws
-                    ? { ws, response: undefined, grpc: undefined }
-                    : { response, grpc: undefined, ws: undefined }),
-              },
-        ),
+        tabs: patchTab(d.tabs, tabId, (t) => (t.inflightId ? t : { ...t, error: undefined, fromHistory, response: undefined, grpc: undefined, ws: undefined, ...slot })),
       }));
     },
 

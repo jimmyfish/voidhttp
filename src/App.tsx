@@ -103,6 +103,75 @@ function closeCurrentProject() {
   if (!s.modal && s.view === "project" && s.currentProjectId) s.closeProject(s.currentProjectId);
 }
 
+/** "Check for Updates…" in the app menu: opens the chip's popover, or Settings > Updates when there is nothing to get. */
+async function checkUpdatesFromMenu() {
+  const u = useUpdates.getState();
+  const busy = ["downloading", "installing", "ready"].includes(u.state.kind);
+  const s = busy ? u.state : await u.check();
+  if (s.kind === "available" || busy) u.setPopover(true);
+  else useStore.getState().openModal({ kind: "settings", section: "updates" });
+}
+
+/** The native menu's items the webview handles, by event name. */
+const MENU: Record<string, () => void> = {
+  "menu:check-updates": () => void checkUpdatesFromMenu(),
+  // "About voidHTTP" in the app menu opens our own dialog instead of the native panel
+  "menu:about": () => useStore.getState().openModal({ kind: "about" }),
+  // ⌘W comes from the native menu on macOS (it never reaches keydown), Ctrl+W from keydown below
+  "menu:close-tab": closeTabOrModal,
+  "menu:close-project": closeCurrentProject,
+};
+
+/**
+ * The active tab's panes. The tab is read here, not in App: a live session replaces it with every batch of events,
+ * and only these panes show it.
+ */
+function WorkBody(props: { split: number; splitX: number; sideSplit: boolean; bodyRef: React.RefObject<HTMLDivElement | null>; onDrag: (e: React.MouseEvent) => void }) {
+  const { split, splitX, sideSplit, bodyRef, onDrag } = props;
+  const tab = useStore((s) => s.tabs.find((t) => t.id === s.activeTabId));
+  return (
+    <>
+      {tab?.kind === "settings" && (
+        <div className="work-body">
+          <InheritPane key={tab.id} tab={tab} />
+        </div>
+      )}
+      {/* a runner tab splits like a request: its requests and settings, then its results; a mock tab: its routes, then its log */}
+      {(tab?.kind === "request" || tab?.kind === "runner" || tab?.kind === "mock") && (
+        <div
+          className={`work-body${sideSplit ? " split" : ""}`}
+          ref={bodyRef}
+          style={sideSplit ? { gridTemplateColumns: `minmax(0, ${splitX}fr) 12px minmax(0, ${1 - splitX}fr)` } : undefined}
+        >
+          {tab.kind === "runner" ? (
+            <RunnerPane key={tab.id} tab={tab} grow={split} />
+          ) : tab.kind === "mock" ? (
+            <MockPane key={tab.id} tab={tab} grow={split} />
+          ) : (
+            <RequestPane key={tab.id} tab={tab} grow={split} />
+          )}
+          <div
+            className="divider"
+            role="separator"
+            aria-orientation={sideSplit ? "vertical" : "horizontal"}
+            aria-label={
+              tab.kind === "runner" ? "Resize runner and results" : tab.kind === "mock" ? "Resize routes and log" : "Resize request and response"
+            }
+            onMouseDown={onDrag}
+          />
+          {tab.kind === "runner" ? (
+            <RunnerResults key={`r-${tab.id}`} tab={tab} grow={1 - split} />
+          ) : tab.kind === "mock" ? (
+            <MockLog key={`r-${tab.id}`} tab={tab} grow={1 - split} />
+          ) : (
+            <ResponsePane key={`r-${tab.id}`} tab={tab} grow={1 - split} />
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 /** Title strip: Home and the open projects, beside the native traffic lights on macOS. Drag it to move the window. */
 function AppStrip() {
   const projects = useStore((s) => s.projects);
@@ -159,7 +228,6 @@ function AppStrip() {
 export default function App() {
   const loaded = useStore((s) => s.loaded);
   const appView = useStore((s) => s.view);
-  const tab = useStore((s) => s.tabs.find((t) => t.id === s.activeTabId));
   const toast = useStore((s) => s.toast);
   const toastAction = useStore((s) => s.toastAction);
   const openModal = useStore((s) => s.openModal);
@@ -204,38 +272,9 @@ export default function App() {
     void useUpdates.getState().check({ quiet: true });
   }, [loaded]);
   useEffect(() => {
-    const unlisten = listen("menu:check-updates", async () => {
-      const u = useUpdates.getState();
-      const busy = ["downloading", "installing", "ready"].includes(u.state.kind);
-      const s = busy ? u.state : await u.check();
-      if (s.kind === "available" || busy) u.setPopover(true);
-      else useStore.getState().openModal({ kind: "settings", section: "updates" });
-    });
+    const unlisten = Object.entries(MENU).map(([event, run]) => listen(event, run));
     return () => {
-      unlisten.then((off) => off());
-    };
-  }, []);
-
-  // "About voidHTTP" in the app menu opens our own dialog instead of the native panel
-  useEffect(() => {
-    const unlisten = listen("menu:about", () => useStore.getState().openModal({ kind: "about" }));
-    return () => {
-      unlisten.then((off) => off());
-    };
-  }, []);
-
-  // ⌘W comes from the native menu on macOS (it never reaches keydown), Ctrl+W from keydown below
-  useEffect(() => {
-    const unlisten = listen("menu:close-tab", closeTabOrModal);
-    return () => {
-      unlisten.then((off) => off());
-    };
-  }, []);
-
-  useEffect(() => {
-    const unlisten = listen("menu:close-project", closeCurrentProject);
-    return () => {
-      unlisten.then((off) => off());
+      for (const u of unlisten) u.then((off) => off());
     };
   }, []);
 
@@ -330,43 +369,7 @@ export default function App() {
             {!sideHidden && <Sidebar view={view} onResizeStart={startSideResize} />}
             <main className="work">
               <TabsBar />
-              {tab?.kind === "settings" && (
-                <div className="work-body">
-                  <InheritPane key={tab.id} tab={tab} />
-                </div>
-              )}
-              {/* a runner tab splits like a request: its requests and settings, then its results; a mock tab: its routes, then its log */}
-              {(tab?.kind === "request" || tab?.kind === "runner" || tab?.kind === "mock") && (
-                <div
-                  className={`work-body${sideSplit ? " split" : ""}`}
-                  ref={bodyRef}
-                  style={sideSplit ? { gridTemplateColumns: `minmax(0, ${splitX}fr) 12px minmax(0, ${1 - splitX}fr)` } : undefined}
-                >
-                  {tab.kind === "runner" ? (
-                    <RunnerPane key={tab.id} tab={tab} grow={split} />
-                  ) : tab.kind === "mock" ? (
-                    <MockPane key={tab.id} tab={tab} grow={split} />
-                  ) : (
-                    <RequestPane key={tab.id} tab={tab} grow={split} />
-                  )}
-                  <div
-                    className="divider"
-                    role="separator"
-                    aria-orientation={sideSplit ? "vertical" : "horizontal"}
-                    aria-label={
-                      tab.kind === "runner" ? "Resize runner and results" : tab.kind === "mock" ? "Resize routes and log" : "Resize request and response"
-                    }
-                    onMouseDown={startDrag}
-                  />
-                  {tab.kind === "runner" ? (
-                    <RunnerResults key={`r-${tab.id}`} tab={tab} grow={1 - split} />
-                  ) : tab.kind === "mock" ? (
-                    <MockLog key={`r-${tab.id}`} tab={tab} grow={1 - split} />
-                  ) : (
-                    <ResponsePane key={`r-${tab.id}`} tab={tab} grow={1 - split} />
-                  )}
-                </div>
-              )}
+              <WorkBody split={split} splitX={splitX} sideSplit={sideSplit} bodyRef={bodyRef} onDrag={startDrag} />
             </main>
           </div>
         </>

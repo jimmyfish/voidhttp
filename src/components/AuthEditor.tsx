@@ -11,6 +11,7 @@ import {
   GRANT_NAME,
   JWT_ALGS,
   blankAuth,
+  grantUses,
   jwtUsesSecret,
   sendsAuth,
   withDefaults,
@@ -167,7 +168,7 @@ function OAuth2Form({ auth, onChange, tabId }: { auth: OAuth2Auth; onChange: (a:
   const key = useStore((s) => s.tokenKeyOf(tabId));
   const { token, running, failed } = useOAuthToken(key);
   const [more, setMore] = useState(false);
-  const browser = auth.grant === "authorization_code" || auth.grant === "implicit";
+  const uses = grantUses(auth.grant);
   const getToken = () => {
     const st = useStore.getState();
     st.fetchOAuthToken(key, auth, st.scopeFor(tabId));
@@ -185,10 +186,10 @@ function OAuth2Form({ auth, onChange, tabId }: { auth: OAuth2Auth; onChange: (a:
         </Select>
       </label>
       <TokenCard tokenKey={key} auth={auth} tabId={tabId} token={token} running={running} failed={failed} />
-      {browser && <Text label="Auth URL" value={auth.authUrl} placeholder="https://…/authorize" mono onChange={(authUrl) => set({ authUrl })} />}
-      {auth.grant !== "implicit" && <Text label="Token URL" value={auth.tokenUrl} placeholder="https://…/token" mono onChange={(tokenUrl) => set({ tokenUrl })} />}
+      {uses.browser && <Text label="Auth URL" value={auth.authUrl} placeholder="https://…/authorize" mono onChange={(authUrl) => set({ authUrl })} />}
+      {uses.tokenEndpoint && <Text label="Token URL" value={auth.tokenUrl} placeholder="https://…/token" mono onChange={(tokenUrl) => set({ tokenUrl })} />}
       <Text label="Client ID" value={auth.clientId} mono onChange={(clientId) => set({ clientId })} />
-      {auth.grant !== "implicit" && (
+      {uses.tokenEndpoint && (
         <Text
           label="Client secret"
           value={auth.clientSecret}
@@ -197,14 +198,14 @@ function OAuth2Form({ auth, onChange, tabId }: { auth: OAuth2Auth; onChange: (a:
           onChange={(clientSecret) => set({ clientSecret })}
         />
       )}
-      {auth.grant === "password" && (
+      {uses.password && (
         <>
           <Text label="Username" value={auth.username} mono onChange={(username) => set({ username })} />
           <Text label="Password" value={auth.password} secret onChange={(password) => set({ password })} />
         </>
       )}
       <Text label="Scope" value={auth.scope} placeholder="Space-separated" mono onChange={(scope) => set({ scope })} />
-      {browser && (
+      {uses.browser && (
         <>
           <Text label="Callback URL" value={auth.callbackUrl} placeholder={DEFAULT_CALLBACK} mono onChange={(callbackUrl) => set({ callbackUrl })} />
           <Help>Register this with your provider. voidHTTP listens there only while you sign in.</Help>
@@ -221,7 +222,7 @@ function OAuth2Form({ auth, onChange, tabId }: { auth: OAuth2Auth; onChange: (a:
       </button>
       {more && (
         <div className="auth-adv">
-          {auth.grant !== "implicit" && (
+          {uses.tokenEndpoint && (
             <Row label="Client auth">
               <Seg
                 label="Client authentication"
@@ -300,12 +301,12 @@ function JwtForm({ auth, onChange }: { auth: JwtAuth; onChange: (a: Auth) => voi
       )}
       <Row label="Header" top>
         <div className="auth-ed is-short">
-          <CodeArea value={auth.header} json label="JWT header" placeholder='{ "kid": "…" }' onChange={(header) => set({ header })} />
+          <CodeArea value={auth.header} lang="json" label="JWT header" placeholder='{ "kid": "…" }' onChange={(header) => set({ header })} />
         </div>
       </Row>
       <Row label="Payload" top>
         <div className="auth-ed">
-          <CodeArea value={auth.payload} json label="JWT payload" placeholder='{ "sub": "…" }' onChange={(payload) => set({ payload })} />
+          <CodeArea value={auth.payload} lang="json" label="JWT payload" placeholder='{ "sub": "…" }' onChange={(payload) => set({ payload })} />
         </div>
       </Row>
       <Row label="Claims">

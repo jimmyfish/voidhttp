@@ -1,6 +1,6 @@
 import "./EnvMenu.css";
 import { keyLabel } from "../lib/platform";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useMenuButton } from "./useMenuButton";
 import type { Environment } from "../types";
 import { envStyle } from "../lib/tags";
 import { envOf } from "../lib/vars";
@@ -43,44 +43,13 @@ export function EnvMenu({
   workspaceId?: string | null;
   label?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
-  const btn = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
+  const { open, setOpen, wrap, btn, menu, close, onKey } = useMenuButton();
   const env = envOf({ environments, appEnvironments: shared }, activeId);
   const current = env?.id ?? "";
 
-  useEffect(() => {
-    if (!open) return;
-    const items = menu.current?.querySelectorAll<HTMLButtonElement>("button");
-    (menu.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? items?.[0])?.focus();
-    const away = (e: MouseEvent) => !wrap.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", away);
-    return () => document.removeEventListener("mousedown", away);
-  }, [open]);
-
-  const close = () => {
-    setOpen(false);
-    btn.current?.focus();
-  };
   const pick = (id: string) => {
     close();
     if (id !== current) onPick(id || null);
-  };
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    } else if (e.key === "Tab") {
-      setOpen(false);
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
-      e.preventDefault();
-      const all = [...(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
-      const i = all.indexOf(document.activeElement as HTMLButtonElement);
-      const next = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : (i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length;
-      all[next]?.focus();
-    }
   };
   const item = (id: string, name: string, color: Environment["color"], note: string) => (
     <button key={id || "none"} type="button" role="menuitemradio" aria-checked={current === id} onClick={() => pick(id)}>

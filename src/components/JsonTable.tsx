@@ -17,6 +17,7 @@ import {
   toTsv,
 } from "../lib/jsonTable";
 import { useDismiss } from "./useDismiss";
+import { Highlight, spansOf } from "./Highlight";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, ChevronDown, ChevronRight, Filter, Table2, ico } from "./Icon";
 
 /**
@@ -329,7 +330,7 @@ function ObjectRows({ entries, base, m, example }: { entries: [string, unknown][
           <Fragment key={k}>
             <tr>
               <td className="key">
-                <Marked text={k} q={m.search} />
+                <Highlight text={k} spans={spansOf(k, m.search)} className="hit" />
               </td>
               <Cell v={v} path={[...base, k]} m={m} example={example} />
             </tr>
@@ -448,7 +449,7 @@ function Cell({ v, path, m, example }: { v: unknown; path: Path; m: TableModel; 
         </button>
         {peek && (
           <span className="peek">
-            <Marked text={peek} q={m.search} />
+            <Highlight text={peek} spans={spansOf(peek, m.search)} className="hit" />
           </span>
         )}
       </td>
@@ -460,36 +461,15 @@ function Cell({ v, path, m, example }: { v: unknown; path: Path; m: TableModel; 
     return (
       <td className="str" title={v.length <= CELL_CHARS ? v : undefined}>
         {/* in an example, tint the values that were masked when it was saved */}
-        {example && v.includes("•") ? <span className="masked">{text}</span> : <Marked text={text} q={m.search} />}
+        {example && v.includes("•") ? <span className="masked">{text}</span> : <Highlight text={text} spans={spansOf(text, m.search)} className="hit" />}
       </td>
     );
   }
   if (typeof v === "number")
     return (
       <td className="num">
-        <Marked text={String(v)} q={m.search} />
+        <Highlight text={String(v)} spans={spansOf(String(v), m.search)} className="hit" />
       </td>
     );
   return <td className="bool">{String(v)}</td>;
-}
-
-/** `text` with every case-insensitive match of `q` in <mark class="hit">. */
-function Marked({ text, q }: { text: string; q: string }) {
-  if (!q) return <>{text}</>;
-  const low = text.toLowerCase();
-  const n = q.toLowerCase();
-  const out: React.ReactNode[] = [];
-  let at = 0;
-  for (let i = low.indexOf(n); i >= 0; i = low.indexOf(n, i + n.length)) {
-    if (i > at) out.push(text.slice(at, i));
-    out.push(
-      <mark key={i} className="hit">
-        {text.slice(i, i + n.length)}
-      </mark>,
-    );
-    at = i + n.length;
-  }
-  if (at === 0) return <>{text}</>;
-  out.push(text.slice(at));
-  return <>{out}</>;
 }

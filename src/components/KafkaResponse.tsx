@@ -1,13 +1,34 @@
 import "./KafkaResponse.css";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { KafkaCluster, KafkaSeek, KafkaSession, RequestTab, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { duration, seconds } from "../lib/time";
 import { hexDump, hexPreview, parseMaybe } from "../lib/ws";
 import { b64ToHex, recordTime, seekLabel, threadRecords } from "../lib/kafka";
 import { useStore } from "../store";
-import { RunBanner, RunsButton } from "./Runs";
-import { AckRow as AckShell, DirFilter, type Dir, FailBox, FilterMenu, HeaderRows, Idle, MsgBody, Pending, PauseToggle, ResponseShell, jsonBody } from "./StreamKit";
+import {
+  AckRow as AckShell,
+  CopyClear,
+  DirFilter,
+  type Dir,
+  EndLine,
+  FailBox,
+  FailedStatus,
+  FilterMenu,
+  HeaderRows,
+  Idle,
+  LiveTag,
+  MsgBody,
+  Pending,
+  PauseToggle,
+  ResponseShell,
+  StreamResponse,
+  SysLine,
+  WaitLine,
+  copyJson,
+  jsonBody,
+  num,
+} from "./StreamKit";
 import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
 import { useDismiss } from "./useDismiss";
 import {
@@ -15,13 +36,10 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
-  Copy,
   HistoryIcon,
-  Pause,
   Plug,
   RefreshCw,
   Search,
-  Trash2,
   TriangleAlert,
   ico,
   icoLg,
@@ -29,7 +47,6 @@ import {
 
 type Sub = "messages" | "topic";
 
-const num = (n: number) => n.toLocaleString("en-US").replace(/,/g, " ");
 const ACKS: Record<number, string> = { 0: "none", 1: "leader", [-1]: "all" };
 
 /** How each way of failing reads in the status line. */
@@ -43,11 +60,7 @@ const FAILED: Record<string, string> = {
 
 /** The response side of a Kafka tab: records read and produced, and the topic's partitions. */
 export function KafkaResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
-  const [sub, setSub] = useState<Sub>("messages");
   const w = tab.ws;
-  // a new connection starts on its records
-  useEffect(() => setSub("messages"), [w?.connId]);
-
   if (tab.error)
     return (
       <ResponseShell grow={grow}>
@@ -65,29 +78,34 @@ export function KafkaResponsePane({ tab, grow }: { tab: RequestTab; grow: number
         </Idle>
       </ResponseShell>
     );
-  const k = w.kafka;
-  const live = !!tab.inflightId;
-  if (!k.cluster && !k.failed)
+  if (!w.kafka.cluster && !w.kafka.failed)
     return (
       <ResponseShell grow={grow}>
         <Pending label="Connecting to the cluster…" />
       </ResponseShell>
     );
+  // a new connection starts on its records
+  return <Connection key={w.connId} tab={tab} grow={grow} w={w} k={w.kafka} />;
+}
 
+function Connection({ tab, grow, w, k }: { tab: RequestTab; grow: number; w: WsResult; k: KafkaSession }) {
+  const [sub, setSub] = useState<Sub>("messages");
+  const live = !!tab.inflightId;
   const count = (w.dropped ?? 0) + w.messages.filter((m) => m.kind === "record").length;
   return (
-    <ResponseShell grow={grow}>
-      {tab.fromHistory && <RunBanner tab={tab} hint="Connect to read it again" />}
-      <nav className="subtabs" aria-label="Response">
-        <button type="button" className="subtab" aria-pressed={sub === "messages"} onClick={() => setSub("messages")}>
-          Messages {count > 0 && <span className="n">{count}</span>}
-        </button>
-        <button type="button" className="subtab" aria-pressed={sub === "topic"} disabled={!k.cluster} onClick={() => setSub("topic")}>
-          Topic
-        </button>
-        <StatusLine w={w} k={k} live={live} />
-        {!live && <RunsButton tab={tab} />}
-      </nav>
+    <StreamResponse
+      tab={tab}
+      grow={grow}
+      hint="Connect to read it again"
+      tabs={[
+        { id: "messages", label: "Messages", count },
+        { id: "topic", label: "Topic", disabled: !k.cluster },
+      ]}
+      sub={sub}
+      onSub={setSub}
+      status={<StatusLine w={w} k={k} live={live} />}
+      live={live}
+    >
       {k.failed ? (
         <Failed k={k} />
       ) : sub === "topic" ? (
@@ -95,7 +113,7 @@ export function KafkaResponsePane({ tab, grow }: { tab: RequestTab; grow: number
       ) : (
         <RecordList tab={tab} w={w} k={k} live={live} />
       )}
-    </ResponseShell>
+    </StreamResponse>
   );
 }
 
@@ -103,13 +121,7 @@ function StatusLine({ w, k, live }: { w: WsResult; k: KafkaSession; live: boolea
   // the time connected counts up
   useTicker(1000, live);
   const size = w.messages.reduce((n, m) => n + (m.kind === "record" ? m.size : 0), 0);
-  if (k.failed)
-    return (
-      <span className="meta">
-        <span className="fail">{FAILED[k.failed.stage] ?? "Failed"}</span>
-        <span className="dim">{duration(k.failed.elapsedMs)}</span>
-      </span>
-    );
+  if (k.failed) return <FailedStatus label={FAILED[k.failed.stage] ?? "Failed"} ms={k.failed.elapsedMs} />;
   const openFor = w.close ? w.close.elapsedMs : Math.max(0, Date.now() - w.startedAt - (k.connectedMs ?? 0));
   const parts = k.cluster?.partitions.length ?? 0;
   return (
@@ -119,10 +131,7 @@ function StatusLine({ w, k, live }: { w: WsResult; k: KafkaSession; live: boolea
       ) : k.paused ? (
         <span className="redir">Paused</span>
       ) : (
-        <span className="live">
-          <span className="live-dot" aria-hidden="true" />
-          Reading
-        </span>
+        <LiveTag>Reading</LiveTag>
       )}
       <span className="dim">{parts === 1 ? "1 partition" : `${parts} partitions`}</span>
       <span className="dim">{duration(openFor)}</span>
@@ -137,7 +146,6 @@ const keyText = (m: WsMessage) => (m.key === undefined ? null : m.keyBin ? b64To
 const valueText = (m: WsMessage) => (m.valueNull ? null : m.valueBin ? hexPreview(m.data) : m.data);
 
 function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: KafkaSession; live: boolean }) {
-  const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearSocketMessages);
   const pause = useStore((s) => s.pauseKafka);
   const reconnect = useStore((s) => s.openSocket);
@@ -162,9 +170,9 @@ function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: Kafk
   const rows = threadRecords(shown, all, live);
   const records = shown.filter(({ m }) => m.kind === "record");
 
-  const copyAll = async () => {
-    try {
-      const out = records.map(({ m }) => ({
+  const copyAll = () =>
+    copyJson(
+      records.map(({ m }) => ({
         dir: m.dir === "in" ? "read" : "produced",
         partition: m.partition,
         ...(m.offset !== undefined && { offset: m.offset }),
@@ -172,13 +180,9 @@ function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: Kafk
         key: m.key === undefined ? null : m.keyBin ? { base64: m.key } : m.key,
         ...(m.headers?.length && { headers: Object.fromEntries(m.headers.map((h) => [h.key, h.bin ? { base64: h.value } : h.value])) }),
         value: m.valueNull ? null : m.valueBin ? { base64: m.data } : parseMaybe(m.data),
-      }));
-      await navigator.clipboard.writeText(JSON.stringify(out, null, 2));
-      notify(out.length === 1 ? "1 record copied" : `${out.length} records copied`);
-    } catch (e) {
-      notify(`Copy failed: ${e}`);
-    }
-  };
+      })),
+      "record",
+    );
 
   const ended = !live;
   return (
@@ -200,71 +204,50 @@ function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: Kafk
         </label>
         <span style={{ marginLeft: "auto" }} />
         {live && <PauseToggle paused={!!k.paused} onChange={(v) => pause(tab.id, v)} />}
-        <button type="button" className="icon-btn" title="Copy records as JSON" aria-label="Copy records" disabled={!records.length} onClick={copyAll}>
-          <Copy {...ico} />
-        </button>
-        <button type="button" className="icon-btn" title="Clear the list" aria-label="Clear the list" disabled={!w.messages.length} onClick={() => clear(tab.id)}>
-          <Trash2 {...ico} />
-        </button>
+        <CopyClear noun="records" canCopy={!!records.length} onCopy={copyAll} clearLabel="Clear the list" canClear={!!w.messages.length} onClear={() => clear(tab.id)} />
       </div>
       <div className="res-body">
         <div className="stream" {...stick}>
-          <div className="smsg-sys ok">
-            <Plug {...ico} />
-            <span className="t">{seconds(0)}</span>
-            <span className="s">
-              <span>
-                Connected to <b>{cluster.brokers.length === 1 ? "1 broker" : `${cluster.brokers.length} brokers`}</b>
-              </span>
-              <span>
-                <code>{cluster.topic}</code>, {cluster.partitions.length === 1 ? "1 partition" : `${cluster.partitions.length} partitions`}
-              </span>
-              <span>from {seekLabel(k.from)}</span>
-              {(cluster.sasl || cluster.tls) && <span>{[cluster.sasl, cluster.tls && "TLS"].filter(Boolean).join(" · ")}</span>}
-              {k.connectedMs !== undefined && <span>{k.connectedMs} ms</span>}
+          <SysLine at={0} tone="ok">
+            <span>
+              Connected to <b>{cluster.brokers.length === 1 ? "1 broker" : `${cluster.brokers.length} brokers`}</b>
             </span>
-          </div>
+            <span>
+              <code>{cluster.topic}</code>, {cluster.partitions.length === 1 ? "1 partition" : `${cluster.partitions.length} partitions`}
+            </span>
+            <span>from {seekLabel(k.from)}</span>
+            {(cluster.sasl || cluster.tls) && <span>{[cluster.sasl, cluster.tls && "TLS"].filter(Boolean).join(" · ")}</span>}
+            {k.connectedMs !== undefined && <span>{k.connectedMs} ms</span>}
+          </SysLine>
           {base > 0 && <div className="smsg-wait">{num(base)} earlier records not kept</div>}
           {rows.map((r) =>
             r.slot === "wait" ? (
-              <div key={`w${r.n}`} className="smsg-wait ack-wait" role="status">
-                <span className="spinner" />
+              <WaitLine key={`w${r.n}`} kind="ack">
                 Waiting for the broker
-              </div>
+              </WaitLine>
             ) : r.slot === "ack" ? (
               <AckRow key={`a${r.n}`} n={r.recN ?? r.n} m={r.m} />
             ) : (
               <RecordRow key={r.n} n={r.n} m={r.m} open={open.has(r.n)} onToggle={() => toggle(r.n)} />
             ),
           )}
-          {live && !k.paused && (
-            <div className="smsg-wait">
-              <span className="spinner" />
-              Reading, waiting for new records
-            </div>
-          )}
+          {live && !k.paused && <WaitLine>Reading, waiting for new records</WaitLine>}
           {live && k.paused && (
-            <div className="smsg-wait paused">
-              <Pause {...ico} />
+            <WaitLine kind="paused">
               {k.waiting === undefined
                 ? "Paused. Resume to read on."
                 : k.waiting === 0
                   ? "Paused. Nothing new on the topic yet."
                   : `Paused. ${num(k.waiting)} new ${k.waiting === 1 ? "record" : "records"} on the topic since then; Resume shows them.`}
-            </div>
+            </WaitLine>
           )}
           {w.close && (
-            <div className="smsg-end" role="status">
-              <span className={w.close.by === "client" ? "ok" : "fail"}>{w.close.by === "client" ? "Disconnected" : "Lost"}</span>
-              <span className="end-text" title={w.close.reason}>
-                {w.close.by === "client" ? `You disconnected after ${duration(w.close.elapsedMs)}` : `${w.close.reason} · after ${duration(w.close.elapsedMs)}`}
-              </span>
-              {!tab.example && !live && (
-                <button type="button" className="link" onClick={() => reconnect(tab.id)}>
-                  Reconnect
-                </button>
-              )}
-            </div>
+            <EndLine
+              tag={<span className={w.close.by === "client" ? "ok" : "fail"}>{w.close.by === "client" ? "Disconnected" : "Lost"}</span>}
+              text={w.close.by === "client" ? `You disconnected after ${duration(w.close.elapsedMs)}` : `${w.close.reason} · after ${duration(w.close.elapsedMs)}`}
+              title={w.close.reason}
+              again={tab.example || live ? undefined : () => reconnect(tab.id)}
+            />
           )}
           {!live && !w.close && records.length === 0 && <div className="smsg-wait">No records</div>}
         </div>

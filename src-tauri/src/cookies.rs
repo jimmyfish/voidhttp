@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use url::Url;
 
+use crate::fsutil::{private_dir, write_atomic_blocking};
 use crate::http::HttpState;
 
 /// Which jar a request uses and what it may do with it.
@@ -199,6 +200,22 @@ impl Jars {
         }
     }
 
+    /// Runs `change` on the store of `jar`, then saves the file when the jar persists.
+    /// An error from `change` returns before anything is saved.
+    fn mutate(
+        &self,
+        jar: &str,
+        persist: bool,
+        change: impl FnOnce(&mut CookieStore) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let (jar, file) = self.touch(jar, persist)?;
+        change(&mut *jar.store.lock().map_err(|e| e.to_string())?)?;
+        match file {
+            Some(file) => save(&jar, &file),
+            None => Ok(()),
+        }
+    }
+
     /// The unexpired cookies of `jar`, by domain, path and name.
     pub fn list(&self, jar: &str, persist: bool) -> Result<Vec<CookieRow>, String> {
         let (jar, _) = self.touch(jar, persist)?;
@@ -230,9 +247,7 @@ impl Jars {
             .map_err(|e| format!("The jar would not keep this cookie: {e}."))?
             .into_owned();
         let out = row(&cookie);
-        let (jar, file) = self.touch(jar, persist)?;
-        {
-            let mut store = jar.store.lock().map_err(|e| e.to_string())?;
+        self.mutate(jar, persist, |store| {
             let old = replace.and_then(|k| store.remove(bare(&k.domain), &k.path, &k.name));
             if let Err(e) = store.insert(cookie, &url) {
                 // put the edited cookie back: an error changes nothing
@@ -243,32 +258,23 @@ impl Jars {
                 }
                 return Err(format!("The jar would not keep this cookie: {e}."));
             }
-        }
-        if let Some(file) = file {
-            save(&jar, &file)?;
-        }
+            Ok(())
+        })?;
         Ok(out)
     }
 
     pub fn delete(&self, jar: &str, persist: bool, keys: &[CookieKey]) -> Result<(), String> {
-        let (jar, file) = self.touch(jar, persist)?;
-        {
-            let mut store = jar.store.lock().map_err(|e| e.to_string())?;
+        self.mutate(jar, persist, |store| {
             for k in keys {
                 store.remove(bare(&k.domain), &k.path, &k.name);
             }
-        }
-        match file {
-            Some(file) => save(&jar, &file),
-            None => Ok(()),
-        }
+            Ok(())
+        })
     }
 
     /// Empties the jar, or only the cookies of `domain` (in `CookieRow` notation). None = whole jar.
     pub fn clear(&self, jar: &str, persist: bool, domain: Option<&str>) -> Result<(), String> {
-        let (jar, file) = self.touch(jar, persist)?;
-        {
-            let mut store = jar.store.lock().map_err(|e| e.to_string())?;
+        self.mutate(jar, persist, |store| {
             match domain {
                 None => store.clear(),
                 Some(d) => {
@@ -286,11 +292,8 @@ impl Jars {
                     }
                 }
             }
-        }
-        match file {
-            Some(file) => save(&jar, &file),
-            None => Ok(()),
-        }
+            Ok(())
+        })
     }
 
     /// on: write the file now; off: delete the file (memory kept)
@@ -299,11 +302,7 @@ impl Jars {
             return Err(format!("The cookie jar “{jar}” cannot be saved."));
         }
         if on {
-            let (jar, file) = self.touch(jar, true)?;
-            return match file {
-                Some(file) => save(&jar, &file),
-                None => Ok(()),
-            };
+            return self.mutate(jar, true, |_| Ok(()));
         }
         let dir = self.inner.lock().map_err(|e| e.to_string())?.dir.clone();
         let Some(file) = dir.as_deref().and_then(|d| file_in(d, jar)) else {
@@ -435,19 +434,10 @@ fn save(jar: &Jar, file: &Path) -> Result<(), String> {
         serde_json::to_vec(&cookies).map_err(|e| e.to_string())?
     };
     if let Some(dir) = file.parent() {
-        if !dir.exists() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {dir:?}: {e}"))?;
-            // Cookies can hold sessions: keep the folder private to the user.
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
-            }
-        }
+        // Cookies can hold sessions: keep the folder private to the user.
+        private_dir(dir)?;
     }
-    let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, bytes).map_err(|e| format!("write {tmp:?}: {e}"))?;
-    std::fs::rename(&tmp, file).map_err(|e| format!("rename {tmp:?}: {e}"))?;
+    write_atomic_blocking(file, &bytes)?;
     drop(io);
     Ok(())
 }

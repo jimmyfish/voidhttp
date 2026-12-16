@@ -8,6 +8,7 @@ import { tabName, unsaved } from "../lib/tabs";
 import { ago } from "../lib/time";
 import { KEYS, act, tabKey } from "../shortcuts";
 import { ProjectTile } from "./ProjectIcon";
+import { Highlight, runsOf } from "./Highlight";
 import {
   Bookmark,
   Braces,
@@ -159,21 +160,6 @@ function pathOf(collections: Collection[], tab: Tab): string {
 
 const Method = ({ m }: { m: string }) => <span className={`m m-${m}`}>{methodLabel(m)}</span>;
 const ExIcon = () => <Bookmark {...ico} className="ico ex-ico" />;
-
-/** The text with the matched letters marked. */
-function Marked({ text, hits }: { text: string; hits?: Set<number> }) {
-  if (!hits?.size) return <>{text}</>;
-  const parts: ReactNode[] = [];
-  let i = 0;
-  while (i < text.length) {
-    const on = hits.has(i);
-    let j = i;
-    while (j < text.length && hits.has(j) === on) j++;
-    parts.push(on ? <mark key={i}>{text.slice(i, j)}</mark> : text.slice(i, j));
-    i = j;
-  }
-  return <>{parts}</>;
-}
 
 /** ⌘P: find a request, example or open tab in this project. Typing ">" (or ⇧⌘P) switches to app actions. */
 export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: () => void }) {
@@ -385,7 +371,6 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
   const shown = actionMode && words.length ? [...items].sort((a, b) => b.score - a.score) : items;
   const cur = Math.min(sel, shown.length - 1);
 
-  useEffect(() => setSel(0), [q]);
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [cur]);
@@ -419,12 +404,12 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
         {it.lead}
         <span className="qo-txt">
           <span className="name">
-            <Marked text={it.name} hits={it.nameHits} />
+            <Highlight text={it.name} spans={runsOf(it.name, it.nameHits)} />
           </span>
           {it.dirty && <span className="dirty" role="img" aria-label="Unsaved changes" />}
           {it.where && (
             <span className="where">
-              <Marked text={it.where} hits={it.whereHits} />
+              <Highlight text={it.where} spans={runsOf(it.where, it.whereHits)} />
             </span>
           )}
         </span>
@@ -448,7 +433,10 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
             aria-controls="qo-list"
             aria-activedescendant={shown.length ? `qo-${cur}` : undefined}
             spellCheck={false}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setSel(0);
+            }}
             onKeyDown={onKey}
           />
           {!actionMode && project && (

@@ -11,6 +11,7 @@ import { CodeArea } from "./CodeArea";
 import { formatVars, parseVars, type VarsFormat } from "../lib/varsFormat";
 import { APP_GLOBALS_ID, GLOBALS_ID } from "../lib/vars";
 import { TAG_COLORS, envStyle, tagName, type TagColor } from "../lib/tags";
+import { useDismiss } from "./useDismiss";
 
 /**
  * The project's globals, environments and collection variables, then (at the bottom: they are the ones overridden)
@@ -133,8 +134,7 @@ export function VariablesModal({ onClose, select, addVar }: { onClose: () => voi
           <CodeArea
             value={text}
             onChange={onText}
-            json={format === "json"}
-            env={format === "env"}
+            lang={format}
             label={format === "json" ? "Variables as JSON" : "Variables as .env"}
             placeholder={format === "json" ? '{\n  "baseUrl": "https://api.example.com"\n}' : "baseUrl=https://api.example.com"}
             wrap={wrap}
@@ -306,22 +306,8 @@ export function VariablesModal({ onClose, select, addVar }: { onClose: () => voi
 /** [ name ][ o ]: the colour button beside an environment's name, opening a popover of the tag colours. */
 function EnvColor({ value, onChange }: { value?: TagColor; onChange: (c: TagColor | undefined) => void }) {
   const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => !wrap.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation(); // close the popover, not the dialog
-      setOpen(false);
-    };
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc, true);
-    return () => {
-      document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc, true);
-    };
-  }, [open]);
+  // Escape closes the popover, not the dialog
+  const wrap = useDismiss(open, () => setOpen(false), { capture: true });
   const pick = (c: TagColor | undefined) => {
     onChange(c);
     setOpen(false);

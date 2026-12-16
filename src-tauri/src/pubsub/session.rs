@@ -43,17 +43,9 @@ pub(super) async fn run(
     let started = Instant::now();
     let elapsed = move || started.elapsed().as_millis() as u64;
     // Disconnect while signing in stops it; anything else sent before then has nowhere to go
-    let cancelled = async {
-        loop {
-            match rx.recv().await {
-                Some(Cmd::Close) | None => return,
-                Some(_) => {}
-            }
-        }
-    };
     let setup = tokio::select! {
         s = Session::start(api, req, started, emit.clone()) => s,
-        _ = cancelled => {
+        _ = until_close(&mut rx) => {
             emit(PubsubEvent::Close { by: "client", reason: "Cancelled".into(), elapsed_ms: elapsed() });
             return;
         }

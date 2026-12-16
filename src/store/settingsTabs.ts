@@ -1,10 +1,10 @@
 /** Settings tabs: a collection's or folder's auth, headers and scripts, edited in a tab and saved to the tree. */
-import type { Collection, Inherited, SettingsTab, Tab } from "../types";
+import type { Collection, Inherited, SettingsTab } from "../types";
 import type { State } from "../store";
 import { mapTree, uid } from "../lib/model";
 import { settingsOf, tidyInherited } from "../lib/inherit";
 import { patchSettingsTab, type SetState } from "./common";
-import { pinIn, pristine, settingsExist } from "./tabs";
+import { focusOrOpen, settingsExist } from "./tabs";
 
 export type SettingsTabActions = Pick<State, "openSettings" | "updateSettingsDraft">;
 
@@ -45,23 +45,21 @@ export function createSettingsTabs(set: SetState): SettingsTabActions {
   return {
     openSettings(ref, opts) {
       set((s) => {
-        const existing = s.tabs.find((t) => t.kind === "settings" && t.settings.collectionId === ref.collectionId && t.settings.folderId === ref.folderId);
-        let tabs = s.tabs;
-        let id = existing?.id;
-        if (!id) {
-          const now = settingsOf(s.collections, ref);
-          if (!now) return {};
-          const { name, ...draft } = structuredClone(now);
-          const tab: Tab = { kind: "settings", id: uid(), name, settings: ref, draft, dirty: false };
-          const active = s.tabs.find((t) => t.id === s.activeTabId);
-          // like opening a saved request: a blank scratch tab gives its place
-          tabs = active && pristine(active) ? s.tabs.map((t) => (t.id === active.id ? { ...tab, pinned: active.pinned } : t)) : [...s.tabs, tab];
-          id = tab.id;
-        }
-        // reopened with ⇧⌘T: what was typed in it comes back, and a tab closed while pinned comes back pinned
-        if (opts?.draft) tabs = patchSettingsTab(tabs, id, (t) => withDraft(t, opts.draft!, s.collections));
-        if (opts?.pinned) tabs = pinIn(tabs, id, true);
-        return { tabs, activeTabId: id };
+        const out = focusOrOpen(
+          s,
+          (t) => t.kind === "settings" && t.settings.collectionId === ref.collectionId && t.settings.folderId === ref.folderId,
+          () => {
+            const now = settingsOf(s.collections, ref);
+            if (!now) return undefined;
+            const { name, ...draft } = structuredClone(now);
+            return { kind: "settings", id: uid(), name, settings: ref, draft, dirty: false };
+          },
+          opts?.pinned,
+        );
+        if (!out) return {};
+        // reopened with ⇧⌘T: what was typed in it comes back
+        if (opts?.draft) out.tabs = patchSettingsTab(out.tabs, out.activeTabId, (t) => withDraft(t, opts.draft!, s.collections));
+        return out;
       });
     },
 

@@ -2,6 +2,7 @@
 
 import type { Collection, Example, GrpcResult, HistoryEntry, HttpResponse, RequestTab } from "../types";
 import { findNode } from "./model";
+import { headerOf } from "./headerNames";
 import { isGrpc } from "./grpc";
 import { alignKeys, diffLines, type DiffOp } from "./diff";
 
@@ -35,7 +36,7 @@ export function httpSide(res: HttpResponse, dropped = false): Side {
     ok: statusOk(res.status, false),
     elapsedMs: res.elapsedMs,
     size: res.size,
-    contentType: res.headers.find((h) => h.key.toLowerCase() === "content-type")?.value ?? "",
+    contentType: headerOf(res.headers, "content-type") ?? "",
     body: dropped ? undefined : res.body,
     binary: res.bodyEncoding === "base64",
     groups: [res.headers],

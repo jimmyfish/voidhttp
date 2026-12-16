@@ -41,12 +41,9 @@ use rskafka::{
 };
 use serde::{Deserialize, Serialize};
 use tauri::{ipc::Channel as IpcChannel, State};
-use tokio::{
-    io::{AsyncRead, AsyncWrite},
-    sync::mpsc,
-};
+use tokio::sync::mpsc;
 
-use crate::ws::Conns;
+use crate::session::{text_or_b64, until_close, Conns};
 use conn::*;
 use records::*;
 use session::*;
@@ -76,6 +73,15 @@ enum Cmd {
     Close,
 }
 
+impl crate::session::Cmd for Cmd {
+    fn close() -> Self {
+        Cmd::Close
+    }
+    fn is_close(&self) -> bool {
+        matches!(self, Cmd::Close)
+    }
+}
+
 #[derive(Default)]
 pub struct KafkaState {
     conns: Conns<Cmd>,
@@ -101,17 +107,9 @@ pub async fn kafka_connect(
     let started = Instant::now();
 
     // Disconnect while connecting stops it; anything else sent before the topic is found has nowhere to go
-    let cancelled = async {
-        loop {
-            match rx.recv().await {
-                Some(Cmd::Close) | None => return,
-                Some(_) => {}
-            }
-        }
-    };
     let setup = tokio::select! {
         s = Session::start(opts.clone(), bootstraps, topic, request.from.clone()) => s,
-        _ = cancelled => {
+        _ = until_close(&mut rx) => {
             let _ = on_event.send(KafkaEvent::Close { by: "client", reason: "Cancelled".into(), elapsed_ms: started.elapsed().as_millis() as u64 });
             return Ok(());
         }
@@ -138,7 +136,7 @@ pub async fn kafka_produce(
     id: String,
     record: Produce,
 ) -> Result<(), String> {
-    send(&state, &id, Cmd::Produce(record)).await
+    state.conns.send(&id, Cmd::Produce(record)).await
 }
 
 #[tauri::command]
@@ -147,7 +145,7 @@ pub async fn kafka_seek(
     id: String,
     from: Seek,
 ) -> Result<(), String> {
-    send(&state, &id, Cmd::Seek(from)).await
+    state.conns.send(&id, Cmd::Seek(from)).await
 }
 
 #[tauri::command]
@@ -156,31 +154,18 @@ pub async fn kafka_pause(
     id: String,
     paused: bool,
 ) -> Result<(), String> {
-    send(&state, &id, Cmd::Pause(paused)).await
+    state.conns.send(&id, Cmd::Pause(paused)).await
 }
 
 #[tauri::command]
 pub async fn kafka_refresh(state: State<'_, KafkaState>, id: String) -> Result<(), String> {
-    send(&state, &id, Cmd::Refresh).await
+    state.conns.send(&id, Cmd::Refresh).await
 }
 
 /// Disconnect, or stop a connect still running.
 #[tauri::command]
 pub async fn kafka_close(state: State<'_, KafkaState>, id: String) -> Result<(), String> {
-    match state.conns.get(&id) {
-        Some(tx) => {
-            let _ = tx.send(Cmd::Close).await;
-            Ok(())
-        }
-        None => Ok(()),
-    }
-}
-
-async fn send(state: &State<'_, KafkaState>, id: &str, cmd: Cmd) -> Result<(), String> {
-    let tx = state.conns.get(id).ok_or("The connection is closed")?;
-    tx.send(cmd)
-        .await
-        .map_err(|_| "The connection is closed".to_string())
+    state.conns.close(&id).await
 }
 
 #[cfg(test)]

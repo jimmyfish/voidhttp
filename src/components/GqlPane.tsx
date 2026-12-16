@@ -1,6 +1,7 @@
 import "./GqlPane.css";
 import { SchemaDocs, SchemaState } from "./GqlSchemaDocs";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useMenuButton } from "./useMenuButton";
 import { subscribing, useScope, useStore } from "../store";
 import type { GqlDef, GqlSubDef, RequestTab } from "../types";
 import { CodeArea } from "./CodeArea";
@@ -87,7 +88,7 @@ export function GqlQueryEditor({ tab }: { tab: RequestTab }) {
         <CodeArea
           value={def.query}
           doc={tab.id}
-          graphql
+          lang="graphql"
           label="Query"
           mark={errLine}
           wrap={wrap}
@@ -121,7 +122,7 @@ export function GqlQueryEditor({ tab }: { tab: RequestTab }) {
           <CodeArea
             value={def.variables}
             doc={tab.id}
-            json
+            lang="json"
             label="Variables"
             vars={varLayers}
             wrap={wrap}
@@ -150,19 +151,8 @@ type Op = ReturnType<typeof gqlOperations>[number];
 const via = (o: Op) => (o.kind === "subscription" ? "Subscribe" : "Send");
 
 function OperationPicker({ ops, picked, locked, onPick }: { ops: Op[]; picked?: Op; locked?: boolean; onPick: (name: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
-  const btn = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
+  const { open, setOpen, wrap, btn, menu, close, onKey } = useMenuButton();
   const named = ops.filter((o) => o.name);
-
-  useEffect(() => {
-    if (!open) return;
-    menu.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
-    const away = (e: MouseEvent) => !wrap.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", away);
-    return () => document.removeEventListener("mousedown", away);
-  }, [open]);
 
   if (!picked)
     return (
@@ -189,22 +179,6 @@ function OperationPicker({ ops, picked, locked, onPick }: { ops: Op[]; picked?: 
       </div>
     );
 
-  const close = () => {
-    setOpen(false);
-    btn.current?.focus();
-  };
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const all = [...(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
-      const i = all.indexOf(document.activeElement as HTMLButtonElement);
-      all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
-    }
-  };
   return (
     <div className="op-wrap" ref={wrap}>
       <button
@@ -359,7 +333,7 @@ export function GqlSubSettings({ tab }: { tab: RequestTab }) {
           <CodeArea
             value={sub.payload ?? ""}
             doc={tab.id}
-            json
+            lang="json"
             label="Connection payload"
             vars={varLayers}
             wrap={wrap}

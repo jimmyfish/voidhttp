@@ -1,7 +1,7 @@
 import "./RequestSettings.css";
-import { useState } from "react";
 import type { RequestOptions } from "../types";
 import { useStore } from "../store";
+import { LiveNumField } from "./NumField";
 
 /**
  * An HTTP or GraphQL request's own timeout, redirects and TLS check. Each row shows what this request uses;
@@ -26,15 +26,8 @@ export function RequestSettings({
     onChange(Object.keys(next).length ? next : undefined);
   };
 
+  // the field follows the timeout whenever it changes (Reset, Settings, a valid entry)
   const timeout = own.timeoutMs ?? app.timeoutMs;
-  const [draft, setDraft] = useState(String(timeout));
-  // the field follows the timeout whenever it changes (Reset, Settings, a valid entry); adjusted during render,
-  // not in an effect, so it never paints a stale value first
-  const [shown, setShown] = useState(timeout);
-  if (shown !== timeout) {
-    setShown(timeout);
-    setDraft(String(timeout));
-  }
 
   const reset = (k: keyof RequestOptions) => (
     <button type="button" className="btn btn--quiet" onClick={() => put({ [k]: undefined })}>
@@ -64,23 +57,7 @@ export function RequestSettings({
           </div>
           <div className="set-ctl">
             {own.timeoutMs !== undefined && reset("timeoutMs")}
-            <span className="unit-field">
-              <input
-                id="rs-timeout"
-                className="field"
-                type="number"
-                min={1}
-                step={1000}
-                value={draft}
-                onChange={(e) => {
-                  setDraft(e.target.value);
-                  const n = Math.floor(Number(e.target.value));
-                  if (n >= 1) put({ timeoutMs: n });
-                }}
-                onBlur={() => setDraft(String(timeout))}
-              />
-              <span className="unit">ms</span>
-            </span>
+            <LiveNumField id="rs-timeout" value={timeout} min={1} step={1000} unit="ms" clamp={false} onCommit={(timeoutMs) => put({ timeoutMs })} />
           </div>
         </div>
         {!subscription && <div className={`set-item${own.followRedirects !== undefined ? " is-own" : ""}`}>

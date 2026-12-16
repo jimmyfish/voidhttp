@@ -11,6 +11,8 @@ import { TableTrail, TableView, useJsonTable } from "./JsonTable";
 import { useCodeFold } from "./useCodeFold";
 import { useCodeSelection } from "./codeSelection";
 import { Bookmark, ChevronDown, ChevronUp, CircleHelp, Copy, EyeOff, Filter, Search, WrapText, X, ico } from "./Icon";
+import { copyText } from "../lib/clipboard";
+import { useDismiss } from "./useDismiss";
 
 /** Above this size lines are not split or highlighted, to keep the UI snappy. */
 const LINES_LIMIT = 512 * 1024;
@@ -129,13 +131,12 @@ export function BodyViewer({
   const [help, setHelp] = useState(false);
   const [hits, setHits] = useState(0);
   const [cur, setCur] = useState(0);
-  const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapResponseBody ?? true);
   const setSettings = useStore((s) => s.setSettings);
   const setView = (v: "pretty" | "raw" | "table") => setSettings({ responseView: v });
   const codeRef = useRef<HTMLPreElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const helpRef = useRef<HTMLSpanElement>(null);
+  const helpRef = useDismiss<HTMLSpanElement>(help, () => setHelp(false));
   const marks = useRef<HTMLElement[][]>([]);
 
   const setFilter = (v: string) => {
@@ -228,36 +229,13 @@ export function BodyViewer({
     if (r.top < p.top || r.bottom > p.bottom) pre.scrollTop += r.top - p.top - p.height / 2;
   }, [cur, hits, rendered, search]);
 
-  useEffect(() => {
-    if (!help) return;
-    const away = (e: MouseEvent) => {
-      if (!helpRef.current?.contains(e.target as Node)) setHelp(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setHelp(false);
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [help]);
-
   const typedPath = filter.trimStart().startsWith("$");
 
-  const copyBody = async () => {
-    try {
-      if (table) {
-        // tab-separated, so it pastes into a spreadsheet as columns
-        await navigator.clipboard.writeText(table.tsv());
-        notify("Table copied");
-        return;
-      }
-      await navigator.clipboard.writeText(rendered.text);
-      notify(filtered?.text !== undefined ? "Filtered result copied" : "Response copied");
-    } catch (e) {
-      notify(`Copy failed: ${e}`);
-    }
-  };
+  const copyBody = () =>
+    table
+      ? // tab-separated, so it pastes into a spreadsheet as columns
+        copyText(table.tsv(), "Table copied")
+      : copyText(rendered.text, filtered?.text !== undefined ? "Filtered result copied" : "Response copied");
 
   const step = (by: number) => hits && setCur((c) => (c + by + hits) % hits);
 

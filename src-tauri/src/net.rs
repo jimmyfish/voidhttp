@@ -7,7 +7,10 @@
 use std::{
     io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
-    sync::{Arc, LazyLock, RwLock},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, LazyLock, RwLock,
+    },
     time::{Duration, Instant},
 };
 
@@ -19,15 +22,12 @@ use hickory_resolver::{
     TokioResolver,
 };
 use serde::{Deserialize, Serialize};
-use tauri::State;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
     time::timeout,
 };
 use tokio_socks::tcp::Socks5Stream;
-
-use crate::http::HttpState;
 
 /// Hosts that never go through the proxy, whatever the skip list says: a local dev server
 /// should not be sent out through WARP.
@@ -137,6 +137,20 @@ pub struct Net {
 }
 
 static NET: LazyLock<RwLock<Arc<Net>>> = LazyLock::new(|| RwLock::new(Arc::new(Net::direct())));
+
+/// Counts the changes to Settings > Network and Settings > Certificates (a passphrase too).
+/// Pooled clients are kept by it, so a client built before a change is never used after it.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// The settings generation in force: part of every pooled client's key.
+pub(crate) fn generation() -> u64 {
+    GENERATION.load(Ordering::SeqCst)
+}
+
+/// Called after the new settings are in place, so a client keyed by the new generation uses them.
+pub(crate) fn settings_changed() {
+    GENERATION.fetch_add(1, Ordering::SeqCst);
+}
 
 /// The setup in force right now. A send keeps the one it started with.
 pub fn current() -> Arc<Net> {
@@ -596,16 +610,13 @@ fn matches_any(list: &[String], host: &str) -> bool {
 
 // ---------- commands ----------
 
-/// Applies Settings > Network. Pooled HTTP connections are dropped so the next send uses it.
+/// Applies Settings > Network. Pooled clients are left behind so the next send uses it.
 /// Ok holds the parts that could not be turned on, as messages for Settings (empty: all good).
 #[tauri::command]
-pub async fn net_configure(
-    http: State<'_, HttpState>,
-    config: NetConfig,
-) -> Result<Vec<String>, String> {
+pub async fn net_configure(config: NetConfig) -> Result<Vec<String>, String> {
     let (net, problems) = Net::build(&config).await;
     *NET.write().map_err(|e| e.to_string())? = Arc::new(net);
-    http.reset_clients();
+    settings_changed();
     Ok(problems)
 }
 
@@ -641,7 +652,6 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
         steps,
         hint: hint.map(str::to_string),
     };
-    let ms = |t: Instant| t.elapsed().as_millis();
 
     let stream = if let Some(p) = net.proxy_for(&host) {
         steps.push(NetStep {
@@ -649,99 +659,55 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
             ok: true,
             detail: "looked up by the proxy".into(),
         });
-        let t = Instant::now();
-        match timeout(STEP_TIMEOUT, p.tunnel(&host, port)).await {
-            Ok(Ok(s)) => {
-                steps.push(NetStep {
-                    name: "Connect",
-                    ok: true,
-                    detail: format!(
-                        "{host}:{port} · via {} {}:{} · {} ms",
-                        p.kind_label(),
-                        p.host,
-                        p.port,
-                        ms(t)
-                    ),
-                });
-                s
-            }
-            res => {
-                let detail = match res {
-                    Ok(Err(e)) => e.to_string(),
-                    _ => format!("no answer within {} s", STEP_TIMEOUT.as_secs()),
-                };
-                steps.push(NetStep {
-                    name: "Connect",
-                    ok: false,
-                    detail,
-                });
-                return Ok(done(steps, Some("Check that the proxy is running. For Cloudflare WARP: warp-cli mode proxy, then warp-cli connect.")));
-            }
-        }
-    } else {
-        let t = Instant::now();
-        let ips = match timeout(STEP_TIMEOUT, net.lookup(&host)).await {
-            Ok(Ok((ips, source))) => {
-                let more = if ips.len() > 1 {
-                    format!(" (+{})", ips.len() - 1)
-                } else {
-                    String::new()
-                };
-                steps.push(NetStep {
-                    name: "DNS",
-                    ok: true,
-                    detail: format!("{}{more} · {source} · {} ms", ips[0], ms(t)),
-                });
-                ips
-            }
-            res => {
-                let detail = match res {
-                    Ok(Err(e)) => e.to_string(),
-                    _ => format!("no answer within {} s", STEP_TIMEOUT.as_secs()),
-                };
-                steps.push(NetStep {
-                    name: "DNS",
-                    ok: false,
-                    detail,
-                });
-                return Ok(done(
-                    steps,
-                    Some("Check the hostname. If it is right, try another secure DNS provider."),
-                ));
-            }
+        let Some((s, took)) = step(&mut steps, "Connect", p.tunnel(&host, port)).await else {
+            return Ok(done(steps, Some("Check that the proxy is running. For Cloudflare WARP: warp-cli mode proxy, then warp-cli connect.")));
         };
-        let t = Instant::now();
-        match timeout(STEP_TIMEOUT, connect_any(&ips, port)).await {
-            Ok(Ok(s)) => {
-                let peer = s
-                    .peer_addr()
-                    .map(|a| a.to_string())
-                    .unwrap_or_else(|_| format!("{}:{port}", ips[0]));
-                steps.push(NetStep {
-                    name: "Connect",
-                    ok: true,
-                    detail: format!("{peer} · direct · {} ms", ms(t)),
-                });
-                s
-            }
-            res => {
-                let detail = match res {
-                    Ok(Err(e)) => e.to_string(),
-                    _ => format!("no answer within {} s", STEP_TIMEOUT.as_secs()),
-                };
-                steps.push(NetStep {
-                    name: "Connect",
-                    ok: false,
-                    detail,
-                });
-                let hint = if net.secure_dns() {
-                    "The address can't be reached from this network. Try the proxy."
-                } else {
-                    "Your ISP's DNS may point this site somewhere else. Turn on secure DNS."
-                };
-                return Ok(done(steps, Some(hint)));
-            }
-        }
+        steps.push(NetStep {
+            name: "Connect",
+            ok: true,
+            detail: format!(
+                "{host}:{port} · via {} {}:{} · {took} ms",
+                p.kind_label(),
+                p.host,
+                p.port,
+            ),
+        });
+        s
+    } else {
+        let Some(((ips, source), took)) = step(&mut steps, "DNS", net.lookup(&host)).await else {
+            return Ok(done(
+                steps,
+                Some("Check the hostname. If it is right, try another secure DNS provider."),
+            ));
+        };
+        let more = if ips.len() > 1 {
+            format!(" (+{})", ips.len() - 1)
+        } else {
+            String::new()
+        };
+        steps.push(NetStep {
+            name: "DNS",
+            ok: true,
+            detail: format!("{}{more} · {source} · {took} ms", ips[0]),
+        });
+        let Some((s, took)) = step(&mut steps, "Connect", connect_any(&ips, port)).await else {
+            let hint = if net.secure_dns() {
+                "The address can't be reached from this network. Try the proxy."
+            } else {
+                "Your ISP's DNS may point this site somewhere else. Turn on secure DNS."
+            };
+            return Ok(done(steps, Some(hint)));
+        };
+        let peer = s
+            .peer_addr()
+            .map(|a| a.to_string())
+            .unwrap_or_else(|_| format!("{}:{port}", ips[0]));
+        steps.push(NetStep {
+            name: "Connect",
+            ok: true,
+            detail: format!("{peer} · direct · {took} ms"),
+        });
+        s
     };
 
     if !tls {
@@ -763,7 +729,10 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
             steps.push(NetStep {
                 name: "TLS",
                 ok: true,
-                detail: format!("{version} · certificate valid for {host} · {} ms", ms(t)),
+                detail: format!(
+                    "{version} · certificate valid for {host} · {} ms",
+                    t.elapsed().as_millis()
+                ),
             });
             Ok(done(steps, None))
         }
@@ -824,6 +793,27 @@ pub async fn net_test(host: String) -> Result<NetCheck, String> {
     }
 }
 
+/// One step of the check, given STEP_TIMEOUT: its value and how many ms it took, or None with
+/// the failed step pushed to `steps`.
+async fn step<T>(
+    steps: &mut Vec<NetStep>,
+    name: &'static str,
+    work: impl std::future::Future<Output = io::Result<T>>,
+) -> Option<(T, u128)> {
+    let t = Instant::now();
+    let detail = match timeout(STEP_TIMEOUT, work).await {
+        Ok(Ok(v)) => return Some((v, t.elapsed().as_millis())),
+        Ok(Err(e)) => e.to_string(),
+        Err(_) => format!("no answer within {} s", STEP_TIMEOUT.as_secs()),
+    };
+    steps.push(NetStep {
+        name,
+        ok: false,
+        detail,
+    });
+    None
+}
+
 /// "api.example.com", "api.example.com:8443" or a full URL; TLS unless the scheme is http or ws.
 fn parse_target(raw: &str) -> Result<(String, u16, bool), String> {
     let raw = raw.trim();
@@ -848,77 +838,7 @@ fn parse_target(raw: &str) -> Result<(String, u16, bool), String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn lists_cover_subdomains() {
-        let list = parse_list("*.corp.local, .internal\nexample.com");
-        assert!(matches_any(&list, "corp.local"));
-        assert!(matches_any(&list, "api.corp.local"));
-        assert!(matches_any(&list, "a.b.internal"));
-        assert!(matches_any(&list, "EXAMPLE.com."));
-        assert!(!matches_any(&list, "notexample.com"));
-        assert!(!matches_any(&list, "corp.local.evil.io"));
-        assert!(matches_any(&parse_list("*"), "anything.io"));
-    }
-
-    #[test]
-    fn proxy_addresses() {
-        let p = parse_proxy(ProxyKind::Socks5, "127.0.0.1:40000").unwrap();
-        assert_eq!(
-            (p.host.as_str(), p.port, p.url.as_str()),
-            ("127.0.0.1", 40000, "socks5h://127.0.0.1:40000")
-        );
-        let p = parse_proxy(ProxyKind::Http, "http://bob:s3cret@proxy.lan:3128/").unwrap();
-        assert_eq!((p.host.as_str(), p.port), ("proxy.lan", 3128));
-        assert_eq!(p.auth, Some(("bob".into(), "s3cret".into())));
-        assert_eq!(
-            parse_proxy(ProxyKind::Socks5, "warp.lan").unwrap().port,
-            1080
-        );
-        assert!(parse_proxy(ProxyKind::Socks5, "host:notaport").is_err());
-        assert!(parse_proxy(ProxyKind::Socks5, "  ").is_err());
-    }
-
-    #[test]
-    fn targets() {
-        assert_eq!(
-            parse_target("api.binance.com").unwrap(),
-            ("api.binance.com".into(), 443, true)
-        );
-        assert_eq!(
-            parse_target("http://intranet:8080/x").unwrap(),
-            ("intranet".into(), 8080, false)
-        );
-        assert_eq!(
-            parse_target("wss://stream.bybit.com/v5").unwrap(),
-            ("stream.bybit.com".into(), 443, true)
-        );
-    }
-
-    #[tokio::test]
-    async fn http_connect_tunnel() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        tokio::spawn(async move {
-            let (mut s, _) = listener.accept().await.unwrap();
-            let mut buf = vec![0u8; 1024];
-            let n = s.read(&mut buf).await.unwrap();
-            let req = String::from_utf8_lossy(&buf[..n]).to_string();
-            assert!(req.starts_with("CONNECT example.com:443 HTTP/1.1\r\n"));
-            assert!(req.contains("Proxy-Authorization: Basic Ym9iOnB3\r\n"));
-            s.write_all(b"HTTP/1.1 200 Connection established\r\n\r\nhello")
-                .await
-                .unwrap();
-        });
-        let p = parse_proxy(ProxyKind::Http, &format!("bob:pw@{addr}")).unwrap();
-        let mut s = p.tunnel("example.com", 443).await.unwrap();
-        let mut rest = [0u8; 5];
-        s.read_exact(&mut rest).await.unwrap();
-        assert_eq!(&rest, b"hello");
-    }
-}
+mod tests;
 
 #[cfg(test)]
 mod live {

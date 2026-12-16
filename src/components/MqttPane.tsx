@@ -13,8 +13,10 @@ import { UrlInput } from "./UrlInput";
 import type { PaneProps, SwitchProps } from "./paneProps";
 import { KVEditor } from "./KVEditor";
 import { CodeArea } from "./CodeArea";
-import { CircleCheck, Plug, Send, Unplug, WandSparkles, WrapText, ico } from "./Icon";
-import { NumField, QosSeg } from "./MqttFields";
+import { CircleCheck, Send, WandSparkles, WrapText, ico } from "./Icon";
+import { ConnectButton, countBadge } from "./PaneKit";
+import { QosSeg } from "./MqttFields";
+import { NumField } from "./NumField";
 import { WillEditor } from "./MqttWill";
 
 type Section = "message" | "topics" | "auth" | "will" | "settings";
@@ -43,7 +45,6 @@ export function MqttRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
     return () => clearTimeout(t);
   }, [ready, subsKey, tab.id]);
 
-  const n = (count: number) => (count ? <span className="n">{count}</span> : null);
   const d = defaultMqtt();
   const changed =
     (def.version !== d.version ? 1 : 0) +
@@ -54,11 +55,11 @@ export function MqttRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
     (def.keep !== d.keep ? 1 : 0);
   const tabs: [Section, string, ReactNode][] = [
     ["message", "Message", null],
-    ["topics", "Topics", n(def.subs.filter((s) => s.enabled && s.filter.trim()).length)],
-    ["auth", "Auth", n(def.username ? 1 : 0)],
+    ["topics", "Topics", countBadge(def.subs.filter((s) => s.enabled && s.filter.trim()).length)],
+    ["auth", "Auth", countBadge(def.username ? 1 : 0)],
     // biome-ignore lint/correctness/useJsxKeyInIterable: a tuple field, rendered inside a keyed element
     ["will", "Last Will", def.will.enabled ? <span className="mq-has" aria-label="on" /> : null],
-    ["settings", "Settings", n(changed)],
+    ["settings", "Settings", countBadge(changed)],
   ];
 
   return (
@@ -89,17 +90,7 @@ export function MqttRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
           <SchemeChip url={req.url} version={def.version} tab={tab} />
         </div>
 
-        {ex ? null : busy ? (
-          <button type="submit" className="btn ws-disconnect" aria-busy={!ready || undefined}>
-            <Unplug {...ico} />
-            {ready ? "Disconnect" : "Cancel"}
-          </button>
-        ) : (
-          <button type="submit" className="btn btn--primary ws-connect">
-            <Plug {...ico} />
-            Connect
-          </button>
-        )}
+        {!ex && <ConnectButton busy={busy} ready={ready} />}
         {saveControls}
       </form>
 
@@ -208,7 +199,7 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; 
         <CodeArea
           value={body.raw}
           doc={tab.id}
-          json={json}
+          lang={json ? "json" : undefined}
           label="Payload"
           vars={varLayers}
           onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
@@ -268,7 +259,7 @@ function PropsEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; on
   const update = useStore((s) => s.updateRequest);
   return (
     <>
-      <div className="set-list sio-settings mq-props">
+      <div className="set-list sio-settings proto-settings">
         <div className="set-item">
           <div className="set-text">
             <label className="set-label" htmlFor="p-ct">
@@ -346,7 +337,7 @@ function AuthEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; onC
   const t = transportOf(resolve(tab.request.url, scope));
   return (
     <>
-      <div className="set-list sio-settings mq-settings">
+      <div className="set-list sio-settings proto-settings mq-settings">
         <div className="set-item">
           <div className="set-text">
             <label className="set-label" htmlFor="mq-user">
@@ -400,7 +391,7 @@ function SettingsEditor({ def, onChange }: { def: MqttDef; onChange: (patch: Par
   const v5 = def.version === "5";
   return (
     <>
-      <div className="set-list sio-settings mq-settings">
+      <div className="set-list sio-settings proto-settings mq-settings">
         <div className="set-item">
           <div className="set-text">
             <span className="set-label" id="s-ver">

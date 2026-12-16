@@ -197,16 +197,21 @@ export const kafkaPause = (id: string, paused: boolean) => invoke<void>("kafka_p
 export const kafkaRefresh = (id: string) => invoke<void>("kafka_refresh", { id });
 export const kafkaClose = (id: string) => invoke<void>("kafka_close", { id });
 
-/** A list row: a record, the ack under the produce it answers (`recN` is the produce's number), or a wait line. */
-export type RecordRow = { m: WsMessage; n: number; slot: "msg" | "ack" | "wait"; recN?: number };
+/**
+ * A list row: a record, the ack under the produce it answers (`recN` is the produce's number), a wait line, or (MQTT
+ * QoS 0) "sent" for a publish no ack will answer.
+ */
+export type RecordRow = { m: WsMessage; n: number; slot: "msg" | "ack" | "wait" | "sent"; recN?: number };
 
 /**
- * Records in order (Kafka records, Pub/Sub messages), each ack moved under the produce or publish it answers,
- * with a wait line while it has none. An ack whose record is no longer in the list still shows its error.
+ * Records in order (Kafka records, Pub/Sub and MQTT messages), each ack moved under the produce or publish it answers,
+ * with a wait line while it has none (or "sent" when `unacked` says none will come). An ack whose record is no longer
+ * in the list (or never got in: refused before it left) still shows its error.
  */
-export function threadRecords(shown: { m: WsMessage; n: number }[], all: { m: WsMessage; n: number }[], live: boolean): RecordRow[] {
+export function threadRecords(shown: { m: WsMessage; n: number }[], all: { m: WsMessage; n: number }[], live: boolean, unacked?: (m: WsMessage) => boolean): RecordRow[] {
   const acks = new Map<number, { m: WsMessage; n: number }>();
   for (const x of all) if (x.m.kind === "ack" && x.m.ackId !== undefined) acks.set(x.m.ackId, x);
+  const sent = new Set(all.filter((x) => x.m.kind !== "ack" && x.m.dir === "out").map((x) => x.m.ackId));
   const rows: RecordRow[] = [];
   for (const x of shown) {
     if (x.m.kind === "ack") continue;
@@ -214,8 +219,9 @@ export function threadRecords(shown: { m: WsMessage; n: number }[], all: { m: Ws
     if (x.m.dir !== "out" || x.m.ackId === undefined) continue;
     const a = acks.get(x.m.ackId);
     if (a) rows.push({ ...a, slot: "ack", recN: x.n });
+    else if (unacked?.(x.m)) rows.push({ ...x, slot: "sent" });
     else if (live) rows.push({ ...x, slot: "wait" });
   }
-  for (const x of shown) if (x.m.kind === "ack" && x.m.error && !all.some((y) => y.m.kind === "record" && y.m.ackId === x.m.ackId)) rows.push({ ...x, slot: "ack" });
+  for (const x of shown) if (x.m.kind === "ack" && x.m.error && !sent.has(x.m.ackId)) rows.push({ ...x, slot: "ack" });
   return rows;
 }

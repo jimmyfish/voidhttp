@@ -10,10 +10,29 @@ import { GQL_CLOSE_NAMES, eventPayload, framePayload, frameType, isEventType, ty
 import { resolve } from "../lib/vars";
 import { isSecretKey } from "../lib/mask";
 import { subscribing, useStore } from "../store";
-import { RunBanner, RunsButton } from "./Runs";
-import { ConsoleList, FailBox, GqlErrCount, GqlErrorList, Handshake, Idle, MsgBody, Pending, Refused, ResponseShell, ScriptBlocked } from "./StreamKit";
+import {
+  ConsoleList,
+  CopyClear,
+  EndLine,
+  FailBox,
+  GqlErrCount,
+  GqlErrorList,
+  Handshake,
+  Idle,
+  LiveTag,
+  MsgBody,
+  Pending,
+  Refused,
+  ResponseShell,
+  ScriptBlocked,
+  StreamResponse,
+  type SubTab,
+  SysLine,
+  WaitLine,
+  copyJson,
+} from "./StreamKit";
 import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
-import { ArrowDown, ArrowUp, Copy, Plug, Radio, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
+import { ArrowDown, ArrowUp, Radio, TriangleAlert, ico, icoLg } from "./Icon";
 
 type Sub = "events" | "handshake" | "console";
 type Show = "events" | "all";
@@ -56,12 +75,9 @@ function rowsOf(w: WsResult): Row[] {
 
 /** The response side of a GraphQL subscription: its events as they stream, the handshake, and the pre-request script's console. */
 export function GqlSubResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
-  const [sub, setSub] = useState<Sub>("events");
   const scopeFor = useStore((s) => s.scopeFor);
   const w = tab.ws?.gql ? tab.ws : undefined;
   const run = tab.scripts;
-  // a new subscription starts on its events
-  useEffect(() => setSub("events"), [w?.connId]);
 
   if (!w && run?.failed?.src === "pre")
     return (
@@ -104,31 +120,35 @@ export function GqlSubResponsePane({ tab, grow }: { tab: RequestTab; grow: numbe
         <Pending label="Connecting…" />
       </ResponseShell>
     );
+  // a new subscription starts on its events
+  return <Subscription key={w.connId} tab={tab} grow={grow} w={w} />;
+}
 
+function Subscription({ tab, grow, w }: { tab: RequestTab; grow: number; w: WsResult }) {
+  const [sub, setSub] = useState<Sub>("events");
+  const run = tab.scripts;
   const live = subscribing(tab);
   const gql = w.gql!;
   const events = w.messages.filter((m) => m.dir === "in" && isEventType(frameType(m.data))).length;
   // the server closed before connection_ack (or never sent one): its verdict on connection_init
   const initFailed = !w.refused && !gql.errors && gql.ackMs === undefined && (!!gql.ackTimeoutMs || (!!w.close && w.close.by !== "client"));
   const logs = !!run?.logs.length;
+  const tabs: SubTab<Sub>[] = [
+    { id: "events", label: "Events", count: events },
+    { id: "handshake", label: "Handshake" },
+  ];
+  if (logs) tabs.push({ id: "console", label: "Console" });
   return (
-    <ResponseShell grow={grow}>
-      {tab.fromHistory && <RunBanner tab={tab} hint="Subscribe to run it again" />}
-      <nav className="subtabs" aria-label="Response">
-        <button type="button" className="subtab" aria-pressed={sub === "events"} onClick={() => setSub("events")}>
-          Events {events > 0 && <span className="n">{events}</span>}
-        </button>
-        <button type="button" className="subtab" aria-pressed={sub === "handshake"} onClick={() => setSub("handshake")}>
-          Handshake
-        </button>
-        {logs && (
-          <button type="button" className="subtab" aria-pressed={sub === "console"} onClick={() => setSub("console")}>
-            Console
-          </button>
-        )}
-        <StatusLine w={w} live={live} events={events} />
-        {!live && <RunsButton tab={tab} />}
-      </nav>
+    <StreamResponse
+      tab={tab}
+      grow={grow}
+      hint="Subscribe to run it again"
+      tabs={tabs}
+      sub={sub}
+      onSub={setSub}
+      status={<StatusLine w={w} live={live} events={events} />}
+      live={live}
+    >
       {sub === "handshake" ? (
         <Handshake w={w} />
       ) : sub === "console" && logs ? (
@@ -145,7 +165,7 @@ export function GqlSubResponsePane({ tab, grow }: { tab: RequestTab; grow: numbe
           <EventList tab={tab} w={w} live={live} />
         </>
       )}
-    </ResponseShell>
+    </StreamResponse>
   );
 }
 
@@ -174,10 +194,7 @@ function StatusLine({ w, live, events }: { w: WsResult; live: boolean; events: n
       <span className={closeOk(w.close) ? "ok" : "fail"}>{closeLabel(w.close)}</span>
     )
   ) : (
-    <span className="live">
-      <span className="live-dot" aria-hidden="true" />
-      {gql.ackMs === undefined ? "Connecting" : "Subscribed"}
-    </span>
+    <LiveTag>{gql.ackMs === undefined ? "Connecting" : "Subscribed"}</LiveTag>
   );
   return (
     <span className="meta">
@@ -192,7 +209,6 @@ function StatusLine({ w, live, events }: { w: WsResult; live: boolean; events: n
 
 /** Events newest last (or every protocol message); click one to read it in full. */
 function EventList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boolean }) {
-  const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearSocketMessages);
   const subscribe = useStore((s) => s.sendTab);
   const [show, setShow] = useState<Show>("events");
@@ -209,19 +225,15 @@ function EventList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boole
   const events = rows.filter((r) => r.n !== undefined).length;
   const again = tab.example || live ? undefined : () => subscribe(tab.id);
 
-  const copyAll = async () => {
-    try {
-      const out = shown.map(({ m, type }) =>
+  const copyAll = () =>
+    copyJson(
+      shown.map(({ m, type }) =>
         show === "events"
           ? { atMs: m.atMs, ...JSON.parse(eventPayload(m.data).payload) }
           : { dir: m.dir === "in" ? "received" : "sent", atMs: m.atMs, ...(type ? { message: JSON.parse(m.data) } : { data: m.data }) },
-      );
-      await navigator.clipboard.writeText(JSON.stringify(out, null, 2));
-      notify(show === "events" ? `${plural(out.length, "event")} copied` : `${plural(out.length, "message")} copied`);
-    } catch (e) {
-      notify(`Copy failed: ${e}`);
-    }
-  };
+      ),
+      show === "events" ? "event" : "message",
+    );
 
   return (
     <>
@@ -235,57 +247,39 @@ function EventList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boole
           </button>
         </div>
         <span style={{ marginLeft: "auto" }} />
-        <button
-          type="button"
-          className="icon-btn"
-          title={show === "events" ? "Copy events as JSON" : "Copy messages as JSON"}
-          aria-label={show === "events" ? "Copy events" : "Copy messages"}
-          disabled={!shown.length}
-          onClick={copyAll}
-        >
-          <Copy {...ico} />
-        </button>
-        <button type="button" className="icon-btn" title="Clear events" aria-label="Clear events" disabled={!w.messages.length} onClick={() => clear(tab.id)}>
-          <Trash2 {...ico} />
-        </button>
+        <CopyClear
+          noun={show === "events" ? "events" : "messages"}
+          canCopy={!!shown.length}
+          onCopy={copyAll}
+          clearLabel="Clear events"
+          canClear={!!w.messages.length}
+          onClear={() => clear(tab.id)}
+        />
       </div>
       <div className="res-body">
         <div className="stream" {...stick}>
           {show === "all" || gql.ackMs === undefined ? (
-            <div className="smsg-sys ok">
-              <Plug {...ico} />
-              <span className="t">{seconds(0)}</span>
-              <span className="s">
-                Connected to <code>{w.url}</code> · {hs.status} {hs.statusText}
-                {hs.protocol ? (
-                  <>
-                    {" "}
-                    · <code>{hs.protocol}</code>
-                  </>
-                ) : (
-                  ""
-                )}
-              </span>
-            </div>
+            <SysLine at={0} tone="ok">
+              Connected to <code>{w.url}</code> · {hs.status} {hs.statusText}
+              {hs.protocol ? (
+                <>
+                  {" "}
+                  · <code>{hs.protocol}</code>
+                </>
+              ) : (
+                ""
+              )}
+            </SysLine>
           ) : (
-            <div className="smsg-sys ok">
-              <Radio {...ico} />
-              <span className="t">{seconds(gql.ackMs)}</span>
-              <span className="s">
-                Subscribed to <b>{gql.operation || "anonymous subscription"}</b> · <code>{w.url}</code> · {subProtocolLabel(gql.protocol)} · ack in {gql.ackMs} ms
-              </span>
-            </div>
+            <SysLine icon={<Radio {...ico} />} at={gql.ackMs} tone="ok">
+              Subscribed to <b>{gql.operation || "anonymous subscription"}</b> · <code>{w.url}</code> · {subProtocolLabel(gql.protocol)} · ack in {gql.ackMs} ms
+            </SysLine>
           )}
           {(w.dropped ?? 0) > 0 && <div className="smsg-wait">{w.dropped} earlier messages not kept</div>}
           {shown.map((r) => (
             <EventRow key={r.i} r={r} all={show === "all"} open={open.has(r.i)} onToggle={() => toggle(r.i)} />
           ))}
-          {live && (
-            <div className="smsg-wait">
-              <span className="spinner" />
-              {gql.ackMs === undefined ? "Connected · waiting for connection_ack" : "Subscribed · waiting for events"}
-            </div>
-          )}
+          {live && <WaitLine>{gql.ackMs === undefined ? "Connected · waiting for connection_ack" : "Subscribed · waiting for events"}</WaitLine>}
           {!live && <EndRow w={w} events={events} onAgain={again} />}
         </div>
       </div>
@@ -357,19 +351,7 @@ function EndRow({ w, events, onAgain }: { w: WsResult; events: number; onAgain?:
     tag = <span className={closeOk(close) ? "ok" : "fail"}>{closeLabel(close)}</span>;
     text = `${close.by === "server" ? "The server closed the connection" : "Connection lost"} after ${after}${close.reason ? ` · “${close.reason}”` : ""}`;
   }
-  return (
-    <div className="smsg-end" role="status">
-      {tag}
-      <span className="end-text" title={close?.reason || undefined}>
-        {text}
-      </span>
-      {onAgain && (
-        <button type="button" className="link" onClick={onAgain}>
-          Subscribe again
-        </button>
-      )}
-    </div>
-  );
+  return <EndLine tag={tag} text={text} title={close?.reason || undefined} again={onAgain} againLabel="Subscribe again" />;
 }
 
 /** Closed (or timed out) between connection_init and connection_ack: the server said no to the connection payload or the auth. */

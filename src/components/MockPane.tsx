@@ -7,7 +7,9 @@ import { keyLabel } from "../lib/platform";
 import { methodLabel } from "../lib/model";
 import { plural } from "../lib/text";
 import { buildMockItems, hitsByRoute, mockBaseVar, mockConfigOf, MOCK_HEADER } from "../lib/mock";
+import { copyText } from "../lib/clipboard";
 import { KEYS } from "../shortcuts";
+import { LiveNumField } from "./NumField";
 import { Check, ChevronDown, CircleStop, Copy, LoaderCircle, Play, Server, ico } from "./Icon";
 
 export type MockSub = "routes" | "settings";
@@ -49,16 +51,6 @@ const pathParts = (p: string) =>
     </span>
   ));
 
-/** Copies text and says so in a toast. */
-export async function copyText(text: string, notify: (msg: string) => void) {
-  try {
-    await navigator.clipboard.writeText(text);
-    notify(`Copied ${text}`);
-  } catch (e) {
-    notify(`Could not copy: ${e}`);
-  }
-}
-
 /**
  * A collection's local mock server in a tab: Start and Stop, the address, which requests it serves and with which
  * example, and how it answers. Every change is saved at once with the collection (Collection.mock); the server and its
@@ -70,7 +62,6 @@ export function MockPane({ tab, grow }: { tab: MockTab; grow: number }) {
   const project = useStore((s) => s.projects.find((p) => p.id === s.currentProjectId)?.name ?? "this project");
   const envName = useStore((s) => envOf(s, s.activeEnvironmentId)?.name);
   const beforeName = useStore((s) => (server.envBefore !== undefined ? (envOf(s, server.envBefore)?.name ?? "No environment") : ""));
-  const notify = useStore((s) => s.notify);
   const st = useStore.getState(); // actions only
   const sub = useMockView((s) => s.sub[tab.id]) ?? "routes";
   const show = useMockView((s) => s.show);
@@ -93,7 +84,7 @@ export function MockPane({ tab, grow }: { tab: MockTab; grow: number }) {
         Listening on{" "}
         <span className="mk-url">
           <code>{url}</code>
-          <button type="button" className="icon-btn" title="Copy address" aria-label="Copy address" onClick={() => void copyText(url, notify)}>
+          <button type="button" className="icon-btn" title="Copy address" aria-label="Copy address" onClick={() => void copyText(url, `Copied ${url}`)}>
             <Copy {...ico} />
           </button>
         </span>{" "}
@@ -194,7 +185,6 @@ function RouteList({
   baseVar: string | undefined;
   set: (patch: Partial<MockConfig>) => void;
 }) {
-  const notify = useStore((s) => s.notify);
   const openSaved = useStore((s) => s.openSaved);
   const focus = useMockView((s) => s.focus[tab.id]);
   const list = useRef<HTMLDivElement>(null);
@@ -288,7 +278,7 @@ function RouteList({
                   title="Copy URL"
                   aria-label={`Copy URL of ${r.name}`}
                   disabled={!on || !server.url}
-                  onClick={() => void copyText(`${server.url}${r.path}`, notify)}
+                  onClick={() => void copyText(`${server.url}${r.path}`, `Copied ${server.url}${r.path}`)}
                 >
                   <Copy {...ico} />
                 </button>
@@ -427,60 +417,6 @@ function ExampleMenu({
   );
 }
 
-/** A number field that commits each valid entry at once, clamped, and shows the saved value again on blur (as RunnerPane's). */
-function NumberField({
-  id,
-  value,
-  min,
-  max,
-  step,
-  unit,
-  label,
-  disabled,
-  onCommit,
-}: {
-  id?: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  unit?: string;
-  label?: string;
-  disabled?: boolean;
-  onCommit: (n: number) => void;
-}) {
-  const [draft, setDraft] = useState(String(value));
-  // follows the saved value whenever it changes; adjusted during render so it never paints a stale value first
-  const [shown, setShown] = useState(value);
-  if (shown !== value) {
-    setShown(value);
-    setDraft(String(value));
-  }
-  return (
-    <span className="unit-field">
-      <input
-        id={id}
-        className="field"
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        value={draft}
-        aria-label={label}
-        disabled={disabled}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          if (e.target.value.trim() === "") return;
-          const n = Math.floor(Number(e.target.value));
-          if (Number.isFinite(n)) onCommit(Math.min(max, Math.max(min, n)));
-        }}
-        onBlur={() => setDraft(String(value))}
-      />
-      {unit && <span className="unit">{unit}</span>}
-    </span>
-  );
-}
-
 /** How the server answers. Saved at once; latency, errors and CORS reach a running server live, port and LAN wait for a stop. */
 function MockSettings({
   tab,
@@ -506,7 +442,7 @@ function MockSettings({
             <span className="desc">{locked ? "Stop the server to change it." : "On 127.0.0.1. Pick another if something else uses it."}</span>
           </div>
           <div className="set-ctl">
-            <NumberField id="mk-port" value={cfg.port} min={1024} max={65535} disabled={locked} onCommit={(port) => set({ port })} />
+            <LiveNumField id="mk-port" value={cfg.port} min={1024} max={65535} disabled={locked} onCommit={(port) => set({ port })} />
           </div>
         </div>
         <div className="set-item">
@@ -517,7 +453,7 @@ function MockSettings({
             <span className="desc">Each answer waits a random time in this range.</span>
           </div>
           <div className="set-ctl mk-range">
-            <NumberField
+            <LiveNumField
               id="mk-lat"
               label="Shortest latency"
               value={cfg.latencyMinMs}
@@ -528,7 +464,7 @@ function MockSettings({
               onCommit={(n) => set({ latencyMinMs: n, latencyMaxMs: Math.max(n, cfg.latencyMaxMs) })}
             />
             <span className="mk-to">to</span>
-            <NumberField
+            <LiveNumField
               label="Longest latency"
               value={cfg.latencyMaxMs}
               min={0}
@@ -547,7 +483,7 @@ function MockSettings({
             <span className="desc">Share of requests that get an error instead of their example.</span>
           </div>
           <div className="set-ctl">
-            <NumberField id="mk-err" value={cfg.errorRate} min={0} max={100} step={5} unit="%" onCommit={(errorRate) => set({ errorRate })} />
+            <LiveNumField id="mk-err" value={cfg.errorRate} min={0} max={100} step={5} unit="%" onCommit={(errorRate) => set({ errorRate })} />
           </div>
         </div>
         <div className={`set-item${errOn ? "" : " mk-dim"}`}>

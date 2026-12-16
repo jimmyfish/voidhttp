@@ -1,10 +1,11 @@
 import "./ResponseDiff.css";
 import { keyLabel } from "../lib/platform";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { CompareRef, GrpcResult, RequestTab } from "../types";
+import type { CompareRef, RequestTab } from "../types";
 import { subscribing, useStore } from "../store";
 import { formatBytes } from "../lib/model";
 import { isGrpc } from "../lib/grpc";
+import { isGrpcResult } from "../lib/mask";
 import { isStreaming } from "../lib/kinds";
 import { blocks, diffPairs, tokens, wordMarks, type Block, type DiffOp, type PairDiff } from "../lib/diff";
 import { bodyDiff, examplesOf, exampleSide, exampleStatus, grpcSide, httpSide, runOk, statusOk, type Side } from "../lib/compare";
@@ -83,7 +84,7 @@ function useBase(tab: RequestTab, ref: CompareRef): { label: string; long: strin
     void historyResponse(entry.id).then((r) => {
       if (!live) return;
       const dropped = entry.kept === "meta";
-      const side = !r ? null : isGrpc(entry.request) ? grpcSide(r as unknown as GrpcResult, dropped) : httpSide(r, dropped);
+      const side = !r ? null : isGrpcResult(r) ? grpcSide(r, dropped) : "status" in r ? httpSide(r, dropped) : null;
       setLoaded({ id: entry.id, side });
     });
     return () => {
@@ -230,12 +231,17 @@ export function CompareView({
   const pairs = useMemo(() => labels.groups.map((_, i) => diffPairs(base.side?.groups[i] ?? [], current.groups[i] ?? [])), [labels.groups, base.side, current]);
   const pairsDiffer = pairs.reduce((n, p) => n + p.changed.length, 0);
 
-  // a new body (a send, another base, the key-order switch) starts at the first change, folds closed
-  useEffect(() => {
-    setCur(0);
-    setOpen(new Set());
-  }, [ops]);
-  useEffect(() => setShowSame(false), [sub, ref.id]);
+  // a new body (a send, another base, the key-order switch) starts at the first change, folds closed; another tab or
+  // base hides the unchanged headers again. Reset while rendering, so no frame shows the old place
+  const [seen, setSeen] = useState({ ops, sub, id: ref.id });
+  if (seen.ops !== ops || seen.sub !== sub || seen.id !== ref.id) {
+    if (seen.ops !== ops) {
+      setCur(0);
+      setOpen(new Set());
+    }
+    if (seen.sub !== sub || seen.id !== ref.id) setShowSame(false);
+    setSeen({ ops, sub, id: ref.id });
+  }
 
   const step = (by: number) => changes && setCur((c) => (c + by + changes) % changes);
 

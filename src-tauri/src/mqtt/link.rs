@@ -1,11 +1,9 @@
 //! The link to the broker: TCP, TLS, WebSocket, and why opening one failed.
 
 use super::*;
+use crate::dial::{dial, dial_hint, not_tls, Io};
 
 // ---------- the link: TCP, TLS, WebSocket ----------
-
-pub(super) trait Io: AsyncRead + AsyncWrite + Send + Unpin {}
-impl<T: AsyncRead + AsyncWrite + Send + Unpin> Io for T {}
 
 pub(super) enum Link {
     Stream(Box<dyn Io>),
@@ -100,27 +98,14 @@ pub(super) async fn open_link(t: &Target, opts: &Opts) -> Result<(Link, Option<S
     } else {
         None
     };
-    let tcp = tokio::time::timeout(opts.timeout, net.connect(&t.host, t.port))
-        .await
-        .map_err(|_| Failure::new("connect", within("connecting")))?
-        .map_err(|e| Failure::new("connect", e.to_string()))?;
-    let _ = tcp.set_nodelay(true);
-    let io: Box<dyn Io> = if t.tls {
-        let config = crate::certs::tls_config(opts.insecure, &t.host, t.port)
-            .map_err(|e| Failure::new("tls", e))?;
-        let name = rustls::pki_types::ServerName::try_from(t.host.clone())
-            .map_err(|e| Failure::new("tls", e.to_string()))?;
-        let tls = tokio::time::timeout(
-            opts.timeout,
-            tokio_rustls::TlsConnector::from(std::sync::Arc::new(config)).connect(name, tcp),
-        )
-        .await
-        .map_err(|_| Failure::new("tls", within("in the TLS handshake")))?
-        .map_err(|e| Failure::new("tls", e.to_string()))?;
-        Box::new(tls)
-    } else {
-        Box::new(tcp)
-    };
+    let io = dial(
+        &t.host,
+        t.port,
+        t.tls.then_some(opts.insecure),
+        opts.timeout,
+    )
+    .await
+    .map_err(|e| Failure::new(e.stage, e.message))?;
     if !t.ws {
         return Ok((Link::Stream(io), ip));
     }
@@ -169,26 +154,12 @@ pub(super) fn hint_for(f: &Failure, t: &Target, opts: &Opts) -> Option<String> {
                     "Nothing is listening on port {}. MQTT usually listens on 1883, MQTT over TLS on 8883, WebSocket on 8083 or 9001.",
                     t.port
                 ))
-            } else if lower.contains("not found")
-                || lower.contains("nodename")
-                || lower.contains("no address")
-                || lower.contains("failed to lookup")
-            {
-                Some(if t.host.contains('.') {
-                    "The name doesn't resolve from this Mac. Intranet hosts need the VPN, or add the domain to Settings › Network › Always use system DNS for.".into()
-                } else {
-                    "The name doesn't resolve from this Mac. A name like this is often a Docker container name.".into()
-                })
             } else {
-                None
+                dial_hint(&lower, &t.host)
             }
         }
         "tls" => {
-            if lower.contains("corrupt")
-                || lower.contains("invalidcontenttype")
-                || lower.contains("record overflow")
-                || lower.contains("eof")
-            {
+            if not_tls(&lower) || lower.contains("eof") {
                 Some(format!("The broker doesn't speak TLS on port {}. Use {} for this port, or the broker's TLS port.", t.port, if t.ws { "ws://" } else { "mqtt://" }))
             } else {
                 crate::certs::tls_hint(&f.message).map(str::to_string)

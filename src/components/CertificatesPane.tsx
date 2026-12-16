@@ -13,6 +13,7 @@ import { COPY } from "../lib/platform";
 import { caLine, expiry, fileName, hasPassphrase, hostLabel, inspectCa, inspectClient, setPassphrase, tildePath, type FileInfo } from "../lib/certs";
 import { Ellipsis, FileBadge, FileUp, KeyRound, Pencil, Plus, Trash2, TriangleAlert, X, ico } from "./Icon";
 import { RowMenu, openAtPointer, type MenuState } from "./RowMenu";
+import { SetItem } from "./SetItem";
 
 const CERT_FILES = [{ name: "Certificates", extensions: ["pem", "crt", "cer", "der"] }];
 const KEY_FILES = [{ name: "Private keys", extensions: ["key", "pem"] }];
@@ -80,15 +81,9 @@ export function CertificatesPane({ onOpenRequests }: { onOpenRequests: () => voi
 
       <div className="set-group">CA certificates</div>
       <div className="set-list">
-        <div className="set-item">
-          <div className="set-text">
-            <label htmlFor="set-ca">Trust custom CA certificates</label>
-            <span className="desc">For dev servers with a self-signed or company certificate. Trusted on top of the public CAs.</span>
-          </div>
-          <div className="set-ctl">
-            <input id="set-ca" className="switch" type="checkbox" role="switch" checked={caEnabled} onChange={(e) => set({ caEnabled: e.target.checked })} />
-          </div>
-        </div>
+        <SetItem id="set-ca" label="Trust custom CA certificates" desc="For dev servers with a self-signed or company certificate. Trusted on top of the public CAs.">
+          <input id="set-ca" className="switch" type="checkbox" role="switch" checked={caEnabled} onChange={(e) => set({ caEnabled: e.target.checked })} />
+        </SetItem>
         {caEnabled && (
           <>
             {caFiles.map((f) => (
@@ -323,35 +318,17 @@ function ClientForm({ initial, onCancel, onSave }: { initial?: ClientCert; onCan
         </div>
       </div>
       {format === "pfx" ? (
-        <div className="set-item set-item--sub cert-form">
-          <div className="set-text">
-            <label htmlFor="cc-pfx">PFX file</label>
-            <span className="desc">.pfx or .p12, certificate and key together</span>
-          </div>
-          <div className="set-ctl">
-            <FilePick id="cc-pfx" path={pfx} filters={PFX_FILES} onPick={setPfx} />
-          </div>
-        </div>
+        <SetItem id="cc-pfx" label="PFX file" desc=".pfx or .p12, certificate and key together" className="set-item--sub cert-form">
+          <FilePick id="cc-pfx" path={pfx} filters={PFX_FILES} onPick={setPfx} />
+        </SetItem>
       ) : (
         <>
-          <div className="set-item set-item--sub cert-form">
-            <div className="set-text">
-              <label htmlFor="cc-cert">Certificate</label>
-              <span className="desc">.crt or .pem</span>
-            </div>
-            <div className="set-ctl">
-              <FilePick id="cc-cert" path={cert} filters={CERT_FILES} onPick={setCert} />
-            </div>
-          </div>
-          <div className="set-item set-item--sub cert-form">
-            <div className="set-text">
-              <label htmlFor="cc-key">Private key</label>
-              <span className="desc">.key or .pem. Skip it when the certificate file holds the key too.</span>
-            </div>
-            <div className="set-ctl">
-              <FilePick id="cc-key" path={key} filters={KEY_FILES} onPick={setKey} />
-            </div>
-          </div>
+          <SetItem id="cc-cert" label="Certificate" desc=".crt or .pem" className="set-item--sub cert-form">
+            <FilePick id="cc-cert" path={cert} filters={CERT_FILES} onPick={setCert} />
+          </SetItem>
+          <SetItem id="cc-key" label="Private key" desc=".key or .pem. Skip it when the certificate file holds the key too." className="set-item--sub cert-form">
+            <FilePick id="cc-key" path={key} filters={KEY_FILES} onPick={setKey} />
+          </SetItem>
         </>
       )}
       <div className="set-item set-item--sub cert-form">

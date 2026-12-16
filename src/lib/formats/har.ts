@@ -6,6 +6,8 @@ import type { Collection, Example, HttpResponse, KV, MultipartField, RequestBody
 import { kv, newRequest, paramsFromUrl, toRequestDef, uid } from "../model";
 import { applyMasks, findSensitive } from "../mask";
 import { toWire } from "../http";
+import { isNonHttp } from "../kinds";
+import { headerOf } from "../headerNames";
 import type { VarScope } from "../vars";
 import { requestsOf, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
 
@@ -288,7 +290,7 @@ const harHeaders = (rows: { key: string; value: string }[]) => rows.map((h) => (
 export function exportHar(c: Collection, scope: VarScope, version: string): { text: string; skipped: number } {
   let skipped = 0;
   const entries = requestsOf(c.children).flatMap((n) => {
-    if (n.method === "GRPC" || n.method === "WS" || n.method === "SIO" || n.method === "KAFKA" || n.method === "MQTT" || n.method === "PUBSUB") {
+    if (isNonHttp(n.method)) {
       skipped++;
       return [];
     }
@@ -302,14 +304,14 @@ export function exportHar(c: Collection, scope: VarScope, version: string): { te
     }
     const postData =
       p.body?.type === "text"
-        ? { mimeType: p.headers.find((h) => /^content-type$/i.test(h.key))?.value ?? "text/plain", text: p.body.content }
+        ? { mimeType: headerOf(p.headers, "content-type") ?? "text/plain", text: p.body.content }
         : p.body?.type === "formUrlEncoded"
           ? { mimeType: "application/x-www-form-urlencoded", params: p.body.fields.map((f) => ({ name: f.key, value: f.value })), text: new URLSearchParams(p.body.fields.map((f) => [f.key, f.value])).toString() }
           : p.body?.type === "multipart"
             ? { mimeType: "multipart/form-data", params: p.body.fields.map((f) => (f.kind === "file" ? { name: f.key, fileName: f.value } : { name: f.key, value: f.value })) }
             : p.body?.type === "file"
               ? // the file's bytes aren't in HAR's text; its type is
-                { mimeType: p.headers.find((h) => /^content-type$/i.test(h.key))?.value ?? "application/octet-stream", text: "" }
+                { mimeType: headerOf(p.headers, "content-type") ?? "application/octet-stream", text: "" }
               : undefined;
     const r = ex?.response;
     return [
@@ -336,7 +338,7 @@ export function exportHar(c: Collection, scope: VarScope, version: string): { te
               cookies: [],
               content: {
                 size: r.size,
-                mimeType: r.headers.find((h) => /^content-type$/i.test(h.key))?.value ?? "",
+                mimeType: headerOf(r.headers, "content-type") ?? "",
                 text: r.body,
                 ...(r.bodyEncoding === "base64" && { encoding: "base64" }),
               },

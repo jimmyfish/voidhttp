@@ -3,12 +3,12 @@ import type { ProjectData } from "../types";
 import type { State } from "../store";
 import { uid } from "../lib/model";
 import { capEnvironments, capRows } from "../lib/formats/common";
-import { emptyData, liveData, type GetState, type SetState } from "./common";
+import { emptyData, liveData, type Deps, type GetState, type SetState } from "./common";
 import { stopInflight } from "./inflight";
 
 export type ProjectActions = Pick<State, "projectData" | "openProject" | "goHome" | "closeProject" | "createProject" | "updateProject" | "deleteProject" | "applyImport">;
 
-export function createProjects(set: SetState, get: GetState): ProjectActions {
+export function createProjects(set: SetState, get: GetState, { applyToProject, projectOf }: Deps): ProjectActions {
   /** Closing or deleting a project stops the mock servers of its collections. */
   const stopMocksOf = (id: string) => {
     const s = get();
@@ -18,8 +18,7 @@ export function createProjects(set: SetState, get: GetState): ProjectActions {
 
   return {
     projectData(id) {
-      const s = get();
-      return s.currentProjectId === id ? liveData(s) : (s.stash[id] ?? emptyData());
+      return projectOf(id) ?? emptyData();
     },
 
     openProject(id) {
@@ -112,9 +111,7 @@ export function createProjects(set: SetState, get: GetState): ProjectActions {
       get().notify(message, {
         label: "Undo",
         run: () => {
-          const st = get();
-          if (st.currentProjectId === projectId) set(strip(liveData(st)));
-          else if (st.stash[projectId]) set({ stash: { ...st.stash, [projectId]: strip(st.stash[projectId]) } });
+          applyToProject(projectId, strip);
           set({ toast: null, toastAction: null });
         },
       });

@@ -3,7 +3,8 @@ import type { MqttDef, MqttWill } from "../types";
 import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { CodeArea } from "./CodeArea";
 import { WandSparkles, ico } from "./Icon";
-import { NumField, QosSeg } from "./MqttFields";
+import { QosSeg } from "./MqttFields";
+import { NumField } from "./NumField";
 
 export function WillEditor({ doc, def, onChange }: { doc: string; def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
   const w = def.will;
@@ -22,7 +23,7 @@ export function WillEditor({ doc, def, onChange }: { doc: string; def: MqttDef; 
   };
   return (
     <>
-      <div className="set-list sio-settings mq-settings">
+      <div className="set-list sio-settings proto-settings mq-settings">
         <div className="set-item">
           <div className="set-text">
             <span className="set-label" id="w-on">
@@ -91,7 +92,7 @@ export function WillEditor({ doc, def, onChange }: { doc: string; def: MqttDef; 
         <CodeArea
           value={w.payload}
           doc={doc}
-          json={w.json}
+          lang={w.json ? "json" : undefined}
           label="Will message"
           onChange={(payload) => set({ payload })}
           placeholder={w.json ? '{ "state": "OFFLINE" }' : "Text message"}

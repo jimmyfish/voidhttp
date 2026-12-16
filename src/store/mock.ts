@@ -4,13 +4,13 @@
  * and stops with its collection, its project, or Stop. While it is on, edits to the collection reach it live.
  */
 import type { StoreApi } from "zustand";
-import type { Collection, Environment, KV, MockConfig, MockServer, MockTab, ProjectData } from "../types";
+import type { Collection, Environment, KV, MockConfig, MockServer, ProjectData } from "../types";
 import type { State } from "../store";
 import { kv, uid } from "../lib/model";
 import { envOf } from "../lib/vars";
 import { buildMockItems, mockBaseVar, mockConfigOf, mockSettings, mockStart, mockStop, mockUpdate, servedRoutes, MOCK_LOG_MAX, PORT_IN_USE, type MockEvent } from "../lib/mock";
 import type { Deps, GetState, SetState } from "./common";
-import { pinIn, pristine } from "./tabs";
+import { focusOrOpen } from "./tabs";
 
 export type MockActions = Pick<State, "openMock" | "updateMockConfig" | "startMock" | "stopMock" | "clearMockLog" | "setMockEnvironment">;
 
@@ -91,22 +91,18 @@ export function createMock(set: SetState, get: GetState, deps: Deps): MockAction
 
   return {
     openMock(collectionId, opts) {
-      set((s) => {
-        let tabs = s.tabs;
-        let id = s.tabs.find((t) => t.kind === "mock" && t.collectionId === collectionId)?.id;
-        if (!id) {
-          const col = s.collections.find((c) => c.id === collectionId);
-          if (!col) return {};
-          const tab: MockTab = { kind: "mock", id: uid(), name: col.name, collectionId, dirty: false };
-          const active = s.tabs.find((t) => t.id === s.activeTabId);
-          // like opening a saved request: a blank scratch tab gives its place
-          tabs = active && pristine(active) ? s.tabs.map((t) => (t.id === active.id ? { ...tab, pinned: active.pinned } : t)) : [...s.tabs, tab];
-          id = tab.id;
-        }
-        // reopened with ⇧⌘T: a tab closed while pinned comes back pinned
-        if (opts?.pinned) tabs = pinIn(tabs, id, true);
-        return { tabs, activeTabId: id };
-      });
+      set(
+        (s) =>
+          focusOrOpen(
+            s,
+            (t) => t.kind === "mock" && t.collectionId === collectionId,
+            () => {
+              const col = s.collections.find((c) => c.id === collectionId);
+              return col && { kind: "mock", id: uid(), name: col.name, collectionId, dirty: false };
+            },
+            opts?.pinned,
+          ) ?? {},
+      );
     },
 
     updateMockConfig(collectionId, patch) {

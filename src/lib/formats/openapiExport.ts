@@ -7,9 +7,11 @@
 import { stringify as stringifyYaml } from "yaml";
 import type { Auth, Collection, Environment, KV, RequestNode, TreeNode } from "../../types";
 import { isGql } from "../graphql";
+import { grantUses } from "../auth";
+import { isNonHttp } from "../kinds";
 import { stripJsonComments } from "../jsonc";
 import { parseQuery } from "../model";
-import { buildScope, resolve, type VarScope } from "../vars";
+import { buildScope, resolve, VAR_RE, type VarScope } from "../vars";
 import type { Any } from "./common";
 
 export interface OpenApiExportOptions {
@@ -27,8 +29,6 @@ export interface OpenApiExport {
 const METHODS = new Set(["get", "put", "post", "delete", "options", "head", "patch", "trace"]);
 /** header parameters OpenAPI ignores: they are described by `requestBody`, `responses` and `security` */
 const RESERVED_HEADER = /^(accept|content-type|authorization)$/i;
-
-const NON_HTTP = new Set(["GRPC", "WS", "SIO", "KAFKA", "MQTT", "PUBSUB"]);
 
 // ---------- values ----------
 
@@ -98,7 +98,7 @@ function splitUrl(url: string): { prefix: string; path: string; names: string[] 
     if (!names.includes(n)) names.push(n);
     return `{${n}}`;
   };
-  rest = rest.replace(/\/:([A-Za-z_][\w-]*)/g, (_, n: string) => `/${add(n)}`).replace(/\{\{([^{}]*)\}\}/g, (m, n: string) => (n.trim() ? add(n.trim()) : m));
+  rest = rest.replace(/\/:([A-Za-z_][\w-]*)/g, (_, n: string) => `/${add(n)}`).replace(VAR_RE, (m, n: string) => (n.trim() ? add(n.trim()) : m));
   return { prefix, path: rest, names };
 }
 
@@ -139,8 +139,9 @@ function schemeDef(s: Schemes, a: Exclude<Auth, { type: "none" | "inherit" }>): 
       return ["sigv4", { type: "apiKey", in: "header", name: "Authorization", "x-amazon-apigateway-authtype": "awsSigv4" }];
     case "oauth2": {
       const flow: Any = {};
-      if (a.grant === "authorization_code" || a.grant === "implicit") flow.authorizationUrl = schemeUrl(s, a.authUrl ?? "");
-      if (a.grant !== "implicit") flow.tokenUrl = schemeUrl(s, a.tokenUrl ?? "");
+      const uses = grantUses(a.grant);
+      if (uses.browser) flow.authorizationUrl = schemeUrl(s, a.authUrl ?? "");
+      if (uses.tokenEndpoint) flow.tokenUrl = schemeUrl(s, a.tokenUrl ?? "");
       flow.scopes = {};
       return ["oauth2", { type: "oauth2", flows: { [FLOW[a.grant] ?? "authorizationCode"]: flow } }];
     }
@@ -372,7 +373,7 @@ function serversFor(prefix: string, collectionScope: VarScope, envs: Environment
     else {
       // still a variable: an OpenAPI server variable, left for the reader to fill in
       const variables: Record<string, Any> = {};
-      const url = u.replace(/\{\{([^{}]*)\}\}/g, (_, n: string) => {
+      const url = u.replace(VAR_RE, (_, n: string) => {
         const name = n.trim();
         variables[name] = { default: "" };
         return `{${name}}`;
@@ -403,7 +404,7 @@ export function exportOpenApi(c: Collection, envs: Environment[], opts: OpenApiE
         walk(n.children, [...folders, n.name]);
         continue;
       }
-      if (NON_HTTP.has(n.method)) {
+      if (isNonHttp(n.method)) {
         skipped++;
         continue;
       }

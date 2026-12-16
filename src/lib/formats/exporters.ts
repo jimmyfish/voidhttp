@@ -2,11 +2,12 @@
  * Export: each format the Export dialog writes, with what it leaves out, what the dialog warns about, and how the
  * files are made. The dialog only picks where they go and writes them (src/components/ExportModal.tsx).
  */
-import type { Collection, Environment, RequestNode, TreeNode } from "../../types";
+import type { Collection, Environment, RequestNode } from "../../types";
 import { buildScope } from "../vars";
 import { flattenInherited } from "../inherit";
 import { plural } from "../text";
-import { fileStem, requestsOf } from "./common";
+import { isNonHttp } from "../kinds";
+import { fileStem, mapCollection, requestsOf } from "./common";
 import { blankHarEnv, blankValues } from "./scrub";
 import { exportNative } from "./native";
 import { exportPostman, exportPostmanEnv } from "./postman";
@@ -127,8 +128,6 @@ const KINDS: [string, string][] = [
   ["PUBSUB", "Pub/Sub request"],
 ];
 
-const onlyHttp = (method: string) => KINDS.some(([m]) => m === method);
-
 /** "1 gRPC call (Get balance)", "2 gRPC calls and 1 WebSocket": what a format leaves out; `app` names the one a method is missing from. */
 function leftLabel(list: RequestNode[], app: string): Rich {
   const known = new Set(KINDS.map(([m]) => m));
@@ -179,7 +178,7 @@ export const EXPORTERS: Exporter[] = [
     examplesNote: "already masked when saved",
     envs: { label: "Environments", desc: ["Written as files beside the collection"] },
     blank: "Names are kept, values are emptied",
-    leavesOut: onlyHttp,
+    leavesOut: isNonHttp,
     warnings: (_, left) => (left.length ? [[...leftLabel(left, "Postman v2.1"), ` can't be written to Postman v2.1 and ${isAre(left)} left out.`]] : []),
     flatten: { keepAssertions: false },
     run: ({ collection, environments, input }) => ({
@@ -268,7 +267,7 @@ export const EXPORTERS: Exporter[] = [
       { code: "{customerId}" },
       " parameters. Bodies get a schema read from their JSON. Auth becomes a security scheme.",
     ],
-    leavesOut: onlyHttp,
+    leavesOut: isNonHttp,
     warnings: ({ scripted }, left) =>
       left.length
         ? [[...leftLabel(left, "OpenAPI"), ` can't be described in OpenAPI and ${isAre(left)} left out.`, ...(scripted ? [" Scripts are not part of a spec."] : [])]]
@@ -295,7 +294,7 @@ export const EXPORTERS: Exporter[] = [
     examplesNote: "already masked when saved",
     envs: null,
     blank: "Names are kept, values are emptied",
-    leavesOut: onlyHttp,
+    leavesOut: isNonHttp,
     warnings: ({ active }, left) =>
       left.length
         ? [[...leftLabel(left, "HAR"), ` can't be written to HAR and ${isAre(left)} left out.`, ...(active ? [` Variables are filled in from ${active.name}.`] : [])]]
@@ -312,9 +311,7 @@ export const EXPORTERS: Exporter[] = [
 
 /** Examples as picked, values blanked or kept, then the format's own files. */
 export async function runExport(e: Exporter, input: ExportInput): Promise<ExportResult> {
-  const strip = (nodes: TreeNode[]): TreeNode[] =>
-    nodes.map((n) => (n.type === "folder" ? { ...n, children: strip(n.children) } : { ...n, examples: input.examples ? n.examples : undefined }));
-  const base = { ...input.collection, children: strip(input.collection.children) };
+  const base = mapCollection(input.collection, { request: (n) => ({ ...n, examples: input.examples ? n.examples : undefined }) });
   const kept = input.keep
     ? { collection: base, environments: input.environments }
     : blankValues(

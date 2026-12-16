@@ -9,6 +9,7 @@ import { hasScript } from "../lib/script";
 import { addDropTarget } from "../lib/dropTarget";
 import { readDataFile, runnableIds, runnerConfigOf, runnerItems, variablesUsed, withDefaults, type DataFile, type RunnerItem } from "../lib/runner";
 import { KEYS } from "../shortcuts";
+import { LiveNumField } from "./NumField";
 import { CircleStop, FileUp, FileX, Play, X, ico } from "./Icon";
 
 type Sub = "requests" | "data" | "settings";
@@ -487,58 +488,6 @@ function DataPanel({
   );
 }
 
-/** A number field that commits each valid entry at once, clamped, and shows the saved value again on blur. */
-function NumberField({
-  id,
-  value,
-  min,
-  max,
-  step,
-  unit,
-  disabled,
-  onCommit,
-}: {
-  id: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  unit: string;
-  disabled: boolean;
-  onCommit: (n: number) => void;
-}) {
-  const [draft, setDraft] = useState(String(value));
-  // the field follows the value whenever it changes (a valid entry, a data file); adjusted during render,
-  // not in an effect, so it never paints a stale value first
-  const [shown, setShown] = useState(value);
-  if (shown !== value) {
-    setShown(value);
-    setDraft(String(value));
-  }
-  return (
-    <span className="unit-field">
-      <input
-        id={id}
-        className="field"
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        value={draft}
-        disabled={disabled}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          if (e.target.value.trim() === "") return;
-          const n = Math.floor(Number(e.target.value));
-          if (Number.isFinite(n)) onCommit(Math.min(max, Math.max(min, n)));
-        }}
-        onBlur={() => setDraft(String(value))}
-      />
-      <span className="unit">{unit}</span>
-    </span>
-  );
-}
-
 /** How the run behaves. Saved at once; locked while a run goes. */
 function RunSettings({
   tab,
@@ -570,7 +519,7 @@ function RunSettings({
             <span className="desc">{file ? `Set by ${fileName}: one per row.` : "Runs the whole list this many times."}</span>
           </div>
           <div className="set-ctl">
-            <NumberField
+            <LiveNumField
               id="rn-it"
               value={file ? (rows ?? config.iterations) : config.iterations}
               min={1}
@@ -589,7 +538,7 @@ function RunSettings({
             <span className="desc">Waits this long between two requests.</span>
           </div>
           <div className="set-ctl">
-            <NumberField id="rn-delay" value={config.delayMs} min={0} max={600000} step={100} unit="ms" disabled={locked} onCommit={(delayMs) => set({ delayMs })} />
+            <LiveNumField id="rn-delay" value={config.delayMs} min={0} max={600000} step={100} unit="ms" disabled={locked} onCommit={(delayMs) => set({ delayMs })} />
           </div>
         </div>
         <div className="set-item">

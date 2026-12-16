@@ -2,6 +2,7 @@ import type { Prepared } from "./http";
 import type { RequestOptions } from "../types";
 import { ntlmUser, toCurl } from "./curl";
 import { baseName } from "./files";
+import { headerOf } from "./headerNames";
 import { shellQuote as q } from "./shell";
 
 /**
@@ -44,11 +45,10 @@ const NO_BODY = new Set(["GET", "HEAD"]);
 const isMultipart = (p: Prepared) => p.body?.type === "multipart";
 /** Headers as sent: a multipart body's Content-Type carries a boundary the client makes, so a set one is dropped. */
 const headersOf = (p: Prepared): KV[] => (isMultipart(p) ? p.headers.filter((h) => h.key.toLowerCase() !== "content-type") : p.headers);
-const header = (p: Prepared, name: string) => p.headers.find((h) => h.key.toLowerCase() === name)?.value;
 /** The body's JSON when it is JSON (by Content-Type or by look) and parses; undefined otherwise. */
 function jsonOf(p: Prepared): { value: unknown } | undefined {
   if (p.body?.type !== "text") return undefined;
-  const ct = header(p, "content-type") ?? "";
+  const ct = headerOf(p.headers, "content-type") ?? "";
   if (!/json/i.test(ct) && !(!ct && /^\s*[[{]/.test(p.body.content))) return undefined;
   try {
     return { value: JSON.parse(p.body.content) };
@@ -236,7 +236,7 @@ function goCode(p: Prepared, o: Opts): string {
     body.push(`${T}form := url.Values{}`);
     for (const f of b.fields) body.push(`${T}form.Add(${str(f.key)}, ${str(f.value)})`);
     reader = "strings.NewReader(form.Encode())";
-    if (!header(p, "content-type")) contentType = `"application/x-www-form-urlencoded"`;
+    if (!headerOf(p.headers, "content-type")) contentType = `"application/x-www-form-urlencoded"`;
   }
   if (b?.type === "multipart") {
     imp.add("bytes").add("mime/multipart");

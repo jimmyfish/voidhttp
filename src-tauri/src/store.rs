@@ -17,10 +17,12 @@
 use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager};
 
+use crate::fsutil::{private_dir, write_atomic, write_atomic_blocking};
 use crate::util::{abs_var, expand_in, home_in, is_absolute, Os, HOST};
 
 /// Portable documents, kept in the vault. `activity` is Home's count of requests sent per day, kept apart from
@@ -151,15 +153,8 @@ pub(crate) fn vault_dir(_app: &AppHandle) -> Result<PathBuf, String> {
         Some(d) => d.clone(),
         None => vault_root(HOST, |k| std::env::var_os(k))?.join(VAULT_NAME),
     };
-    if !dir.exists() {
-        std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {dir:?}: {e}"))?;
-        // Requests and variables can hold tokens: keep the folder private to the user.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
-        }
-    }
+    // Requests and variables can hold tokens: keep the folder private to the user.
+    private_dir(&dir)?;
     Ok(dir)
 }
 
@@ -176,9 +171,8 @@ fn doc_path(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
 
 /// Copies `from` to `to` through a temp file, so a crash never leaves a half file.
 fn copy_atomic(from: &Path, to: &Path) -> Result<(), String> {
-    let tmp = to.with_extension("json.tmp");
-    std::fs::copy(from, &tmp).map_err(|e| format!("copy {from:?}: {e}"))?;
-    std::fs::rename(&tmp, to).map_err(|e| format!("rename {tmp:?}: {e}"))
+    let bytes = std::fs::read(from).map_err(|e| format!("copy {from:?}: {e}"))?;
+    write_atomic_blocking(to, &bytes)
 }
 
 /// One time: copies workspace, history and responses from the app data dir into the vault.
@@ -244,15 +238,8 @@ pub async fn load_state(app: AppHandle) -> Result<Value, String> {
 #[tauri::command]
 pub async fn save_state(app: AppHandle, name: String, data: Value) -> Result<(), String> {
     let path = doc_path(&app, &name)?;
-    let tmp = path.with_extension("json.tmp");
     let bytes = serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())?;
-    tokio::fs::write(&tmp, bytes)
-        .await
-        .map_err(|e| format!("write {tmp:?}: {e}"))?;
-    tokio::fs::rename(&tmp, &path)
-        .await
-        .map_err(|e| format!("rename {tmp:?}: {e}"))?;
-    Ok(())
+    write_atomic(&path, bytes).await
 }
 
 // ---------- responses kept with history: one file per history entry ----------
@@ -279,15 +266,8 @@ fn response_path(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 pub async fn save_response(app: AppHandle, id: String, data: Value) -> Result<(), String> {
     let path = response_path(&app, &id)?;
-    let tmp = path.with_extension("json.tmp");
     let bytes = serde_json::to_vec(&data).map_err(|e| e.to_string())?;
-    tokio::fs::write(&tmp, bytes)
-        .await
-        .map_err(|e| format!("write {tmp:?}: {e}"))?;
-    tokio::fs::rename(&tmp, &path)
-        .await
-        .map_err(|e| format!("rename {tmp:?}: {e}"))?;
-    Ok(())
+    write_atomic(&path, bytes).await
 }
 
 /// The stored response of history entry `id`, or `null` when there is none.
@@ -298,6 +278,17 @@ pub async fn load_response(app: AppHandle, id: String) -> Result<Value, String> 
         Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or(Value::Null)),
         Err(_) => Ok(Value::Null),
     }
+}
+
+/// How long a temp file may be a save still in flight before a prune removes it.
+const TMP_GRACE: Duration = Duration::from_secs(60);
+
+/// Whether `entry` was last modified longer than `age` ago (false when that cannot be read).
+async fn older_than(entry: &tokio::fs::DirEntry, age: Duration) -> bool {
+    let Ok(modified) = entry.metadata().await.and_then(|m| m.modified()) else {
+        return false;
+    };
+    modified.elapsed().is_ok_and(|e| e > age)
 }
 
 /// Deletes every stored response whose id is not in `keep` (entries that fell off the limit,
@@ -312,7 +303,8 @@ pub async fn prune_responses(app: AppHandle, keep: Vec<String>) -> Result<u32, S
         let name = entry.file_name().to_string_lossy().into_owned();
         let stale = match name.strip_suffix(".json") {
             Some(id) => !keep.contains(id),
-            None => name.ends_with(".json.tmp"),
+            // a temp file left by a write that failed or crashed; a young one may be a save in flight
+            None => name.ends_with(".tmp") && older_than(&entry, TMP_GRACE).await,
         };
         if stale && tokio::fs::remove_file(entry.path()).await.is_ok() {
             removed += 1;

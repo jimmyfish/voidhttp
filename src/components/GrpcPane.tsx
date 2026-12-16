@@ -1,12 +1,7 @@
 import "./GrpcPane.css";
 import { RequestTitle } from "./RequestTitle";
-import { defaultSio } from "../lib/sio";
-import { defaultKafka } from "../lib/kafka";
-import { defaultMqtt } from "../lib/mqtt";
-import { defaultPubsub } from "../lib/pubsub";
-import { defaultGql } from "../lib/graphql";
 import { RENDER_GROWTH } from "../lib/vars";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useScope, useStore } from "../store";
 import type { GrpcDef, RequestTab } from "../types";
@@ -34,7 +29,7 @@ import { HeadersSection, ScriptOrder } from "./Inherit";
 import { ScriptsEditor } from "./ScriptsEditor";
 import { hasScript } from "../lib/script";
 import type { ScriptPhase } from "../store/paneUi";
-import type { InheritProps, PaneProps } from "./paneProps";
+import type { InheritProps, PaneProps, SwitchProps } from "./paneProps";
 import { authCount, withInherited } from "../lib/inherit";
 import { CodeArea } from "./CodeArea";
 import { basename, dirname, keyLabel, tildeHome } from "../lib/platform";
@@ -62,15 +57,17 @@ import {
   X,
   ico,
 } from "./Icon";
+import { countBadge } from "./PaneKit";
+import { useDismiss } from "./useDismiss";
 
 type Section = "message" | "metadata" | "auth" | "scripts" | "schema";
 
-type Props = PaneProps & InheritProps;
+type Props = PaneProps & SwitchProps & InheritProps;
 
 const time = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /** The request side of a gRPC tab: server, method, message, metadata, schema. */
-export function GrpcRequestPane({ tab, grow, lookup, vars, missing, path, saveControls, authEditor, levels }: Props) {
+export function GrpcRequestPane({ tab, grow, lookup, vars, missing, path, saveControls, authEditor, levels, onKind }: Props) {
   const [section, setSection] = useState<Section>("message");
   // the script open: in the store, so the response side can switch to it (Go to line, Open script)
   const [phase0] = useState<ScriptPhase>(() => (hasScript(tab.request.scripts?.pre) || !hasScript(tab.request.scripts?.post) ? "pre" : "post"));
@@ -81,7 +78,7 @@ export function GrpcRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
   }, [ui?.seq, ui?.section]);
   useEffect(() => () => useStore.getState().forgetPane(tab.id), [tab.id]);
   const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const menuRef = useDismiss(menuOpen, () => setMenuOpen(false));
   const update = useStore((s) => s.updateRequest);
   const settings = useStore((s) => s.settings);
   const scopeFor = useStore((s) => s.scopeFor);
@@ -113,19 +110,6 @@ export function GrpcRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
   };
   const info = findMethod(schema?.info, def.service, def.method);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", close);
-    };
-  }, [menuOpen]);
-
   const copyGrpcurl = async () => {
     setMenuOpen(false);
     try {
@@ -155,17 +139,6 @@ export function GrpcRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
     update(tab.id, { body: { ...req.body, mode: "json", raw: m.example } });
   };
 
-  const switchKind = (method: string) => {
-    if (method === "WS") update(tab.id, { method, ws: req.ws ?? { subprotocols: [], pingSec: 0 } });
-    else if (method === "SIO") update(tab.id, { method, sio: req.sio ?? defaultSio() });
-    else if (method === "KAFKA") update(tab.id, { method, kafka: req.kafka ?? defaultKafka() });
-    else if (method === "MQTT") update(tab.id, { method, mqtt: req.mqtt ?? defaultMqtt() });
-    else if (method === "PUBSUB") update(tab.id, { method, pubsub: req.pubsub ?? defaultPubsub() });
-    else if (method === "GQL") update(tab.id, { method, gql: req.gql ?? defaultGql() });
-    else if (method !== "GRPC") update(tab.id, { method });
-  };
-
-  const n = (count: number) => (count ? <span className="n">{count}</span> : null);
   const enabledMeta = req.headers.filter((h) => h.enabled && h.key).length;
 
   return (
@@ -178,7 +151,7 @@ export function GrpcRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
         }}
       >
         <div className="url-field grpc-field">
-          <MethodMenu value="GRPC" disabled={!!ex} className="kind-btn" title="Request kind" onPick={switchKind}>
+          <MethodMenu value="GRPC" disabled={!!ex} className="kind-btn" title="Request kind" onPick={onKind}>
             gRPC
             <ChevronDown {...ico} />
           </MethodMenu>
@@ -282,9 +255,9 @@ export function GrpcRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
         {(["message", "metadata", "auth", "scripts", "schema"] as Section[]).map((s) => (
           <button key={s} type="button" className="subtab" aria-pressed={section === s} onClick={() => setSection(s)}>
             {s[0].toUpperCase() + s.slice(1)}
-            {s === "metadata" && n(enabledMeta)}
-            {s === "auth" && n(authCount(levels, req.auth, req.method))}
-            {s === "scripts" && n(Number(hasScript(req.scripts?.pre)) + Number(hasScript(req.scripts?.post)))}
+            {s === "metadata" && countBadge(enabledMeta)}
+            {s === "auth" && countBadge(authCount(levels, req.auth, req.method))}
+            {s === "scripts" && countBadge(Number(hasScript(req.scripts?.pre)) + Number(hasScript(req.scripts?.post)))}
           </button>
         ))}
       </nav>
@@ -350,23 +323,12 @@ function MethodPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    if (!schema?.info && !schema?.loading && !schema?.error) onLoad();
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", close);
-    };
-    // load once per opening; the schema changing while open must not reload it
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  const ref = useDismiss(open, () => setOpen(false));
+  // load once per opening; the schema changing while open must not reload it
+  const toggle = () => {
+    if (!open && !schema?.info && !schema?.loading && !schema?.error) onLoad();
+    setOpen(!open);
+  };
 
   const groups = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -385,7 +347,7 @@ function MethodPicker({
         aria-expanded={open}
         aria-label="Method"
         disabled={disabled}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
       >
         {def.method ? (
           <>
@@ -555,7 +517,7 @@ function MessageEditor({
       <CodeArea
         value={body.raw}
         doc={tab.id}
-        json
+        lang="json"
         label={streamsOut ? "Next message" : "Request message"}
         vars={varLayers}
         onChange={(raw) => update(tab.id, { body: { ...body, mode: "json", raw } })}

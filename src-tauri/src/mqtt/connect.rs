@@ -43,18 +43,10 @@ pub(super) async fn run_over(
         Ok::<_, Failure>((link, ip, hs))
     };
     // Disconnect while connecting stops it; publishes before the broker said yes have nowhere to go
-    let cancelled = async {
-        loop {
-            match rx.recv().await {
-                Some(Cmd::Close) | None => return,
-                Some(_) => {}
-            }
-        }
-    };
     let res = tokio::select! {
         r = setup => r,
-        _ = cancelled => {
-            emit(MqttEvent::Close { by: "client", code: None, reason: "Cancelled".into(), elapsed_ms: 0 });
+        _ = until_close(rx) => {
+            emit(MqttEvent::Close { by: "client", code: None, reason: "Cancelled".into(), elapsed_ms: started.elapsed().as_millis() as u64 });
             return;
         }
     };

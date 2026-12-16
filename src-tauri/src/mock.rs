@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{ipc::Channel as IpcChannel, State};
 use tokio::{net::TcpListener, sync::oneshot, task::JoinHandle};
 
-use crate::http::Kv;
+use crate::http::{BodyEncoding, Kv};
 
 #[cfg(test)]
 mod tests;
@@ -62,9 +62,8 @@ pub struct MockExample {
     pub headers: Vec<Kv>,
     #[serde(default)]
     pub body: String,
-    /// "utf8" or "base64"
     #[serde(default)]
-    pub body_encoding: String,
+    pub body_encoding: BodyEncoding,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -106,31 +105,6 @@ pub enum MockOutcome {
     Inject,
 }
 
-impl MockOutcome {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            MockOutcome::Ok => "ok",
-            MockOutcome::Miss => "miss",
-            MockOutcome::Off => "off",
-            MockOutcome::Noex => "noex",
-            MockOutcome::Inject => "inject",
-        }
-    }
-}
-
-// so a test can write `hit.outcome == "ok"` as well as `MockOutcome::Ok`
-impl PartialEq<str> for MockOutcome {
-    fn eq(&self, other: &str) -> bool {
-        self.as_str() == other
-    }
-}
-
-impl PartialEq<&str> for MockOutcome {
-    fn eq(&self, other: &&str) -> bool {
-        self.as_str() == *other
-    }
-}
-
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MockHit {
@@ -153,10 +127,10 @@ pub struct MockHit {
     pub elapsed_ms: u64,
     pub request_headers: Vec<Kv>,
     pub request_body: String,
-    pub request_body_encoding: String,
+    pub request_body_encoding: BodyEncoding,
     pub response_headers: Vec<Kv>,
     pub response_body: String,
-    pub response_body_encoding: String,
+    pub response_body_encoding: BodyEncoding,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -489,25 +463,14 @@ pub(crate) async fn serve(
     drop(listener);
 }
 
-/// What the matched route says to do, worked out under the lock and carried out after it.
-enum Plan {
-    Example {
-        route_id: String,
-        example: MockExample,
-        by_header: bool,
-    },
-    Inject {
-        route_id: String,
-        status: u16,
-    },
-    NoExample {
-        route_id: String,
-        name: String,
-    },
-    Off {
-        route_id: String,
-    },
-    Miss,
+/// What the matched route says to answer, worked out under the lock and sent after the wait.
+struct Planned {
+    outcome: MockOutcome,
+    route_id: Option<String>,
+    /// the name of the example served
+    example: Option<String>,
+    by_header: bool,
+    response: Response<Bytes>,
 }
 
 async fn answer(
@@ -528,10 +491,6 @@ async fn answer(
         .path_and_query()
         .map(|pq| pq.as_str().to_string())
         .unwrap_or_else(|| "/".into());
-    let settings = match shared.read() {
-        Ok(s) => s.settings.clone(),
-        Err(_) => MockSettings::default(),
-    };
     let origin = parts
         .headers
         .get(header::ORIGIN)
@@ -539,7 +498,7 @@ async fn answer(
         .map(str::to_string);
 
     // a browser's preflight is answered and not logged: it isn't the request the user sent
-    if settings.cors
+    if shared.read().is_ok_and(|s| s.settings.cors)
         && parts.method == Method::OPTIONS
         && parts.headers.contains_key(header::ACCESS_CONTROL_REQUEST_METHOD)
     {
@@ -557,9 +516,13 @@ async fn answer(
         .get(EXAMPLE_HEADER)
         .and_then(|v| v.to_str().ok());
 
-    let plan = match shared.read() {
-        Ok(s) => plan(&s, &method, parts.uri.path(), operation.as_deref(), by_name),
-        Err(_) => Plan::Miss,
+    // settings and routes from one read, so the answer never mixes an update with what it replaced
+    let (settings, planned) = {
+        let fallback = Shared::default();
+        let read = shared.read();
+        let s = read.as_deref().unwrap_or(&fallback);
+        let planned = plan(s, &method, parts.uri.path(), operation.as_deref(), by_name);
+        (s.settings.clone(), planned)
     };
 
     // every answer waits first, so the client sees it as a real server's latency
@@ -573,44 +536,13 @@ async fn answer(
         tokio::time::sleep(Duration::from_millis(wait)).await;
     }
 
-    let (outcome, route_id, example_name, by_header, mut response) = match plan {
-        Plan::Example {
-            route_id,
-            example,
-            by_header,
-        } => {
-            let response = from_example(&example);
-            (MockOutcome::Ok, Some(route_id), Some(example.name), by_header, response)
-        }
-        Plan::Inject { route_id, status } => (
-            MockOutcome::Inject,
-            Some(route_id),
-            None,
-            false,
-            json_error(status, INJECTED),
-        ),
-        Plan::NoExample { route_id, name } => (
-            MockOutcome::Noex,
-            Some(route_id),
-            None,
-            false,
-            json_error(501, &format!("{name} has no example to serve")),
-        ),
-        Plan::Off { route_id } => (
-            MockOutcome::Off,
-            Some(route_id),
-            None,
-            false,
-            json_error(404, &no_route(&method, parts.uri.path())),
-        ),
-        Plan::Miss => (
-            MockOutcome::Miss,
-            None,
-            None,
-            false,
-            json_error(404, &no_route(&method, parts.uri.path())),
-        ),
-    };
+    let Planned {
+        outcome,
+        route_id,
+        example: example_name,
+        by_header,
+        mut response,
+    } = planned;
 
     if settings.cors {
         let h = response.headers_mut();
@@ -660,31 +592,47 @@ fn plan(
     path: &str,
     operation: Option<&str>,
     by_name: Option<&str>,
-) -> Plan {
-    let Some(route) = match_route(&shared.routes, method, path, operation) else {
-        return Plan::Miss;
+) -> Planned {
+    let error = |outcome, route_id, response| Planned {
+        outcome,
+        route_id,
+        example: None,
+        by_header: false,
+        response,
     };
-    let route_id = route.id.clone();
+    let Some(route) = match_route(&shared.routes, method, path, operation) else {
+        return error(
+            MockOutcome::Miss,
+            None,
+            json_error(404, &no_route(method, path)),
+        );
+    };
+    let route_id = Some(route.id.clone());
     if !route.enabled {
-        return Plan::Off { route_id };
+        return error(
+            MockOutcome::Off,
+            route_id,
+            json_error(404, &no_route(method, path)),
+        );
     }
     let rate = shared.settings.error_rate;
     if rate > 0.0 && fastrand::f64() * 100.0 < rate {
-        return Plan::Inject {
-            route_id,
-            status: shared.settings.error_status,
-        };
+        let status = shared.settings.error_status;
+        return error(MockOutcome::Inject, route_id, json_error(status, INJECTED));
     }
     match choose_example(route, by_name) {
-        Some((example, by_header)) => Plan::Example {
+        Some((example, by_header)) => Planned {
+            outcome: MockOutcome::Ok,
             route_id,
-            example: example.clone(),
+            example: Some(example.name.clone()),
             by_header,
+            response: from_example(example),
         },
-        None => Plan::NoExample {
+        None => error(
+            MockOutcome::Noex,
             route_id,
-            name: route.name.clone(),
-        },
+            json_error(501, &format!("{} has no example to serve", route.name)),
+        ),
     }
 }
 
@@ -700,7 +648,7 @@ fn skipped_header(name: &str) -> bool {
 }
 
 fn from_example(example: &MockExample) -> Response<Bytes> {
-    let body = if example.body_encoding == "base64" {
+    let body = if example.body_encoding == BodyEncoding::Base64 {
         base64::engine::general_purpose::STANDARD
             .decode(example.body.trim())
             .unwrap_or_else(|_| example.body.clone().into_bytes())
@@ -784,17 +732,17 @@ fn header_list(headers: &HeaderMap) -> Vec<Kv> {
 
 /// A body for the log, cut to MAX_LOGGED_BODY: text when it is UTF-8 (a character split by the
 /// cut is dropped), base64 otherwise.
-fn logged_body(body: &[u8]) -> (String, String) {
+fn logged_body(body: &[u8]) -> (String, BodyEncoding) {
     let cut = &body[..body.len().min(MAX_LOGGED_BODY)];
     match std::str::from_utf8(cut) {
-        Ok(text) => (text.to_string(), "utf8".into()),
+        Ok(text) => (text.to_string(), BodyEncoding::Utf8),
         Err(e) if e.error_len().is_none() && cut.len() < body.len() => (
             String::from_utf8_lossy(&cut[..e.valid_up_to()]).into_owned(),
-            "utf8".into(),
+            BodyEncoding::Utf8,
         ),
         Err(_) => (
             base64::engine::general_purpose::STANDARD.encode(cut),
-            "base64".into(),
+            BodyEncoding::Base64,
         ),
     }
 }

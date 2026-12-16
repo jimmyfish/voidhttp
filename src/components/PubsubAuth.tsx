@@ -48,7 +48,7 @@ export function AuthEditor({ tab, def, onChange }: { tab: RequestTab; def: Pubsu
 
   return (
     <>
-      <div className="set-list sio-settings kafka-settings">
+      <div className="set-list sio-settings proto-settings">
         <div className="set-item">
           <div className="set-text">
             <span className="set-label" id="ps-auth">

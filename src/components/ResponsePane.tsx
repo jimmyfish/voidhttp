@@ -27,6 +27,8 @@ import { useLevels } from "./Inherit";
 import { gqlErrors, isGql } from "../lib/graphql";
 import { TimingButton, TimingCard, failMessage } from "./Timing";
 import { ConsoleView, FailBox, FailConsole, GqlErrCount, GqlErrorList, Idle, Pending, ResponseShell, ScriptBlocked, TestsView } from "./StreamKit";
+import { copyText } from "../lib/clipboard";
+import { headerOf } from "../lib/headerNames";
 
 /** Compare mode's tab names for an HTTP or GraphQL response. */
 const HTTP_LABELS = { body: "Body", groups: ["Headers"] };
@@ -98,19 +100,12 @@ function HttpResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
       </ResponseShell>
     );
 
-  const contentType = res.headers.find((h) => h.key.toLowerCase() === "content-type")?.value ?? "";
+  const contentType = headerOf(res.headers, "content-type") ?? "";
   const statusClass = res.status < 300 ? "ok" : res.status < 400 ? "redir" : "fail";
   const isImage = /^image\//i.test(contentType);
   const dropped = bodyDropped;
 
-  const copyRaw = async () => {
-    try {
-      await navigator.clipboard.writeText(res.body);
-      notify("Response copied");
-    } catch (e) {
-      notify(`Copy failed: ${e}`);
-    }
-  };
+  const copyRaw = () => copyText(res.body, "Response copied");
   const saveExample = !tab.example && (
     <button
       type="button"

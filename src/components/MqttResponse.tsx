@@ -1,20 +1,39 @@
 import "./MqttResponse.css";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { MqttConnInfo, MqttSession, RequestTab, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { duration, seconds } from "../lib/time";
 import { hexDump, hexPreview, parseMaybe } from "../lib/ws";
-import { recordTime } from "../lib/kafka";
+import { recordTime, threadRecords } from "../lib/kafka";
 import { reasonWords, topicMatches } from "../lib/mqtt";
 import { useStore } from "../store";
-import { RunBanner, RunsButton } from "./Runs";
-import { AckRow as AckShell, DirFilter, type Dir, FailBox, FilterMenu, Idle, MsgBody, Pending, PauseToggle, ResponseShell, jsonBody } from "./StreamKit";
+import {
+  AckRow as AckShell,
+  CopyClear,
+  DirFilter,
+  type Dir,
+  EndLine,
+  FailBox,
+  FailedStatus,
+  FilterMenu,
+  Idle,
+  LiveTag,
+  MsgBody,
+  Pending,
+  PauseToggle,
+  ResponseShell,
+  StreamResponse,
+  SysLine,
+  WaitLine,
+  copyJson,
+  jsonBody,
+  num,
+} from "./StreamKit";
 import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
-import { ArrowDown, ArrowUp, Check, Copy, CornerDownLeft, Pause, Plug, Search, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
+import { ArrowDown, ArrowUp, Check, CornerDownLeft, Plug, Search, TriangleAlert, ico, icoLg } from "./Icon";
 
 type Sub = "messages" | "connection";
 
-const num = (n: number) => n.toLocaleString("en-US").replace(/,/g, " ");
 const hex = (c: number) => `0x${c.toString(16).toUpperCase().padStart(2, "0")}`;
 
 /** How each way of failing reads in the status line. */
@@ -28,11 +47,7 @@ const FAILED: Record<string, string> = {
 
 /** The response side of an MQTT tab: messages received and published, and the broker's answer to Connect. */
 export function MqttResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
-  const [sub, setSub] = useState<Sub>("messages");
   const w = tab.ws;
-  // a new connection starts on its messages
-  useEffect(() => setSub("messages"), [w?.connId]);
-
   if (tab.error)
     return (
       <ResponseShell grow={grow}>
@@ -49,31 +64,36 @@ export function MqttResponsePane({ tab, grow }: { tab: RequestTab; grow: number 
         </Idle>
       </ResponseShell>
     );
-  const m = w.mqtt;
-  const live = !!tab.inflightId;
-  if (!m.conn && !m.failed && !w.close)
+  if (!w.mqtt.conn && !w.mqtt.failed && !w.close)
     return (
       <ResponseShell grow={grow}>
         <Pending label="Connecting to the broker…" />
       </ResponseShell>
     );
+  // a new connection starts on its messages, the list unpaused
+  return <Connection key={w.connId} tab={tab} grow={grow} w={w} m={w.mqtt} />;
+}
 
+function Connection({ tab, grow, w, m }: { tab: RequestTab; grow: number; w: WsResult; m: MqttSession }) {
+  const [sub, setSub] = useState<Sub>("messages");
+  const live = !!tab.inflightId;
   const count = (w.dropped ?? 0) + w.messages.filter((x) => x.kind === "publish").length;
   return (
-    <ResponseShell grow={grow}>
-      {tab.fromHistory && <RunBanner tab={tab} hint="Connect to subscribe again" />}
-      <nav className="subtabs" aria-label="Response">
-        <button type="button" className="subtab" aria-pressed={sub === "messages"} onClick={() => setSub("messages")}>
-          Messages {count > 0 && <span className="n">{count}</span>}
-        </button>
-        <button type="button" className="subtab" aria-pressed={sub === "connection"} disabled={!m.conn} onClick={() => setSub("connection")}>
-          Connection
-        </button>
-        <StatusLine w={w} m={m} live={live} />
-        {!live && <RunsButton tab={tab} />}
-      </nav>
+    <StreamResponse
+      tab={tab}
+      grow={grow}
+      hint="Connect to subscribe again"
+      tabs={[
+        { id: "messages", label: "Messages", count },
+        { id: "connection", label: "Connection", disabled: !m.conn },
+      ]}
+      sub={sub}
+      onSub={setSub}
+      status={<StatusLine w={w} m={m} live={live} />}
+      live={live}
+    >
       {m.failed ? <Failed m={m} /> : sub === "connection" && m.conn ? <ConnectionView c={m.conn} /> : <MessageList tab={tab} w={w} m={m} live={live} />}
-    </ResponseShell>
+    </StreamResponse>
   );
 }
 
@@ -83,10 +103,10 @@ function StatusLine({ w, m, live }: { w: WsResult; m: MqttSession; live: boolean
   const size = w.messages.reduce((n, x) => n + (x.kind === "publish" ? x.size : 0), 0);
   if (m.failed)
     return (
-      <span className="meta">
-        <span className="fail">{m.failed.stage === "refused" && m.failed.code !== undefined ? m.failed.message.replace(/^CONNACK /, "") : (FAILED[m.failed.stage] ?? "Failed")}</span>
-        <span className="dim">{duration(m.failed.elapsedMs)}</span>
-      </span>
+      <FailedStatus
+        label={m.failed.stage === "refused" && m.failed.code !== undefined ? m.failed.message.replace(/^CONNACK /, "") : (FAILED[m.failed.stage] ?? "Failed")}
+        ms={m.failed.elapsedMs}
+      />
     );
   const openFor = w.close ? w.close.elapsedMs : Math.max(0, Date.now() - w.startedAt - (m.conn?.connectMs ?? 0));
   const granted = Object.values(m.subs).filter((s) => s.granted !== undefined).length;
@@ -96,10 +116,7 @@ function StatusLine({ w, m, live }: { w: WsResult; m: MqttSession; live: boolean
       {c ? (
         <span className={c.by === "client" ? "ok" : "fail"}>{c.by === "client" ? "Disconnected" : c.by === "server" ? reasonWords(c.reason).split(":")[0] : "Connection lost"}</span>
       ) : (
-        <span className="live">
-          <span className="live-dot" aria-hidden="true" />
-          Connected
-        </span>
+        <LiveTag>Connected</LiveTag>
       )}
       <span className="dim">{granted === 1 ? "1 subscription" : `${granted} subscriptions`}</span>
       <span className="dim">{duration(openFor)}</span>
@@ -110,32 +127,12 @@ function StatusLine({ w, m, live }: { w: WsResult; m: MqttSession; live: boolean
 
 // ---------- messages ----------
 
-type Row = { m: WsMessage; n: number; slot: "msg" | "ack" | "wait" | "sent"; pubN?: number };
-
-/** Messages in order, each ack moved under the publish it answers; a wait line while it has none, "sent" for QoS 0. */
-function thread(shown: { m: WsMessage; n: number }[], all: { m: WsMessage; n: number }[], live: boolean): Row[] {
-  const acks = new Map<number, { m: WsMessage; n: number }>();
-  for (const x of all) if (x.m.kind === "ack" && x.m.ackId !== undefined) acks.set(x.m.ackId, x);
-  const pubs = new Set(all.filter((x) => x.m.kind === "publish" && x.m.dir === "out").map((x) => x.m.ackId));
-  const rows: Row[] = [];
-  for (const x of shown) {
-    if (x.m.kind === "ack") continue;
-    rows.push({ ...x, slot: "msg" });
-    if (x.m.dir !== "out" || x.m.ackId === undefined) continue;
-    const a = acks.get(x.m.ackId);
-    if (a) rows.push({ ...a, slot: "ack", pubN: x.n });
-    else if (!x.m.qos) rows.push({ ...x, slot: "sent" });
-    else if (live) rows.push({ ...x, slot: "wait" });
-  }
-  // a publish refused before it left (bad topic, over the broker's limits) has an ack and no publish row
-  for (const x of shown) if (x.m.kind === "ack" && x.m.error && !pubs.has(x.m.ackId)) rows.push({ ...x, slot: "ack" });
-  return rows;
-}
+/** QoS 0: the broker never acks the publish. */
+const qos0 = (m: WsMessage) => !m.qos;
 
 const payloadText = (m: WsMessage) => (m.valueBin ? hexPreview(m.data) : m.data);
 
 function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: MqttSession; live: boolean }) {
-  const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearSocketMessages);
   const reconnect = useStore((s) => s.openSocket);
   const [show, setShow] = useState<Dir>("all");
@@ -145,7 +142,6 @@ function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: Mqt
   // paused: the list stops growing here (messages still arrive and are kept)
   const [pausedAt, setPausedAt] = useState<number | null>(null);
   const base = w.dropped ?? 0;
-  useEffect(() => setPausedAt(null), [w.connId]);
 
   // follow new messages while the list is scrolled to the bottom
   const stick = useStickToBottom([w.messages.length, w.close, pausedAt]);
@@ -164,25 +160,22 @@ function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: Mqt
     x.kind === "ack" ||
     ((show === "all" || x.dir === show) && (!only || only.has(x.topic ?? "")) && (!q || (x.topic ?? "").toLowerCase().includes(q) || payloadText(x).toLowerCase().includes(q)));
   const shown = all.filter(keep);
-  const rows = thread(shown, all, live);
+  // a publish refused before it left (bad topic, over the broker's limits) has an ack and no publish row
+  const rows = threadRecords(shown, all, live, qos0);
   const pubs = shown.filter(({ m: x }) => x.kind === "publish");
 
-  const copyAll = async () => {
-    try {
-      const out = pubs.map(({ m: x }) => ({
+  const copyAll = () =>
+    copyJson(
+      pubs.map(({ m: x }) => ({
         dir: x.dir === "in" ? "received" : "published",
         topic: x.topic,
         qos: x.qos ?? 0,
         ...(x.retain && { retain: true }),
         ...(x.props && { properties: x.props }),
         payload: x.valueBin ? { base64: x.data } : parseMaybe(x.data),
-      }));
-      await navigator.clipboard.writeText(JSON.stringify(out, null, 2));
-      notify(out.length === 1 ? "1 message copied" : `${out.length} messages copied`);
-    } catch (e) {
-      notify(`Copy failed: ${e}`);
-    }
-  };
+      })),
+      "message",
+    );
 
   const conn = m.conn;
   const subs = Object.entries(m.subs);
@@ -219,69 +212,59 @@ function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: Mqt
             resumeTitle="Resume the list"
           />
         )}
-        <button type="button" className="icon-btn" title="Copy messages as JSON" aria-label="Copy messages" disabled={!pubs.length} onClick={copyAll}>
-          <Copy {...ico} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          title="Clear the list"
-          aria-label="Clear the list"
-          disabled={!w.messages.length}
-          onClick={() => {
+        <CopyClear
+          noun="messages"
+          canCopy={!!pubs.length}
+          onCopy={copyAll}
+          clearLabel="Clear the list"
+          canClear={!!w.messages.length}
+          onClear={() => {
             setPausedAt(null);
             clear(tab.id);
           }}
-        >
-          <Trash2 {...ico} />
-        </button>
+        />
       </div>
       <div className="res-body">
         <div className="stream" {...stick}>
           {conn && (
-            <div className="smsg-sys ok">
-              <Plug {...ico} />
-              <span className="t">{seconds(0)}</span>
-              <span className="s">
-                <span>
-                  Connected to <b>{conn.broker}</b>
-                </span>{" "}
-                · MQTT {conn.version} · {conn.transport}
-                {conn.cleanStart ? " · clean start" : conn.sessionPresent ? " · session resumed" : " · new session"} · {conn.connectMs} ms
-              </span>
-            </div>
+            <SysLine at={0} tone="ok">
+              <span>
+                Connected to <b>{conn.broker}</b>
+              </span>{" "}
+              · MQTT {conn.version} · {conn.transport}
+              {conn.cleanStart ? " · clean start" : conn.sessionPresent ? " · session resumed" : " · new session"} · {conn.connectMs} ms
+            </SysLine>
           )}
           {subs.length > 0 && (
-            <div className={`smsg-sys${denied.length ? " warn" : " ok"}`}>
-              {denied.length ? <TriangleAlert {...ico} /> : <Check {...ico} />}
-              <span className="t" />
-              <span className="s" title={subs.map(([f, s]) => `${f}: ${s.error ?? `QoS ${s.granted}`}`).join("\n")}>
-                Subscribed to{" "}
-                <span className="grant">
-                  {granted.length === subs.length ? (granted.length === 1 ? "1 filter" : `${granted.length} filters`) : `${granted.length} of ${subs.length}`}
-                </span>
-                {denied.map(([f, s]) => (
-                  <span key={f}>
-                    {" · "}
-                    <code>{f}</code> <span className="deny">{s.error}</span>
-                  </span>
-                ))}
-                {lowered.map(([f, s]) => (
-                  <span key={f}>
-                    {" · "}
-                    <code>{f}</code> granted QoS {s.granted}, asked {s.qos}
-                  </span>
-                ))}
+            <SysLine
+              icon={denied.length ? <TriangleAlert {...ico} /> : <Check {...ico} />}
+              tone={denied.length ? "warn" : "ok"}
+              title={subs.map(([f, s]) => `${f}: ${s.error ?? `QoS ${s.granted}`}`).join("\n")}
+            >
+              Subscribed to{" "}
+              <span className="grant">
+                {granted.length === subs.length ? (granted.length === 1 ? "1 filter" : `${granted.length} filters`) : `${granted.length} of ${subs.length}`}
               </span>
-            </div>
+              {denied.map(([f, s]) => (
+                <span key={f}>
+                  {" · "}
+                  <code>{f}</code> <span className="deny">{s.error}</span>
+                </span>
+              ))}
+              {lowered.map(([f, s]) => (
+                <span key={f}>
+                  {" · "}
+                  <code>{f}</code> granted QoS {s.granted}, asked {s.qos}
+                </span>
+              ))}
+            </SysLine>
           )}
           {base > 0 && <div className="smsg-wait">{num(base)} earlier messages not kept</div>}
           {rows.map((r) =>
             r.slot === "wait" ? (
-              <div key={`w${r.n}`} className="smsg-wait ack-wait" role="status">
-                <span className="spinner" />
+              <WaitLine key={`w${r.n}`} kind="ack">
                 Waiting for the broker
-              </div>
+              </WaitLine>
             ) : r.slot === "sent" ? (
               <div key={`s${r.n}`} className="smsg ack q0" role="status">
                 <CornerDownLeft {...ico} />
@@ -292,22 +275,20 @@ function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: Mqt
                 </span>
               </div>
             ) : r.slot === "ack" ? (
-              <AckRow key={`a${r.n}`} n={r.pubN ?? r.n} m={r.m} />
+              <AckRow key={`a${r.n}`} n={r.recN ?? r.n} m={r.m} />
             ) : (
               <MessageRow key={r.n} n={r.n} m={r.m} open={open.has(r.n)} onToggle={() => toggle(r.n)} matched={matched} startAt={startAt} />
             ),
           )}
           {live && pausedAt === null && (
-            <div className="smsg-wait">
-              <span className="spinner" />
+            <WaitLine>
               {granted.length ? `Listening on ${granted.length === 1 ? "1 topic filter" : `${granted.length} topic filters`}` : "Connected. Add a topic filter in Topics to receive messages."}
-            </div>
+            </WaitLine>
           )}
           {live && pausedAt !== null && (
-            <div className="smsg-wait paused">
-              <Pause {...ico} />
+            <WaitLine kind="paused">
               {waiting === 0 ? "Paused. Nothing new yet." : `Paused. ${num(waiting)} new ${waiting === 1 ? "message" : "messages"} since then; Resume shows them.`}
-            </div>
+            </WaitLine>
           )}
           {w.close && <CloseRow tab={tab} w={w} conn={conn} live={live} onReconnect={() => reconnect(tab.id)} />}
           {!live && !w.close && pubs.length === 0 && <div className="smsg-wait">No messages</div>}
@@ -336,19 +317,7 @@ function CloseRow({ tab, w, conn, live, onReconnect }: { tab: RequestTab; w: WsR
     lead = <span className="fail">Lost</span>;
     text = `${c.reason} · ${after}`;
   }
-  return (
-    <div className="smsg-end" role="status">
-      {lead}
-      <span className="end-text" title={c.reason}>
-        {text}
-      </span>
-      {!tab.example && !live && (
-        <button type="button" className="link" onClick={onReconnect}>
-          Reconnect
-        </button>
-      )}
-    </div>
-  );
+  return <EndLine tag={lead} text={text} title={c.reason} again={tab.example || live ? undefined : onReconnect} />;
 }
 
 function MessageRow({

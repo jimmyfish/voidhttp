@@ -5,7 +5,7 @@
 import type { Auth, Collection, Environment, KV, OAuth2Auth, RequestNode, TreeNode } from "../../types";
 import { pathVarNames } from "../model";
 import { isGql } from "../graphql";
-import { AUTH_NAME, withDefaults } from "../auth";
+import { AUTH_NAME, grantUses, withDefaults } from "../auth";
 import { assertionAsPmTest } from "../assert";
 import { dictBlock, HTTP, oneLine, textBlock, type BruEntry } from "./bruLang";
 import { assertToBruno } from "./brunoAssert";
@@ -36,20 +36,20 @@ const on = (rows: Record<string, string>): BruEntry[] => Object.entries(rows).ma
 
 /** Bruno's `auth:oauth2` block: the fields its grant uses, as Bruno writes them. */
 function bruOAuth2(a: OAuth2Auth): string {
-  const browser = a.grant === "authorization_code" || a.grant === "implicit";
+  const uses = grantUses(a.grant);
   return dictBlock(
     "auth:oauth2",
     on({
       grant_type: a.grant,
-      ...(browser && { callback_url: a.callbackUrl, authorization_url: a.authUrl }),
-      ...(a.grant !== "implicit" && { access_token_url: a.tokenUrl, refresh_token_url: "" }),
-      ...(a.grant === "password" && { username: a.username, password: a.password }),
+      ...(uses.browser && { callback_url: a.callbackUrl, authorization_url: a.authUrl }),
+      ...(uses.tokenEndpoint && { access_token_url: a.tokenUrl, refresh_token_url: "" }),
+      ...(uses.password && { username: a.username, password: a.password }),
       client_id: a.clientId,
-      ...(a.grant !== "implicit" && { client_secret: a.clientSecret }),
+      ...(uses.tokenEndpoint && { client_secret: a.clientSecret }),
       scope: a.scope,
-      ...(browser && { state: "" }),
+      ...(uses.browser && { state: "" }),
       ...(a.grant === "authorization_code" && { pkce: String(a.pkce) }),
-      ...(a.grant !== "implicit" && { credentials_placement: a.clientAuth === "body" ? "body" : "basic_auth_header" }),
+      ...(uses.tokenEndpoint && { credentials_placement: a.clientAuth === "body" ? "body" : "basic_auth_header" }),
       credentials_id: "credentials",
       token_placement: a.in === "query" ? "url" : "header",
       ...(a.in === "query" ? { token_query_key: "access_token" } : { token_header_prefix: a.prefix }),

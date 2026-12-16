@@ -50,9 +50,6 @@
 }
 
 /* our caret (CodeArea placeCaret): the native one rides above the glyphs. On the layer, as tall as the brackets */
-.code-edit-grid {
-  position: relative;
-}
 .ca-caret {
   position: absolute;
   top: 0;
@@ -90,13 +87,16 @@
   color: var(--color-ink-2);
 }
 
-/* our selection (CodeArea placeSelection): the layer for its boxes; the boxes' look is shared with the response (styles.css) */
-.ca-sel {
+/* our selection (CodeArea placeSelection): the layer for its boxes; the boxes' look is shared with the response (styles.css).
+   The match layer (.ca-match, below) is laid the same way */
+.ca-sel,
+.ca-match {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
-.ca-sel[hidden] {
+.ca-sel[hidden],
+.ca-match[hidden] {
   display: none;
 }
 /* ⌘D's other selections (CodeArea paintExtras): no box of its own, so its layers and carets sit in the grid as the
@@ -109,14 +109,6 @@
 }
 /* the other places the selected text stands (CodeArea paintMatches): fainter than the selection, with a thin edge so a
    one-letter match still reads */
-.ca-match {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.ca-match[hidden] {
-  display: none;
-}
 .ca-match > div {
   position: absolute;
   top: 0;

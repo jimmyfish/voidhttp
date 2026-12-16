@@ -1,7 +1,8 @@
 import "./SetPicker.css";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { Check, ChevronDown, Plus, Search, ico } from "./Icon";
-import { Hit } from "./SchemePicker";
+import { Check, ChevronDown, Plus, ico } from "./Icon";
+import { SearchField } from "./SearchField";
+import { Highlight, spansOf } from "./Highlight";
 
 /** One row of a SetPicker menu. `use` marks a "Use "…"" row that takes what was typed. */
 export interface PickItem {
@@ -16,10 +17,12 @@ export interface PickItem {
   /** the "nothing picked" row, drawn muted */
   unset?: boolean;
   use?: boolean;
+  /** drawn between the check and the label, e.g. a colour scheme's chip */
+  lead?: ReactNode;
 }
 
 /**
- * A Settings dropdown with the theme picker's look and keys (SchemePicker.tsx): a 40px trigger with a glyph inside,
+ * A Settings dropdown with the theme picker's look and keys (SchemePicker.tsx renders one): a 40px trigger with a glyph inside,
  * a .menu fixed to the window under it, an optional search field, grouped rows with a check on the current one.
  * Arrows move, Enter picks, Escape closes the menu (not Settings). `onPeek` hears the highlighted value while the
  * menu is open and null when it closes. Preview: .hallmark/preview/settings-fields.html.
@@ -27,6 +30,8 @@ export interface PickItem {
 export function SetPicker(p: {
   id: string;
   label: string;
+  /** the open menu's name for assistive tech, when it says more than `label` */
+  menuLabel?: string;
   lead?: ReactNode;
   /** what the trigger shows */
   face: ReactNode;
@@ -146,27 +151,23 @@ export function SetPicker(p: {
         <ChevronDown {...ico} />
       </button>
       {open && (
-        <div ref={menuRef} className={`menu ths-menu${p.menuClass ? ` ${p.menuClass}` : ""}`} role="dialog" aria-label={p.label} style={pos} onKeyDown={keys}>
+        <div ref={menuRef} className={`menu ths-menu${p.menuClass ? ` ${p.menuClass}` : ""}`} role="dialog" aria-label={p.menuLabel ?? p.label} style={pos} onKeyDown={keys}>
           {p.search && (
-            <div className="search">
-              <Search {...ico} />
-              <input
-                className="field"
-                placeholder={p.search}
-                aria-label={p.search}
-                aria-controls={listId}
-                aria-activedescendant={list[active] ? `${p.id}-o${active}` : undefined}
-                autoFocus
-                spellCheck={false}
-                autoComplete="off"
-                value={q}
-                onChange={(e) => {
-                  setQ(e.target.value);
-                  setActive(0);
-                  peek.current?.(null);
-                }}
-              />
-            </div>
+            <SearchField
+              placeholder={p.search}
+              aria-label={p.search}
+              aria-controls={listId}
+              aria-activedescendant={list[active] ? `${p.id}-o${active}` : undefined}
+              autoFocus
+              spellCheck={false}
+              autoComplete="off"
+              value={q}
+              onChange={(v) => {
+                setQ(v);
+                setActive(0);
+                peek.current?.(null);
+              }}
+            />
           )}
           {list.length === 0 ? (
             <div className="ths-empty">{p.empty ?? "No matches"}</div>
@@ -207,8 +208,9 @@ export function SetPicker(p: {
                       ) : (
                         <>
                           {cur ? <Check {...ico} /> : <span className="tick-gap" />}
+                          {x.lead}
                           <span className={`name${x.unset ? " unset" : ""}`} style={x.style}>
-                            {p.search ? <Hit name={x.label} q={q} /> : x.label}
+                            {p.search ? <Highlight text={x.label} spans={spansOf(x.label, q.trim().split(/\s+/)[0], true)} /> : x.label}
                           </span>
                           {x.meta && <span className="meta">{x.meta}</span>}
                         </>

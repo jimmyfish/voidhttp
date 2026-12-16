@@ -36,7 +36,10 @@ use tokio_util::sync::CancellationToken;
 pub use auth::{AuthReq, Inspect};
 pub use client::{google_error, Clients};
 
-use crate::{http::Kv, ws::Conns};
+use crate::{
+    http::Kv,
+    session::{until_close, Conns},
+};
 pub use api::*;
 use session::*;
 pub use types::*;
@@ -61,6 +64,15 @@ enum Cmd {
     Pause(bool),
     Refresh,
     Close,
+}
+
+impl crate::session::Cmd for Cmd {
+    fn close() -> Self {
+        Cmd::Close
+    }
+    fn is_close(&self) -> bool {
+        matches!(self, Cmd::Close)
+    }
 }
 
 #[derive(Default)]
@@ -204,7 +216,7 @@ pub async fn pubsub_publish(
     id: String,
     message: Publish,
 ) -> Result<(), String> {
-    send(&state, &id, Cmd::Publish(message)).await
+    state.conns.send(&id, Cmd::Publish(message)).await
 }
 
 #[tauri::command]
@@ -213,7 +225,7 @@ pub async fn pubsub_pull(
     id: String,
     max: u32,
 ) -> Result<(), String> {
-    send(&state, &id, Cmd::Pull(max)).await
+    state.conns.send(&id, Cmd::Pull(max)).await
 }
 
 #[tauri::command]
@@ -222,24 +234,18 @@ pub async fn pubsub_pause(
     id: String,
     paused: bool,
 ) -> Result<(), String> {
-    send(&state, &id, Cmd::Pause(paused)).await
+    state.conns.send(&id, Cmd::Pause(paused)).await
 }
 
 #[tauri::command]
 pub async fn pubsub_refresh(state: State<'_, PubsubState>, id: String) -> Result<(), String> {
-    send(&state, &id, Cmd::Refresh).await
+    state.conns.send(&id, Cmd::Refresh).await
 }
 
+/// Disconnect, or stop a connect still running.
 #[tauri::command]
 pub async fn pubsub_close(state: State<'_, PubsubState>, id: String) -> Result<(), String> {
-    send(&state, &id, Cmd::Close).await
-}
-
-async fn send(state: &State<'_, PubsubState>, id: &str, cmd: Cmd) -> Result<(), String> {
-    let tx = state.conns.get(id).ok_or("The connection is closed")?;
-    tx.send(cmd)
-        .await
-        .map_err(|_| "The connection is closed".to_string())
+    state.conns.close(&id).await
 }
 
 fn check_id(s: &str, what: &str) -> Result<(), String> {

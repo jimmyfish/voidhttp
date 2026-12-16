@@ -12,7 +12,7 @@ import { cancel } from "../lib/http";
 import { baseName } from "../lib/files";
 import { readDataFile, resultPassed, runnableIds, runnerConfigOf, runnerItems, runnerName, withDefaults, type DataFile } from "../lib/runner";
 import { patchRunnerTab, type Deps, type GetState, type SetState } from "./common";
-import { pinIn, pristine } from "./tabs";
+import { focusOrOpen } from "./tabs";
 import { sendCore } from "./send";
 
 export type RunnerActions = Pick<State, "openRunner" | "updateRunnerConfig" | "startRun" | "stopRun">;
@@ -83,22 +83,18 @@ export function createRunner(set: SetState, get: GetState, deps: Deps): RunnerAc
 
   return {
     openRunner(ref, opts) {
-      set((s) => {
-        let tabs = s.tabs;
-        let id = s.tabs.find((t) => isRunner(t, ref))?.id;
-        if (!id) {
-          const name = runnerName(s.collections, ref);
-          if (name === undefined) return {};
-          const tab: RunnerTab = { kind: "runner", id: uid(), name, runner: { ...ref }, dirty: false };
-          const active = s.tabs.find((t) => t.id === s.activeTabId);
-          // like opening a saved request: a blank scratch tab gives its place
-          tabs = active && pristine(active) ? s.tabs.map((t) => (t.id === active.id ? { ...tab, pinned: active.pinned } : t)) : [...s.tabs, tab];
-          id = tab.id;
-        }
-        // reopened with ⇧⌘T: a tab closed while pinned comes back pinned
-        if (opts?.pinned) tabs = pinIn(tabs, id, true);
-        return { tabs, activeTabId: id };
-      });
+      set(
+        (s) =>
+          focusOrOpen(
+            s,
+            (t) => isRunner(t, ref),
+            () => {
+              const name = runnerName(s.collections, ref);
+              return name === undefined ? undefined : { kind: "runner", id: uid(), name, runner: { ...ref }, dirty: false };
+            },
+            opts?.pinned,
+          ) ?? {},
+      );
     },
 
     updateRunnerConfig(ref, patch) {

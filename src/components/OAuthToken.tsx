@@ -2,7 +2,7 @@ import "./OAuthToken.css";
 import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "../store";
 import type { OAuth2Auth, OAuth2Token } from "../types";
-import { DEFAULT_CALLBACK, expiryText, failureText, tokenState, type OAuthFailure } from "../lib/auth";
+import { DEFAULT_CALLBACK, expiryText, failureText, grantUses, tokenState, type OAuthFailure } from "../lib/auth";
 import { ExternalLink, KeyRound, RefreshCw, ico } from "./Icon";
 
 // the OAuth 2.0 token card, shared by the auth editor and the inherit card (kept apart so neither imports the other)
@@ -52,7 +52,7 @@ export function TokenCard({
   const st = useStore.getState();
   const fetch = (refresh?: boolean) => st.fetchOAuthToken(tokenKey, auth, st.scopeFor(tabId), refresh);
   const state = tokenState(token, now);
-  const browser = auth.grant === "authorization_code" || auth.grant === "implicit";
+  const { browser } = grantUses(auth.grant);
 
   if (running)
     return (

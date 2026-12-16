@@ -2,7 +2,7 @@ import "./ShortcutsPane.css";
 import { Fragment, useState } from "react";
 import { SHORTCUT_GROUPS } from "../shortcuts";
 import { isMac, keyLabel, keysIn } from "../lib/platform";
-import { Search, ico } from "./Icon";
+import { SearchField } from "./SearchField";
 
 /**
  * A key cell as this OS writes it: unchanged on macOS; elsewhere "⇧⌘P" reads "Ctrl+Shift+P", "↵" "Enter",
@@ -24,10 +24,7 @@ export function ShortcutsPane() {
     <div className="set-pane sc-pane">
       <div className="set-head">
         <h4>Shortcuts</h4>
-        <div className="search">
-          <Search {...ico} />
-          <input className="field" placeholder="Search shortcuts" aria-label="Search shortcuts" value={filter} onChange={(e) => setFilter(e.target.value)} />
-        </div>
+        <SearchField placeholder="Search shortcuts" aria-label="Search shortcuts" value={filter} onChange={setFilter} />
       </div>
       {groups.map((g) => (
         <Fragment key={g.title}>

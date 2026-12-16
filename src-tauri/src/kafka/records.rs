@@ -22,17 +22,6 @@ pub(super) fn chrono_now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// Text when the bytes are UTF-8, else base64 and a flag.
-pub(super) fn show(bytes: &[u8]) -> (String, bool) {
-    match std::str::from_utf8(bytes) {
-        Ok(s) => (s.to_string(), false),
-        Err(_) => (
-            base64::engine::general_purpose::STANDARD.encode(bytes),
-            true,
-        ),
-    }
-}
-
 pub(super) fn record_event(
     dir: &'static str,
     partition: i32,
@@ -50,12 +39,12 @@ pub(super) fn record_event(
             .sum::<usize>();
     let (key, key_bin) = match &r.key {
         Some(k) => {
-            let (s, b) = show(k);
+            let (s, b) = text_or_b64(k);
             (Some(s), b)
         }
         None => (None, false),
     };
-    let (data, value_bin) = r.value.as_deref().map(show).unwrap_or_default();
+    let (data, value_bin) = r.value.as_deref().map(text_or_b64).unwrap_or_default();
     KafkaEvent::Message {
         dir,
         kind: "record",
@@ -71,7 +60,7 @@ pub(super) fn record_event(
             .headers
             .into_iter()
             .map(|h| {
-                let (value, bin) = show(&h.value);
+                let (value, bin) = text_or_b64(&h.value);
                 Header {
                     key: h.key,
                     value,

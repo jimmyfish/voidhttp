@@ -3,7 +3,8 @@ import { useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useScope, useStore } from "../store";
 import type { RequestTab } from "../types";
-import { ChevronRight, Network, RefreshCw, Search, ShieldOff, ico, icoLg } from "./Icon";
+import { ChevronRight, Network, RefreshCw, ShieldOff, ico, icoLg } from "./Icon";
+import { SearchField } from "./SearchField";
 import { isBuiltinType, namedType, typeParts, type GqlField, type GqlInputValue, type GqlSchema, type GqlType, type GqlTypeRef } from "../lib/graphql";
 import { fetchGqlSchema, gqlSchemaKey, loadGqlSchemaFile, useGqlSchema, type GqlSchemaState } from "../lib/gqlSchema";
 import { resolve } from "../lib/vars";
@@ -163,10 +164,7 @@ function DocsBrowser({ schema }: { schema: GqlSchema }) {
 
   return (
     <div className="gdoc">
-      <div className="search">
-        <Search {...ico} />
-        <input className="field" placeholder="Search types and fields" aria-label="Search the schema" value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
+      <SearchField placeholder="Search types and fields" aria-label="Search the schema" value={q} onChange={setQ} />
       {trail.length > 0 && !q && (
         <nav className="gdoc-crumbs" aria-label="Schema path">
           <button type="button" onClick={() => setTrail([])}>

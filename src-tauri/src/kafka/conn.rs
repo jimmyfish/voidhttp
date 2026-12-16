@@ -1,11 +1,9 @@
 //! Connections to brokers: options from the request, opening a link, and why one failed.
 
 use super::*;
+use crate::dial::{dial, dial_hint, not_tls, Io};
 
 // ---------- connections ----------
-
-pub(super) trait Io: AsyncRead + AsyncWrite + Send + Unpin {}
-impl<T: AsyncRead + AsyncWrite + Send + Unpin> Io for T {}
 
 pub(super) type Conn = Arc<Messenger<Box<dyn Io>>>;
 /// A leader, its connection, and the partitions (with their positions) one fetch asks it for.
@@ -125,28 +123,9 @@ pub(super) async fn open(opts: &Opts, host: &str, port: u16) -> Result<Conn, Fai
     };
     let within = |what: &str| format!("Timed out after {} ms {what}", opts.timeout.as_millis());
 
-    let tcp = tokio::time::timeout(opts.timeout, crate::net::current().connect(host, port))
+    let io = dial(host, port, opts.tls.then_some(opts.insecure), opts.timeout)
         .await
-        .map_err(|_| step("connect", within("connecting")))?
-        .map_err(|e| step("connect", e.to_string()))?;
-    let _ = tcp.set_nodelay(true);
-    let io: Box<dyn Io> = if opts.tls {
-        let config =
-            crate::certs::tls_config(opts.insecure, host, port).map_err(|e| step("tls", e))?;
-        let name =
-            rustls::pki_types::ServerName::try_from(host.trim_matches(['[', ']']).to_string())
-                .map_err(|e| step("tls", e.to_string()))?;
-        let tls = tokio::time::timeout(
-            opts.timeout,
-            tokio_rustls::TlsConnector::from(Arc::new(config)).connect(name, tcp),
-        )
-        .await
-        .map_err(|_| step("tls", within("in the TLS handshake")))?
-        .map_err(|e| step("tls", e.to_string()))?;
-        Box::new(tls)
-    } else {
-        Box::new(tcp)
-    };
+        .map_err(|e| step(e.stage, e.message))?;
 
     let mut m = Messenger::new(io, MAX_FRAME, opts.client_id.clone());
     tokio::time::timeout(opts.timeout, m.sync_versions())
@@ -167,10 +146,7 @@ fn hint_for(stage: &str, e: &str, opts: &Opts, host: &str) -> Option<String> {
     let lower = e.to_ascii_lowercase();
     match stage {
         "tls" => {
-            if lower.contains("corrupt")
-                || lower.contains("invalidcontenttype")
-                || lower.contains("record overflow")
-            {
+            if not_tls(&lower) {
                 Some("The broker doesn't speak TLS on this port. Turn TLS off in Auth, or use the broker's TLS port.".into())
             } else {
                 crate::certs::tls_hint(e).map(str::to_string)
@@ -194,16 +170,8 @@ fn hint_for(stage: &str, e: &str, opts: &Opts, host: &str) -> Option<String> {
         _ => {
             if lower.contains("refused") {
                 Some("Nothing is listening there. Check the host and port of the broker.".into())
-            } else if lower.contains("not found")
-                || lower.contains("nodename")
-                || lower.contains("no address")
-                || lower.contains("failed to lookup")
-            {
-                Some(if host.contains('.') {
-                    "The name doesn't resolve from this Mac. Intranet hosts need the VPN, or add the domain to Settings › Network › Always use system DNS for.".into()
-                } else {
-                    "The name doesn't resolve from this Mac. A name like this is often a Docker container name.".into()
-                })
+            } else if let Some(hint) = dial_hint(&lower, host) {
+                Some(hint)
             } else if !opts.tls
                 && (lower.contains("eof")
                     || lower.contains("reset")

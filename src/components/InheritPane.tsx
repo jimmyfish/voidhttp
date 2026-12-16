@@ -8,6 +8,7 @@ import { authCount, levelsAbove } from "../lib/inherit";
 import { hasScript } from "../lib/script";
 import { KEYS } from "../shortcuts";
 import { ScriptsEditor } from "./ScriptsEditor";
+import { VarScope, useVarLookup } from "./VarField";
 import { AuthEditor } from "./AuthEditor";
 import { HeadersSection, ScriptOrder } from "./Inherit";
 import { CircleCheck, Folder, Layers, ico } from "./Icon";
@@ -30,6 +31,8 @@ export function InheritPane({ tab }: { tab: SettingsTab }) {
   const levels = useMemo(() => levelsAbove(collections, ref), [collections, ref]);
   // the collection's variables under the active environment, for the scripts' {{ and pm.*.get(" autocomplete
   const { layers } = useScope(tab.id);
+  // and their hover card in the editor, as a request's
+  const lookup = useVarLookup(tab.id);
 
   const col = collections.find((c) => c.id === ref.collectionId);
   const folder = ref.folderId && col ? findNode(col.children, ref.folderId) : undefined;
@@ -92,23 +95,25 @@ export function InheritPane({ tab }: { tab: SettingsTab }) {
           <HeadersSection rows={headers} levels={levels} onChange={(headers) => set({ headers })} />
         )}
         {section === "scripts" && (
-          <ScriptsEditor
-            scripts={scripts}
-            onChange={(scripts) => set({ scripts })}
-            phase={phase}
-            setPhase={setPhase}
-            vars={layers}
-            order={<ScriptOrder levels={levels} phase={phase} self={name} after="each request" />}
-            hint={
-              runScripts ? (
-                <span className="script-hint">
-                  {phase === "pre"
-                    ? `Runs before every HTTP and GraphQL request in ${name}, ahead of the request’s own script.`
-                    : `Runs after every response in ${name}, ahead of the request’s own script. Its tests show with the request’s.`}
-                </span>
-              ) : undefined
-            }
-          />
+          <VarScope value={{ lookup, vars: layers }}>
+            <ScriptsEditor
+              scripts={scripts}
+              onChange={(scripts) => set({ scripts })}
+              phase={phase}
+              setPhase={setPhase}
+              vars={layers}
+              order={<ScriptOrder levels={levels} phase={phase} self={name} after="each request" />}
+              hint={
+                runScripts ? (
+                  <span className="script-hint">
+                    {phase === "pre"
+                      ? `Runs before every HTTP and GraphQL request in ${name}, ahead of the request’s own script.`
+                      : `Runs after every response in ${name}, ahead of the request’s own script. Its tests show with the request’s.`}
+                  </span>
+                ) : undefined
+              }
+            />
+          </VarScope>
         )}
       </div>
     </div>

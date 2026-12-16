@@ -1,7 +1,8 @@
 import "./HarReview.css";
 import { useState, type ReactNode } from "react";
 import { useStore } from "../store";
-import { Check, Search, ico } from "./Icon";
+import { Check, ico } from "./Icon";
+import { SearchField } from "./SearchField";
 import type { Source } from "../lib/formats/common";
 import { defaultPick, harPlan, type HarFile, type HarOptions } from "../lib/formats/har";
 import { formatBytes, methodLabel } from "../lib/model";
@@ -64,10 +65,7 @@ export function HarReview({ head, src, har, onBack, onClose }: { head: ReactNode
               All
             </button>
           </div>
-          <div className="search">
-            <Search {...ico} />
-            <input className="field" placeholder="Filter by URL" aria-label="Filter by URL" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          </div>
+          <SearchField placeholder="Filter by URL" aria-label="Filter by URL" value={filter} onChange={setFilter} />
         </div>
         <div className="xf-hosts" role="group" aria-label="Hosts">
           {har.hosts.map((h) => (

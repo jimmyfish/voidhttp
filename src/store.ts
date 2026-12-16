@@ -24,6 +24,7 @@ import type {
   RunnerRef,
   SettingsRef,
   VoidScore,
+  WsResult,
 } from "./types";
 import type { CompareRef, OAuth2Auth, OAuth2Token } from "./types";
 import { findNode, pathTo, sameRequest, type DropWhere } from "./lib/model";
@@ -279,8 +280,8 @@ export interface State extends ProjectData {
   showRun(tabId: string, entryId: string): Promise<void>;
   /** Compare the tab's response with an earlier run or an example; undefined stops comparing. */
   setCompare(tabId: string, ref: CompareRef | undefined): void;
-  /** The stored response of a history entry, or null. */
-  historyResponse(entryId: string): Promise<HttpResponse | null>;
+  /** The stored response of a history entry, or null: an HTTP response, a gRPC call, or a live session (WebSocket and the rest). */
+  historyResponse(entryId: string): Promise<HttpResponse | GrpcResult | WsResult | null>;
   deleteHistory(entryId: string): void;
 
   saveExample(target: SavedRef, example: Example): void;
@@ -392,7 +393,7 @@ export const useStore = create<State>((set, get) => {
     ...createRunner(set, get, deps),
     ...createMock(set, get, deps),
     ...createPaneUi(set),
-    ...createProjects(set, get),
+    ...createProjects(set, get, deps),
     ...createHistory(set, get, deps),
     ...createTree(set, get),
 

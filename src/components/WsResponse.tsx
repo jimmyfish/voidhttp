@@ -1,5 +1,5 @@
 import "./WsResponse.css";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { SioSession, RequestTab, WsClose, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { highlightLines, prettyJson } from "../lib/highlight";
@@ -7,10 +7,27 @@ import { duration, seconds } from "../lib/time";
 import { CLOSE_NAMES, closeOk, hexDump, hexPreview } from "../lib/ws";
 import { argsPreview } from "../lib/sio";
 import { useStore } from "../store";
-import { RunBanner, RunsButton } from "./Runs";
-import { DirFilter, type Dir, FailBox, FilterMenu, Handshake, Idle, MsgBody, Pending, Refused, ResponseShell } from "./StreamKit";
+import {
+  CopyClear,
+  DirFilter,
+  type Dir,
+  EndLine,
+  FailBox,
+  FilterMenu,
+  Handshake,
+  Idle,
+  LiveTag,
+  MsgBody,
+  Pending,
+  Refused,
+  ResponseShell,
+  StreamResponse,
+  SysLine,
+  WaitLine,
+  copyJson,
+} from "./StreamKit";
 import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
-import { ArrowDown, ArrowUp, Clock, Copy, CornerDownLeft, Plug, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
+import { ArrowDown, ArrowUp, Clock, CornerDownLeft, Plug, TriangleAlert, ico, icoLg } from "./Icon";
 
 type Sub = "messages" | "handshake";
 
@@ -30,11 +47,7 @@ const sioOk = (c: WsClose) => c.reason === "io client disconnect";
 
 /** The response side of a WebSocket tab: the live message list, and the handshake. */
 export function WsResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
-  const [sub, setSub] = useState<Sub>("messages");
   const w = tab.ws;
-  // a new connection starts on its messages
-  useEffect(() => setSub("messages"), [w?.connId]);
-
   if (tab.error)
     return (
       <ResponseShell grow={grow}>
@@ -62,21 +75,28 @@ export function WsResponsePane({ tab, grow }: { tab: RequestTab; grow: number })
       </ResponseShell>
     );
 
+  // a new connection starts on its messages
+  return <Connection key={w.connId} tab={tab} grow={grow} w={w} />;
+}
+
+function Connection({ tab, grow, w }: { tab: RequestTab; grow: number; w: WsResult }) {
+  const [sub, setSub] = useState<Sub>("messages");
   const live = !!tab.inflightId;
   const count = (w.dropped ?? 0) + w.messages.length;
   return (
-    <ResponseShell grow={grow}>
-      {tab.fromHistory && <RunBanner tab={tab} hint="Connect to open it again" />}
-      <nav className="subtabs" aria-label="Response">
-        <button type="button" className="subtab" aria-pressed={sub === "messages"} onClick={() => setSub("messages")}>
-          {w.sio ? "Events" : "Messages"} {count > 0 && <span className="n">{count}</span>}
-        </button>
-        <button type="button" className="subtab" aria-pressed={sub === "handshake"} onClick={() => setSub("handshake")}>
-          Handshake
-        </button>
-        <StatusLine w={w} live={live} />
-        {!live && <RunsButton tab={tab} />}
-      </nav>
+    <StreamResponse
+      tab={tab}
+      grow={grow}
+      hint="Connect to open it again"
+      tabs={[
+        { id: "messages", label: w.sio ? "Events" : "Messages", count },
+        { id: "handshake", label: "Handshake" },
+      ]}
+      sub={sub}
+      onSub={setSub}
+      status={<StatusLine w={w} live={live} />}
+      live={live}
+    >
       {sub === "handshake" ? (
         <Handshake w={w} />
       ) : w.refused ? (
@@ -86,7 +106,7 @@ export function WsResponsePane({ tab, grow }: { tab: RequestTab; grow: number })
       ) : (
         <MessageList tab={tab} w={w} live={live} />
       )}
-    </ResponseShell>
+    </StreamResponse>
   );
 }
 
@@ -111,10 +131,7 @@ function StatusLine({ w, live }: { w: WsResult; live: boolean }) {
         ) : w.close ? (
           <span className={sioOk(w.close) ? "ok" : "fail"}>{SIO_ENDS[w.close.reason] ?? w.close.reason}</span>
         ) : (
-          <span className="live">
-            <span className="live-dot" aria-hidden="true" />
-            {sio.joinedMs === undefined ? "Joining" : "Connected"}
-          </span>
+          <LiveTag>{sio.joinedMs === undefined ? "Joining" : "Connected"}</LiveTag>
         )}
         {!w.refused && <span className="dim">{sio.namespace}</span>}
         <span className="dim">{duration(ended)}</span>
@@ -131,10 +148,7 @@ function StatusLine({ w, live }: { w: WsResult; live: boolean }) {
       ) : w.close ? (
         <span className={closeOk(w.close) ? "ok" : "fail"}>{closeLabel(w.close)}</span>
       ) : (
-        <span className="live">
-          <span className="live-dot" aria-hidden="true" />
-          Connected
-        </span>
+        <LiveTag>Connected</LiveTag>
       )}
       <span className="dim">{duration(w.refused ? hs.elapsedMs : Math.max(0, openFor))}</span>
       {!w.refused && <span className="dim">{count === 1 ? "1 message" : `${count} messages`}</span>}
@@ -145,7 +159,6 @@ function StatusLine({ w, live }: { w: WsResult; live: boolean }) {
 
 /** Messages, newest last; click one to read it in full. */
 function MessageList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boolean }) {
-  const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearSocketMessages);
   const reconnect = useStore((s) => s.openSocket);
   const [show, setShow] = useState<Dir>("all");
@@ -166,9 +179,9 @@ function MessageList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boo
   // the ack wait counts up
   useTicker(200, waiting);
 
-  const copyAll = async () => {
-    try {
-      const out = shown.map(({ m }) =>
+  const copyAll = () =>
+    copyJson(
+      shown.map(({ m }) =>
         sio
           ? {
               dir: m.dir === "in" ? "received" : "sent",
@@ -181,14 +194,9 @@ function MessageList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boo
               atMs: m.atMs,
               ...(m.kind === "binary" ? { binary: m.data } : { data: m.data }),
             },
-      );
-      await navigator.clipboard.writeText(JSON.stringify(out, null, 2));
-      const noun = sio ? "event" : "message";
-      notify(out.length === 1 ? `1 ${noun} copied` : `${out.length} ${noun}s copied`);
-    } catch (e) {
-      notify(`Copy failed: ${e}`);
-    }
-  };
+      ),
+      sio ? "event" : "message",
+    );
 
   return (
     <>
@@ -196,56 +204,36 @@ function MessageList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boo
         <DirFilter show={show} onChange={setShow} inLabel="Received" outLabel="Sent" />
         {sio && <EventFilter messages={w.messages} only={only} onChange={setOnly} />}
         <span style={{ marginLeft: "auto" }} />
-        <button
-          type="button"
-          className="icon-btn"
-          title={sio ? "Copy events as JSON" : "Copy messages as JSON"}
-          aria-label={sio ? "Copy events" : "Copy messages"}
-          disabled={!shown.length}
-          onClick={copyAll}
-        >
-          <Copy {...ico} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          title={sio ? "Clear events" : "Clear messages"}
-          aria-label={sio ? "Clear events" : "Clear messages"}
-          disabled={!w.messages.length}
-          onClick={() => clear(tab.id)}
-        >
-          <Trash2 {...ico} />
-        </button>
+        <CopyClear
+          noun={sio ? "events" : "messages"}
+          canCopy={!!shown.length}
+          onCopy={copyAll}
+          clearLabel={sio ? "Clear events" : "Clear messages"}
+          canClear={!!w.messages.length}
+          onClear={() => clear(tab.id)}
+        />
       </div>
       <div className="res-body">
         <div className="stream" {...stick}>
           {!sio ? (
-            <div className="smsg-sys ok">
-              <Plug {...ico} />
-              <span className="t">{seconds(0)}</span>
-              <span className="s">
-                Connected to <b>{w.url}</b> · {hs.status} {hs.statusText}
-                {hs.protocol ? ` · ${hs.protocol}` : ""} · {hs.elapsedMs} ms
-              </span>
-            </div>
+            <SysLine at={0} tone="ok">
+              Connected to <b>{w.url}</b> · {hs.status} {hs.statusText}
+              {hs.protocol ? ` · ${hs.protocol}` : ""} · {hs.elapsedMs} ms
+            </SysLine>
           ) : (
             sio.joinedMs !== undefined && (
-              <div className="smsg-sys ok">
-                <Plug {...ico} />
-                <span className="t">{seconds(sio.joinedMs)}</span>
-                <span className="s">
-                  <span>
-                    Joined <b>{sio.namespace}</b>
-                  </span>
-                  {sio.sid && (
-                    <span>
-                      sid <code>{sio.sid}</code>
-                    </span>
-                  )}
-                  <span>websocket</span>
-                  <span>{hs.elapsedMs + sio.joinedMs} ms</span>
+              <SysLine at={sio.joinedMs} tone="ok">
+                <span>
+                  Joined <b>{sio.namespace}</b>
                 </span>
-              </div>
+                {sio.sid && (
+                  <span>
+                    sid <code>{sio.sid}</code>
+                  </span>
+                )}
+                <span>websocket</span>
+                <span>{hs.elapsedMs + sio.joinedMs} ms</span>
+              </SysLine>
             )
           )}
           {base > 0 && <div className="smsg-wait">{base} earlier {sio ? "events" : "messages"} not kept</div>}
@@ -261,12 +249,7 @@ function MessageList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boo
               <MessageRow key={r.m.kind === "ack" ? `a${r.n}` : r.n} n={r.slot === "ack" ? r.emitN! : r.n} m={r.m} open={open.has(r.n)} onToggle={() => toggle(r.n)} />
             ),
           )}
-          {live && (
-            <div className="smsg-wait">
-              <span className="spinner" />
-              {!sio ? "Connected · waiting for messages" : sio.joinedMs === undefined ? `Joining ${sio.namespace}…` : "Connected, listening for events"}
-            </div>
-          )}
+          {live && <WaitLine>{!sio ? "Connected · waiting for messages" : sio.joinedMs === undefined ? `Joining ${sio.namespace}…` : "Connected, listening for events"}</WaitLine>}
           {w.close && !sio?.error && <CloseRow close={w.close} sio={!!sio} onReconnect={tab.example || live ? undefined : () => reconnect(tab.id)} />}
           {!live && !w.close && w.messages.length === 0 && <div className="smsg-wait">{sio ? "No events" : "No messages"}</div>}
         </div>
@@ -342,17 +325,7 @@ function CloseRow({ close, sio, onReconnect }: { close: WsClose; sio?: boolean; 
             : close.by === "client"
               ? `You disconnected after ${after}`
               : `Connection lost after ${after}`;
-    return (
-      <div className="smsg-end" role="status">
-        <span className={sioOk(close) ? "ok" : "fail"}>{close.reason}</span>
-        <span className="end-text">{text}</span>
-        {onReconnect && (
-          <button type="button" className="link" onClick={onReconnect}>
-            Reconnect
-          </button>
-        )}
-      </div>
-    );
+    return <EndLine tag={<span className={sioOk(close) ? "ok" : "fail"}>{close.reason}</span>} text={text} again={onReconnect} />;
   }
   const text =
     close.by === "server"
@@ -361,18 +334,12 @@ function CloseRow({ close, sio, onReconnect }: { close: WsClose; sio?: boolean; 
         ? `You closed the connection after ${after}`
         : `Connection lost after ${after}`;
   return (
-    <div className="smsg-end" role="status">
-      <span className={closeOk(close) ? "ok" : "fail"}>{closeLabel(close)}</span>
-      <span className="end-text" title={close.reason || undefined}>
-        {text}
-        {close.reason ? ` · “${close.reason}”` : ""}
-      </span>
-      {onReconnect && (
-        <button type="button" className="link" onClick={onReconnect}>
-          Reconnect
-        </button>
-      )}
-    </div>
+    <EndLine
+      tag={<span className={closeOk(close) ? "ok" : "fail"}>{closeLabel(close)}</span>}
+      text={`${text}${close.reason ? ` · “${close.reason}”` : ""}`}
+      title={close.reason || undefined}
+      again={onReconnect}
+    />
   );
 }
 
@@ -434,10 +401,9 @@ function AckWait({ m, w }: { m: WsMessage; w: WsResult }) {
   const openedAt = w.startedAt + (w.handshake?.elapsedMs ?? 0);
   const waited = Math.max(0, Date.now() - openedAt - m.atMs) / 1000;
   return (
-    <div className="smsg-wait ack-wait" role="status">
-      <span className="spinner" />
+    <WaitLine kind="ack">
       Waiting for ack, {waited.toFixed(1)} s{m.ackMs ? ` of ${m.ackMs / 1000} s` : ""}
-    </div>
+    </WaitLine>
   );
 }
 

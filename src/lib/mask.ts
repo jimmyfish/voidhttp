@@ -2,7 +2,7 @@
  * Masking for "Save as example": finds sensitive values by field name in a request and its response,
  * and returns masked copies. History never goes through here; it keeps responses as received.
  */
-import type { Auth, GrpcResult, HttpResponse, RequestDef } from "../types";
+import type { Auth, GrpcResult, HttpResponse, RequestDef, WsResult } from "../types";
 import { stripJsonComments } from "./jsonc";
 import { urlWithParams } from "./model";
 import { isVarRef } from "./vars";
@@ -11,7 +11,8 @@ export type MaskStyle = "partial" | "full";
 
 /** What an example keeps from the server: an HTTP response, or an ended gRPC call. */
 export type Received = HttpResponse | GrpcResult;
-export const isGrpcResult = (r: Received): r is GrpcResult => Array.isArray((r as GrpcResult).messages);
+/** A gRPC call, not an HTTP response or a live session (a history entry's stored response can be any of the three). */
+export const isGrpcResult = (r: Received | WsResult): r is GrpcResult => Array.isArray((r as GrpcResult).messages) && !("url" in r);
 
 /** Secrets: always fully masked, whatever the style. Matched after lower-casing and dropping - and _. */
 const SECRET_EXACT = new Set([

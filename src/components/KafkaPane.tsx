@@ -1,7 +1,7 @@
 import "./KafkaPane.css";
 import { keyLabel } from "../lib/platform";
 import { RequestTitle } from "./RequestTitle";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useDismiss } from "./useDismiss";
 import { useScope, useStore } from "../store";
 import type { KafkaDef, RequestTab } from "../types";
@@ -12,7 +12,9 @@ import { UrlInput } from "./UrlInput";
 import type { PaneProps, SwitchProps } from "./paneProps";
 import { KVEditor } from "./KVEditor";
 import { CodeArea } from "./CodeArea";
-import { Check, ChevronDown, Plug, Send, Unplug, WandSparkles, WrapText, ico } from "./Icon";
+import { Check, ChevronDown, Send, WandSparkles, WrapText, ico } from "./Icon";
+import { ConnectButton, countBadge } from "./PaneKit";
+import { NumField } from "./NumField";
 
 type Section = "message" | "headers" | "auth" | "settings";
 
@@ -34,7 +36,6 @@ export function KafkaRequestPane({ tab, grow, lookup, vars, missing, path, saveC
   const topics = tab.ws?.kafka?.cluster?.topics ?? tab.ws?.kafka?.failed?.topics ?? [];
   const listId = `kafka-topics-${tab.id}`;
 
-  const n = (count: number) => (count ? <span className="n">{count}</span> : null);
   const enabledHeaders = req.headers.filter((h) => h.enabled && h.key).length;
   const d = defaultKafka();
   const changed =
@@ -101,17 +102,7 @@ export function KafkaRequestPane({ tab, grow, lookup, vars, missing, path, saveC
           </datalist>
         </div>
 
-        {ex ? null : busy ? (
-          <button type="submit" className="btn ws-disconnect" aria-busy={!ready || undefined}>
-            <Unplug {...ico} />
-            {ready ? "Disconnect" : "Cancel"}
-          </button>
-        ) : (
-          <button type="submit" className="btn btn--primary ws-connect">
-            <Plug {...ico} />
-            Connect
-          </button>
-        )}
+        {!ex && <ConnectButton busy={busy} ready={ready} />}
         {saveControls}
       </form>
 
@@ -121,7 +112,7 @@ export function KafkaRequestPane({ tab, grow, lookup, vars, missing, path, saveC
         {tabs.map(([s, label, count]) => (
           <button key={s} type="button" className="subtab" aria-pressed={section === s} onClick={() => setSection(s)}>
             {label}
-            {n(count)}
+            {countBadge(count)}
           </button>
         ))}
       </nav>
@@ -200,7 +191,7 @@ function RecordEditor({ tab, def, onChange }: { tab: RequestTab; def: KafkaDef; 
       <CodeArea
         value={body.raw}
         doc={tab.id}
-        json={json}
+        lang={json ? "json" : undefined}
         label="Record value"
         vars={varLayers}
         onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
@@ -341,7 +332,7 @@ function AuthEditor({ def, onChange }: { def: KafkaDef; onChange: (patch: Partia
   const sasl = def.sasl !== "none";
   return (
     <>
-      <div className="set-list sio-settings kafka-settings">
+      <div className="set-list sio-settings proto-settings">
         <div className="set-item">
           <div className="set-text">
             <span className="set-label" id="k-mech">
@@ -419,11 +410,9 @@ function AuthEditor({ def, onChange }: { def: KafkaDef; onChange: (patch: Partia
 // ---------- settings ----------
 
 function SettingsEditor({ def, onChange }: { def: KafkaDef; onChange: (patch: Partial<KafkaDef>) => void }) {
-  const [keep, setKeep] = useState(String(def.keep));
-  useEffect(() => setKeep(String(def.keep)), [def.keep]);
   return (
     <>
-      <div className="set-list sio-settings kafka-settings">
+      <div className="set-list sio-settings proto-settings">
         <div className="set-item">
           <div className="set-text">
             <label className="set-label" htmlFor="k-cid">
@@ -501,18 +490,7 @@ function SettingsEditor({ def, onChange }: { def: KafkaDef; onChange: (patch: Pa
             <span className="desc">Older records drop off the list. Nothing changes on the topic.</span>
           </div>
           <div className="set-ctl">
-            <input
-              id="k-keep"
-              className="field mono narrow"
-              inputMode="numeric"
-              value={keep}
-              onChange={(e) => setKeep(e.target.value.replace(/\D/g, ""))}
-              onBlur={() => {
-                const v = Math.min(100_000, Math.max(50, Math.floor(Number(keep) || 1000)));
-                setKeep(String(v));
-                if (v !== def.keep) onChange({ keep: v });
-              }}
-            />
+            <NumField id="k-keep" value={def.keep} min={50} max={100_000} fallback={1000} onChange={(v) => onChange({ keep: v ?? 1000 })} />
             <span className="unit">records</span>
           </div>
         </div>

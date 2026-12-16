@@ -33,6 +33,22 @@ const KINDS = new Map<string, Kind>([
 
 export const kindOf = (method: string): Kind => KINDS.get(method) ?? REQUEST;
 
+/** gRPC, WebSocket, Socket.IO, Kafka, MQTT or Pub/Sub: anything that is not an HTTP request (GraphQL is one). */
+export const isNonHttp = (method: string): boolean => KINDS.has(method);
+
+const NAMES = new Map([
+  ["GQL", "GraphQL"],
+  ["GRPC", "gRPC"],
+  ["WS", "WebSocket"],
+  ["SIO", "Socket.IO"],
+  ["KAFKA", "Kafka"],
+  ["MQTT", "MQTT"],
+  ["PUBSUB", "Pub/Sub"],
+]);
+
+/** How a method is named for people: HTTP methods as they are, the other protocols by name (GRPC is gRPC). */
+export const kindName = (method: string): string => NAMES.get(method) ?? method;
+
 /** WebSocket, Socket.IO, Kafka, MQTT or Pub/Sub: Connect opens it and ⌘Enter sends on it. */
 export const isSession = (r: { method: string }) => kindOf(r.method).session;
 

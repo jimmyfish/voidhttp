@@ -4,10 +4,11 @@
  * Secret scrubbing for export lives in scrub.ts; the request builders importers share in build.ts.
  */
 import { parse as parseYaml } from "yaml";
-import type { Auth, Collection, Environment, GrpcResult, Inherited, JwtAlg, OAuth2Grant, RequestDef, RequestNode, RequestScripts, TreeNode } from "../../types";
-import { DEFAULT_CALLBACK, JWT_ALGS, jwtUsesSecret } from "../auth";
+import type { Auth, Collection, Environment, Example, GrpcResult, Inherited, JwtAlg, KV, OAuth2Grant, RequestDef, RequestNode, RequestScripts, TreeNode } from "../../types";
+import { DEFAULT_CALLBACK, grantUses, JWT_ALGS, jwtUsesSecret } from "../auth";
 import { plural } from "../text";
 import { RewriteTally } from "./scripts";
+import { scriptsOf, scriptTag } from "./build";
 import type { HarFile } from "./har";
 import type { LoadedSpec, RefLoader } from "./openapi";
 
@@ -95,12 +96,23 @@ export function parseDoc(text: string): unknown {
 /** The objects in a list from imported data; anything else (a missing list, a stray string) is none. */
 export const arr = (v: unknown): Any[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
 
-/** A string from imported data that may be anything: numbers and booleans are written out, objects become "". */
-export const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "");
+/** A string from imported data that may be anything: numbers and booleans are written out, anything else becomes `fallback`. */
+export const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : fallback);
 
 /** Requests below a set of nodes, depth first. */
 export function requestsOf(nodes: TreeNode[]): RequestNode[] {
   return nodes.flatMap((n) => (n.type === "folder" ? requestsOf(n.children) : [n]));
+}
+
+/** A collection with its levels (itself and each folder), requests and their saved examples passed through `f`; the tree keeps its shape. */
+export function mapCollection<C extends Collection>(c: C, f: { level?: <T extends Inherited>(l: T) => T; request?: (r: RequestNode) => RequestNode; example?: (e: Example) => Example }): C {
+  const walk = (nodes: TreeNode[]): TreeNode[] =>
+    nodes.map((n) => {
+      if (n.type === "folder") return { ...(f.level ? f.level(n) : n), children: walk(n.children) };
+      const r = f.request ? f.request(n) : n;
+      return f.example && r.examples ? { ...r, examples: r.examples.map((e) => f.example!(e)) } : r;
+    });
+  return { ...(f.level ? f.level(c) : c), children: walk(c.children) };
 }
 
 // ---------- file fields on import ----------
@@ -147,13 +159,7 @@ export function dropFilePaths(collections: Collection[]): { collections: Collect
     const auth = clearKeyFile(l.auth, keys);
     return auth === l.auth ? l : { ...l, auth };
   };
-  const walk = (nodes: TreeNode[]): TreeNode[] =>
-    nodes.map((n) => {
-      if (n.type === "folder") return { ...level(n), children: walk(n.children) };
-      const node = clear(n);
-      return n.examples ? { ...node, examples: n.examples.map((e) => (e?.request ? { ...e, request: clear(e.request) } : e)) } : node;
-    });
-  const out = collections.map((c) => ({ ...level(c), children: walk(c.children) }));
+  const out = collections.map((c) => mapCollection(c, { level, request: clear, example: (e) => (e?.request ? { ...e, request: clear(e.request) } : e) }));
   const paths = [...dropped];
   const notes: Note[] = paths.length
     ? [{ level: "warn", text: `File${paths.length === 1 ? "" : "s"} left out: ${paths.map((p) => `\`${p}\``).join(", ")}. Choose the file${paths.length === 1 ? "" : "s"} again before sending.` }]
@@ -249,7 +255,7 @@ export class ImportTally {
 
   /** The callback of a grant that signs in through a browser (`url` read only then); other grants keep the default. */
   callbackFor(grant: OAuth2Grant, url: () => string): string {
-    return grant === "authorization_code" || grant === "implicit" ? loopbackCallback(url(), this.callbacks) : DEFAULT_CALLBACK;
+    return grantUses(grant).browser ? loopbackCallback(url(), this.callbacks) : DEFAULT_CALLBACK;
   }
 
   /** A request's scripts, counted. */
@@ -261,6 +267,22 @@ export class ImportTally {
   /** The word beside a request in the review; none when `text` is empty. */
   tag(id: string, text: string) {
     if (text) this.tags[id] = text;
+  }
+
+  /** A request's scripts, counted and set on it, then its word in the review: `tag`, else what its scripts or a multipart body make it. */
+  finishRequest(req: RequestDef, pre: string, post: string, tag?: string): RequestScripts | undefined {
+    const scripts = this.countScripts(scriptsOf(pre, post));
+    if (scripts) req.scripts = scripts;
+    this.tag(req.id, tag ?? (scriptTag(pre, post) || (req.body.mode === "multipart" ? "multipart" : "")));
+    return scripts;
+  }
+
+  /** A collection's or folder's auth, named headers and scripts, kept on it for the requests below to inherit; its scripts counted. */
+  level(auth: Auth | undefined, rows: KV[], pre = "", post = ""): Inherited {
+    const headers = rows.filter((h) => h.key);
+    const scripts = scriptsOf(pre, post);
+    if (scripts) this.folderScripts++;
+    return { ...(auth && { auth }), ...(headers.length && { headers }), ...(scripts && { scripts }) };
   }
 
   /** Request scripts, then folder scripts; `level` names what holds those ("folder", "folder or the collection") and its plural. */

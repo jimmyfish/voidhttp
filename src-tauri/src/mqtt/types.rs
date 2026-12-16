@@ -209,7 +209,7 @@ impl MsgProps {
     pub(super) fn of(p: &Props) -> Option<Self> {
         let (correlation, correlation_bin) = match &p.correlation {
             Some(c) => {
-                let (s, bin) = show(c);
+                let (s, bin) = text_or_b64(c);
                 (Some(s), bin)
             }
             None => (None, false),

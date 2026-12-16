@@ -4,19 +4,21 @@ import type { RequestTab, ScriptRun, WsMessage, WsResult } from "../types";
 import { useStore } from "../store";
 import { plural } from "../lib/text";
 import { highlightLines } from "../lib/highlight";
-import { seconds } from "../lib/time";
+import { duration, seconds } from "../lib/time";
 import { parseMaybe } from "../lib/ws";
 import { b64ToHex } from "../lib/kafka";
 import { refusedHint } from "../lib/sio";
 import { settingsRefOfScript } from "../lib/inherit";
+import { copyText } from "../lib/clipboard";
 import type { GqlError } from "../lib/graphql";
-import { RunsButton } from "./Runs";
+import { RunBanner, RunsButton } from "./Runs";
 import { useDismiss } from "./useDismiss";
 import { FoldingCode } from "./useCodeFold";
-import { Check, ChevronDown, CircleCheck, CircleX, Copy, CornerDownLeft, ListFilter, Pause, Play, Trash2, TriangleAlert, ico } from "./Icon";
+import { Check, ChevronDown, CircleCheck, CircleX, Copy, CornerDownLeft, ListFilter, Pause, Play, Plug, Trash2, TriangleAlert, ico } from "./Icon";
 
-// The pieces every response pane shares: the pane itself, its waiting, failed and idle states, a script's failure
-// and console, GraphQL errors, a socket's handshake, and the message list's toolbar and rows. Kept here so the panes don't import each other's internals.
+// The pieces every response pane shares: the pane itself, its waiting, failed and idle states, a stream's subtabs and
+// status, a script's failure and console, GraphQL errors, a socket's handshake, and the message list's toolbar, rows
+// and lines. Kept here so the panes don't import each other's internals.
 
 /** The response pane: grows against the request pane by `grow`. */
 export function ResponseShell({ grow, children }: { grow: number; children: ReactNode }) {
@@ -24,6 +26,73 @@ export function ResponseShell({ grow, children }: { grow: number; children: Reac
     <section className="response" style={{ flexGrow: grow }} aria-label="Response">
       {children}
     </section>
+  );
+}
+
+/** One subtab of a stream's response; `count` shows beside its name when above 0. */
+export type SubTab<S extends string> = { id: S; label: string; count?: number; disabled?: boolean };
+
+/**
+ * A stream's response once it has started (WebSocket, MQTT, Kafka, Pub/Sub, a GraphQL subscription): the run banner
+ * when it came from history, the subtabs, the status line and the runs menu, then `children`, the view for `sub`.
+ * Render the pane that holds `sub` under `key={connId}`, so a new connection starts on its first tab.
+ */
+export function StreamResponse<S extends string>({
+  tab,
+  grow,
+  hint,
+  tabs,
+  sub,
+  onSub,
+  status,
+  live,
+  children,
+}: {
+  tab: RequestTab;
+  grow: number;
+  /** the run banner's hint: how to run it again */
+  hint: string;
+  tabs: SubTab<S>[];
+  sub: S;
+  onSub: (s: S) => void;
+  status: ReactNode;
+  live: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <ResponseShell grow={grow}>
+      {tab.fromHistory && <RunBanner tab={tab} hint={hint} />}
+      <nav className="subtabs" aria-label="Response">
+        {tabs.map((t) => (
+          <button key={t.id} type="button" className="subtab" aria-pressed={sub === t.id} disabled={t.disabled} onClick={() => onSub(t.id)}>
+            {t.label} {!!t.count && <span className="n">{t.count}</span>}
+          </button>
+        ))}
+        {status}
+        {!live && <RunsButton tab={tab} />}
+      </nav>
+      {children}
+    </ResponseShell>
+  );
+}
+
+/** The status line's state while connected: the live dot and what it is doing ("Connected", "Reading"). */
+export function LiveTag({ children }: { children: ReactNode }) {
+  return (
+    <span className="live">
+      <span className="live-dot" aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
+/** The status line of a connect that failed: how it failed, and after how long. */
+export function FailedStatus({ label, ms }: { label: string; ms: number }) {
+  return (
+    <span className="meta">
+      <span className="fail">{label}</span>
+      <span className="dim">{duration(ms)}</span>
+    </span>
   );
 }
 
@@ -400,17 +469,9 @@ function withCode(name: string) {
 
 /** The Console tab: what the scripts logged, with Copy and Clear. */
 export function ConsoleView({ run, tabId }: { run?: ScriptRun; tabId: string }) {
-  const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearScriptLogs);
   const logs = run?.logs ?? [];
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(logs.map((l) => `[${l.src}${l.from ? ` ${l.from}` : ""}] ${l.text}`).join("\n"));
-      notify("Console copied");
-    } catch (e) {
-      notify(`Copy failed: ${e}`);
-    }
-  };
+  const copy = () => copyText(logs.map((l) => `[${l.src}${l.from ? ` ${l.from}` : ""}] ${l.text}`).join("\n"), "Console copied");
   return (
     <>
       <div className="res-tools">
@@ -430,6 +491,92 @@ export function ConsoleView({ run, tabId }: { run?: ScriptRun; tabId: string }) 
 }
 
 // ---------- message lists ----------
+
+/** 12345 → "12 345": counts in the list and the topic tables. */
+export const num = (n: number) => n.toLocaleString("en-US").replace(/,/g, " ");
+
+/** Copies the listed items as JSON and says how many: "3 messages copied". `one` names one item. */
+export const copyJson = (items: unknown[], one: string) => copyText(JSON.stringify(items, null, 2), `${plural(items.length, one)} copied`);
+
+/** The toolbar's Copy (as JSON) and Clear buttons. `noun` names what Copy takes ("messages"); `clearLabel` says what Clear does. */
+export function CopyClear({
+  noun,
+  canCopy,
+  onCopy,
+  clearLabel,
+  canClear,
+  onClear,
+}: {
+  noun: string;
+  canCopy: boolean;
+  onCopy: () => void;
+  clearLabel: string;
+  canClear: boolean;
+  onClear: () => void;
+}) {
+  return (
+    <>
+      <button type="button" className="icon-btn" title={`Copy ${noun} as JSON`} aria-label={`Copy ${noun}`} disabled={!canCopy} onClick={onCopy}>
+        <Copy {...ico} />
+      </button>
+      <button type="button" className="icon-btn" title={clearLabel} aria-label={clearLabel} disabled={!canClear} onClick={onClear}>
+        <Trash2 {...ico} />
+      </button>
+    </>
+  );
+}
+
+/** A line of the stream's own (connected, joined, subscribed, a pull): an icon, its time (`at` ms in), what happened. */
+export function SysLine({
+  icon = <Plug {...ico} />,
+  at,
+  tone,
+  title,
+  children,
+}: {
+  icon?: ReactNode;
+  at?: number;
+  tone?: "ok" | "warn";
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={tone ? `smsg-sys ${tone}` : "smsg-sys"}>
+      {icon}
+      <span className="t">{at !== undefined && seconds(at)}</span>
+      <span className="s" title={title}>
+        {children}
+      </span>
+    </div>
+  );
+}
+
+/** A line in the list that isn't a message: still listening (a spinner), paused, or waiting for an ack. */
+export function WaitLine({ kind, children }: { kind?: "ack" | "paused"; children: ReactNode }) {
+  return (
+    <div className={kind === "ack" ? "smsg-wait ack-wait" : kind === "paused" ? "smsg-wait paused" : "smsg-wait"} role={kind === "ack" ? "status" : undefined}>
+      {kind === "paused" ? <Pause {...ico} /> : <span className="spinner" />}
+      {children}
+    </div>
+  );
+}
+
+/** How the stream ended: its tag, what happened (`title` the full reason), and a way to start again. */
+export function EndLine({ tag, text, title, again, againLabel = "Reconnect" }: { tag: ReactNode; text: ReactNode; title?: string; again?: () => void; againLabel?: string }) {
+  return (
+    <div className="smsg-end" role="status">
+      {tag}
+      <span className="end-text" title={title}>
+        {text}
+      </span>
+      {again && (
+        <button type="button" className="link" onClick={again}>
+          {againLabel}
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** Which way the listed messages went. */
 export type Dir = "all" | "in" | "out";

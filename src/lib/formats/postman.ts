@@ -7,10 +7,12 @@
  */
 import type { Auth, Collection, Environment, Example, Inherited, KV, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, paramsFromUrl, parseQuery, pathVarNames, pathVarsFromUrl, uid } from "../model";
-import { blankJwt, blankOAuth2, jwtUsesSecret, withDefaults } from "../auth";
+import { blankJwt, blankOAuth2, grantUses, jwtUsesSecret, withDefaults } from "../auth";
 import { isGql } from "../graphql";
+import { isNonHttp } from "../kinds";
+import { headerOf } from "../headerNames";
 import { plural } from "../text";
-import { dropFilePaths, descriptionOf, grantOf, ImportTally, jwtAlgOf, requestsOf, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
+import { dropFilePaths, descriptionOf, mapCollection, grantOf, ImportTally, jwtAlgOf, requestsOf, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
 import { collectionLevel, exampleFrom, scriptsOf } from "./build";
 
 const toKV = (list: Any[] | undefined): KV[] =>
@@ -127,7 +129,7 @@ function convertBody(b: Any): RequestBody {
   if (!b || b.disabled) return body;
   if (b.mode === "raw") {
     const lang = b.options?.raw?.language;
-    body.raw = String(b.raw ?? "");
+    body.raw = str(b.raw);
     body.mode = lang === "json" ? "json" : lang === "xml" ? "xml" : looksJson(body.raw) ? "json" : "text";
   } else if (b.mode === "urlencoded") {
     body.mode = "form";
@@ -135,13 +137,13 @@ function convertBody(b: Any): RequestBody {
   } else if (b.mode === "formdata") {
     body.mode = "multipart";
     body.multipart = (b.formdata ?? []).map((f: Any) => ({
-      ...kv(String(f.key ?? ""), String(f.type === "file" ? (Array.isArray(f.src) ? f.src[0] ?? "" : f.src ?? "") : f.value ?? ""), !f.disabled),
+      ...kv(str(f.key), String(f.type === "file" ? (Array.isArray(f.src) ? f.src[0] ?? "" : f.src ?? "") : f.value ?? ""), !f.disabled),
       kind: f.type === "file" ? "file" : "text",
     }));
   } else if (b.mode === "file") {
     // the path is dropped with the others (dropFilePaths); the mode stays so the person picks the file again
     body.mode = "binary";
-    body.file = { path: String(b.file?.src ?? "") };
+    body.file = { path: str(b.file?.src) };
   } else if (b.mode === "graphql") {
     body.mode = "json";
     body.raw = JSON.stringify({ query: b.graphql?.query ?? "", variables: safeJson(b.graphql?.variables) }, null, 2);
@@ -168,10 +170,7 @@ const scriptOf = (events: Any, listen: string): string =>
 
 /** A folder's or the collection's auth and scripts, which the requests inside inherit. Missing auth inherits. */
 function convertLevel(it: Any, seen: ImportTally): Inherited {
-  const auth = convertAuth(it.auth, seen);
-  const scripts = scriptsOf(scriptOf(it.event, "prerequest"), scriptOf(it.event, "test"));
-  if (scripts) seen.folderScripts++;
-  return { ...(auth && { auth }), ...(scripts && { scripts }) };
+  return seen.level(convertAuth(it.auth, seen), [], scriptOf(it.event, "prerequest"), scriptOf(it.event, "test"));
 }
 
 function convertExamples(responses: Any, req: RequestNode): Example[] {
@@ -180,9 +179,9 @@ function convertExamples(responses: Any, req: RequestNode): Example[] {
     exampleFrom(req, {
       name: String(r.name ?? `${r.code ?? ""} ${r.status ?? ""}`.trim()) || "Example",
       status: Number(r.code ?? 0),
-      statusText: String(r.status ?? ""),
-      headers: (Array.isArray(r.header) ? r.header : []).map((h: Any) => ({ key: String(h.key ?? ""), value: String(h.value ?? "") })),
-      body: String(r.body ?? ""),
+      statusText: str(r.status),
+      headers: (Array.isArray(r.header) ? r.header : []).map((h: Any) => ({ key: str(h.key), value: str(h.value) })),
+      body: str(r.body),
       elapsedMs: Number(r.responseTime ?? 0) || 0,
     }),
   );
@@ -190,12 +189,12 @@ function convertExamples(responses: Any, req: RequestNode): Example[] {
 
 function convertItems(items: Any[], seen: ImportTally): TreeNode[] {
   return (items ?? []).map((it: Any): TreeNode => {
-    if (Array.isArray(it.item)) return { type: "folder", id: uid(), name: String(it.name ?? "Folder"), ...convertLevel(it, seen), children: convertItems(it.item, seen) };
+    if (Array.isArray(it.item)) return { type: "folder", id: uid(), name: str(it.name, "Folder"), ...convertLevel(it, seen), children: convertItems(it.item, seen) };
     const r = it.request ?? {};
-    const url = typeof r === "string" ? r : typeof r.url === "string" ? r.url : String(r.url?.raw ?? "");
+    const url = typeof r === "string" ? r : typeof r.url === "string" ? r.url : str(r.url?.raw);
     const req = newRequest({
-      name: String(it.name ?? "Request"),
-      method: String(r.method ?? "GET").toUpperCase(),
+      name: str(it.name, "Request"),
+      method: str(r.method, "GET").toUpperCase(),
       url,
       headers: typeof r === "string" ? [] : toKV(r.header),
       body: convertBody(r.body),
@@ -239,7 +238,7 @@ export function importPostman(doc: Any): ImportPlan {
   const files = dropFilePaths([
     {
       id: uid(),
-      name: String(doc.info?.name ?? "Imported collection"),
+      name: str(doc.info?.name, "Imported collection"),
       ...collectionLevel(convertLevel(doc, seen)),
       children: convertItems(doc.item, seen),
       variables: toKV(doc.variable),
@@ -247,7 +246,7 @@ export function importPostman(doc: Any): ImportPlan {
   ]);
   const collection: Collection = files.collections[0];
   const notes: Note[] = [...files.notes, ...seen.scriptNotes(["folder or the collection", "folders or the collection"]), ...seen.authNotes()];
-  const schema = String(doc.info?.schema ?? "");
+  const schema = str(doc.info?.schema);
   const version = /v2\.1/.test(schema) ? "v2.1" : /v2\.0/.test(schema) ? "v2.0" : "v2";
   const n = requestsOf(collection.children).length;
   return {
@@ -261,7 +260,7 @@ export function importPostman(doc: Any): ImportPlan {
 }
 
 export function importPostmanEnv(doc: Any): ImportPlan {
-  const environment: Environment = { id: uid(), name: String(doc.name ?? "Imported environment"), variables: toKV(doc.values) };
+  const environment: Environment = { id: uid(), name: str(doc.name, "Imported environment"), variables: toKV(doc.values) };
   return {
     format: "postman-env",
     label: "Postman environment",
@@ -307,16 +306,16 @@ function pmAuth(a: Auth): Any {
     case "oauth2": {
       const o = withDefaults(a);
       const grant = o.grant === "password" ? "password_credentials" : o.grant === "authorization_code" && o.pkce ? "authorization_code_with_pkce" : o.grant;
-      const browser = o.grant === "authorization_code" || o.grant === "implicit";
+      const uses = grantUses(o.grant);
       return {
         type: "oauth2",
         oauth2: pmList({
           grant_type: grant,
-          ...(browser && { authUrl: o.authUrl, redirect_uri: o.callbackUrl }),
-          ...(o.grant !== "implicit" && { accessTokenUrl: o.tokenUrl, clientSecret: o.clientSecret, client_authentication: o.clientAuth }),
+          ...(uses.browser && { authUrl: o.authUrl, redirect_uri: o.callbackUrl }),
+          ...(uses.tokenEndpoint && { accessTokenUrl: o.tokenUrl, clientSecret: o.clientSecret, client_authentication: o.clientAuth }),
           clientId: o.clientId,
           scope: o.scope,
-          ...(o.grant === "password" && { username: o.username, password: o.password }),
+          ...(uses.password && { username: o.username, password: o.password }),
           ...(o.pkce && o.grant === "authorization_code" && { challengeAlgorithm: "S256" }),
           ...(o.audience && { audience: o.audience }),
           ...(o.resource && { resource: o.resource }),
@@ -404,7 +403,7 @@ function pmRequest(r: Omit<RequestNode, "type" | "examples">): Any {
 function pmItems(nodes: TreeNode[]): Any[] {
   return nodes.flatMap((n): Any[] => {
     if (n.type === "folder") return [{ name: n.name, item: pmItems(n.children) }];
-    if (n.method === "GRPC" || n.method === "WS" || n.method === "SIO" || n.method === "KAFKA" || n.method === "MQTT" || n.method === "PUBSUB") return []; // v2.1 has no gRPC, WebSocket, Socket.IO, Kafka, MQTT or Pub/Sub request
+    if (isNonHttp(n.method)) return []; // v2.1 has no gRPC, WebSocket, Socket.IO, Kafka, MQTT or Pub/Sub request // v2.1 has no gRPC, WebSocket, Socket.IO, Kafka, MQTT or Pub/Sub request
     const event = (["pre", "post"] as const)
       .filter((k) => n.scripts?.[k]?.trim())
       .map((k) => ({ listen: k === "pre" ? "prerequest" : "test", script: { type: "text/javascript", exec: n.scripts![k]!.split("\n") } }));
@@ -430,7 +429,7 @@ function pmItems(nodes: TreeNode[]): Any[] {
                   code: r.status,
                   header: r.headers.map((h) => ({ key: h.key, value: h.value })),
                   body: r.bodyEncoding === "utf8" ? r.body : "",
-                  ...(/json/i.test(r.headers.find((h) => h.key.toLowerCase() === "content-type")?.value ?? "") && { _postman_previewlanguage: "json" }),
+                  ...(/json/i.test(headerOf(r.headers, "content-type") ?? "") && { _postman_previewlanguage: "json" }),
                 },
               ]
             : [],
@@ -441,12 +440,10 @@ function pmItems(nodes: TreeNode[]): Any[] {
 }
 
 export function exportPostman(c: Collection, opts: { examples: boolean }): string {
-  const strip = (nodes: TreeNode[]): TreeNode[] =>
-    nodes.map((n) => (n.type === "folder" ? { ...n, children: strip(n.children) } : { ...n, examples: opts.examples ? n.examples : undefined }));
   return JSON.stringify(
     {
       info: { _postman_id: uid(), name: c.name, schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
-      item: pmItems(strip(c.children)),
+      item: pmItems(mapCollection(c, { request: (n) => ({ ...n, examples: opts.examples ? n.examples : undefined }) }).children),
       variable: pmKv(c.variables),
     },
     null,

@@ -1,6 +1,5 @@
 /** Send for HTTP and GraphQL requests: the scripts around it, the response, its history entry; a subscription hands over to its session. */
-import { invoke } from "@tauri-apps/api/core";
-import type { HistoryEntry, HttpResponse, RequestDef, SavedRef, ScriptRun, Settings, Timing } from "../types";
+import type { HttpResponse, ProjectData, RequestDef, SavedRef, ScriptRun, Timing } from "../types";
 import type { State } from "../store";
 import { uid } from "../lib/model";
 import { fakeReady, type VarScope } from "../lib/vars";
@@ -13,23 +12,11 @@ import { gqlAsHttp } from "../lib/graphql";
 import { isGqlSub } from "../lib/gqlSub";
 import { isSession } from "../lib/kinds";
 import { requestTab } from "../lib/tabs";
-import { HISTORY_LIMIT, loadingRun, patchTab, type Deps, type GetState, type SetState } from "./common";
+import { keepResult, loadingRun, patchTab, pushHistory, type Deps, type GetState, type SetState } from "./common";
 import { release, track } from "./inflight";
 import { scriptHost } from "./scripting";
 import type { ScriptContext } from "../lib/script";
 import type { createSessions } from "./sessions";
-
-/**
- * Stores the response of history entry `id` as received (never masked), when the setting allows.
- * A body over the size limit is left out; status and headers are kept.
- */
-function keepResponse(id: string, response: HttpResponse, settings: Settings, notify: (msg: string) => void): HistoryEntry["kept"] {
-  if (settings.keepResponses === false) return undefined;
-  const over = response.size > (settings.keepResponseMaxMb ?? 1) * 1024 * 1024;
-  const data = over ? { ...response, body: "" } : response;
-  invoke("save_response", { id, data }).catch((e) => notify(`Could not keep the response: ${e}`));
-  return over ? "meta" : "full";
-}
 
 /** One HTTP or GraphQL send, with or without a request tab: what Send does and what a runner does for each request. */
 export interface CoreSend {
@@ -188,16 +175,11 @@ export function createSend(set: SetState, get: GetState, deps: Deps, subscribeGq
         subscribe: ({ request, wire, scope, run }) => subscribeGql({ tabId, pid, connId: inflightId, request, wire, scope, run, ref }),
         onResponse: (response, request, run, ran) => {
           const entryId = uid();
-          const kept = keepResponse(entryId, response, get().settings, (msg) => get().notify(msg));
-          applyToProject(pid, (d) => ({
+          // a body over the size limit is left out; status and headers are kept
+          const kept = keepResult(get, entryId, response.size, response, (r) => ({ ...r, body: "" }));
+          pushHistory(get, deps, pid, { id: entryId, at: Date.now(), request, ref, status: response.status, elapsedMs: response.elapsedMs, size: response.size, kept }, (d) => ({
             tabs: patchTab(d.tabs, tabId, (t) => ({ ...t, inflightId: undefined, response, error: undefined, fromHistory: undefined, scripts: ran ? run : undefined })),
-            history: [
-              { id: entryId, at: Date.now(), request, ref, status: response.status, elapsedMs: response.elapsedMs, size: response.size, kept },
-              ...d.history,
-            ].slice(0, HISTORY_LIMIT),
           }));
-          // counted with its history entry, so activity.json and a history-seeded start agree
-          get().countSend(request.method);
         },
       });
 
@@ -209,7 +191,7 @@ export function createSend(set: SetState, get: GetState, deps: Deps, subscribeGq
         // only onto this send's response: a newer send replaced it
         applyToProject(pid, (d) => ({ tabs: patchTab(d.tabs, tabId, (t) => (t.response === out.response ? { ...t, scripts: out.run } : t)) }));
       } else if (out.kind === "error") {
-        applyToProject(pid, (d) => ({
+        const failed = (d: ProjectData) => ({
           tabs: patchTab(d.tabs, tabId, (t) => ({
             ...t,
             inflightId: undefined,
@@ -219,11 +201,10 @@ export function createSend(set: SetState, get: GetState, deps: Deps, subscribeGq
             fromHistory: undefined,
             scripts: out.run.logs.length ? out.run : undefined,
           })),
-          // a cancelled send leaves no history entry
-          history: out.cancelled ? d.history : [{ id: uid(), at: Date.now(), request: out.request, ref }, ...d.history].slice(0, HISTORY_LIMIT),
-        }));
-        // a failed send counts, like its history entry; a cancelled one doesn't
-        if (!out.cancelled) get().countSend(out.request.method);
+        });
+        // a cancelled send leaves no history entry; a failed one counts, like its history entry
+        if (out.cancelled) applyToProject(pid, failed);
+        else pushHistory(get, deps, pid, { id: uid(), at: Date.now(), request: out.request, ref }, failed);
       }
     },
   };

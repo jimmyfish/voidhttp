@@ -5,8 +5,8 @@
 import type { Auth, Collection, Environment, Inherited, KV, RequestDef, TreeNode } from "../../types";
 import { isSecretKey, scrubEchoes, scrubGrpcEchoes, sentSecrets } from "../mask";
 import { kv, newRequest, parseQuery, urlWithParams } from "../model";
-import { isVarRef } from "../vars";
-import { requestsOf } from "./common";
+import { isVarRef, VAR_RE, varNamesIn } from "../vars";
+import { mapCollection, requestsOf } from "./common";
 
 // ---------- secrets on export ----------
 
@@ -30,7 +30,7 @@ function rustTrim(s: string): string {
 function parseTemplateUrl(url: string): { u: URL; back: (s: string) => string } | null {
   const vars: string[] = [];
   const tag = Math.random().toString(36).slice(2, 8); // a placeholder no real password will spell
-  const held = url.replace(/\{\{[^{}]*\}\}/g, (m) => `zq${tag}v${vars.push(m) - 1}zq`);
+  const held = url.replace(VAR_RE, (m) => `zq${tag}v${vars.push(m) - 1}zq`);
   const t = rustTrim(held);
   try {
     const u = new URL(t.includes("://") ? t : `http://${t}`);
@@ -395,23 +395,21 @@ function levelsOf(c: Collection): Inherited[] {
   return [c, ...walk(c.children)].filter((l) => l.auth || l.headers?.length);
 }
 
-function scrubNodes(nodes: TreeNode[], secrets: string[]): TreeNode[] {
-  return nodes.map((n) =>
-    n.type === "folder"
-      ? { ...n, ...scrubLevel(n), children: scrubNodes(n.children, secrets) }
-      : {
-          ...scrubRequest(n),
-          examples: n.examples?.map((e) => {
-            const request = scrubRequest(e.request);
-            // the response URL is the one sent, with variables filled in: the scrubbed template replaces it,
-            // and its secrets are emptied wherever the server echoed them (Link headers, a "url" field)
-            const response = e.response && { ...scrubEchoes(e.response, sentSecrets(e.response.url, e.request.auth), ""), url: request.url };
-            // a gRPC example keeps the messages as sent, variables filled in: credential values are emptied there
-            const grpc = e.grpc && scrubGrpcEchoes(e.grpc, secrets, "");
-            return { ...e, request, response, grpc };
-          }),
-        },
-  );
+/** A collection with its levels, requests and examples scrubbed. */
+function scrubTree(c: Collection, secrets: string[]): Collection {
+  return mapCollection(c, {
+    level: (l) => ({ ...l, ...scrubLevel(l) }),
+    request: scrubRequest,
+    example: (e) => {
+      const request = scrubRequest(e.request);
+      // the response URL is the one sent, with variables filled in: the scrubbed template replaces it,
+      // and its secrets are emptied wherever the server echoed them (Link headers, a "url" field)
+      const response = e.response && { ...scrubEchoes(e.response, sentSecrets(e.response.url, e.request.auth), ""), url: request.url };
+      // a gRPC example keeps the messages as sent, variables filled in: credential values are emptied there
+      const grpc = e.grpc && scrubGrpcEchoes(e.grpc, secrets, "");
+      return { ...e, request, response, grpc };
+    },
+  });
 }
 
 
@@ -425,9 +423,8 @@ export function secretVarNames(c: Collection, ...layers: KV[][]): Set<string> {
   const names = new Set<string>();
   const queue: string[] = []; // names whose own values are still to be read
   const take = (s: unknown) => {
-    for (const m of String(s ?? "").matchAll(/\{\{([^{}]*)\}\}/g)) {
-      const n = m[1].trim();
-      if (n && !names.has(n)) {
+    for (const n of varNamesIn(String(s ?? ""))) {
+      if (!names.has(n)) {
         names.add(n);
         queue.push(n);
       }
@@ -499,10 +496,8 @@ export function blankValues(c: Collection, envs: Environment[], followThrough: K
   const secrets = credentialValues(used, c.variables, ...envs.map((e) => e.variables), ...followThrough);
   return {
     collection: {
-      ...c,
-      ...scrubLevel(c),
+      ...scrubTree(c, secrets),
       variables: blankSecretKv(c.variables).map((v) => (used.has(v.key) ? { ...v, value: "" } : { ...v, value: scrubVarValue(v.value) })),
-      children: scrubNodes(c.children, secrets),
     },
     environments: envs.map((e) => ({ ...e, variables: blankKv(e.variables) })),
   };

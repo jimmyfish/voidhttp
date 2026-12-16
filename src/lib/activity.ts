@@ -3,6 +3,7 @@
  * latest entries, so the heatmap counts from this, never from history (history only seeds it once, on first load).
  */
 import type { ActivityDays, HistoryEntry } from "../types";
+import { kindName } from "./kinds";
 
 /** Days activity.json keeps: 53 weeks, more than the heatmap shows. */
 export const ACTIVITY_KEEP_DAYS = 371;
@@ -21,11 +22,10 @@ export const dayKey = (t: number | Date): string => {
 /** The kind a send counts under: its `method` upper-cased (GET when empty). */
 export const sendKey = (method: string | undefined): string => (method ?? "").trim().toUpperCase() || "GET";
 
-const LABELS: Record<string, string> = { GQL: "GraphQL", GRPC: "gRPC", WS: "WebSocket", SIO: "Socket.IO", KAFKA: "Kafka", MQTT: "MQTT", PUBSUB: "Pub/Sub" };
 const TOKENS = new Set(["get", "post", "put", "patch", "delete", "head", "options", "gql", "grpc", "ws", "sio", "kafka", "mqtt", "pubsub"]);
 
 /** How a kind is named on Home: HTTP methods as they are, the other protocols by name (GRPC is gRPC). */
-export const kindLabel = (key: string): string => LABELS[key] ?? key;
+export const kindLabel = (key: string): string => kindName(key);
 
 /** The kind's colour: its method token, `--m-other` for one without a token. */
 export const kindColor = (key: string): string => {

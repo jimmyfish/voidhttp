@@ -37,6 +37,11 @@ export const GRANT_NAME: Record<OAuth2Grant, string> = {
   implicit: "Implicit",
 };
 
+/** Which fields a grant uses: a browser sign-in (auth URL, callback), the token endpoint (token URL, secret), a username and password. */
+export function grantUses(grant: OAuth2Grant): { browser: boolean; tokenEndpoint: boolean; password: boolean } {
+  return { browser: grant === "authorization_code" || grant === "implicit", tokenEndpoint: grant !== "implicit", password: grant === "password" };
+}
+
 export const DEFAULT_CALLBACK = "http://127.0.0.1:53682/callback";
 
 export const JWT_ALGS = ["HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "EdDSA"] as const;

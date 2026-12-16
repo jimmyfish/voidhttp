@@ -8,11 +8,10 @@ import type { RequestSection, ScriptPhase } from "../store/paneUi";
 import type { BodyMode, RequestDef, RequestTab } from "../types";
 import { capRequest } from "../lib/formats/common";
 import { findNode, paramsFromUrl, pathTo, pathVarsFromUrl, urlWithParams } from "../lib/model";
-import { DYNAMIC, resolve, sourceOf, unresolved } from "../lib/vars";
-import { isSecretKey } from "../lib/mask";
+import { unresolved } from "../lib/vars";
 import { MethodMenu } from "./MethodMenu";
-import { UrlInput, type PathInfo, type VarInfo } from "./UrlInput";
-import { VarScope } from "./VarField";
+import { UrlInput, type PathInfo } from "./UrlInput";
+import { VarScope, useVarLookup } from "./VarField";
 import { looksLikeCurl, parseCurl } from "../lib/curl";
 import { KVEditor, PathVarsEditor } from "./KVEditor";
 import { BinaryBody } from "./BinaryBody";
@@ -21,19 +20,20 @@ import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { KEYS } from "../shortcuts";
 import { CircleCheck, WandSparkles, WrapText, ico } from "./Icon";
 import { hasScript } from "../lib/script";
-import { defaultGrpc, isGrpc, looksLikeGrpcurl, parseGrpcurl } from "../lib/grpc";
+import { isGrpc, looksLikeGrpcurl, parseGrpcurl } from "../lib/grpc";
 import { GrpcRequestPane } from "./GrpcPane";
 import { WsRequestPane } from "./WsPane";
-import { defaultWs, isWs } from "../lib/ws";
+import { isWs } from "../lib/ws";
 import { SioRequestPane } from "./SioPane";
-import { defaultSio, isSio } from "../lib/sio";
+import { isSio } from "../lib/sio";
 import { KafkaRequestPane } from "./KafkaPane";
-import { defaultKafka, isKafka } from "../lib/kafka";
+import { isKafka } from "../lib/kafka";
 import { MqttRequestPane } from "./MqttPane";
-import { defaultMqtt, isMqtt } from "../lib/mqtt";
+import { isMqtt } from "../lib/mqtt";
 import { PubsubRequestPane } from "./PubsubPane";
-import { defaultPubsub, isPubsub } from "../lib/pubsub";
-import { defaultGql, gqlFromJson, gqlPayload, isGql } from "../lib/graphql";
+import { isPubsub } from "../lib/pubsub";
+import { isGql } from "../lib/graphql";
+import { switchMethod } from "../lib/switchMethod";
 import { GqlQueryEditor, GqlSubSettings } from "./GqlPane";
 import { isGqlSub } from "../lib/gqlSub";
 import { HeadersSection, ScriptOrder, useLevels } from "./Inherit";
@@ -42,7 +42,6 @@ import { AuthEditor } from "./AuthEditor";
 import { AssertEditor } from "./AssertEditor";
 import { ScriptsEditor } from "./ScriptsEditor";
 import { SendButton } from "./SendButton";
-import { GLOBALS_ID } from "../lib/vars";
 
 /** One tab of the section bar: its label, the count beside it, and when it can't be opened, why (its tooltip). */
 interface SectionTab {
@@ -63,9 +62,8 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const picked = ui?.section ?? initial.section;
   const phase = ui?.phase ?? initial.phase;
   const update = useStore((s) => s.updateRequest);
-  // re-renders when variables change so the unresolved hint and the address bar stay correct; `varCol` is the
-  // collection they come from (an example tab has no savedRef: the collection that holds the example)
-  const { scope, layers, env, col: varCol } = useScope(tab.id);
+  // re-renders when variables change so the unresolved hint and the address bar stay correct
+  const { scope, layers } = useScope(tab.id);
   const collections = useStore((s) => s.collections);
   const st = useStore.getState(); // actions only
   const setSection = (s: RequestSection) => st.openSection(tab.id, s);
@@ -96,37 +94,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const inherit = { levels, self: "this request", saved };
   const authEditor = <AuthEditor auth={req.auth} onChange={(auth) => set({ auth })} inherit={inherit} tabId={tab.id} method={req.method} />;
 
-  // once per name per render: the address bar asks for every {{token}}, and a URL may repeat one many times
-  const looked = new Map<string, VarInfo>();
-  const lookup = (name: string): VarInfo => {
-    const known = looked.get(name);
-    if (known) return known;
-    const info = lookupOnce(name);
-    looked.set(name, info);
-    return info;
-  };
-  const lookupOnce = (name: string): VarInfo => {
-    // where a {{name}} in the address bar gets its value; the environment overrides the collection, the collection the
-    // project's globals, those the globals every project shares
-    const hit = sourceOf(name, layers);
-    // a tooltip shows the value: a small budget keeps a variable that grows on expansion cheap
-    if (hit)
-      return {
-        kind: "value",
-        value: resolve(hit.v.value, scope, 0, 1 << 12),
-        source: hit.layer.source,
-        secret: isSecretKey(name),
-        onEdit: () => st.openModal({ kind: "environments", select: hit.layer.id }),
-      };
-    if (DYNAMIC.includes(name)) return { kind: "dynamic" };
-    // no environment and no collection: it can still go in the project's globals
-    const target = env ?? varCol ?? { id: GLOBALS_ID, name: "Globals" };
-    return {
-      kind: "missing",
-      addLabel: `Add to ${target.name}`,
-      onAdd: () => st.openModal({ kind: "environments", select: target.id, addVar: name }),
-    };
-  };
+  const lookup = useVarLookup(tab.id);
 
   // rows for the URL's :name segments; derived, so a request saved before path variables existed gets them too
   const pathRows = useMemo(() => pathVarsFromUrl(req.url, req.pathVars) ?? [], [req.url, req.pathVars]);
@@ -166,30 +134,13 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const titlePath = ex ? `${exPath} · example` : saved ? [col!.name, ...folders].join(" / ") : "Not saved";
   // the method menu, whichever pane shows it: gRPC, WebSocket, Socket.IO, Kafka and MQTT bring their own settings and a message body;
   // GraphQL takes a JSON body that already is one ({ "query": … }), and leaving it keeps its payload as the JSON body
-  const pickMethod = (m: string) =>
-    m === "GQL"
-      ? set({ method: "GQL", gql: req.gql ?? (req.body.mode === "json" ? gqlFromJson(req.body.raw) : null) ?? defaultGql() })
-      : gql && !["GRPC", "WS", "SIO", "KAFKA", "MQTT", "PUBSUB"].includes(m) && req.body.mode === "none"
-        ? set({ method: m, body: { ...req.body, mode: "json", raw: gqlPayload(req.gql ?? defaultGql()) } })
-        : m === "GRPC"
-      ? set({ method: "GRPC", grpc: req.grpc ?? defaultGrpc(req.url), body: { ...req.body, mode: "json" } })
-      : m === "WS"
-        ? set({ method: "WS", ws: req.ws ?? defaultWs(), body: { ...req.body, mode: req.body.mode === "text" ? "text" : "json" } })
-        : m === "SIO"
-          ? set({ method: "SIO", sio: req.sio ?? defaultSio(), body: { ...req.body, mode: req.body.mode === "text" ? "text" : "json" } })
-          : m === "KAFKA"
-            ? set({ method: "KAFKA", kafka: req.kafka ?? defaultKafka(), body: { ...req.body, mode: req.body.mode === "text" ? "text" : "json" } })
-            : m === "MQTT"
-              ? set({ method: "MQTT", mqtt: req.mqtt ?? defaultMqtt(), body: { ...req.body, mode: req.body.mode === "text" ? "text" : "json" } })
-              : m === "PUBSUB"
-                ? set({ method: "PUBSUB", pubsub: req.pubsub ?? defaultPubsub(), body: { ...req.body, mode: req.body.mode === "text" ? "text" : "json" } })
-                : set({ method: m });
+  const pickMethod = (m: string) => set(switchMethod(req, m));
 
   // what every protocol's pane gets; the ones that inherit auth and headers also get the editor and the levels
   const pane = { tab, grow, lookup, vars: layers, missing, path: titlePath, saveControls };
   // headers, params, form fields and auth values show {{variables}} as the address bar does
   const scoped = (el: ReactNode) => <VarScope value={{ lookup, vars: layers, readOnly: !!ex }}>{el}</VarScope>;
-  if (isGrpc(req)) return scoped(<GrpcRequestPane {...pane} authEditor={authEditor} levels={levels} />);
+  if (isGrpc(req)) return scoped(<GrpcRequestPane {...pane} authEditor={authEditor} levels={levels} onKind={pickMethod} />);
   if (isWs(req)) return scoped(<WsRequestPane {...pane} authEditor={authEditor} levels={levels} onKind={pickMethod} />);
   if (isMqtt(req)) return scoped(<MqttRequestPane {...pane} onKind={pickMethod} />);
   if (isPubsub(req)) return scoped(<PubsubRequestPane {...pane} onKind={pickMethod} />);
@@ -395,8 +346,7 @@ function BodyEditor({ tab }: { tab: RequestTab }) {
         <CodeArea
           value={body.raw}
           doc={tab.id}
-          json={body.mode === "json"}
-          xml={body.mode === "xml"}
+          lang={body.mode === "json" || body.mode === "xml" ? body.mode : undefined}
           onChange={(raw) => set({ raw })}
           vars={varLayers}
           placeholder={body.mode === "json" ? '{ "hello": "world" }' : ""}

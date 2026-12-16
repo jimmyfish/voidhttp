@@ -6,6 +6,8 @@
 import { baseName, readTextFile } from "./files";
 import { settingsOf } from "./inherit";
 import { isGqlSubscription } from "./kinds";
+import { varNamesIn } from "./vars";
+import { str } from "./formats/common";
 import type { Collection, RequestDef, RequestNode, RunnerConfig, RunnerRef, RunResult, RunState, TreeNode } from "../types";
 
 /** What a runner does when its config leaves a setting out. */
@@ -261,14 +263,8 @@ function parseJson(text: string, name: string): DataFile {
 }
 
 /** A JSON value as the string a variable holds. */
-function cell(v: unknown): string {
-  if (v === null || v === undefined) return "";
-  if (typeof v === "string") return v;
-  if (typeof v === "number" || typeof v === "boolean") return String(v);
-  return JSON.stringify(v);
-}
+const cell = (v: unknown): string => (v !== null && typeof v === "object" ? JSON.stringify(v) : str(v));
 
-const VAR_RE = /\{\{([^{}]*)\}\}/g;
 const DATA_RE = /pm\.iterationData\.get\(\s*(["'])((?:(?!\1)[^\\]|\\.)*)\1\s*\)/g;
 // tree and display fields: a {{name}} in them is never resolved
 const SKIP_KEYS = new Set(["id", "name", "description", "examples", "type"]);
@@ -289,11 +285,8 @@ export function variablesUsed(requests: RequestDef[]): Map<string, number> {
     strings(r, texts, true);
     for (const t of texts) {
       if (t.includes("{{")) {
-        for (const m of t.matchAll(VAR_RE)) {
-          const n = m[1].trim();
-          // {{$guid}} and the other dynamic variables are made up at send, never read from a data file
-          if (n && !n.startsWith("$")) found.add(n);
-        }
+        // {{$guid}} and the other dynamic variables are made up at send, never read from a data file
+        for (const n of varNamesIn(t)) if (!n.startsWith("$")) found.add(n);
       }
       if (t.includes("iterationData")) {
         for (const m of t.matchAll(DATA_RE)) if (m[2]) found.add(m[2]);

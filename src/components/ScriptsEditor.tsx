@@ -1,5 +1,5 @@
 import "./ScriptsEditor.css";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { envOf, useStore } from "../store";
 import type { RequestScripts } from "../types";
 import { GRPC_SNIPPETS, SNIPPETS, hasScript } from "../lib/script";
@@ -7,6 +7,7 @@ import type { ScriptKind } from "../lib/pmComplete";
 import type { VarLayer } from "../lib/vars";
 import { CodeArea } from "./CodeArea";
 import { ChevronDown, FileCode, ico, icoLg } from "./Icon";
+import { useDismiss } from "./useDismiss";
 
 const SCRIPT_TEXT = {
   pre: {
@@ -78,22 +79,9 @@ export function ScriptsEditor({
   const envName = useStore((s) => envOf(s, s.activeEnvironmentId)?.name);
   const openModal = useStore((s) => s.openModal);
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useDismiss(open, () => setOpen(false));
   const code = scripts[phase] ?? "";
   const set = (v: string) => onChange({ ...scripts, [phase]: v });
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", close);
-    };
-  }, [open]);
 
   const insert = (snippet: string) => {
     set(code.trim() ? `${code.replace(/\s*$/, "")}\n\n${snippet}\n` : `${snippet}\n`);
@@ -138,7 +126,7 @@ export function ScriptsEditor({
       {order}
       <CodeArea
         value={code}
-        js
+        lang="js"
         mark={mark}
         complete={{ phase, kind: grpc ? "grpc" : kind }}
         vars={vars}

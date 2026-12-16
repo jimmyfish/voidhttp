@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { RowMenu, openAtPointer, type MenuItem, type MenuState } from "./RowMenu";
 import { useStore } from "../store";
-import type { GrpcResult, HistoryEntry } from "../types";
+import type { HistoryEntry } from "../types";
+import { isGrpcResult } from "../lib/mask";
 import { entryStatus, methodLabel } from "../lib/model";
 import { BookmarkPlus, CopyPlus, Ellipsis, FilePlus, Trash2, ico } from "./Icon";
 
@@ -12,9 +13,9 @@ function HistoryRow({ entry: h }: { entry: HistoryEntry }) {
   const label = `${h.request.method} ${h.request.url}`;
   const asExample = async () => {
     const response = await s.historyResponse(h.id);
-    if (!response) return s.notify("The saved response is missing");
-    // a gRPC entry keeps its call (messages, status, metadata) in the same file
-    s.openModal({ kind: "example", request: h.request, response: h.request.method === "GRPC" ? (response as unknown as GrpcResult) : response });
+    // a gRPC entry keeps its call (messages, status, metadata) in the same file; never a live session's (no menu item)
+    if (!response || !(isGrpcResult(response) || "status" in response)) return s.notify("The saved response is missing");
+    s.openModal({ kind: "example", request: h.request, response });
   };
   const toCollection = async () => {
     await s.openHistory(h.id);

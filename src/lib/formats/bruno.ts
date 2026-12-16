@@ -11,7 +11,7 @@ import { blankOAuth2 } from "../auth";
 import { plural } from "../text";
 import { basename } from "../platform";
 import { arr, dropFilePaths, descriptionOf, grantOf, ImportTally, requestsOf, SAME_GRANTS, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
-import { collectionLevel, hoistVars, reqVarLines, rewriter, scriptsOf, scriptTag } from "./build";
+import { collectionLevel, hoistVars, reqVarLines, rewriter } from "./build";
 import { parseBru } from "./bruLang";
 import { bruItem, bruRoot, entriesOf, requestFrom, rootFrom, type BrAuth, type BrBody, type BrEnv, type BrItem, type BrOAuth2, type BrRoot, type Row } from "./brunoShape";
 import { assertFromBruno, assertToPmTest } from "./brunoAssert";
@@ -270,9 +270,7 @@ function convertRequest(it: BrItem, ctx: Ctx): RequestNode | null {
   const post = [postVars, code(r.script.res), code(r.tests), unmatched.map((a) => assertToPmTest(a.name, a.value, a.enabled)).join("\n")]
     .filter((s) => s.trim())
     .join("\n\n");
-  const scripts = ctx.countScripts(scriptsOf(pre, post));
-  if (scripts) req.scripts = scripts;
-  ctx.tag(req.id, asserts.length ? plural(asserts.length, "assert") : scriptTag(pre, post) || (body.mode === "multipart" ? "multipart" : ""));
+  ctx.finishRequest(req, pre, post, asserts.length ? plural(asserts.length, "assert") : undefined);
   return { type: "request", ...req };
 }
 
@@ -282,17 +280,10 @@ function levelOf(root: BrRoot | undefined, ctx: Ctx): Inherited {
   if (!s) return {};
   if ((root.docs ?? s.docs).trim()) ctx.docs++;
   const auth = s.auth ? convertAuth(s.auth, ctx) : undefined;
-  const headers = kvRows(s.headers).filter((h) => h.key);
   const code = rewriter(bruToPm, ctx);
   const pre = code(s.script.req);
   const post = [code(s.script.res), code(s.tests)].filter((x) => x.trim()).join("\n\n");
-  const scripts = scriptsOf(pre, post);
-  if (scripts) ctx.folderScripts++;
-  return {
-    ...(auth && { auth }),
-    ...(headers.length && { headers }),
-    ...(scripts && { scripts }),
-  };
+  return ctx.level(auth, kvRows(s.headers), pre, post);
 }
 
 function convertItems(items: BrItem[], ctx: Ctx): TreeNode[] {

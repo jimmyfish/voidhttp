@@ -3,7 +3,8 @@ import { useRef, useState } from "react";
 import { promptNewCollection, useStore } from "../store";
 import type { Collection, SavedRef, TreeNode } from "../types";
 import { methodLabel, nodeIds } from "../lib/model";
-import { ChevronsDownUp, ChevronsUpDown, Folder, Import, Plus, Search, ico } from "./Icon";
+import { ChevronsDownUp, ChevronsUpDown, Folder, Import, Plus, ico } from "./Icon";
+import { SearchField } from "./SearchField";
 import { DragCtx, NO_SEL, OpenCtx, SelCtx, focusRow, nodeOf, type DragItem, type Drop, type Sel } from "./sidebarCtx";
 import { CollectionView } from "./SidebarTree";
 import { HistoryList } from "./SidebarHistory";
@@ -250,10 +251,7 @@ export function Sidebar({ view, onResizeStart }: { view: SideView; onResizeStart
 
   const f = filter.toLowerCase();
   const search = (
-    <div className="search">
-      <Search {...ico} />
-      <input className="field" placeholder="Search" aria-label={`Search ${view}`} value={filter} onChange={(e) => setFilter(e.target.value)} />
-    </div>
+    <SearchField placeholder="Search" aria-label={`Search ${view}`} value={filter} onChange={setFilter} />
   );
   const resize = (
     <div

@@ -1,11 +1,12 @@
 import "./MockLog.css";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../store";
 import type { MockHit, MockRoute, MockServer, MockTab } from "../types";
 import { methodLabel, newRequest } from "../lib/model";
 import { plural } from "../lib/text";
 import { buildMockItems, mockBaseVar, mockConfigOf, MOCK_HEADER } from "../lib/mock";
 import { statusClass, useMockView } from "./MockPane";
+import { useStickToBottom } from "./useStream";
 import { ChevronRight, CircleDot, Trash2, TriangleAlert, ico } from "./Icon";
 
 // The mock tab's log: one row per request the server answered, newest last, each opening in place to show what came in
@@ -168,7 +169,6 @@ function LogList({
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   // rows folding out (opening) or back (closing); a closing row's detail stays until its animation ends
   const [anim, setAnim] = useState<Readonly<Record<string, "opening" | "closing">>>({});
-  const outRef = useRef<HTMLDivElement>(null);
   // the list follows the newest row while live, until you scroll up (or open a row)
   const follow = useRef(true);
   const log = server.log;
@@ -178,14 +178,7 @@ function LogList({
   const errorsN = useMemo(() => log.filter(isError).length, [log]);
   const shown = useMemo(() => log.filter((h) => filter === "all" || (filter === "missed" ? isMissed(h) : isError(h))), [log, filter]);
 
-  useLayoutEffect(() => {
-    const o = outRef.current;
-    if (o && on && follow.current) o.scrollTop = o.scrollHeight;
-  }, [log.length, on]);
-  const onScroll = () => {
-    const o = outRef.current;
-    if (o) follow.current = o.scrollHeight - o.scrollTop - o.clientHeight < 40;
-  };
+  const stick = useStickToBottom([log.length, on], { threshold: 40, active: on, follow });
 
   const drop = (k: string) =>
     setOpen((s) => {
@@ -271,7 +264,7 @@ function LogList({
           <Trash2 {...ico} />
         </button>
       </div>
-      <div className="mk-out" ref={outRef} onScroll={onScroll}>
+      <div className="mk-out" {...stick}>
         {rows.length ? rows : <p className="tests-none">{none}</p>}
         {server.status === "off" && server.stoppedAt !== undefined && (
           <p className="mk-end">

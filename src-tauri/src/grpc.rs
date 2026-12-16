@@ -38,7 +38,7 @@ use tonic::{
     Status,
 };
 
-use crate::http::{root_cause, Kv};
+use crate::http::{root_cause, Kv, USER_AGENT};
 pub use call::code_name;
 use call::*;
 use codec::*;
@@ -48,7 +48,6 @@ use schema::*;
 use status::*;
 pub use types::*;
 
-const USER_AGENT: &str = concat!("voidHTTP/", env!("CARGO_PKG_VERSION"));
 /// Largest message accepted either way.
 const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 

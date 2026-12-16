@@ -1,5 +1,5 @@
 import "./RunnerResults.css";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { HttpResponse, RunnerTab, RunResult, RunState, ScriptTest } from "../types";
 import { useStore } from "../store";
 import { formatBytes, methodLabel } from "../lib/model";
@@ -8,6 +8,7 @@ import { runnableIds, runnerConfigOf, runnerItems, runSummary, variablesUsed, ty
 import { exportFileName, runToHtml, runToJson, runToJUnit } from "../lib/runnerExport";
 import { baseName, pickSavePath, writeTextFile } from "../lib/files";
 import { useDismiss } from "./useDismiss";
+import { useOpenRows, useStickToBottom } from "./useStream";
 import { ChevronRight, CircleCheck, CircleX, Download, FileCode, FileJson, FileText, LoaderCircle, ico } from "./Icon";
 
 // The runner tab's results: a tick per planned send, then one row per request sent, each opening its checks and
@@ -105,11 +106,10 @@ function RunMeta({ run }: { run: RunState }) {
 /** The Results subtab of a run. Keyed by the run's id, so a new run starts on All with every row closed and following. */
 function RunList({ tab, run, items }: { tab: RunnerTab; run: RunState; items: RunnerItem[] }) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
+  const [open, toggleRow] = useOpenRows();
   const [menu, setMenu] = useState(false);
   const menuRef = useDismiss(menu, () => setMenu(false));
   const notify = useStore((s) => s.notify);
-  const outRef = useRef<HTMLDivElement>(null);
   // the list stops following the newest row once you scroll up (or open a row)
   const follow = useRef(true);
 
@@ -150,22 +150,10 @@ function RunList({ tab, run, items }: { tab: RunnerTab; run: RunState; items: Ru
     [results, filter],
   );
 
-  useLayoutEffect(() => {
-    const o = outRef.current;
-    if (o && running && follow.current) o.scrollTop = o.scrollHeight;
-  }, [k, running]);
-  const onScroll = () => {
-    const o = outRef.current;
-    if (o) follow.current = o.scrollHeight - o.scrollTop - o.clientHeight < 40;
-  };
+  const stick = useStickToBottom([k, running], { threshold: 40, active: running, follow });
   const toggle = (i: number) => {
     follow.current = false;
-    setOpen((s) => {
-      const n = new Set(s);
-      if (n.has(i)) n.delete(i);
-      else n.add(i);
-      return n;
-    });
+    toggleRow(i);
   };
 
   const nameOf = (nodeId: string) => byId.get(nodeId)?.request.name ?? "Request";
@@ -306,7 +294,7 @@ function RunList({ tab, run, items }: { tab: RunnerTab; run: RunState; items: Ru
           )}
         </div>
       </div>
-      <div className="run-out" ref={outRef} onScroll={onScroll}>
+      <div className="run-out" {...stick}>
         {rows}
         {run.status === "stopped" && <Stopped run={run} />}
         {!shown.length && !cur && <p className="tests-none">No {filter === "all" ? "" : `${filter} `}requests.</p>}

@@ -40,6 +40,6 @@ fn broker_lists() {
 
 #[test]
 fn text_or_base64() {
-    assert_eq!(show(b"hello"), ("hello".to_string(), false));
-    assert_eq!(show(&[0xff, 0x00]), ("/wA=".to_string(), true));
+    assert_eq!(text_or_b64(b"hello"), ("hello".to_string(), false));
+    assert_eq!(text_or_b64(&[0xff, 0x00]), ("/wA=".to_string(), true));
 }

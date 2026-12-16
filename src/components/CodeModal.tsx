@@ -7,6 +7,7 @@ import { requestTab } from "../lib/tabs";
 import { EnvMenu } from "./EnvMenu";
 import { Select } from "./Select";
 import { Copy, X, ico } from "./Icon";
+import { copyText } from "../lib/clipboard";
 
 /**
  * Generate code (approved preview .hallmark/preview/codegen.html): the tab's request as cURL, HTTPie, fetch,
@@ -23,7 +24,6 @@ export function CodeModal({ tabId, onClose }: { tabId: string; onClose: () => vo
   const workspaceEnv = useStore((s) => s.activeEnvironmentId);
   const settings = useStore((s) => s.settings);
   const setSettings = useStore((s) => s.setSettings);
-  const notify = useStore((s) => s.notify);
   const lang: CodeLang = settings.codeLang ?? "curl";
   const [envId, setEnvId] = useState<string>(workspaceEnv ?? "");
   const [code, setCode] = useState("");
@@ -53,14 +53,7 @@ export function CodeModal({ tabId, onClose }: { tabId: string; onClose: () => vo
 
   const html = useMemo(() => highlightLines(code, code.length > 200_000 ? false : "js"), [code]);
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-      notify(`${CODE_LANGS.find((l) => l.id === lang)?.label ?? "Code"} copied`);
-    } catch (e) {
-      notify(`Copy failed: ${e}`);
-    }
-  };
+  const copy = () => copyText(code, `${CODE_LANGS.find((l) => l.id === lang)?.label ?? "Code"} copied`);
 
   if (!tab) return null;
   return (

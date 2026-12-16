@@ -4,7 +4,10 @@ import { uid } from "./model";
 import { FAKE_NAMES } from "./fakeNames";
 
 // one run of non-brace characters, trimmed by the callers: `\s*([^{}]+?)\s*` backtracked in cubic time on `{{` + spaces
-const VAR_RE = /\{\{([^{}]*)\}\}/g;
+export const VAR_RE = /\{\{([^{}]*)\}\}/g;
+
+/** The names of the {{variables}} in a text: trimmed, empty ones skipped, each once in the order they first appear. */
+export const varNamesIn = (s: string): string[] => [...new Set([...s.matchAll(new RegExp(VAR_RE))].map((m) => m[1].trim()).filter(Boolean))];
 
 export type VarScope = Map<string, string>;
 
@@ -165,11 +168,6 @@ export function resolveWithin(input: string, scope: VarScope, budget: Budget, de
 export const isVarRef = (v: string) => /^\s*\{\{[^}]+\}\}\s*$/.test(v);
 
 export function unresolved(input: string, scope: VarScope): string[] {
-  const missing = new Set<string>();
-  for (const m of resolve(input, scope, 0, RENDER_GROWTH).matchAll(VAR_RE)) {
-    const name = m[1].trim();
-    // a {{$random…}} still waiting on faker is not missing
-    if (name && !FAKE.has(name)) missing.add(name);
-  }
-  return [...missing];
+  // a {{$random…}} still waiting on faker is not missing
+  return varNamesIn(resolve(input, scope, 0, RENDER_GROWTH)).filter((name) => !FAKE.has(name));
 }

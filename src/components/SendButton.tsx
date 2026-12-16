@@ -1,6 +1,6 @@
 import "./SendButton.css";
 import { keyLabel } from "../lib/platform";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { subscribing, useStore } from "../store";
 import type { RequestTab } from "../types";
 import { toCurl } from "../lib/curl";
@@ -9,6 +9,8 @@ import { isGql } from "../lib/graphql";
 import { isGqlSub } from "../lib/gqlSub";
 import { KEYS } from "../shortcuts";
 import { ChevronDown, CircleStop, CodeXml, Copy, LoaderCircle, Radio, SendHorizontal, SlidersHorizontal, ico } from "./Icon";
+import { copyText } from "../lib/clipboard";
+import { useDismiss } from "./useDismiss";
 
 /**
  * The request line's submit control for HTTP and GraphQL: Send with its menu, Cancel while a request is out, or for a
@@ -16,7 +18,7 @@ import { ChevronDown, CircleStop, CodeXml, Copy, LoaderCircle, Radio, SendHorizo
  */
 export function SendButton({ tab, onSettings }: { tab: RequestTab; onSettings: () => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const menuRef = useDismiss(menuOpen, () => setMenuOpen(false));
   const st = useStore.getState(); // actions only
   const req = tab.request;
   // a subscription goes over a WebSocket: Subscribe instead of Send; `live` once its socket is connecting or open
@@ -24,29 +26,11 @@ export function SendButton({ tab, onSettings }: { tab: RequestTab; onSettings: (
   const live = subscribing(tab);
   const loading = !!tab.inflightId;
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", close);
-    };
-  }, [menuOpen]);
-
   const copyCurl = async () => {
     setMenuOpen(false);
-    try {
-      // a token already in hand goes in; Copy never starts a sign-in
-      const { req: p, options } = await st.sendable(tab.id, { req, fetch: false });
-      await navigator.clipboard.writeText(toCurl(p, options));
-      st.notify("cURL copied to clipboard");
-    } catch (e) {
-      st.notify(`Copy failed: ${e}`);
-    }
+    // a token already in hand goes in; Copy never starts a sign-in
+    const built = await st.sendable(tab.id, { req, fetch: false }).catch((e) => void st.notify(`Could not copy: ${e}`));
+    if (built) await copyText(toCurl(built.req, built.options), "cURL copied to clipboard");
   };
 
   if (live || (subOp && loading))

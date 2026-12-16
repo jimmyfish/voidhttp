@@ -3,9 +3,8 @@
 //! running connection through a command queue.
 
 use std::{
-    collections::HashMap,
     future::pending,
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -26,9 +25,9 @@ use tokio_tungstenite::{
     Connector,
 };
 
-use crate::http::Kv;
+use crate::http::{Kv, USER_AGENT};
+use crate::session::{until_close, Conns};
 
-const USER_AGENT: &str = concat!("voidHTTP/", env!("CARGO_PKG_VERSION"));
 /// How long a close we started waits for the server's close before the socket is dropped.
 pub(crate) const CLOSE_GRACE: Duration = Duration::from_secs(3);
 /// A refused handshake's body is shown, not kept whole.
@@ -113,51 +112,12 @@ enum Cmd {
     Close,
 }
 
-/// Running connections by client id, each reached through its command queue.
-pub(crate) struct Conns<C> {
-    map: Mutex<HashMap<String, mpsc::Sender<C>>>,
-}
-
-impl<C> Default for Conns<C> {
-    fn default() -> Self {
-        Self {
-            map: Mutex::new(HashMap::new()),
-        }
+impl crate::session::Cmd for Cmd {
+    fn close() -> Self {
+        Cmd::Close
     }
-}
-
-impl<C> Conns<C> {
-    /// Registers a connection; it is removed when the guard drops, however the connection ends.
-    pub(crate) fn open(&self, id: &str) -> Result<(mpsc::Receiver<C>, ConnGuard<'_, C>), String> {
-        let (tx, rx) = mpsc::channel::<C>(64);
-        self.map
-            .lock()
-            .map_err(|e| e.to_string())?
-            .insert(id.to_string(), tx);
-        Ok((
-            rx,
-            ConnGuard {
-                conns: self,
-                id: id.to_string(),
-            },
-        ))
-    }
-
-    pub(crate) fn get(&self, id: &str) -> Option<mpsc::Sender<C>> {
-        self.map.lock().ok()?.get(id).cloned()
-    }
-}
-
-pub(crate) struct ConnGuard<'a, C> {
-    conns: &'a Conns<C>,
-    id: String,
-}
-
-impl<C> Drop for ConnGuard<'_, C> {
-    fn drop(&mut self) {
-        if let Ok(mut map) = self.conns.map.lock() {
-            map.remove(&self.id);
-        }
+    fn is_close(&self) -> bool {
+        matches!(self, Cmd::Close)
     }
 }
 
@@ -178,15 +138,7 @@ pub async fn ws_connect(
 ) -> Result<(), String> {
     let (mut rx, _guard) = state.conns.open(&request.id)?;
     // Disconnect while the handshake runs stops it; a send before the socket is open has nowhere to go
-    let cancelled = async {
-        loop {
-            match rx.recv().await {
-                Some(Cmd::Close) | None => return,
-                Some(Cmd::Send(_)) => {}
-            }
-        }
-    };
-    let (socket, handshake) = upgrade(&request, cancelled).await?;
+    let (socket, handshake) = upgrade(&request, until_close(&mut rx)).await?;
     let Some(socket) = socket else {
         let _ = on_event.send(WsEvent::Refused(handshake));
         return Ok(());
@@ -290,19 +242,13 @@ pub(crate) async fn upgrade(
 /// Sends one text message on an open socket.
 #[tauri::command]
 pub async fn ws_send(state: State<'_, WsState>, id: String, message: String) -> Result<(), String> {
-    let tx = state.conns.get(&id).ok_or("The connection is closed")?;
-    tx.send(Cmd::Send(message))
-        .await
-        .map_err(|_| "The connection is closed".to_string())
+    state.conns.send(&id, Cmd::Send(message)).await
 }
 
 /// Starts a normal close (1000), or stops a handshake still running.
 #[tauri::command]
 pub async fn ws_close(state: State<'_, WsState>, id: String) -> Result<(), String> {
-    if let Some(tx) = state.conns.get(&id) {
-        let _ = tx.send(Cmd::Close).await;
-    }
-    Ok(())
+    state.conns.close(&id).await
 }
 
 // ---------- the open socket ----------
@@ -508,6 +454,7 @@ fn connect_error(e: &tungstenite::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
 
     fn req(url: &str) -> WsRequest {
         WsRequest {

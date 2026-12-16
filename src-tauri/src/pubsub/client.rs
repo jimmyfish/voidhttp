@@ -7,13 +7,15 @@ use std::{collections::HashMap, sync::Mutex, time::Duration};
 use reqwest::Client;
 use serde_json::Value;
 
-const USER_AGENT: &str = concat!("voidHTTP/", env!("CARGO_PKG_VERSION"));
+use crate::http::USER_AGENT;
 
 /// reqwest clients per host: each host gets its own TLS setup (CA list, client certificate) from
 /// Settings > Certificates, and Settings > Network (secure DNS, proxy) applies to all of them.
+/// Kept by `scheme://host:port` and the settings generation (`net::generation`), so a change in
+/// Settings reaches a session that is already open.
 pub struct Clients {
     insecure: bool,
-    map: Mutex<HashMap<String, Client>>,
+    map: Mutex<HashMap<(String, u64), Client>>,
 }
 
 impl Clients {
@@ -32,7 +34,8 @@ impl Clients {
             .trim_matches(['[', ']'])
             .to_string();
         let port = u.port_or_known_default().unwrap_or(443);
-        let key = format!("{}://{host}:{port}", u.scheme());
+        let generation = crate::net::generation();
+        let key = (format!("{}://{host}:{port}", u.scheme()), generation);
         let mut map = self.map.lock().map_err(|e| e.to_string())?;
         if let Some(c) = map.get(&key) {
             return Ok(c.clone());
@@ -51,6 +54,8 @@ impl Clients {
             .apply(builder)?
             .build()
             .map_err(|e| format!("failed to build HTTP client: {e}"))?;
+        // clients of older settings are never asked for again
+        map.retain(|(_, g), _| *g == generation);
         map.insert(key, client.clone());
         Ok(client)
     }

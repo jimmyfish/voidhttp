@@ -443,21 +443,6 @@ body.col-resizing .side-resize::after {
 .hstatus.fail {
   color: var(--color-error);
 }
-/* the strip scrolls (trackpad, wheel, ⌘1–⌘9 bringing a tab in) but never shows a scrollbar */
-.tabs {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-2xs);
-  height: 100%;
-  min-width: 0;
-  padding: 0 var(--space-sm);
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-.tabs::-webkit-scrollbar {
-  display: none;
-}
 /* tab width, Chrome-style (approved 2026-11-19, preview .hallmark/preview/tabs.html): at most 200px; a crowded strip
  * shrinks every tab (names end in "…", the tooltip has the full name) down to 120px, and only then scrolls.
  * 120px keeps the method, a few letters and the always-visible close button. */
@@ -1015,6 +1000,34 @@ body.col-resizing .side-resize::after {
   color: var(--color-ink);
   background: var(--color-paper);
   padding: var(--space-xs) 0;
+}
+/* the line number sits in the 52px gutter, out of the text's flow: an inline number would give the browser a break
+   right after it, and a long unbroken value (a token) would wrap whole onto the next row, leaving the number alone */
+.code .l {
+  position: relative;
+  display: block;
+  padding-right: var(--space-md);
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding-left: 52px;
+}
+.code .l::before {
+  counter-increment: ln;
+  content: counter(ln);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 40px;
+  text-align: right;
+  color: var(--color-gutter);
+  font-variant-numeric: tabular-nums;
+}
+/* with the number out of flow an empty line has nothing to hold its height: a no-break space gives it one row,
+   or the layer under the code editor drifts up from the textarea's caret by one row per blank line. Not a zero-width
+   space: the monospace fonts lack one, the fallback font's taller ascent and descent grew each blank line's box by a
+   fraction of a pixel, and by a dozen blank lines the text sat visibly below the caret */
+.code .l:empty::after {
+  content: "\00a0";
 }
 .code .ind {
   display: inline-block;
@@ -1689,6 +1702,7 @@ body.tree-dragging * {
   overflow: auto;
 }
 .code-edit-grid {
+  position: relative;
   display: grid;
   min-height: 100%;
 }
@@ -3854,15 +3868,15 @@ fieldset.ro {
   border-bottom: none;
 }
 
-/* auth + settings lists */
-.kafka-settings .set-ctl .field.mono {
+/* auth + settings lists of Kafka, MQTT and Pub/Sub: code fields, short number fields and their units */
+.proto-settings .set-ctl .field.mono {
   font: var(--text-code) var(--font-mono);
 }
-.kafka-settings .set-ctl .field.narrow {
+.proto-settings .set-ctl .field.narrow {
   width: 96px;
   text-align: right;
 }
-.kafka-settings .set-ctl .unit {
+.proto-settings .set-ctl .unit {
   color: var(--color-muted);
   font-size: var(--text-sm);
 }

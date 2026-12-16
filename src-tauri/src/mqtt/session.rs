@@ -453,7 +453,7 @@ impl Session {
     }
 
     pub(super) fn received(&self, m: &Publish, emit: Emit<'_>) {
-        let (data, value_bin) = show(&m.payload);
+        let (data, value_bin) = text_or_b64(&m.payload);
         emit(MqttEvent::Message {
             dir: "in",
             kind: "publish",
@@ -633,7 +633,7 @@ impl Session {
         let Packet::Publish(sent) = &p else {
             unreachable!()
         };
-        let (data, value_bin) = show(&sent.payload);
+        let (data, value_bin) = text_or_b64(&sent.payload);
         emit(MqttEvent::Message {
             dir: "out",
             kind: "publish",
@@ -809,16 +809,5 @@ fn ack_event(
         error,
         size: 0,
         at_ms,
-    }
-}
-
-/// Bytes as text when they are UTF-8, else base64 (and true).
-pub(super) fn show(bytes: &[u8]) -> (String, bool) {
-    match std::str::from_utf8(bytes) {
-        Ok(s) => (s.to_string(), false),
-        Err(_) => (
-            base64::engine::general_purpose::STANDARD.encode(bytes),
-            true,
-        ),
     }
 }

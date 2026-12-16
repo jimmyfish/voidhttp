@@ -10,7 +10,7 @@ import { useStore } from "../store";
 import { BodyViewer, ExampleBanner, PairsTable, useTabExample } from "./ResponseBody";
 import { RunsButton } from "./Runs";
 import { Comparable, CompareButton } from "./ResponseDiff";
-import { ConsoleView, FailBox, FailConsole, Idle, Pending, ResponseShell, ScriptBlocked, TestsView } from "./StreamKit";
+import { ConsoleView, FailBox, FailConsole, Idle, Pending, ResponseShell, ScriptBlocked, TestsView, copyJson } from "./StreamKit";
 import { useLevels } from "./Inherit";
 import { scriptChain } from "../lib/inherit";
 import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
@@ -243,7 +243,6 @@ function UnaryBody({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
 
 /** Stream messages, newest last; click one to read it in full. */
 function MessageList({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
-  const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearGrpcMessages);
   const [open, toggle] = useOpenRows();
   const base = g.dropped ?? 0;
@@ -251,21 +250,17 @@ function MessageList({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
   // follow new messages while the list is scrolled to the bottom
   const stick = useStickToBottom([g.messages.length, g.end]);
 
-  const copyAll = async () => {
-    try {
-      const all = g.messages.map((m) => {
+  const copyAll = () =>
+    copyJson(
+      g.messages.map((m) => {
         try {
           return JSON.parse(m.json);
         } catch {
           return m.json;
         }
-      });
-      await navigator.clipboard.writeText(JSON.stringify(all, null, 2));
-      notify(all.length === 1 ? "1 message copied" : `${all.length} messages copied`);
-    } catch (e) {
-      notify(`Copy failed: ${e}`);
-    }
-  };
+      }),
+      "message",
+    );
 
   const end = g.end;
   const live = !!tab.inflightId && !end;

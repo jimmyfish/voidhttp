@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::fsutil::{tmp_sibling, write_atomic};
 use crate::http::BodyEncoding;
 
 /// Larger files are refused before they are read: a HAR with bodies can be big, but not this big.
@@ -41,15 +42,6 @@ fn own_data_dirs(app: &tauri::AppHandle) -> Vec<PathBuf> {
         own.push(d);
     }
     own
-}
-
-/// A fresh, unguessable name beside `name` in `dir`, for a write that is renamed into place.
-fn tmp_sibling(dir: &Path, name: &str) -> PathBuf {
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    dir.join(format!(".{name}.{}-{nonce:x}.tmp", std::process::id()))
 }
 
 /// A file named by an OpenAPI `$ref`: read only when it resolves, symlinks followed, to the spec's
@@ -102,7 +94,7 @@ async fn read_ref(spec: &str, path: &str, own: &[PathBuf]) -> Result<String, Str
 /// Writes next to the target first, then renames, so a failed write never leaves half a file.
 #[tauri::command]
 pub async fn write_text_file(path: String, contents: String) -> Result<(), String> {
-    write_atomic(&path, contents.as_bytes()).await
+    write_atomic(Path::new(&path), contents.into_bytes()).await
 }
 
 /// A response body saved where the person chose in the save panel: the bytes as they came, so a body
@@ -113,41 +105,7 @@ pub async fn write_response_file(
     body: String,
     encoding: BodyEncoding,
 ) -> Result<(), String> {
-    write_atomic(&path, &encoding.decode(body)?).await
-}
-
-async fn write_atomic(path: &str, contents: &[u8]) -> Result<(), String> {
-    let target = Path::new(&path);
-    let name = target
-        .file_name()
-        .ok_or_else(|| format!("{path} is not a file path"))?
-        .to_string_lossy()
-        .into_owned();
-    // a fresh, unguessable name, created only if nothing is there: a symlink planted at a predictable
-    // temp name (from a cloned repo or an unzipped download) would otherwise send the write elsewhere
-    let tmp = tmp_sibling(target.parent().unwrap_or(Path::new("")), &name);
-    let mut file = tokio::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp)
-        .await
-        .map_err(|e| format!("cannot write {path}: {e}"))?;
-    let written = async {
-        use tokio::io::AsyncWriteExt;
-        file.write_all(contents).await?;
-        file.flush().await
-    }
-    .await;
-    drop(file);
-    if let Err(e) = written {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(format!("cannot write {path}: {e}"));
-    }
-    if let Err(e) = tokio::fs::rename(&tmp, target).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(format!("cannot write {path}: {e}"));
-    }
-    Ok(())
+    write_atomic(Path::new(&path), encoding.decode(body)?).await
 }
 
 // ---------- Bruno collection folders ----------

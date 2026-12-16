@@ -6,6 +6,7 @@ import type { NetSettings } from "../types";
 import { COPY } from "../lib/platform";
 import { CircleCheck, Globe, Link, Server, TriangleAlert, ico } from "./Icon";
 import { DNS_PROVIDERS, checkHost, netSettings, useNetProblems, type NetCheck } from "../lib/net";
+import { SetItem } from "./SetItem";
 
 /** "your Mac" on macOS, "your PC" on Windows, "your computer" on Linux. */
 const YOURS = COPY.here.replace(/^this /, "your ");
@@ -43,90 +44,60 @@ export function NetworkPane() {
       <h4>Network</h4>
       <div className="set-group">DNS</div>
       <div className="set-list">
-        <div className="set-item">
-          <div className="set-text">
-            <label htmlFor="set-dns">Secure DNS</label>
-            <span className="desc">Look up hostnames over HTTPS, like Chrome's secure DNS. Gets past DNS blocking by your ISP.</span>
-          </div>
-          <div className="set-ctl">
-            <input id="set-dns" className="switch" type="checkbox" role="switch" checked={n.secureDns} onChange={(e) => set({ secureDns: e.target.checked })} />
-          </div>
-        </div>
+        <SetItem id="set-dns" label="Secure DNS" desc="Look up hostnames over HTTPS, like Chrome's secure DNS. Gets past DNS blocking by your ISP.">
+          <input id="set-dns" className="switch" type="checkbox" role="switch" checked={n.secureDns} onChange={(e) => set({ secureDns: e.target.checked })} />
+        </SetItem>
         {n.secureDns && (
           <>
-            <div className="set-item set-item--sub">
-              <div className="set-text">
-                <label htmlFor="set-dns-provider">Provider</label>
-                <span className="desc">Who answers the lookups</span>
-              </div>
-              <div className="set-ctl">
-                <SetPicker
-                  id="set-dns-provider"
-                  label="Provider"
-                  className="set-provider"
-                  menuClass="set-provider-menu"
-                  lead={<Server {...ico} />}
-                  face={
-                    <>
-                      <span className="name">{provider?.name ?? n.provider}</span>
-                      {provider && <span className="meta">{provider.where}</span>}
-                    </>
-                  }
-                  value={n.provider}
-                  items={() => DNS_PROVIDERS.map((p) => ({ value: p.id, label: p.name, meta: p.where }))}
-                  onPick={(provider) => set({ provider })}
-                />
-              </div>
-            </div>
+            <SetItem id="set-dns-provider" label="Provider" desc="Who answers the lookups" className="set-item--sub">
+              <SetPicker
+                id="set-dns-provider"
+                label="Provider"
+                className="set-provider"
+                menuClass="set-provider-menu"
+                lead={<Server {...ico} />}
+                face={
+                  <>
+                    <span className="name">{provider?.name ?? n.provider}</span>
+                    {provider && <span className="meta">{provider.where}</span>}
+                  </>
+                }
+                value={n.provider}
+                items={() => DNS_PROVIDERS.map((p) => ({ value: p.id, label: p.name, meta: p.where }))}
+                onPick={(provider) => set({ provider })}
+              />
+            </SetItem>
             {n.provider === "custom" && (
-              <div className="set-item set-item--sub">
-                <div className="set-text">
-                  <label htmlFor="set-dns-url">Server URL</label>
-                  <span className="desc">A DNS-over-HTTPS endpoint (RFC 8484)</span>
-                </div>
-                <div className="set-ctl">
-                  <span className="set-fld">
-                    <Link {...ico} />
-                    <input
-                      id="set-dns-url"
-                      className="field set-wide"
-                      placeholder="https://dns.example.com/dns-query"
-                      spellCheck={false}
-                      value={n.dohUrl}
-                      onChange={(e) => set({ dohUrl: e.target.value })}
-                    />
-                  </span>
-                </div>
-              </div>
-            )}
-            <div className="set-item set-item--sub">
-              <div className="set-text">
-                <label htmlFor="set-dns-fallback">Fall back to system DNS</label>
-                <span className="desc">When secure DNS has no answer, ask {YOURS}'s DNS. Keeps intranet hosts on your VPN working.</span>
-              </div>
-              <div className="set-ctl">
-                <input id="set-dns-fallback" className="switch" type="checkbox" role="switch" checked={n.fallback} onChange={(e) => set({ fallback: e.target.checked })} />
-              </div>
-            </div>
-            <div className="set-item set-item--sub">
-              <div className="set-text">
-                <label htmlFor="set-dns-system">Always use system DNS for</label>
-                <span className="desc">Intranet domains, comma separated. Lookups for them never leave {YOURS}.</span>
-              </div>
-              <div className="set-ctl">
+              <SetItem id="set-dns-url" label="Server URL" desc="A DNS-over-HTTPS endpoint (RFC 8484)" className="set-item--sub">
                 <span className="set-fld">
-                  <Globe {...ico} />
+                  <Link {...ico} />
                   <input
-                    id="set-dns-system"
+                    id="set-dns-url"
                     className="field set-wide"
-                    placeholder="*.corp.local, *.internal"
+                    placeholder="https://dns.example.com/dns-query"
                     spellCheck={false}
-                    value={n.systemDomains}
-                    onChange={(e) => set({ systemDomains: e.target.value })}
+                    value={n.dohUrl}
+                    onChange={(e) => set({ dohUrl: e.target.value })}
                   />
                 </span>
-              </div>
-            </div>
+              </SetItem>
+            )}
+            <SetItem id="set-dns-fallback" label="Fall back to system DNS" desc={<>When secure DNS has no answer, ask {YOURS}'s DNS. Keeps intranet hosts on your VPN working.</>} className="set-item--sub">
+              <input id="set-dns-fallback" className="switch" type="checkbox" role="switch" checked={n.fallback} onChange={(e) => set({ fallback: e.target.checked })} />
+            </SetItem>
+            <SetItem id="set-dns-system" label="Always use system DNS for" desc={<>Intranet domains, comma separated. Lookups for them never leave {YOURS}.</>} className="set-item--sub">
+              <span className="set-fld">
+                <Globe {...ico} />
+                <input
+                  id="set-dns-system"
+                  className="field set-wide"
+                  placeholder="*.corp.local, *.internal"
+                  spellCheck={false}
+                  value={n.systemDomains}
+                  onChange={(e) => set({ systemDomains: e.target.value })}
+                />
+              </span>
+            </SetItem>
           </>
         )}
         {dnsProblem && (
@@ -164,44 +135,32 @@ export function NetworkPane() {
         </div>
         {n.proxy !== "none" && (
           <>
-            <div className="set-item set-item--sub">
-              <div className="set-text">
-                <label htmlFor="set-proxy-addr">Address</label>
-                <span className="desc">Cloudflare WARP in proxy mode listens on 127.0.0.1:40000. The proxy looks up hostnames itself.</span>
-              </div>
-              <div className="set-ctl">
-                <span className="set-fld">
-                  <Server {...ico} />
-                  <input
-                    id="set-proxy-addr"
-                    className="field set-wide"
-                    placeholder="127.0.0.1:40000"
-                    spellCheck={false}
-                    value={n.proxyAddr}
-                    onChange={(e) => set({ proxyAddr: e.target.value })}
-                  />
-                </span>
-              </div>
-            </div>
-            <div className="set-item set-item--sub">
-              <div className="set-text">
-                <label htmlFor="set-proxy-skip">Skip proxy for</label>
-                <span className="desc">Hosts reached directly, comma separated. localhost always is.</span>
-              </div>
-              <div className="set-ctl">
-                <span className="set-fld">
-                  <Globe {...ico} />
-                  <input
-                    id="set-proxy-skip"
-                    className="field set-wide"
-                    placeholder="*.corp.local, 10.0.0.5"
-                    spellCheck={false}
-                    value={n.proxySkip}
-                    onChange={(e) => set({ proxySkip: e.target.value })}
-                  />
-                </span>
-              </div>
-            </div>
+            <SetItem id="set-proxy-addr" label="Address" desc="Cloudflare WARP in proxy mode listens on 127.0.0.1:40000. The proxy looks up hostnames itself." className="set-item--sub">
+              <span className="set-fld">
+                <Server {...ico} />
+                <input
+                  id="set-proxy-addr"
+                  className="field set-wide"
+                  placeholder="127.0.0.1:40000"
+                  spellCheck={false}
+                  value={n.proxyAddr}
+                  onChange={(e) => set({ proxyAddr: e.target.value })}
+                />
+              </span>
+            </SetItem>
+            <SetItem id="set-proxy-skip" label="Skip proxy for" desc="Hosts reached directly, comma separated. localhost always is." className="set-item--sub">
+              <span className="set-fld">
+                <Globe {...ico} />
+                <input
+                  id="set-proxy-skip"
+                  className="field set-wide"
+                  placeholder="*.corp.local, 10.0.0.5"
+                  spellCheck={false}
+                  value={n.proxySkip}
+                  onChange={(e) => set({ proxySkip: e.target.value })}
+                />
+              </span>
+            </SetItem>
           </>
         )}
         {proxyProblem && (
@@ -220,36 +179,30 @@ export function NetworkPane() {
 
       <div className="set-group">Test</div>
       <div className="set-list">
-        <div className="set-item">
-          <div className="set-text">
-            <label htmlFor="set-net-host">Check a host</label>
-            <span className="desc">Look up, connect and finish a TLS handshake with the settings above</span>
-          </div>
-          <div className="set-ctl">
-            <form
-              className="net-test"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void test();
-              }}
-            >
-              <span className="set-fld">
-                <Globe {...ico} />
-                <input
-                  id="set-net-host"
-                  className="field"
-                  placeholder="api.example.com"
-                  spellCheck={false}
-                  value={host}
-                  onChange={(e) => setHost(e.target.value)}
-                />
-              </span>
-              <button type="submit" className="btn" disabled={testing || !host.trim()}>
-                {testing ? "Testing…" : "Test"}
-              </button>
-            </form>
-          </div>
-        </div>
+        <SetItem id="set-net-host" label="Check a host" desc="Look up, connect and finish a TLS handshake with the settings above">
+          <form
+            className="net-test"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void test();
+            }}
+          >
+            <span className="set-fld">
+              <Globe {...ico} />
+              <input
+                id="set-net-host"
+                className="field"
+                placeholder="api.example.com"
+                spellCheck={false}
+                value={host}
+                onChange={(e) => setHost(e.target.value)}
+              />
+            </span>
+            <button type="submit" className="btn" disabled={testing || !host.trim()}>
+              {testing ? "Testing…" : "Test"}
+            </button>
+          </form>
+        </SetItem>
         {typeof check === "string" && (
           <div className="net-result" role="status">
             <span className="set-status bad">

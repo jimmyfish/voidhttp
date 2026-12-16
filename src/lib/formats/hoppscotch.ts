@@ -5,10 +5,10 @@
  */
 import type { Auth, Collection, Environment, Example, Inherited, KV, MultipartField, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, pathVarsFromUrl, uid } from "../model";
-import { blankJwt, blankOAuth2, DEFAULT_CALLBACK } from "../auth";
+import { blankJwt, blankOAuth2, DEFAULT_CALLBACK, grantUses } from "../auth";
 import { plural } from "../text";
 import { arr, dropFilePaths, descriptionOf, grantOf, ImportTally, jwtAlgOf, requestsOf, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
-import { collectionLevel, exampleFrom, mergeQuery, reqVarLines, rewriter, scriptsOf, scriptTag } from "./build";
+import { collectionLevel, exampleFrom, mergeQuery, reqVarLines, rewriter } from "./build";
 import { pwToPm } from "./scripts";
 
 class Ctx extends ImportTally {
@@ -42,8 +42,9 @@ function oauth2Of(a: Any, ctx: Ctx): Auth {
   const g: Any = a.grantTypeInfo && typeof a.grantTypeInfo === "object" ? a.grantTypeInfo : undefined;
   const grant = grantOf(str(g?.grantType), GRANTS, ctx);
   const query = /query/i.test(str(a.addTo));
+  const { browser } = grantUses(grant);
   // Hoppscotch's sign-in comes back to its own page; voidHTTP listens on this computer
-  if (grant === "authorization_code" || grant === "implicit")
+  if (browser)
     ctx.lose(`An OAuth 2.0 sign-in comes back to \`${DEFAULT_CALLBACK}\` instead of Hoppscotch's page. Allow it at the provider.`);
   if (!g)
     // older exports: authorization code with PKCE, no secret
@@ -53,7 +54,7 @@ function oauth2Of(a: Any, ctx: Ctx): Auth {
   return {
     ...blankOAuth2(),
     grant,
-    authUrl: grant === "authorization_code" || grant === "implicit" ? v(g.authEndpoint, ctx) : "",
+    authUrl: browser ? v(g.authEndpoint, ctx) : "",
     tokenUrl: v(tokenUrl, ctx),
     clientId: v(g.clientID, ctx),
     clientSecret: v(g.clientSecret, ctx),
@@ -200,20 +201,14 @@ function convertRequestOnly(r: Any, ctx: Ctx): RequestNode {
   const code = rewriter(pwToPm, ctx);
   const pre = [reqVarLines(reqVars), code(str(r.preRequestScript))].filter((s) => s.trim()).join("\n\n");
   const post = code(str(r.testScript));
-  const scripts = ctx.countScripts(scriptsOf(pre, post));
-  if (scripts) req.scripts = scripts;
-  ctx.tag(req.id, scriptTag(pre, post) || (body.mode === "multipart" ? "multipart" : ""));
+  ctx.finishRequest(req, pre, post);
   const node: RequestNode = { type: "request", ...req };
   const examples = examplesOf(r.responses, node, ctx);
   return examples.length ? { ...node, examples } : node;
 }
 
 /** A collection's or folder's auth and headers, kept on it for the requests below to inherit. */
-function levelOf(c: Any, ctx: Ctx): Inherited {
-  const auth = convertAuth(c.auth, ctx);
-  const headers = rows(c.headers, ctx).filter((h) => h.key);
-  return { ...(auth && { auth }), ...(headers.length && { headers }) };
-}
+const levelOf = (c: Any, ctx: Ctx): Inherited => ctx.level(convertAuth(c.auth, ctx), rows(c.headers, ctx));
 
 /** The folders and requests in a collection or folder. */
 function convertFolder(c: Any, ctx: Ctx, depth: number): TreeNode[] {

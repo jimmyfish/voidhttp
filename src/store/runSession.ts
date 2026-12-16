@@ -1,6 +1,6 @@
 import type { GrpcResult, HistoryEntry, RequestDef, RequestTab, WsResult } from "../types";
 import { uid } from "../lib/model";
-import { HISTORY_LIMIT, patchTab, type Deps, type GetState } from "./common";
+import { patchTab, pushHistory, type Deps, type GetState } from "./common";
 import { release, track, type Inflight } from "./inflight";
 
 /** What every live result keeps: when it started, the messages on screen, and how many older ones were left out. */
@@ -49,7 +49,7 @@ export interface SessionSpec<R extends Received, E> {
   lost(elapsedMs: number): E;
   /** the history entry's status and time, read off the ended result */
   summary(r: R): Pick<HistoryEntry, "status" | "elapsedMs">;
-  /** stores the ended result with its history entry (keepWs, keepGrpc) */
+  /** stores the ended result with its history entry (keepResult) */
   keepResult(entryId: string, r: R): HistoryEntry["kept"];
   /** whether a connect that failed leaves a history entry */
   recordsFailure(error: string): boolean;
@@ -74,9 +74,8 @@ export function session<R extends Received, E>(spec: SessionSpec<R, E>, deps: De
 
   const record = (entry: Omit<HistoryEntry, "id" | "at" | "request">, kept?: (entryId: string) => HistoryEntry["kept"]) => {
     const entryId = uid();
-    applyToProject(pid, (d) => ({ history: [{ id: entryId, at: Date.now(), request, ref, ...entry, kept: kept?.(entryId) }, ...d.history].slice(0, HISTORY_LIMIT) }));
     // one count per history entry, as for a plain send
-    get().countSend(request.method);
+    pushHistory(get, deps, pid, { id: entryId, at: Date.now(), request, ref, ...entry, kept: kept?.(entryId) });
   };
   const finish = () => {
     if (finished) return;

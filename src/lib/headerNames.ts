@@ -59,6 +59,12 @@ const HEADER_VALUES: Record<string, string[]> = {
   "x-requested-with": ["XMLHttpRequest"],
 };
 
+/** The value of a header row named `name` (case ignored): the first one not switched off. */
+export function headerOf(rows: readonly { key: string; value: string; enabled?: boolean }[], name: string): string | undefined {
+  const n = name.toLowerCase();
+  return rows.find((h) => h.enabled !== false && h.key.toLowerCase() === n)?.value;
+}
+
 /** The values to offer for a header, or none when its value is free-form. */
 export const headerValues = (name: string): string[] | undefined => HEADER_VALUES[name.trim().toLowerCase()];
 

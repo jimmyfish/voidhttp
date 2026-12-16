@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type { PubsubInfo, PubsubMode, PubsubSession, RequestTab, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { duration, seconds } from "../lib/time";
@@ -6,14 +6,33 @@ import { hexDump, hexPreview, parseMaybe } from "../lib/ws";
 import { recordTime, threadRecords } from "../lib/kafka";
 import { defaultPubsub } from "../lib/pubsub";
 import { useStore } from "../store";
-import { RunBanner, RunsButton } from "./Runs";
-import { AckRow as AckShell, DirFilter, type Dir, FailBox, HeaderRows, Idle, MsgBody, Pending, PauseToggle, ResponseShell, jsonBody } from "./StreamKit";
+import {
+  AckRow as AckShell,
+  CopyClear,
+  DirFilter,
+  type Dir,
+  EndLine,
+  FailBox,
+  FailedStatus,
+  HeaderRows,
+  Idle,
+  LiveTag,
+  MsgBody,
+  Pending,
+  PauseToggle,
+  ResponseShell,
+  StreamResponse,
+  SysLine,
+  WaitLine,
+  copyJson,
+  jsonBody,
+  num,
+} from "./StreamKit";
 import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
-import { ArrowDown, ArrowUp, Copy, Download, Eye, Pause, Plug, RefreshCw, Search, Trash2, TriangleAlert, ico, icoLg } from "./Icon";
+import { ArrowDown, ArrowUp, Download, Eye, Plug, RefreshCw, Search, TriangleAlert, ico, icoLg } from "./Icon";
 
 type Sub = "messages" | "topic";
 
-const num = (n: number) => n.toLocaleString("en-US").replace(/,/g, " ");
 /** "sa-qa-pubsub@acme.iam.gserviceaccount.com" → "sa-qa-pubsub" */
 const who = (email?: string) => email?.split("@")[0];
 
@@ -26,11 +45,7 @@ const FAILED: Record<string, string> = {
 
 /** The response side of a Pub/Sub tab: messages read and published, and the topic with its subscriptions. */
 export function PubsubResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
-  const [sub, setSub] = useState<Sub>("messages");
   const w = tab.ws;
-  // a new connection starts on its messages
-  useEffect(() => setSub("messages"), [w?.connId]);
-
   if (tab.error)
     return (
       <ResponseShell grow={grow}>
@@ -48,31 +63,36 @@ export function PubsubResponsePane({ tab, grow }: { tab: RequestTab; grow: numbe
         </Idle>
       </ResponseShell>
     );
-  const p = w.pubsub;
-  const live = !!tab.inflightId;
-  if (!p.info && !p.failed)
+  if (!w.pubsub.info && !w.pubsub.failed)
     return (
       <ResponseShell grow={grow}>
         <Pending label="Signing in…" />
       </ResponseShell>
     );
+  // a new connection starts on its messages
+  return <Connection key={w.connId} tab={tab} grow={grow} w={w} p={w.pubsub} />;
+}
 
+function Connection({ tab, grow, w, p }: { tab: RequestTab; grow: number; w: WsResult; p: PubsubSession }) {
+  const [sub, setSub] = useState<Sub>("messages");
+  const live = !!tab.inflightId;
   const count = (w.dropped ?? 0) + w.messages.filter((m) => m.kind === "record").length;
   return (
-    <ResponseShell grow={grow}>
-      {tab.fromHistory && <RunBanner tab={tab} hint="Connect to read it again" />}
-      <nav className="subtabs" aria-label="Response">
-        <button type="button" className="subtab" aria-pressed={sub === "messages"} onClick={() => setSub("messages")}>
-          Messages {count > 0 && <span className="n">{count}</span>}
-        </button>
-        <button type="button" className="subtab" aria-pressed={sub === "topic"} disabled={!p.info} onClick={() => setSub("topic")}>
-          Topic
-        </button>
-        <StatusLine w={w} p={p} live={live} />
-        {!live && <RunsButton tab={tab} />}
-      </nav>
+    <StreamResponse
+      tab={tab}
+      grow={grow}
+      hint="Connect to read it again"
+      tabs={[
+        { id: "messages", label: "Messages", count },
+        { id: "topic", label: "Topic", disabled: !p.info },
+      ]}
+      sub={sub}
+      onSub={setSub}
+      status={<StatusLine w={w} p={p} live={live} />}
+      live={live}
+    >
       {p.failed ? <Failed tab={tab} p={p} /> : sub === "topic" ? <TopicView tab={tab} info={p.info!} live={live} /> : <MessageList tab={tab} w={w} p={p} live={live} />}
-    </ResponseShell>
+    </StreamResponse>
   );
 }
 
@@ -80,13 +100,7 @@ function StatusLine({ w, p, live }: { w: WsResult; p: PubsubSession; live: boole
   // the time connected counts up
   useTicker(1000, live);
   const size = w.messages.reduce((n, m) => n + (m.kind === "record" ? m.size : 0), 0);
-  if (p.failed)
-    return (
-      <span className="meta">
-        <span className="fail">{FAILED[p.failed.stage] ?? "Failed"}</span>
-        <span className="dim">{duration(p.failed.elapsedMs)}</span>
-      </span>
-    );
+  if (p.failed) return <FailedStatus label={FAILED[p.failed.stage] ?? "Failed"} ms={p.failed.elapsedMs} />;
   const openFor = w.close ? w.close.elapsedMs : Math.max(0, Date.now() - w.startedAt - (p.connectedMs ?? 0));
   const pulls = p.pulls?.length ?? 0;
   return (
@@ -100,10 +114,7 @@ function StatusLine({ w, p, live }: { w: WsResult; p: PubsubSession; live: boole
       ) : p.paused ? (
         <span className="redir">Paused</span>
       ) : (
-        <span className="live">
-          <span className="live-dot" aria-hidden="true" />
-          Reading
-        </span>
+        <LiveTag>Reading</LiveTag>
       )}
       {p.info?.subscription && <span className="dim">{p.info.subscription}</span>}
       {p.mode === "peek" && <span className="dim">{pulls === 1 ? "1 pull" : `${pulls} pulls`}</span>}
@@ -151,7 +162,6 @@ const MODE_LINE: Record<PubsubMode, (info: PubsubInfo) => ReactNode> = {
 };
 
 function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: PubsubSession; live: boolean }) {
-  const notify = useStore((s) => s.notify);
   const clear = useStore((s) => s.clearSocketMessages);
   const pause = useStore((s) => s.pausePubsub);
   const pull = useStore((s) => s.pullPubsub);
@@ -178,36 +188,28 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
   const pullsBefore = (n: number) => (p.pulls ?? []).filter((x) => x.after === n - 1);
   const pullsAfterAll = (p.pulls ?? []).filter((x) => x.after >= base + w.messages.length);
   const pullLine = (x: NonNullable<PubsubSession["pulls"]>[number]) => (
-    <div key={`p${x.n}`} className="smsg-sys">
-      <Download {...ico} />
-      <span className="t">{seconds(x.atMs)}</span>
-      <span className="s">
-        <span>
-          Pull {x.n}: {x.count === 1 ? "1 message" : `${x.count} messages`}
-          {x.skipped > 0 && `, ${x.skipped} already shown`}
-          {x.count + x.skipped > 0 && ", handed back"}
-        </span>
-        {x.n === 1 && info.deadLetter && <span>dead-letter after {info.deadLetter.maxAttempts} attempts</span>}
+    <SysLine key={`p${x.n}`} icon={<Download {...ico} />} at={x.atMs}>
+      <span>
+        Pull {x.n}: {x.count === 1 ? "1 message" : `${x.count} messages`}
+        {x.skipped > 0 && `, ${x.skipped} already shown`}
+        {x.count + x.skipped > 0 && ", handed back"}
       </span>
-    </div>
+      {x.n === 1 && info.deadLetter && <span>dead-letter after {info.deadLetter.maxAttempts} attempts</span>}
+    </SysLine>
   );
 
-  const copyAll = async () => {
-    try {
-      const out = records.map(({ m }) => ({
+  const copyAll = () =>
+    copyJson(
+      records.map(({ m }) => ({
         dir: m.dir === "in" ? "received" : "published",
         ...(m.messageId && { messageId: m.messageId }),
         ...(m.ts !== undefined && { publishTime: new Date(m.ts).toISOString() }),
         ...(m.key !== undefined && { orderingKey: m.key }),
         ...(m.headers?.length && { attributes: Object.fromEntries(m.headers.map((h) => [h.key, h.value])) }),
         data: m.valueBin ? { base64: m.data } : parseMaybe(m.data),
-      }));
-      await navigator.clipboard.writeText(JSON.stringify(out, null, 2));
-      notify(out.length === 1 ? "1 message copied" : `${out.length} messages copied`);
-    } catch (e) {
-      notify(`Copy failed: ${e}`);
-    }
-  };
+      })),
+      "message",
+    );
 
   const reading = p.mode === "temp" || p.mode === "consume";
   return (
@@ -226,36 +228,24 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
           </button>
         )}
         {live && reading && <PauseToggle paused={!!p.paused} onChange={(v) => pause(tab.id, v)} />}
-        <button type="button" className="icon-btn" title="Copy messages as JSON" aria-label="Copy messages" disabled={!records.length} onClick={copyAll}>
-          <Copy {...ico} />
-        </button>
-        <button type="button" className="icon-btn" title="Clear the list" aria-label="Clear the list" disabled={!w.messages.length} onClick={() => clear(tab.id)}>
-          <Trash2 {...ico} />
-        </button>
+        <CopyClear noun="messages" canCopy={!!records.length} onCopy={copyAll} clearLabel="Clear the list" canClear={!!w.messages.length} onClear={() => clear(tab.id)} />
       </div>
       <div className="res-body">
         <div className="stream" {...stick}>
-          <div className="smsg-sys ok">
-            {p.mode === "peek" ? <Eye {...ico} /> : <Plug {...ico} />}
-            <span className="t">{seconds(0)}</span>
-            <span className="s">
-              <span>
-                Connected to <b>{info.project}</b>
-              </span>
-              {MODE_LINE[info.mode](info)}
-              {info.emulator ? <span>emulator</span> : info.identity && <span title={info.identity}>{who(info.identity)}</span>}
-              {p.connectedMs !== undefined && <span>{p.connectedMs} ms</span>}
+          <SysLine icon={p.mode === "peek" ? <Eye {...ico} /> : <Plug {...ico} />} at={0} tone="ok">
+            <span>
+              Connected to <b>{info.project}</b>
             </span>
-          </div>
+            {MODE_LINE[info.mode](info)}
+            {info.emulator ? <span>emulator</span> : info.identity && <span title={info.identity}>{who(info.identity)}</span>}
+            {p.connectedMs !== undefined && <span>{p.connectedMs} ms</span>}
+          </SysLine>
           {base > 0 && <div className="smsg-wait">{num(base)} earlier messages not kept</div>}
           {rows.map((r) => (
             <Fragment key={`${r.slot}${r.n}`}>
               {r.slot === "msg" && r.m.dir === "in" && pullsBefore(r.n).map(pullLine)}
               {r.slot === "wait" ? (
-                <div className="smsg-wait ack-wait" role="status">
-                  <span className="spinner" />
-                  Waiting for Pub/Sub
-                </div>
+                <WaitLine kind="ack">Waiting for Pub/Sub</WaitLine>
               ) : r.slot === "ack" ? (
                 <AckRow n={r.recN ?? r.n} m={r.m} />
               ) : (
@@ -264,18 +254,8 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
             </Fragment>
           ))}
           {pullsAfterAll.map(pullLine)}
-          {live && reading && !p.paused && (
-            <div className="smsg-wait">
-              <span className="spinner" />
-              Reading, waiting for new messages
-            </div>
-          )}
-          {live && reading && p.paused && (
-            <div className="smsg-wait paused">
-              <Pause {...ico} />
-              Paused. New messages wait on the subscription; Resume reads them.
-            </div>
-          )}
+          {live && reading && !p.paused && <WaitLine>Reading, waiting for new messages</WaitLine>}
+          {live && reading && p.paused && <WaitLine kind="paused">Paused. New messages wait on the subscription; Resume reads them.</WaitLine>}
           {live && p.mode === "peek" && (
             <div className="smsg-wait">
               <Eye {...ico} />
@@ -283,17 +263,12 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
             </div>
           )}
           {w.close && (
-            <div className="smsg-end" role="status">
-              <span className={w.close.by === "client" ? "ok" : "fail"}>{w.close.by === "client" ? "Disconnected" : "Lost"}</span>
-              <span className="end-text" title={w.close.reason}>
-                {w.close.by === "client" ? `${w.close.reason || "You disconnected"} · after ${duration(w.close.elapsedMs)}` : `${w.close.reason} · after ${duration(w.close.elapsedMs)}`}
-              </span>
-              {!tab.example && !live && (
-                <button type="button" className="link" onClick={() => reconnect(tab.id)}>
-                  Reconnect
-                </button>
-              )}
-            </div>
+            <EndLine
+              tag={<span className={w.close.by === "client" ? "ok" : "fail"}>{w.close.by === "client" ? "Disconnected" : "Lost"}</span>}
+              text={w.close.by === "client" ? `${w.close.reason || "You disconnected"} · after ${duration(w.close.elapsedMs)}` : `${w.close.reason} · after ${duration(w.close.elapsedMs)}`}
+              title={w.close.reason}
+              again={tab.example || live ? undefined : () => reconnect(tab.id)}
+            />
           )}
           {!live && !w.close && records.length === 0 && <div className="smsg-wait">No messages</div>}
         </div>

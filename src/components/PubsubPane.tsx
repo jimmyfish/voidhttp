@@ -1,7 +1,7 @@
 import "./PubsubPane.css";
 import { keyLabel } from "../lib/platform";
 import { RequestTitle } from "./RequestTitle";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useScope, useStore } from "../store";
 import type { PubsubDef, RequestTab } from "../types";
 import { MODES, authLabel, defaultPubsub } from "../lib/pubsub";
@@ -11,7 +11,9 @@ import { UrlInput } from "./UrlInput";
 import type { PaneProps, SwitchProps } from "./paneProps";
 import { KVEditor } from "./KVEditor";
 import { CodeArea } from "./CodeArea";
-import { Plug, Send, TriangleAlert, Unplug, WandSparkles, WrapText, ico } from "./Icon";
+import { Send, TriangleAlert, WandSparkles, WrapText, ico } from "./Icon";
+import { ConnectButton, countBadge } from "./PaneKit";
+import { NumField } from "./NumField";
 import { AuthEditor } from "./PubsubAuth";
 import { ProjectPicker, SubscriptionPicker, TopicPicker } from "./PubsubPickers";
 
@@ -33,7 +35,6 @@ export function PubsubRequestPane({ tab, grow, lookup, vars, missing, path, save
   const ready = busy && !!tab.ws?.pubsub?.info;
   const lock = !!ex || busy;
 
-  const n = (count: number) => (count ? <span className="n">{count}</span> : null);
   const enabledAttrs = req.headers.filter((h) => h.enabled && h.key).length;
   const d = defaultPubsub();
   const changed = (def.endpoint.trim() ? 1 : 0) + (def.ackDeadline !== d.ackDeadline ? 1 : 0) + (def.keep !== d.keep ? 1 : 0);
@@ -86,17 +87,7 @@ export function PubsubRequestPane({ tab, grow, lookup, vars, missing, path, save
           </div>
         </div>
 
-        {ex ? null : busy ? (
-          <button type="submit" className="btn ws-disconnect" aria-busy={!ready || undefined}>
-            <Unplug {...ico} />
-            {ready ? "Disconnect" : "Cancel"}
-          </button>
-        ) : (
-          <button type="submit" className="btn btn--primary ws-connect">
-            <Plug {...ico} />
-            Connect
-          </button>
-        )}
+        {!ex && <ConnectButton busy={busy} ready={ready} />}
         {saveControls}
       </form>
 
@@ -106,7 +97,7 @@ export function PubsubRequestPane({ tab, grow, lookup, vars, missing, path, save
         {tabs.map(([s, label, count]) => (
           <button key={s} type="button" className="subtab" aria-pressed={section === s} onClick={() => setSection(s)}>
             {label}
-            {n(count)}
+            {countBadge(count)}
           </button>
         ))}
       </nav>
@@ -183,7 +174,7 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: PubsubDef
       <CodeArea
         value={body.raw}
         doc={tab.id}
-        json={json}
+        lang={json ? "json" : undefined}
         label="Message data"
         vars={varLayers}
         onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
@@ -232,13 +223,11 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: PubsubDef
 // ---------- read ----------
 
 function ReadEditor({ tab, def, lock, onChange }: { tab: RequestTab; def: PubsubDef; lock: boolean; onChange: (patch: Partial<PubsubDef>) => void }) {
-  const [pullMax, setPullMax] = useState(String(def.pullMax));
-  useEffect(() => setPullMax(String(def.pullMax)), [def.pullMax]);
   const existing = def.mode === "peek" || def.mode === "consume";
   const sub = def.subscription.trim() || "the subscription";
   return (
     <>
-      <div className="set-list sio-settings kafka-settings">
+      <div className="set-list sio-settings proto-settings">
         <div className="set-item">
           <div className="set-text">
             <span className="set-label" id="ps-mode">
@@ -329,18 +318,7 @@ function ReadEditor({ tab, def, lock, onChange }: { tab: RequestTab; def: Pubsub
               <span className="desc">Messages already in the list are skipped.</span>
             </div>
             <div className="set-ctl">
-              <input
-                id="ps-max"
-                className="field mono narrow"
-                inputMode="numeric"
-                value={pullMax}
-                onChange={(e) => setPullMax(e.target.value.replace(/\D/g, ""))}
-                onBlur={() => {
-                  const v = Math.min(1000, Math.max(1, Math.floor(Number(pullMax) || 10)));
-                  setPullMax(String(v));
-                  if (v !== def.pullMax) onChange({ pullMax: v });
-                }}
-              />
+              <NumField id="ps-max" value={def.pullMax} min={1} max={1000} fallback={10} onChange={(v) => onChange({ pullMax: v ?? 10 })} />
               <span className="unit">messages</span>
             </div>
           </div>
@@ -375,13 +353,9 @@ function ReadEditor({ tab, def, lock, onChange }: { tab: RequestTab; def: Pubsub
 // ---------- settings ----------
 
 function SettingsEditor({ def, onChange }: { def: PubsubDef; onChange: (patch: Partial<PubsubDef>) => void }) {
-  const [ack, setAck] = useState(String(def.ackDeadline));
-  const [keep, setKeep] = useState(String(def.keep));
-  useEffect(() => setAck(String(def.ackDeadline)), [def.ackDeadline]);
-  useEffect(() => setKeep(String(def.keep)), [def.keep]);
   return (
     <>
-      <div className="set-list sio-settings kafka-settings">
+      <div className="set-list sio-settings proto-settings">
         <div className="set-item">
           <div className="set-text">
             <label className="set-label" htmlFor="ps-ep">
@@ -403,18 +377,7 @@ function SettingsEditor({ def, onChange }: { def: PubsubDef; onChange: (patch: P
             <span className="desc">For Temporary and Consume. How long a message stays with voidHTTP before Pub/Sub sends it again.</span>
           </div>
           <div className="set-ctl">
-            <input
-              id="ps-ack"
-              className="field mono narrow"
-              inputMode="numeric"
-              value={ack}
-              onChange={(e) => setAck(e.target.value.replace(/\D/g, ""))}
-              onBlur={() => {
-                const v = Math.min(600, Math.max(10, Math.floor(Number(ack) || 60)));
-                setAck(String(v));
-                if (v !== def.ackDeadline) onChange({ ackDeadline: v });
-              }}
-            />
+            <NumField id="ps-ack" value={def.ackDeadline} min={10} max={600} fallback={60} onChange={(v) => onChange({ ackDeadline: v ?? 60 })} />
             <span className="unit">seconds</span>
           </div>
         </div>
@@ -426,18 +389,7 @@ function SettingsEditor({ def, onChange }: { def: PubsubDef; onChange: (patch: P
             <span className="desc">Older messages drop off the list. Nothing changes on the topic.</span>
           </div>
           <div className="set-ctl">
-            <input
-              id="ps-keep"
-              className="field mono narrow"
-              inputMode="numeric"
-              value={keep}
-              onChange={(e) => setKeep(e.target.value.replace(/\D/g, ""))}
-              onBlur={() => {
-                const v = Math.min(100_000, Math.max(50, Math.floor(Number(keep) || 1000)));
-                setKeep(String(v));
-                if (v !== def.keep) onChange({ keep: v });
-              }}
-            />
+            <NumField id="ps-keep" value={def.keep} min={50} max={100_000} fallback={1000} onChange={(v) => onChange({ keep: v ?? 1000 })} />
             <span className="unit">messages</span>
           </div>
         </div>

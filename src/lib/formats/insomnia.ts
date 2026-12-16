@@ -10,10 +10,10 @@ import { kv, newRequest, pathVarNames, pathVarsFromUrl, uid } from "../model";
 import { defaultGrpc } from "../grpc";
 import { defaultWs } from "../ws";
 import { isGql } from "../graphql";
-import { AUTH_NAME, blankOAuth2, withDefaults } from "../auth";
+import { AUTH_NAME, blankOAuth2, grantUses, withDefaults } from "../auth";
 import { plural } from "../text";
 import { arr, dropFilePaths, descriptionOf, grantOf, ImportTally, requestsOf, SAME_GRANTS, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
-import { hoistVars, mergeQuery, scriptsOf, scriptTag } from "./build";
+import { hoistVars, mergeQuery } from "./build";
 import { insomniaToPm, pmToInsomnia, usesInsomnia } from "./scripts";
 
 // ---------- templates: Nunjucks in, {{variables}} out ----------
@@ -243,12 +243,7 @@ function convertRequest(n: Node, seen: Seen): RequestNode | null {
   if (pathVars) req.pathVars = pathVars;
   const pre = pmOf(n.pre);
   const post = pmOf(n.post);
-  const scripts = seen.countScripts(scriptsOf(pre, post));
-  if (scripts) {
-    req.scripts = scripts;
-    if (usesInsomnia(n.pre) || usesInsomnia(n.post)) seen.insomniaApi = true;
-  }
-  seen.tag(req.id, scriptTag(pre, post) || (body.mode === "multipart" ? "multipart" : ""));
+  if (seen.finishRequest(req, pre, post) && (usesInsomnia(n.pre) || usesInsomnia(n.post))) seen.insomniaApi = true;
   return { type: "request", ...req };
 }
 
@@ -266,13 +261,8 @@ function convertNodes(nodes: Node[], seen: Seen, vars: KV[]): TreeNode[] {
     }
     const f = n.raw;
     // the folder keeps its auth, headers and scripts; the requests inside inherit them
-    const auth = convertAuth(f.authentication, seen);
-    const headers = rowsOf(f.headers, seen).filter((h) => h.key);
-    const scripts = scriptsOf(pmOf(n.pre), pmOf(n.post));
-    if (scripts) {
-      seen.folderScripts++;
-      if (usesInsomnia(n.pre) || usesInsomnia(n.post)) seen.insomniaApi = true;
-    }
+    const level = seen.level(convertAuth(f.authentication, seen), rowsOf(f.headers, seen), pmOf(n.pre), pmOf(n.post));
+    if (level.scripts && (usesInsomnia(n.pre) || usesInsomnia(n.post))) seen.insomniaApi = true;
     // folder variables: voidHTTP has none, so they join the collection's (the first one of a name wins)
     const fv = dataVars(f.environment, seen);
     if (fv.length) seen.folderVars++;
@@ -283,9 +273,7 @@ function convertNodes(nodes: Node[], seen: Seen, vars: KV[]): TreeNode[] {
         type: "folder",
         id: uid(),
         name: n.name || "Folder",
-        ...(auth && { auth }),
-        ...(headers.length && { headers }),
-        ...(scripts && { scripts }),
+        ...level,
         children,
       },
     ];
@@ -448,17 +436,17 @@ function insAuth(a: Auth): { auth?: Any; lost?: string } {
     case "oauth2": {
       // Insomnia sends the token in a header only
       const o = withDefaults(a);
-      const browser = o.grant === "authorization_code" || o.grant === "implicit";
+      const uses = grantUses(o.grant);
       return {
         auth: {
           type: "oauth2",
           grantType: o.grant,
-          ...(browser && { authorizationUrl: toNunjucks(o.authUrl), redirectUrl: toNunjucks(o.callbackUrl) }),
-          ...(o.grant !== "implicit" && { accessTokenUrl: toNunjucks(o.tokenUrl), clientSecret: toNunjucks(o.clientSecret), credentialsInBody: o.clientAuth === "body" }),
+          ...(uses.browser && { authorizationUrl: toNunjucks(o.authUrl), redirectUrl: toNunjucks(o.callbackUrl) }),
+          ...(uses.tokenEndpoint && { accessTokenUrl: toNunjucks(o.tokenUrl), clientSecret: toNunjucks(o.clientSecret), credentialsInBody: o.clientAuth === "body" }),
           clientId: toNunjucks(o.clientId),
           scope: toNunjucks(o.scope),
           ...(o.grant === "authorization_code" && { usePkce: o.pkce, ...(o.pkce && { pkceMethod: "S256" }) }),
-          ...(o.grant === "password" && { username: toNunjucks(o.username), password: toNunjucks(o.password) }),
+          ...(uses.password && { username: toNunjucks(o.username), password: toNunjucks(o.password) }),
           ...(o.audience && { audience: toNunjucks(o.audience) }),
           ...(o.resource && { resource: toNunjucks(o.resource) }),
           tokenPrefix: o.prefix.trim() ? o.prefix : "NO_PREFIX",

@@ -20,19 +20,18 @@ use std::{
     time::Duration,
 };
 
-use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use tauri::{ipc::Channel as IpcChannel, State};
 use tokio::{
-    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    io::{AsyncReadExt, AsyncWriteExt},
     sync::mpsc,
     // tokio's clock, so keep-alive tests can run on paused time
     time::Instant,
 };
 use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest, Message as WsFrame};
 
-use crate::ws::Conns;
+use crate::session::{text_or_b64, until_close, Conns};
 use connect::*;
 use link::*;
 use opts::*;
@@ -54,6 +53,15 @@ enum Cmd {
     Publish(PublishRequest),
     Subs(Vec<SubRequest>),
     Close,
+}
+
+impl crate::session::Cmd for Cmd {
+    fn close() -> Self {
+        Cmd::Close
+    }
+    fn is_close(&self) -> bool {
+        matches!(self, Cmd::Close)
+    }
 }
 
 #[derive(Default)]
@@ -87,7 +95,7 @@ pub async fn mqtt_publish(
     id: String,
     message: PublishRequest,
 ) -> Result<(), String> {
-    send(&state, &id, Cmd::Publish(message)).await
+    state.conns.send(&id, Cmd::Publish(message)).await
 }
 
 /// The whole Topics list: what isn't subscribed yet is, what's gone is unsubscribed.
@@ -97,23 +105,13 @@ pub async fn mqtt_subscriptions(
     id: String,
     subs: Vec<SubRequest>,
 ) -> Result<(), String> {
-    send(&state, &id, Cmd::Subs(subs)).await
+    state.conns.send(&id, Cmd::Subs(subs)).await
 }
 
 /// Disconnect, or stop a connect still running.
 #[tauri::command]
 pub async fn mqtt_close(state: State<'_, MqttState>, id: String) -> Result<(), String> {
-    if let Some(tx) = state.conns.get(&id) {
-        let _ = tx.send(Cmd::Close).await;
-    }
-    Ok(())
-}
-
-async fn send(state: &State<'_, MqttState>, id: &str, cmd: Cmd) -> Result<(), String> {
-    let tx = state.conns.get(id).ok_or("The connection is closed")?;
-    tx.send(cmd)
-        .await
-        .map_err(|_| "The connection is closed".to_string())
+    state.conns.close(&id).await
 }
 
 type Emit<'a> = &'a (dyn Fn(MqttEvent) + Send + Sync);

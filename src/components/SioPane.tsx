@@ -15,7 +15,8 @@ import { HeadersSection } from "./Inherit";
 import { authCount } from "../lib/inherit";
 import type { InheritProps, PaneProps, SwitchProps } from "./paneProps";
 import { CodeArea } from "./CodeArea";
-import { Plug, Send, Unplug, WandSparkles, WrapText, ico } from "./Icon";
+import { Send, WandSparkles, WrapText, ico } from "./Icon";
+import { ConnectButton, countBadge } from "./PaneKit";
 
 type Section = "message" | "params" | "headers" | "auth" | "settings";
 
@@ -35,7 +36,6 @@ export function SioRequestPane({ tab, grow, lookup, vars, missing, path, saveCon
   const open = busy && !!tab.ws?.handshake;
   const lock = !!ex || busy;
 
-  const n = (count: number) => (count ? <span className="n">{count}</span> : null);
   const enabledParams = req.params.filter((p) => p.enabled && p.key).length;
   const enabledHeaders = req.headers.filter((h) => h.enabled && h.key).length;
   const changed = (def.eio !== 4 ? 1 : 0) + (def.path.trim() && def.path.trim() !== "/socket.io" ? 1 : 0) + (def.auth.trim() ? 1 : 0);
@@ -102,17 +102,7 @@ export function SioRequestPane({ tab, grow, lookup, vars, missing, path, saveCon
           </label>
         </div>
 
-        {ex ? null : busy ? (
-          <button type="submit" className="btn ws-disconnect" aria-busy={!open || undefined}>
-            <Unplug {...ico} />
-            {open ? "Disconnect" : "Cancel"}
-          </button>
-        ) : (
-          <button type="submit" className="btn btn--primary ws-connect">
-            <Plug {...ico} />
-            Connect
-          </button>
-        )}
+        {!ex && <ConnectButton busy={busy} ready={open} />}
         {saveControls}
       </form>
 
@@ -122,7 +112,7 @@ export function SioRequestPane({ tab, grow, lookup, vars, missing, path, saveCon
         {tabs.map(([s, label, count]) => (
           <button key={s} type="button" className="subtab" aria-pressed={section === s} onClick={() => setSection(s)}>
             {label}
-            {n(count)}
+            {countBadge(count)}
           </button>
         ))}
       </nav>
@@ -227,7 +217,7 @@ function EmitEditor({ tab, def, onChange }: { tab: RequestTab; def: SioDef; onCh
       <CodeArea
         value={body.raw}
         doc={tab.id}
-        json={json}
+        lang={json ? "json" : undefined}
         label="Argument"
         vars={varLayers}
         onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
@@ -338,7 +328,7 @@ function SettingsEditor({ def, onChange }: { def: SioDef; onChange: (patch: Part
             )}
           </span>
         </div>
-        <CodeArea value={def.auth} json label="Handshake auth" placeholder='{ "token": "{{accessToken}}" }' onChange={(auth) => onChange({ auth })} />
+        <CodeArea value={def.auth} lang="json" label="Handshake auth" placeholder='{ "token": "{{accessToken}}" }' onChange={(auth) => onChange({ auth })} />
       </div>
     </div>
   );

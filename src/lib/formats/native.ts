@@ -11,7 +11,7 @@ import { defaultPubsub } from "../pubsub";
 import { cloneNode, uid } from "../model";
 import { newRequest } from "../model";
 import { blankAuth, blankJwt, blankOAuth2, GRANT_NAME, JWT_ALGS } from "../auth";
-import { dropFilePaths, requestsOf, type Any, type ImportFormat, type ImportPlan } from "./common";
+import { dropFilePaths, requestsOf, str as text, type Any, type ImportFormat, type ImportPlan } from "./common";
 import { plural } from "../text";
 
 export const NATIVE_VERSION = 1;
@@ -30,8 +30,6 @@ export function exportNative(collections: Collection[], environments: Environmen
   const file: NativeFile = { voidhttp: NATIVE_VERSION, exportedAt: new Date().toISOString(), collections: shared, environments };
   return JSON.stringify(file, null, 2);
 }
-
-const text = (v: unknown, fallback = "") => (typeof v === "string" ? v : v === undefined || v === null ? fallback : typeof v === "object" ? fallback : String(v));
 
 /** Key/value rows: anything that is not an object is dropped, and every field gets the type the app expects. */
 function rows<T extends KV>(list: unknown, extra: (r: Any) => Partial<T> = () => ({})): T[] {

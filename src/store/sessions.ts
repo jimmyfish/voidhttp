@@ -2,8 +2,7 @@
  * The live sessions a tab can hold: gRPC calls, WebSocket and Socket.IO, GraphQL subscriptions, Kafka, MQTT and Pub/Sub.
  * Each sets its tab up and folds its engine's events; runSession does the batching, trimming and history around them.
  */
-import { invoke } from "@tauri-apps/api/core";
-import type { GrpcEnd, GrpcMessage, GrpcResult, HistoryEntry, RequestDef, ScriptRun, Settings, WsClose, WsMessage, WsResult } from "../types";
+import type { GrpcEnd, GrpcMessage, GrpcResult, RequestDef, RequestTab, ScriptRun, WsClose, WsMessage, WsResult } from "../types";
 import type { State } from "../store";
 import { uid } from "../lib/model";
 import { requestTab } from "../lib/tabs";
@@ -15,11 +14,11 @@ import { connectSio, isSio, maskAuth, prepareSio, sioClose, sioEmit, sioEmitOf, 
 import { connectKafka, defaultKafka, isKafka, kafkaClose, kafkaPause, kafkaProduce, kafkaRefresh, kafkaSeek, prepareKafka, produceOf, type KafkaEvent } from "../lib/kafka";
 import { connectMqtt, defaultMqtt, isMqtt, mqttClose, mqttPublish, mqttSubscriptions, prepareMqtt, publishOf, subsOf, type MqttEvent } from "../lib/mqtt";
 import { connectPubsub, defaultPubsub, isPubsub, preparePubsub, pubsubClose, pubsubPause, pubsubPublish, pubsubPull, pubsubRefresh, publishOf as pubsubMessageOf, type PubsubEvent } from "../lib/pubsub";
-import { loadingRun, patchTab, type Deps, type GetState, type SetState } from "./common";
+import { keepResult, loadingRun, patchTab, type Deps, type GetState, type SetState } from "./common";
 import { release, track } from "./inflight";
 import { scriptHost } from "./scripting";
 import { scriptChain } from "../lib/inherit";
-import { GRPC_SLOT, session, WS_SLOT, type Reduced } from "./runSession";
+import { GRPC_SLOT, session, WS_SLOT, type Reduced, type SessionSpec } from "./runSession";
 
 /** A gRPC stream keeps this many messages on screen; older ones are counted, not kept. */
 const GRPC_MESSAGE_LIMIT = 2000;
@@ -46,25 +45,8 @@ const CLOSE = new Map<string, (id: string) => Promise<void>>([
 ]);
 const closeOf = (method: string) => CLOSE.get(method) ?? wsClose;
 
-/** Stores a gRPC call with its history entry, like keepResponse; a call over the size limit keeps status and metadata only. */
-function keepGrpc(id: string, result: GrpcResult, settings: Settings, notify: (msg: string) => void): HistoryEntry["kept"] {
-  if (settings.keepResponses === false) return undefined;
-  const size = result.messages.reduce((n, m) => n + m.json.length, 0);
-  const over = size > (settings.keepResponseMaxMb ?? 1) * 1024 * 1024;
-  const data: GrpcResult = { ...result, callId: undefined, sendOpen: false, ...(over && { messages: [], dropped: (result.dropped ?? 0) + result.messages.length }) };
-  invoke("save_response", { id, data }).catch((e) => notify(`Could not keep the response: ${e}`));
-  return over ? "meta" : "full";
-}
-
-/** Stores a WebSocket session with its history entry, like keepGrpc. */
-function keepWs(id: string, result: WsResult, settings: Settings, notify: (msg: string) => void): HistoryEntry["kept"] {
-  if (settings.keepResponses === false) return undefined;
-  const size = result.messages.reduce((n, m) => n + m.data.length, 0);
-  const over = size > (settings.keepResponseMaxMb ?? 1) * 1024 * 1024;
-  const data: WsResult = { ...result, connId: undefined, ...(over && { messages: [], dropped: (result.dropped ?? 0) + result.messages.length }) };
-  invoke("save_response", { id, data }).catch((e) => notify(`Could not keep the response: ${e}`));
-  return over ? "meta" : "full";
-}
+/** A call or session over the size limit keeps everything but its messages, which are counted as left out. */
+const withoutMessages = <R extends GrpcResult | WsResult>(r: R): R => ({ ...r, messages: [], dropped: (r.dropped ?? 0) + r.messages.length });
 
 // ---------- reducers: one batch of engine events into a copy of the tab's result ----------
 
@@ -238,7 +220,47 @@ export type SessionActions = Pick<
 
 export function createSessions(set: SetState, get: GetState, deps: Deps) {
   const { applyToProject, projectOf, fakeFor } = deps;
-  const notify = (msg: string) => get().notify(msg);
+
+  /** Stores a gRPC call with its history entry; a call over the size limit keeps status and metadata only. */
+  const keepGrpc = (id: string, g: GrpcResult) =>
+    keepResult<GrpcResult>(get, id, g.messages.reduce((n, m) => n + m.json.length, 0), { ...g, callId: undefined, sendOpen: false }, withoutMessages);
+  /** Stores a WebSocket session (or Socket.IO, Kafka, MQTT, Pub/Sub) with its history entry, like keepGrpc. */
+  const keepWs = (id: string, w: WsResult) => keepResult<WsResult>(get, id, w.messages.reduce((n, m) => n + m.data.length, 0), { ...w, connId: undefined }, withoutMessages);
+
+  /**
+   * Kafka, MQTT or Pub/Sub, once its request is checked: the tab shows `fresh`, and the session that `run` connects
+   * keeps `keep` messages on screen.
+   */
+  const brokerSession = <E>(
+    o: { pid: string | null; tabId: string; connId: string; request: RequestDef; ref?: string; fresh: WsResult; keep: number },
+    spec: Pick<SessionSpec<WsResult, E>, "reduce" | "urgent" | "lost" | "summary">,
+  ) => {
+    loadingRun.delete(o.tabId);
+    set((s) => ({
+      tabs: patchTab(s.tabs, o.tabId, (t) => ({ ...t, inflightId: o.connId, error: undefined, response: undefined, grpc: undefined, fromHistory: undefined, ws: o.fresh })),
+    }));
+    return session<WsResult, E>(
+      { ...o, id: o.connId, slot: WS_SLOT, limit: o.keep, keepResult: keepWs, recordsFailure: () => true, ...spec },
+      deps,
+      get,
+    );
+  };
+
+  /**
+   * Runs `fn` on the engine of tab `tabId`'s session when it is open and `ready` says it is up (connected, not closed);
+   * a refusal becomes a toast. Resolves once the engine took it.
+   */
+  const onEngine = async (tabId: string, ready: (w: WsResult) => unknown, fn: (id: string, tab: RequestTab) => Promise<unknown>) => {
+    const tab = requestTab(get().tabs, tabId);
+    if (!tab?.inflightId || !tab.ws || !ready(tab.ws)) return;
+    try {
+      await fn(tab.inflightId, tab);
+    } catch (e) {
+      get().notify(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const kafkaUp = (w: WsResult) => w.kafka?.cluster;
+  const pubsubUp = (w: WsResult) => w.pubsub?.info;
 
   /** A WebSocket or Socket.IO session, or a GraphQL subscription riding a WebSocket, once its tab shows `fresh`. */
   const socketSession = (o: { pid: string | null; tabId: string; connId: string; request: RequestDef; ref?: string; fresh: WsResult }) =>
@@ -252,7 +274,7 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
         urgent: (e) => e.type === "close" || e.type === "refused",
         lost: (elapsedMs) => ({ type: "close", code: 1006, reason: "The connection ended without a close", by: "lost", elapsedMs }),
         summary: (w) => ({ status: w.handshake?.status, elapsedMs: w.close?.elapsedMs ?? w.handshake?.elapsedMs }),
-        keepResult: (id, w) => keepWs(id, w, get().settings, notify),
+        keepResult: keepWs,
         recordsFailure: (error) => error !== "Connection cancelled",
       },
       deps,
@@ -424,7 +446,7 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
           // the end event comes first; should it ever not, close the call rather than spin forever
           lost: (elapsedMs) => ({ type: "end", code: 2, status: "UNKNOWN", message: "The call ended without a status", trailers: [], elapsedMs }),
           summary: (g) => ({ status: g.end?.code, elapsedMs: g.end?.elapsedMs }),
-          keepResult: (id, g) => keepGrpc(id, g, get().settings, notify),
+          keepResult: keepGrpc,
           recordsFailure: () => true,
           // the call ended (or was cancelled): the post-response scripts read it as it ended
           onEnd: post.length
@@ -516,31 +538,16 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
       const prepared = prepareKafka(request, get().scopeFor(tabId), get().settings);
       if (!prepared.brokers) return get().notify("Enter the bootstrap brokers, host:port");
       if (!prepared.topic) return get().notify("Enter a topic");
-      loadingRun.delete(tabId);
       const fresh: WsResult = { connId, startedAt: Date.now(), url: prepared.brokers, messages: [], kafka: { topic: prepared.topic, from: prepared.from } };
-      set((s) => ({
-        tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, inflightId: connId, error: undefined, response: undefined, grpc: undefined, fromHistory: undefined, ws: fresh })),
-      }));
 
-      await session<WsResult, KafkaEvent>(
+      await brokerSession<KafkaEvent>(
+        { pid, tabId, connId, request, ref: tab.savedRef?.nodeId, fresh, keep },
         {
-          pid,
-          tabId,
-          id: connId,
-          request,
-          ref: tab.savedRef?.nodeId,
-          slot: WS_SLOT,
-          fresh,
-          limit: keep,
           reduce: reduceKafka,
-          urgent: (e) => e.type === "close" || e.type === "failed" || e.type === "connected" || e.type === "seeked",
           lost: brokerLost,
+          urgent: (e) => e.type === "close" || e.type === "failed" || e.type === "connected" || e.type === "seeked",
           summary: (w) => ({ status: w.kafka?.cluster && !w.kafka.failed ? 0 : undefined, elapsedMs: w.close?.elapsedMs ?? w.kafka?.failed?.elapsedMs }),
-          keepResult: (id, w) => keepWs(id, w, get().settings, notify),
-          recordsFailure: () => true,
         },
-        deps,
-        get,
       ).run((onEvent) => connectKafka(connId, prepared, onEvent), { stop: () => void kafkaClose(connId).catch(() => undefined) });
     },
 
@@ -559,7 +566,6 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
       if ((prepared.mode === "peek" || prepared.mode === "consume") && !prepared.subscription) return get().notify("Pick the subscription to read in the Read tab");
       if (prepared.auth.kind === "key" && !prepared.auth.file) return get().notify("Choose the service account key file in the Auth tab");
       if (prepared.auth.kind === "token" && !prepared.auth.token) return get().notify("Enter an access token in the Auth tab");
-      loadingRun.delete(tabId);
       const fresh: WsResult = {
         connId,
         startedAt: Date.now(),
@@ -567,29 +573,15 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
         messages: [],
         pubsub: { project: prepared.project, topic: prepared.topic, mode: prepared.mode },
       };
-      set((s) => ({
-        tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, inflightId: connId, error: undefined, response: undefined, grpc: undefined, fromHistory: undefined, ws: fresh })),
-      }));
 
-      await session<WsResult, PubsubEvent>(
+      await brokerSession<PubsubEvent>(
+        { pid, tabId, connId, request, ref: tab.savedRef?.nodeId, fresh, keep },
         {
-          pid,
-          tabId,
-          id: connId,
-          request,
-          ref: tab.savedRef?.nodeId,
-          slot: WS_SLOT,
-          fresh,
-          limit: keep,
           reduce: reducePubsub,
-          urgent: (e) => e.type === "close" || e.type === "failed" || e.type === "connected" || e.type === "pulled",
           lost: brokerLost,
+          urgent: (e) => e.type === "close" || e.type === "failed" || e.type === "connected" || e.type === "pulled",
           summary: (w) => ({ status: w.pubsub?.info && !w.pubsub.failed ? 0 : undefined, elapsedMs: w.close?.elapsedMs ?? w.pubsub?.failed?.elapsedMs }),
-          keepResult: (id, w) => keepWs(id, w, get().settings, notify),
-          recordsFailure: () => true,
         },
-        deps,
-        get,
       ).run((onEvent) => connectPubsub(connId, prepared, onEvent), { stop: () => void pubsubClose(connId).catch(() => undefined) });
     },
 
@@ -609,32 +601,17 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
         return get().notify(e instanceof Error ? e.message : String(e));
       }
       if (!prepared.url) return get().notify("Enter the broker URL, e.g. mqtt://broker.example.com:1883");
-      loadingRun.delete(tabId);
       const fresh: WsResult = { connId, startedAt: Date.now(), url: prepared.url, messages: [], mqtt: { subs: {} } };
-      set((s) => ({
-        tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, inflightId: connId, error: undefined, response: undefined, grpc: undefined, fromHistory: undefined, ws: fresh })),
-      }));
 
       const p = prepared;
-      await session<WsResult, MqttEvent>(
+      await brokerSession<MqttEvent>(
+        { pid, tabId, connId, request, ref: tab.savedRef?.nodeId, fresh, keep },
         {
-          pid,
-          tabId,
-          id: connId,
-          request,
-          ref: tab.savedRef?.nodeId,
-          slot: WS_SLOT,
-          fresh,
-          limit: keep,
           reduce: reduceMqtt,
-          urgent: (e) => e.type === "close" || e.type === "failed" || e.type === "connected",
           lost: brokerLost,
+          urgent: (e) => e.type === "close" || e.type === "failed" || e.type === "connected",
           summary: (w) => ({ status: w.mqtt?.conn && !w.mqtt.failed ? 0 : undefined, elapsedMs: w.close?.elapsedMs ?? w.mqtt?.failed?.elapsedMs }),
-          keepResult: (id, w) => keepWs(id, w, get().settings, notify),
-          recordsFailure: () => true,
         },
-        deps,
-        get,
       ).run((onEvent) => connectMqtt(connId, p, onEvent), { stop: () => void mqttClose(connId).catch(() => undefined) });
     },
 
@@ -655,72 +632,40 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
     },
 
     pullPubsub(tabId) {
-      const tab = requestTab(get().tabs, tabId);
-      if (!tab?.inflightId || !tab.ws?.pubsub?.info || tab.ws.close) return;
-      const max = Math.min(1000, Math.max(1, Math.floor(tab.request.pubsub?.pullMax || 10)));
-      pubsubPull(tab.inflightId, max).catch((e) => get().notify(String(e)));
+      void onEngine(
+        tabId,
+        (w) => pubsubUp(w) && !w.close,
+        (id, tab) => pubsubPull(id, Math.min(1000, Math.max(1, Math.floor(tab.request.pubsub?.pullMax || 10)))),
+      );
     },
 
     pausePubsub(tabId, paused) {
-      const tab = requestTab(get().tabs, tabId);
-      if (!tab?.inflightId || !tab.ws?.pubsub?.info) return;
-      pubsubPause(tab.inflightId, paused).catch((e) => get().notify(String(e)));
+      void onEngine(tabId, pubsubUp, (id) => pubsubPause(id, paused));
     },
 
     refreshPubsub(tabId) {
-      const tab = requestTab(get().tabs, tabId);
-      if (!tab?.inflightId || !tab.ws?.pubsub?.info) return;
-      pubsubRefresh(tab.inflightId).catch((e) => get().notify(String(e)));
+      void onEngine(tabId, pubsubUp, pubsubRefresh);
     },
 
     seekKafka(tabId, from) {
-      const tab = requestTab(get().tabs, tabId);
-      if (!tab?.inflightId || !tab.ws?.kafka?.cluster) return;
-      kafkaSeek(tab.inflightId, from).catch((e) => get().notify(String(e)));
+      void onEngine(tabId, kafkaUp, (id) => kafkaSeek(id, from));
     },
 
     pauseKafka(tabId, paused) {
-      const tab = requestTab(get().tabs, tabId);
-      if (!tab?.inflightId || !tab.ws?.kafka?.cluster) return;
-      kafkaPause(tab.inflightId, paused).catch((e) => get().notify(String(e)));
+      void onEngine(tabId, kafkaUp, (id) => kafkaPause(id, paused));
     },
 
     refreshKafka(tabId) {
-      const tab = requestTab(get().tabs, tabId);
-      if (!tab?.inflightId || !tab.ws?.kafka?.cluster) return;
-      kafkaRefresh(tab.inflightId).catch((e) => get().notify(String(e)));
+      void onEngine(tabId, kafkaUp, kafkaRefresh);
     },
 
     async sendSocketMessage(tabId) {
       await fakeFor(tabId);
       const tab = requestTab(get().tabs, tabId);
-      if (tab && isPubsub(tab.request)) {
-        if (!tab.inflightId || !tab.ws?.pubsub?.info || tab.ws.close) return;
-        try {
-          await pubsubPublish(tab.inflightId, pubsubMessageOf(tab.request, get().scopeFor(tabId), ++produceSeq));
-        } catch (e) {
-          get().notify(e instanceof Error ? e.message : String(e));
-        }
-        return;
-      }
-      if (tab && isMqtt(tab.request)) {
-        if (!tab.inflightId || !tab.ws?.mqtt?.conn || tab.ws.close) return;
-        try {
-          await mqttPublish(tab.inflightId, publishOf(tab.request, get().scopeFor(tabId), ++produceSeq));
-        } catch (e) {
-          get().notify(e instanceof Error ? e.message : String(e));
-        }
-        return;
-      }
-      if (tab && isKafka(tab.request)) {
-        if (!tab.inflightId || !tab.ws?.kafka?.cluster || tab.ws.close) return;
-        try {
-          await kafkaProduce(tab.inflightId, produceOf(tab.request, get().scopeFor(tabId), ++produceSeq));
-        } catch (e) {
-          get().notify(e instanceof Error ? e.message : String(e));
-        }
-        return;
-      }
+      if (tab && isPubsub(tab.request))
+        return onEngine(tabId, (w) => pubsubUp(w) && !w.close, (id, t) => pubsubPublish(id, pubsubMessageOf(t.request, get().scopeFor(tabId), ++produceSeq)));
+      if (tab && isMqtt(tab.request)) return onEngine(tabId, (w) => w.mqtt?.conn && !w.close, (id, t) => mqttPublish(id, publishOf(t.request, get().scopeFor(tabId), ++produceSeq)));
+      if (tab && isKafka(tab.request)) return onEngine(tabId, (w) => kafkaUp(w) && !w.close, (id, t) => kafkaProduce(id, produceOf(t.request, get().scopeFor(tabId), ++produceSeq)));
       if (!tab?.inflightId || !tab.ws?.handshake || tab.ws.close) return;
       if (isSio(tab.request)) {
         if (tab.ws.sio?.joinedMs === undefined) return;

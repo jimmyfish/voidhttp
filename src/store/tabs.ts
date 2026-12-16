@@ -85,6 +85,31 @@ export function pinIn(tabs: Tab[], id: string, pinned: boolean): Tab[] {
   return [...rest.filter((t) => t.pinned), { ...tab, pinned: pinned || undefined }, ...rest.filter((t) => !t.pinned)];
 }
 
+/**
+ * Focuses the open tab `find` picks, or opens `make()` in place of a blank active tab (like opening a saved request)
+ * or at the end; `pinned` pins it. Undefined when there is none and `make` has nothing to open (its collection is gone).
+ */
+export function focusOrOpen(
+  s: Pick<ProjectData, "tabs" | "activeTabId">,
+  find: (t: Tab) => boolean,
+  make: () => Tab | undefined,
+  pinned?: boolean,
+): { tabs: Tab[]; activeTabId: string } | undefined {
+  let tabs = s.tabs;
+  let id = tabs.find(find)?.id;
+  if (!id) {
+    const tab = make();
+    if (!tab) return undefined;
+    const active = tabs.find((t) => t.id === s.activeTabId);
+    // like opening a saved request: a blank scratch tab gives its place
+    tabs = active && pristine(active) ? tabs.map((t) => (t.id === active.id ? { ...tab, pinned: active.pinned } : t)) : [...tabs, tab];
+    id = tab.id;
+  }
+  // reopened with ⇧⌘T: a tab closed while pinned comes back pinned
+  if (pinned) tabs = pinIn(tabs, id, true);
+  return { tabs, activeTabId: id };
+}
+
 export function createTabs(set: SetState, get: GetState): TabActions {
   /** Closes the tabs among `ids` that are still open, without asking; the toast offers Undo when more than one closed. */
   function closeNow(ids: string[], focus?: string) {
