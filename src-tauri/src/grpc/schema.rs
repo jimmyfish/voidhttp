@@ -82,7 +82,7 @@ pub(super) fn compile_protos(
 
 /// Server reflection: v1 first, then v1alpha, which many servers still only offer.
 pub(super) async fn reflect(target: &Target) -> Result<DescriptorPool, String> {
-    let channel = connect(target).await?;
+    let channel = connect(target, None).await?;
     match reflect_v1(channel.clone(), &target.metadata).await {
         Ok(pool) => Ok(pool),
         Err(ReflectError::Unimplemented(_)) => reflect_v1alpha(channel, &target.metadata)

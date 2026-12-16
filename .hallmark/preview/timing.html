@@ -116,7 +116,9 @@
   <symbol id="i-file-x" viewBox="0 0 256 256"><g fill="none" stroke="none"><g fill="currentColor"><path d="M208,88H152V32Z" opacity="0.2"/><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-42.34-82.34L139.31,152l18.35,18.34a8,8,0,0,1-11.32,11.32L128,163.31l-18.34,18.35a8,8,0,0,1-11.32-11.32L116.69,152,98.34,133.66a8,8,0,0,1,11.32-11.32L128,140.69l18.34-18.35a8,8,0,0,1,11.32,11.32Z"/></g></g></symbol>
   <symbol id="i-git-compare-arrows" viewBox="0 0 256 256"><g fill="none" stroke="none"><g fill="currentColor"><path d="M80,64A24,24,0,1,1,56,40,24,24,0,0,1,80,64ZM200,168a24,24,0,1,0,24,24A24,24,0,0,0,200,168Z" opacity="0.2"/><path d="M112,152a8,8,0,0,0-8,8v28.69L66.34,151A8,8,0,0,1,64,145.37V95a32,32,0,1,0-16,0v50.38a23.85,23.85,0,0,0,7,17L92.69,200H64a8,8,0,0,0,0,16h48a8,8,0,0,0,8-8V160A8,8,0,0,0,112,152ZM40,64A16,16,0,1,1,56,80,16,16,0,0,1,40,64Zm168,97V110.63a23.85,23.85,0,0,0-7-17L163.31,56H192a8,8,0,0,0,0-16H144a8,8,0,0,0-8,8V96a8,8,0,0,0,16,0V67.31L189.66,105a8,8,0,0,1,2.34,5.66V161a32,32,0,1,0,16,0Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,200,208Z"/></g></g></symbol>
   <symbol id="i-equal" viewBox="0 0 256 256"><g fill="none" stroke="none"><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M56 100h144M56 156h144"/></g></symbol>
-  <symbol id="i-chevron-left" viewBox="0 0 256 256"><g fill="none" stroke="none"><g transform="translate(8 0)"><g fill="currentColor"><path d="M160 48v160l-80-80Z" opacity=".2"/><path d="M163.06 40.61a8 8 0 0 0-8.72 1.73l-80 80a8 8 0 0 0 0 11.32l80 80A8 8 0 0 0 168 208V48a8 8 0 0 0-4.94-7.39M152 188.69L91.31 128L152 67.31Z"/></g></g></g></symbol>
+  <symbol id="i-arrow-down" viewBox="0 0 256 256"><g fill="none" stroke="none"><g fill="currentColor"><path d="m200 144l-72 72l-72-72Z" opacity=".2"/><path d="M207.39 140.94A8 8 0 0 0 200 136h-64V40a8 8 0 0 0-16 0v96H56a8 8 0 0 0-5.66 13.66l72 72a8 8 0 0 0 11.32 0l72-72a8 8 0 0 0 1.73-8.72M128 204.69L75.31 152h105.38Z"/></g></g></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 256 256"><g fill="none" stroke="none"><g fill="currentColor"><path d="M200 112H56l72-72Z" opacity=".2"/><path d="m205.66 106.34l-72-72a8 8 0 0 0-11.32 0l-72 72A8 8 0 0 0 56 120h64v96a8 8 0 0 0 16 0v-96h64a8 8 0 0 0 5.66-13.66M75.31 104L128 51.31L180.69 104Z"/></g></g></symbol>
+  <symbol id="i-chevron-left"viewBox="0 0 256 256"><g fill="none" stroke="none"><g transform="translate(8 0)"><g fill="currentColor"><path d="M160 48v160l-80-80Z" opacity=".2"/><path d="M163.06 40.61a8 8 0 0 0-8.72 1.73l-80 80a8 8 0 0 0 0 11.32l80 80A8 8 0 0 0 168 208V48a8 8 0 0 0-4.94-7.39M152 188.69L91.31 128L152 67.31Z"/></g></g></g></symbol>
 </svg>
 
 <header class="pv-bar">
@@ -126,6 +128,9 @@
     <button type="button" data-show="new" title="Fresh connection: DNS, connect and TLS all ran">New connection</button>
     <button type="button" data-show="reused" title="Kept-alive connection: only the exchange ran">Reused connection</button>
     <button type="button" data-show="failed" title="Timed out: the breakdown shows which phase hung">Timed out</button>
+    <button type="button" data-show="grpc" title="Unary call: the elapsed time opens the same waterfall">gRPC unary</button>
+    <button type="button" data-show="grpc-stream" title="Server stream: timing until the response headers, the time keeps counting">gRPC stream</button>
+    <button type="button" data-show="grpc-failed" title="Could not connect: the breakdown in the fail box">gRPC failed</button>
   </nav>
   <div class="pv-theme" role="group" aria-label="Theme">
     <button type="button" data-theme-set="light" aria-pressed="true">Light</button>
@@ -193,6 +198,9 @@
         <div class="row" style="--indent:40px"><button type="button" class="row-main"><span class="m m-PATCH">PATCH</span><span class="name">Update customer</span></button><button type="button" class="icon-btn row-more" aria-label="More actions for Update customer" aria-haspopup="menu" title="More actions"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></div>
         <div class="row" style="--indent:40px"><button type="button" class="row-main"><span class="m m-DELETE">DEL</span><span class="name">Delete customer</span></button><button type="button" class="icon-btn row-more" aria-label="More actions for Delete customer" aria-haspopup="menu" title="More actions"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></div>
         <div class="row" style="--indent:16px"><button type="button" class="row-main" aria-expanded="false"><svg aria-hidden="true" class="ico caret"><use href="#i-chevron-right"/></svg><svg aria-hidden="true" class="ico folder"><use href="#i-folder"/></svg><span class="name">Invoices</span><span class="count">(3)</span></button><button type="button" class="icon-btn row-more" aria-label="More actions for Invoices" aria-haspopup="menu" title="More actions"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></div>
+        <div class="row collection"><button type="button" class="row-main" aria-expanded="true"><svg aria-hidden="true" class="ico caret"><use href="#i-chevron-down"/></svg><span class="name">customer-service</span><span class="count">(2)</span></button><button type="button" class="icon-btn row-more" aria-label="More actions for customer-service" aria-haspopup="menu" title="More actions"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></div>
+        <div class="row" style="--indent:16px" data-node="gu"><button type="button" class="row-main" data-show="grpc"><span class="m m-GRPC">gRPC</span><span class="name">Get customer</span></button><button type="button" class="icon-btn row-more" aria-label="More actions for Get customer" aria-haspopup="menu" title="More actions"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></div>
+        <div class="row" style="--indent:16px" data-node="gs"><button type="button" class="row-main" data-show="grpc-stream"><span class="m m-GRPC">gRPC</span><span class="name">Watch balance</span></button><button type="button" class="icon-btn row-more" aria-label="More actions for Watch balance" aria-haspopup="menu" title="More actions"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></div>
         <div class="row collection"><button type="button" class="row-main" aria-expanded="false"><svg aria-hidden="true" class="ico caret"><use href="#i-chevron-right"/></svg><span class="name">Centralized Login</span><span class="count">(4)</span></button><button type="button" class="icon-btn row-more" aria-label="More actions for Centralized Login" aria-haspopup="menu" title="More actions"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></div>
         <div class="row collection"><button type="button" class="row-main" aria-expanded="false"><svg aria-hidden="true" class="ico caret"><use href="#i-chevron-right"/></svg><span class="name">notification-service</span><span class="count">(3)</span></button><button type="button" class="icon-btn row-more" aria-label="More actions for notification-service" aria-haspopup="menu" title="More actions"><svg aria-hidden="true" class="ico"><use href="#i-ellipsis"/></svg></button></div>
       </div>
@@ -203,7 +211,9 @@
       <div class="tabsbar">
         <button type="button" class="icon-btn side-toggle" aria-label="Hide sidebar" title="Hide sidebar  ⌘\"><svg aria-hidden="true" class="ico"><use href="#i-panel-left-close"/></svg></button>
         <div class="tabs">
-          <div class="tab" data-tab="req" data-screen="new reused failed"><button type="button" class="tab-main"><span class="m m-POST">POST</span><span class="name">Create customer</span></button><button type="button" class="icon-btn close" aria-label="Close tab"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></div>
+          <div class="tab" data-tab="req"><button type="button" class="tab-main" data-show="new"><span class="m m-POST">POST</span><span class="name">Create customer</span></button><button type="button" class="icon-btn close" aria-label="Close tab"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></div>
+          <div class="tab" data-tab="gu"><button type="button" class="tab-main" data-show="grpc"><span class="m m-GRPC">gRPC</span><span class="name">Get customer</span></button><button type="button" class="icon-btn close" aria-label="Close tab"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></div>
+          <div class="tab" data-tab="gs"><button type="button" class="tab-main" data-show="grpc-stream"><span class="m m-GRPC">gRPC</span><span class="name">Watch balance</span></button><button type="button" class="icon-btn close" aria-label="Close tab"><svg aria-hidden="true" class="ico"><use href="#i-x"/></svg></button></div>
           <button type="button" class="icon-btn tab-add" aria-label="New tab"><svg aria-hidden="true" class="ico"><use href="#i-plus"/></svg></button>
         </div>
         <div class="env-group">
@@ -240,6 +250,49 @@
         <div class="editor"><div class="editor-bar"><button type="button" class="btn btn--quiet"><svg aria-hidden="true" class="ico"><use href="#i-wand-sparkles"/></svg>Beautify</button></div><pre class="code" aria-label="Request body"><span class="l"><span class="j-p">{</span></span><span class="l"><span class="ind">  </span><span class="j-key">"email"</span><span class="j-p">:</span> <span class="j-str">"ada@example.com"</span><span class="j-p">,</span></span><span class="l"><span class="ind">  </span><span class="j-key">"name"</span><span class="j-p">:</span> <span class="j-str">"Ada Lovelace"</span><span class="j-p">,</span></span><span class="l"><span class="ind">  </span><span class="j-key">"tier"</span><span class="j-p">:</span> <span class="j-num">1</span></span><span class="l"><span class="j-p">}</span></span></pre></div>
       </div>
       <div class="divider" role="separator" aria-orientation="horizontal" aria-label="Resize panes" data-screen="new reused failed"></div>
+
+      <!-- ===== gRPC request: kind · TLS · server · method, in one filled field ===== -->
+      <div class="request-line" data-screen="grpc grpc-stream grpc-failed">
+        <div class="url-field grpc-field">
+          <button type="button" class="kind-btn" aria-label="Request kind: gRPC" aria-haspopup="menu" aria-expanded="false">gRPC<svg aria-hidden="true" class="ico"><use href="#i-chevron-down"/></svg></button>
+          <button type="button" class="icon-btn tls-btn" aria-pressed="true" aria-label="TLS on" title="TLS on · click for plaintext"><svg aria-hidden="true" class="ico"><use href="#i-lock"/></svg></button>
+          <input aria-label="Server" value="grpc.example.dev:443" spellcheck="false" data-grpc-server>
+          <span class="gf-sep" aria-hidden="true"></span>
+          <button type="button" class="rpc-picker" aria-haspopup="listbox" aria-label="Method" aria-expanded="false" data-screen="grpc grpc-failed">
+            <span class="rpc-path"><span class="rpc-svc">CustomerService</span><span class="rpc-slash">/</span><span class="rpc-name">GetCustomer</span></span>
+            <span class="rpc-tag">Unary</span>
+            <svg aria-hidden="true" class="ico"><use href="#i-chevron-down"/></svg>
+          </button>
+          <button type="button" class="rpc-picker" aria-haspopup="listbox" aria-label="Method" aria-expanded="false" data-screen="grpc-stream">
+            <span class="rpc-path"><span class="rpc-svc">AccountService</span><span class="rpc-slash">/</span><span class="rpc-name">WatchBalance</span></span>
+            <span class="rpc-tag rpc-tag--stream">Server stream</span>
+            <svg aria-hidden="true" class="ico"><use href="#i-chevron-down"/></svg>
+          </button>
+        </div>
+        <div class="joined send-group">
+          <button type="button" class="btn btn--primary" data-grpc-invoke>Invoke</button>
+          <button type="button" class="btn btn--primary joined-tail" aria-label="More invoke options" aria-haspopup="menu" aria-expanded="false"><svg aria-hidden="true" class="ico"><use href="#i-chevron-down"/></svg></button>
+        </div>
+        <div class="joined"><button type="button" class="btn">Save</button><span class="btn joined-tail save-state ok" role="img" aria-label="Saved" title="Saved"><svg aria-hidden="true" class="ico"><use href="#i-circle-check"/></svg></span></div>
+      </div>
+      <div class="req-title" data-screen="grpc grpc-failed"><span class="name">Get customer</span><span class="path">customer-service</span><span class="rpc-full">customer.v1.CustomerService/GetCustomer</span></div>
+      <div class="req-title" data-screen="grpc-stream"><span class="name">Watch balance</span><span class="path">customer-service</span><span class="rpc-full">account.v1.AccountService/WatchBalance</span></div>
+      <nav class="subtabs" aria-label="Request" data-screen="grpc grpc-stream grpc-failed">
+        <button type="button" class="subtab" aria-pressed="true">Message</button>
+        <button type="button" class="subtab" aria-pressed="false">Metadata <span class="n">2</span></button>
+        <button type="button" class="subtab" aria-pressed="false">Auth</button>
+        <button type="button" class="subtab" aria-pressed="false">Schema</button>
+        <button type="button" class="icon-btn push" title="Copy as grpcurl" aria-label="Copy as grpcurl"><svg aria-hidden="true" class="ico"><use href="#i-code-xml"/></svg></button>
+      </nav>
+      <div class="section" data-screen="grpc grpc-failed">
+        <div class="msg-head"><span class="lbl">Request</span><span class="type">customer.v1.GetCustomerRequest</span></div>
+        <div class="editor"><div class="editor-bar"><button type="button" class="btn btn--quiet"><svg aria-hidden="true" class="ico"><use href="#i-wand-sparkles"/></svg>Beautify</button></div><pre class="code" aria-label="Request message" data-json='{"customer_id":"cus_8f2c41","view":"CUSTOMER_VIEW_FULL"}'></pre></div>
+      </div>
+      <div class="section" data-screen="grpc-stream">
+        <div class="msg-head"><span class="lbl">Request</span><span class="type">account.v1.WatchBalanceRequest</span></div>
+        <div class="editor"><div class="editor-bar"><button type="button" class="btn btn--quiet"><svg aria-hidden="true" class="ico"><use href="#i-wand-sparkles"/></svg>Beautify</button></div><pre class="code" aria-label="Request message" data-json='{"account_id":"acc_19c2a7"}'></pre></div>
+      </div>
+      <div class="divider" role="separator" aria-orientation="horizontal" aria-label="Resize panes" data-screen="grpc grpc-stream grpc-failed"></div>
       <!-- ===== response: the elapsed time opens Timing ===== -->
       <section class="response" aria-label="Response" data-screen="new reused">
         <nav class="subtabs" aria-label="Response">
@@ -294,6 +347,54 @@
           </div>
         </div>
       </section>
+
+      <!-- ===== gRPC unary: the call's elapsed time opens the same waterfall, Download included ===== -->
+      <section class="response" aria-label="Response" data-screen="grpc">
+        <nav class="subtabs" aria-label="Response">
+          <button type="button" class="subtab" aria-pressed="true">Message</button>
+          <button type="button" class="subtab">Metadata <span class="n">3</span></button>
+          <button type="button" class="subtab">Trailers <span class="n">2</span></button>
+          <span class="push meta"><span class="ok">0 OK</span><span data-tm-slot="unary"></span><span class="dim">212&nbsp;B</span><span class="dim">gRPC · TLS</span></span>
+          <span class="seg layout-switch" role="group" aria-label="Response position"><button type="button" data-lt="" aria-pressed="true" aria-label="Response below" title="Response below the request"><svg aria-hidden="true" class="ico"><use href="#i-panel-bottom"/></svg></button><button type="button" data-lt="split" aria-pressed="false" aria-label="Response on the right" title="Response beside the request"><svg aria-hidden="true" class="ico"><use href="#i-panel-right"/></svg></button></span>
+        </nav>
+        <div class="res-tools">
+          <span class="runs-wrap"><button type="button" class="runs-btn" aria-haspopup="menu" aria-expanded="false" title="Earlier runs of this request"><svg aria-hidden="true" class="ico"><use href="#i-history"/></svg>History<svg aria-hidden="true" class="ico chev"><use href="#i-chevron-down"/></svg></button></span>
+          <div class="seg" role="group" aria-label="View"><button type="button" aria-pressed="true">Pretty</button><button type="button" aria-pressed="false">Raw</button><button type="button" aria-pressed="false">Table</button></div>
+          <span class="push"></span>
+          <span class="cmp-wrap"><button type="button" class="icon-btn" title="Compare with an earlier response" aria-label="Compare with an earlier response" aria-haspopup="menu" aria-expanded="false"><svg aria-hidden="true" class="ico"><use href="#i-git-compare-arrows"/></svg></button></span>
+          <button type="button" class="icon-btn" title="Save as example" aria-label="Save as example"><svg aria-hidden="true" class="ico"><use href="#i-bookmark-plus"/></svg></button>
+          <button type="button" class="icon-btn" title="Copy response" aria-label="Copy response"><svg aria-hidden="true" class="ico"><use href="#i-copy"/></svg></button>
+        </div>
+        <div class="res-body"><pre class="code" aria-label="Response message" data-json='{"id":"cus_8f2c41","email":"ada@example.com","name":"Ada Lovelace","status":"CUSTOMER_STATUS_ACTIVE","created_at":"2026-11-12T07:02:11Z"}'></pre></div>
+      </section>
+
+      <!-- ===== gRPC stream: "Timing until headers", no Download; the label is the stream's running time ===== -->
+      <section class="response" aria-label="Response" data-screen="grpc-stream">
+        <nav class="subtabs" aria-label="Response">
+          <button type="button" class="subtab" aria-pressed="true">Messages <span class="n" data-gs-count>0</span></button>
+          <button type="button" class="subtab">Metadata <span class="n">2</span></button>
+          <button type="button" class="subtab" data-gs-trailers>Trailers</button>
+          <span class="push meta" data-gs-meta></span>
+          <span class="seg layout-switch" role="group" aria-label="Response position"><button type="button" data-lt="" aria-pressed="true" aria-label="Response below" title="Response below the request"><svg aria-hidden="true" class="ico"><use href="#i-panel-bottom"/></svg></button><button type="button" data-lt="split" aria-pressed="false" aria-label="Response on the right" title="Response beside the request"><svg aria-hidden="true" class="ico"><use href="#i-panel-right"/></svg></button></span>
+        </nav>
+        <div class="res-tools">
+          <span class="dir-legend"><span class="out"><svg aria-hidden="true" class="ico"><use href="#i-arrow-up"/></svg>Sent</span><span class="in"><svg aria-hidden="true" class="ico"><use href="#i-arrow-down"/></svg>Received</span></span>
+          <span style="margin-left:auto"></span>
+          <span class="runs-wrap" data-gs-runs hidden><button type="button" class="runs-btn" aria-haspopup="menu" aria-expanded="false" title="Earlier runs of this request"><svg aria-hidden="true" class="ico"><use href="#i-history"/></svg>History<svg aria-hidden="true" class="ico chev"><use href="#i-chevron-down"/></svg></button></span>
+          <button type="button" class="icon-btn" title="Copy all messages as JSON" aria-label="Copy all messages"><svg aria-hidden="true" class="ico"><use href="#i-copy"/></svg></button>
+          <button type="button" class="icon-btn" title="Clear messages" aria-label="Clear messages"><svg aria-hidden="true" class="ico"><use href="#i-trash-2"/></svg></button>
+        </div>
+        <div class="res-body"><div class="stream" data-gs-list></div></div>
+      </section>
+
+      <!-- ===== gRPC failed: connected far enough to dial, so the fail box carries the waterfall ===== -->
+      <section class="response" aria-label="Response" data-screen="grpc-failed">
+        <div class="error-box" role="alert">
+          <strong>Could not call the method</strong>
+          <span class="msg" data-gf-msg></span>
+          <div data-tm-card="fail"></div>
+        </div>
+      </section>
     </main>
   </div>
 </div>
@@ -306,33 +407,208 @@
     const LEX = /("(?:[^"\\]|\\.)*")(?=\s*:)|("(?:[^"\\]|\\.)*")|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(true|false|null)|([{}\[\],:])|(\s+)/g;
     const esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
     const paint = (s) => [...s.matchAll(LEX)].map((m) => { const c = m[1] ? "j-key" : m[2] ? "j-str" : m[3] ? "j-num" : m[4] ? "j-bool" : m[5] ? "j-p" : ""; return c ? `<span class="${c}">${esc(m[0])}</span>` : esc(m[0]); }).join("");
+    // a pre's data-json is its JSON, or "new" for the HTTP reply
+    window.pvJson = (obj) => JSON.stringify(obj, null, 2).split("\n").map((l) => {
+      const ind = l.match(/^ */)[0];
+      return `<span class="l">${ind ? `<span class="ind">${ind}</span>` : ""}${paint(l.slice(ind.length))}</span>`;
+    }).join("");
     document.querySelectorAll("pre[data-json]").forEach((pre) => {
-      pre.innerHTML = JSON.stringify(NEW, null, 2).split("\n").map((l) => {
-        const ind = l.match(/^ */)[0];
-        return `<span class="l">${ind ? `<span class="ind">${ind}</span>` : ""}${paint(l.slice(ind.length))}</span>`;
-      }).join("");
+      pre.innerHTML = window.pvJson(pre.dataset.json === "new" ? NEW : JSON.parse(pre.dataset.json));
     });
   }
-  // Timing popover: the elapsed time in the status line opens it; outside click or Escape closes it
+  // Timing popover: the elapsed time in the status line opens it; outside click or Escape closes it.
+  // As in the app's TimingButton it is position: fixed, placed from the time's box: the status line sits in
+  // .subtabs, which clips anything below it. A resize or any scroll closes it rather than leave it floating.
   {
-    const set = (btn, on) => { btn.setAttribute("aria-expanded", String(on)); btn.nextElementSibling.hidden = !on; };
-    document.querySelectorAll("[data-tm]").forEach((btn) => btn.addEventListener("click", () => set(btn, btn.getAttribute("aria-expanded") !== "true")));
-    document.addEventListener("mousedown", (e) => { if (!e.target.closest(".tm-wrap")) document.querySelectorAll("[data-tm]").forEach((b) => set(b, false)); });
+    const POP_WIDTH = 380; // .tm-pop's width in timing.css
+    const place = (btn, pop) => {
+      const r = btn.getBoundingClientRect();
+      pop.style.top = `${r.bottom + 8}px`;
+      pop.style.left = `${Math.max(8, Math.min(r.right + 120 - POP_WIDTH, window.innerWidth - POP_WIDTH - 8))}px`;
+    };
+    const set = (btn, on) => { const pop = btn.nextElementSibling; btn.setAttribute("aria-expanded", String(on)); if (on) place(btn, pop); pop.hidden = !on; };
+    const closeAll = () => document.querySelectorAll('[data-tm][aria-expanded="true"]').forEach((b) => set(b, false));
+    // delegated: the gRPC status lines build their buttons later
+    document.addEventListener("click", (e) => { const btn = e.target.closest("[data-tm]"); if (btn) set(btn, btn.getAttribute("aria-expanded") !== "true"); });
+    document.addEventListener("mousedown", (e) => { if (!e.target.closest(".tm-wrap")) closeAll(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelectorAll('[data-tm][aria-expanded="true"]').forEach((b) => { set(b, false); b.focus(); }); });
-    window.pvTimingOpen = () => document.querySelectorAll("[data-tm]").forEach((b) => set(b, true));
+    window.addEventListener("resize", closeAll);
+    window.addEventListener("scroll", closeAll, true);
+    window.pvTimingClose = closeAll;
+    // late layout (fonts, the address bar's highlight layer) moves the time: follow it once the page has loaded
+    window.addEventListener("load", () => document.querySelectorAll('[data-tm][aria-expanded="true"]').forEach((b) => place(b, b.nextElementSibling)));
+    // the screen's preset: open the time that is on screen
+    window.pvTimingOpen = () => document.querySelectorAll("[data-tm]").forEach((b) => set(b, !!b.offsetParent));
+  }
+
+  // gRPC: the same waterfall, built from the call's phases as Timing.tsx does
+  {
+    const LABEL = { dns: "DNS lookup", tcp: "TCP connect", tls: "TLS handshake", wait: "Waiting (TTFB)", download: "Download" };
+    const TITLE = {
+      dns: "Name to address. Uses Secure DNS when it is on in Settings › Network",
+      tcp: "Opening the connection, through the proxy when one is set",
+      tls: "Agreeing on encryption and checking the server's certificate",
+      wait: "Time to first byte: sending the request and the server working on it",
+      download: "Reading the body to its end",
+    };
+    const HINT = {
+      dns: "The name didn't resolve. Check the host, or Secure DNS in Settings › Network.",
+      tcp: "Nothing answered on this port. Check the host and port, the proxy, or whether this host needs your VPN.",
+      tls: "The server took the connection but never finished TLS. Check the port, or whether this host needs your VPN.",
+      wait: "Connected, but the server didn't answer in time. If it is just slow, raise the timeout in the request's Settings tab.",
+      download: "The body stopped arriving before it was complete.",
+    };
+    const CONNECTION = ["dns", "tcp", "tls"];
+    // src/lib/time.ts
+    const fmtMs = (ms) => ms >= 10000 ? `${Math.round(ms / 1000)} s` : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : ms < 10 ? `${ms.toFixed(1)} ms` : `${Math.round(ms)} ms`;
+    const durationSecs = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+    const seconds = (ms) => (ms < 10000 ? `${(ms / 1000).toFixed(2)}s` : ms < 100000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`);
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const ph = (name, startMs, ms, open) => ({ name, startMs, ms, open });
+
+    // dummy calls: phases on one clock from the call's start
+    const UNARY = { totalMs: 184, remote: "203.0.113.24:443", tls: "TLS 1.3", dns: "secure DNS · Cloudflare", reused: false,
+      phases: [ph("dns", 0, 5.8), ph("tcp", 5.8, 14.2), ph("tls", 20, 27.4), ph("wait", 47.4, 127.9), ph("download", 175.3, 8.7)] };
+    // a stream's timing ends at its response headers and has no Download
+    const STREAM = { totalMs: 96, remote: "203.0.113.24:443", tls: "TLS 1.3", dns: "secure DNS · Cloudflare", reused: false,
+      phases: [ph("dns", 0, 4.1), ph("tcp", 4.1, 12.6), ph("tls", 16.7, 24.8), ph("wait", 41.5, 54.5)] };
+    // never connected: no remote address, the open phase hit the 10 s connect timeout
+    const FAIL = { totalMs: 10006, dns: "system", reused: false, phases: [ph("dns", 0, 6.2), ph("tcp", 6.2, 9999.8, true)] };
+
+    const row = (p, total) => {
+      const span = Math.max(total, 0.001);
+      const kind = p.open ? " tm-row--fail" : p.name === "wait" ? " tm-row--wait" : p.name === "download" ? " tm-row--x" : "";
+      return `<div class="tm-row${kind}" title="${esc(TITLE[p.name])}"><span class="tm-l">${LABEL[p.name]}</span><span class="tm-track"><i style="--s:${((p.startMs / span) * 100).toFixed(2)}%;--w:${((p.ms / span) * 100).toFixed(2)}%"></i></span><span class="tm-v">${p.open ? "timed out" : fmtMs(p.ms)}</span></div>`;
+    };
+    const waterfall = (t, open) => {
+      const conn = t.phases.filter((p) => CONNECTION.includes(p.name));
+      const exchange = t.phases.filter((p) => !CONNECTION.includes(p.name));
+      return `<div class="tm-sec">Connection</div>` +
+        (t.reused ? `<p class="tm-note"><svg aria-hidden="true" class="ico"><use href="#i-refresh-cw"/></svg>Reused a kept-alive connection: no DNS, connect or TLS.</p>` : conn.map((p) => row(p, t.totalMs)).join("")) +
+        (exchange.length || !open ? `<div class="tm-sec">Request</div>` : "") +
+        exchange.map((p) => row(p, t.totalMs)).join("");
+    };
+    const cap = (x) => (x ? x[0].toUpperCase() + x.slice(1) : x);
+    const facts = (rows) => {
+      const shown = rows.filter((r) => r[1]);
+      return shown.length ? `<dl class="tm-facts">${shown.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "";
+    };
+    // TimingButton: the label is the status line's elapsed time; the popover's total repeats it
+    const button = (t, label, title) => `<span class="tm-wrap"><button type="button" class="tm-btn" aria-haspopup="dialog" aria-expanded="false" title="Where the time went" data-tm>${label}</button>` +
+      `<div class="tm-pop" role="dialog" aria-label="${title}" data-tm-pop hidden><div class="tm-head"><strong>${title}</strong><span class="tm-total">${label}</span></div>` +
+      waterfall(t) + facts([["Remote", t.remote], ["Protocol", ["gRPC", t.tls].filter(Boolean).join(" · ")], ["DNS", t.reused ? undefined : cap(t.dns)], ["Connection", t.reused ? "Reused" : "New"]]) + `</div></span>`;
+    const card = (t) => {
+      const p = t.phases.find((x) => x.open);
+      return `<div class="tm tm--card" aria-label="Timing">${waterfall(t, true)}${facts([["Remote", t.remote], ["DNS", cap(t.dns)]])}${p ? `<p class="tm-hint">${HINT[p.name]}</p>` : ""}</div>`;
+    };
+
+    // unary: the call has ended, the time is a button from the start
+    document.querySelector('[data-tm-slot="unary"]').outerHTML = button(UNARY, durationSecs(UNARY.totalMs), "Timing");
+
+    // failed: dialed, so the fail box carries the waterfall; an address that doesn't parse never dials and shows none
+    const server = document.querySelector("[data-grpc-server]");
+    const parseError = (address) => {
+      const raw = address.trim();
+      if (!raw) return "Server address is empty";
+      const rest = raw.replace(/^(https?|grpc):\/\//, "");
+      return rest.split("/")[0].trim() ? null : "Server address has no host";
+    };
+    const fail = () => {
+      const bad = parseError(server.value);
+      document.querySelector("[data-gf-msg]").textContent = bad || "Connection failed: timed out";
+      document.querySelector('[data-tm-card="fail"]').innerHTML = bad ? "" : card(FAIL);
+    };
+
+    // stream: plays a server stream; the time counts up while it is open and its popover says "until headers"
+    const IN = [400, 1600, 2800, 4000, 5200].map((at, i) => ({ dir: "in", at, json: JSON.stringify({ account_id: "acc_19c2a7", balance: { currency_code: "IDR", units: String(1250000 - i * 75000) }, updated_at: `2026-12-16T09:0${i}:12Z` }) }));
+    const SENT = { dir: "out", at: 0, json: JSON.stringify({ account_id: "acc_19c2a7" }) };
+    const END_AT = 6400;
+    const gs = { timers: [], t0: 0, msgs: [], end: false, timing: false, auto: false };
+    const meta = document.querySelector("[data-gs-meta]");
+    const list = document.querySelector("[data-gs-list]");
+    const elapsed = () => durationSecs(gs.end ? END_AT : Math.round(performance.now() - gs.t0));
+    const stop = () => { gs.timers.forEach((x) => { clearTimeout(x); clearInterval(x); }); gs.timers = []; };
+    const paintMeta = () => {
+      const recv = gs.msgs.filter((m) => m.dir === "in");
+      meta.querySelector("[data-gs-status]").outerHTML = gs.end
+        ? `<span class="ok" data-gs-status>0 OK</span>`
+        : `<span class="live" data-gs-status><span class="live-dot" aria-hidden="true"></span>Streaming</span>`;
+      const label = elapsed();
+      const btn = meta.querySelector("[data-tm]");
+      if (btn) { btn.textContent = label; btn.nextElementSibling.querySelector(".tm-total").textContent = label; }
+      else meta.querySelector("[data-gs-time]").textContent = label;
+      meta.querySelector("[data-gs-n]").textContent = `${recv.length} received`;
+      const size = meta.querySelector("[data-gs-size]");
+      size.hidden = !gs.end; size.textContent = `${recv.reduce((n, m) => n + m.json.length, 0)} B`;
+      document.querySelector("[data-gs-count]").textContent = gs.msgs.length;
+      const tr = document.querySelector("[data-gs-trailers]");
+      tr.disabled = !gs.end; tr.title = gs.end ? "" : "Trailers arrive when the call ends"; tr.innerHTML = gs.end ? `Trailers <span class="n">1</span>` : "Trailers";
+      document.querySelector("[data-gs-runs]").hidden = !gs.end;
+    };
+    const msgRow = (m, n) => `<button type="button" class="smsg ${m.dir}" aria-expanded="false" aria-label="${m.dir === "in" ? "Received" : "Sent"} message ${n}"><svg aria-hidden="true" class="ico"><use href="#i-arrow-${m.dir === "in" ? "down" : "up"}"/></svg><span class="n">${n}</span><span class="t">${seconds(m.at)}</span><span class="p">${esc(m.json)}</span></button>`;
+    const paintList = () => {
+      const open = new Set([...list.querySelectorAll('.smsg[aria-expanded="true"]')].map((b) => b.querySelector(".n").textContent));
+      list.innerHTML = gs.msgs.map((m, i) => msgRow(m, i + 1) + (open.has(String(i + 1)) ? `<div class="smsg-open"><pre class="code">${window.pvJson(JSON.parse(m.json))}</pre></div>` : "")).join("") +
+        (gs.end ? `<div class="smsg-end" role="status"><span class="ok">0 OK</span><span class="end-text">Server ended the stream after ${durationSecs(END_AT)}</span></div>`
+          : `<div class="smsg-wait"><span class="spinner"></span>Waiting for the next message</div>`);
+      open.forEach((n) => list.querySelector(`.smsg[aria-label$=" ${n}"]`)?.setAttribute("aria-expanded", "true"));
+      // follow new messages while scrolled to the bottom; only a real move fires scroll (and closes the popover, as in the app)
+      const bottom = list.scrollHeight - list.clientHeight;
+      if (list.scrollTop < bottom) list.scrollTop = bottom;
+    };
+    list.addEventListener("click", (e) => {
+      const b = e.target.closest(".smsg"); if (!b) return;
+      b.setAttribute("aria-expanded", String(b.getAttribute("aria-expanded") !== "true"));
+      paintList();
+    });
+    const at = (ms, fn) => gs.timers.push(setTimeout(fn, ms));
+    const stream = (auto) => {
+      stop(); window.pvTimingClose?.();
+      Object.assign(gs, { t0: performance.now(), msgs: [SENT], end: false, timing: false, auto });
+      // before the response headers the time just ticks
+      meta.innerHTML = `<span data-gs-status></span><span class="dim" data-gs-time></span><span class="dim" data-gs-n></span><span class="dim" data-gs-size hidden></span><span class="dim">gRPC · TLS</span>`;
+      paintMeta(); paintList();
+      at(300, () => {
+        gs.timing = true;
+        meta.querySelector("[data-gs-time]").outerHTML = button(STREAM, elapsed(), "Timing until headers");
+        if (gs.auto) window.pvTimingOpen?.();
+      });
+      IN.forEach((m) => at(m.at, () => { gs.msgs.push(m); paintMeta(); paintList(); }));
+      at(END_AT, () => { gs.end = true; stop(); paintMeta(); paintList(); });
+      gs.timers.push(setInterval(paintMeta, 1000));
+    };
+
+    // Invoke runs the screen's call again
+    document.querySelector("[data-grpc-invoke]").addEventListener("click", () => {
+      window.pvTimingClose?.();
+      if (window.pvScreen === "grpc-stream") stream(false);
+      if (window.pvScreen === "grpc-failed") fail();
+    });
+    window.pvGrpcEnter = (s) => {
+      stop();
+      server.value = s === "grpc-failed" ? "10.20.4.15:50051" : "grpc.example.dev:443";
+      server.dispatchEvent(new Event("input"));
+      if (s === "grpc-stream") stream(true);
+      if (s === "grpc-failed") fail();
+    };
   }
 </script>
 <script>
   // screens: one at a time, kept in the URL hash. An element can belong to several screens.
   {
-    const SCREENS = ["new", "reused", "failed"];
+    const SCREENS = ["new", "reused", "failed", "grpc", "grpc-stream", "grpc-failed"];
     const go = (s) => {
       if (!SCREENS.includes(s)) s = SCREENS[0];
+      window.pvScreen = s;
+      window.pvTimingClose?.();
+      // the request each screen has open: the HTTP one, the unary gRPC call or the stream
+      const open = s === "grpc-stream" ? "gs" : s.startsWith("grpc") ? "gu" : "req";
       document.querySelectorAll("[data-screen]").forEach((el) => { el.hidden = !el.dataset.screen.split(" ").includes(s); });
       document.querySelectorAll("[data-show]").forEach((b) => { if (b.closest(".pv-bar")) b.setAttribute("aria-pressed", String(b.dataset.show === s)); });
-      document.querySelectorAll("[data-node]").forEach((r) => { if (r.dataset.node === "req") r.setAttribute("aria-current", "page"); else r.removeAttribute("aria-current"); });
-      document.querySelectorAll("[data-tab]").forEach((t) => { if (t.dataset.tab === "req") t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current"); });
+      document.querySelectorAll("[data-node]").forEach((r) => { if (r.dataset.node === open) r.setAttribute("aria-current", "page"); else r.removeAttribute("aria-current"); });
+      document.querySelectorAll("[data-tab]").forEach((t) => { if (t.dataset.tab === open) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current"); });
       document.querySelectorAll(".subtab[data-sec]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sec === "body")));
+      window.pvGrpcEnter?.(s);
       window.pvTimingOpen?.();
       history.replaceState(null, "", `#${s}`);
     };
@@ -409,7 +685,7 @@
       }
       return out + esc(v.slice(last));
     };
-    document.querySelectorAll('.url-field input[aria-label="URL"]').forEach((input) => {
+    document.querySelectorAll('.url-field input[aria-label="URL"], .url-field input[aria-label="Server"]').forEach((input) => {
       const wrap = document.createElement("div"); wrap.className = "url-input";
       if (input.hidden) wrap.dataset.mirrorHidden = "";
       input.replaceWith(wrap);
@@ -456,8 +732,8 @@
     document.querySelectorAll("[data-lt]").forEach((b) => b.addEventListener("click", () => setLayout(b.dataset.lt)));
     if (new URLSearchParams(location.search).get("layout") === "split" || /split/.test(location.hash)) setLayout("split");
   }
-  // Method menu (shipped): our own menu in place of the native select
-  {
+  // Method menu (shipped): our own menu in place of the native select; this page has none
+  if (document.querySelector("[data-method-btn]")) {
     const btn = document.querySelector("[data-method-btn]");
     const menu = btn.nextElementSibling;
     const show = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); if (on) menu.querySelector('[aria-checked="true"]')?.focus(); };

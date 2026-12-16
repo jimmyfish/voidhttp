@@ -4,6 +4,8 @@ use super::*;
 
 // ---------- the call ----------
 
+/// A call with its own timing, sent before the End (or before an Err) as `grpc_invoke` does.
+#[cfg(test)]
 pub(super) async fn run_call(
     request: &InvokeRequest,
     method: &MethodDescriptor,
@@ -11,7 +13,32 @@ pub(super) async fn run_call(
     events: &IpcChannel<GrpcEvent>,
     started: Instant,
 ) -> Result<(), String> {
-    let channel = connect(&request.target).await?;
+    let timing = CallTiming::new();
+    let streamed = method.is_server_streaming() || method.is_client_streaming();
+    let res = crate::timing::run(
+        timing.trace(),
+        run_timed(request, method, rx, events, started, &timing),
+    )
+    .await;
+    if res.is_err() {
+        timing.emit(events, streamed);
+    }
+    res
+}
+
+/// The call itself. Run it inside `timing::run(timing.trace(), ..)` so the headers and body-end
+/// stamps land. Sends the Timing event: a unary call's just before its End, a stream's right after
+/// its headers (or before its End, when it fails first).
+pub(super) async fn run_timed(
+    request: &InvokeRequest,
+    method: &MethodDescriptor,
+    rx: mpsc::Receiver<DynamicMessage>,
+    events: &IpcChannel<GrpcEvent>,
+    started: Instant,
+    timing: &CallTiming,
+) -> Result<(), String> {
+    let streamed = method.is_server_streaming() || method.is_client_streaming();
+    let channel = connect(&request.target, Some(timing)).await?;
     let mut grpc = tonic::client::Grpc::new(channel)
         .max_decoding_message_size(MAX_MESSAGE)
         .max_encoding_message_size(MAX_MESSAGE);
@@ -22,7 +49,7 @@ pub(super) async fn run_call(
     let mut req = tonic::Request::new(ReceiverStream::new(rx));
     apply_metadata(req.metadata_mut(), &request.target.metadata)?;
     // only a unary call gets a deadline: streams stay open as long as someone is sending or listening
-    if !method.is_server_streaming() && !method.is_client_streaming() && request.timeout_ms > 0 {
+    if !streamed && request.timeout_ms > 0 {
         req.set_timeout(Duration::from_millis(request.timeout_ms));
     }
     let path = PathAndQuery::try_from(format!(
@@ -44,11 +71,20 @@ pub(super) async fn run_call(
         trailers: metadata_list(status.metadata()),
         elapsed_ms: elapsed(),
     };
+    // the call is over: the timing goes out ahead of the End (a stream's has already gone)
+    let finish = || {
+        crate::timing::body_end();
+        timing.emit(events, streamed);
+    };
     let pool = method.parent_pool();
 
-    let response = match grpc.streaming(req, path, codec).await {
+    let response = grpc.streaming(req, path, codec).await;
+    // a status without a body (Err) still came as the response headers
+    crate::timing::headers();
+    let response = match response {
         Ok(r) => r,
         Err(status) => {
+            finish();
             let _ = events.send(end_with(&status, pool));
             return Ok(());
         }
@@ -56,12 +92,16 @@ pub(super) async fn run_call(
     let _ = events.send(GrpcEvent::Headers {
         metadata: metadata_list(response.metadata()),
     });
+    if streamed {
+        timing.emit(events, true);
+    }
     let mut stream = response.into_inner();
     loop {
         match stream.message().await {
             Ok(Some(msg)) => emit_message(events, "in", &msg, started),
             Ok(None) => break,
             Err(status) => {
+                finish();
                 let _ = events.send(end_with(&status, pool));
                 return Ok(());
             }
@@ -70,10 +110,12 @@ pub(super) async fn run_call(
     let trailers = match stream.trailers().await {
         Ok(t) => t.map(|m| metadata_list(&m)).unwrap_or_default(),
         Err(status) => {
+            finish();
             let _ = events.send(end_with(&status, pool));
             return Ok(());
         }
     };
+    finish();
     let _ = events.send(GrpcEvent::End {
         code: 0,
         status: "OK".into(),

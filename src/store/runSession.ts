@@ -1,4 +1,4 @@
-import type { GrpcResult, HistoryEntry, RequestDef, RequestTab, WsResult } from "../types";
+import type { GrpcResult, HistoryEntry, RequestDef, RequestTab, Timing, WsResult } from "../types";
 import { uid } from "../lib/model";
 import { patchTab, pushHistory, type Deps, type GetState } from "./common";
 import { release, track, type Inflight } from "./inflight";
@@ -53,6 +53,8 @@ export interface SessionSpec<R extends Received, E> {
   keepResult(entryId: string, r: R): HistoryEntry["kept"];
   /** whether a connect that failed leaves a history entry */
   recordsFailure(error: string): boolean;
+  /** on a failed connect, the timing the engine sent before failing */
+  failTiming?(r: R): Timing | undefined;
   /** once the session has ended (the end or close event, or its stand-in), with the result as it ended */
   onEnd?(r: R): void | Promise<void>;
 }
@@ -165,8 +167,10 @@ export function session<R extends Received, E>(spec: SessionSpec<R, E>, deps: De
         if (finished) return;
         finished = true;
         const error = String(e);
+        // read before the patch below drops the result
+        const errorTiming = spec.failTiming?.(latest);
         applyToProject(pid, (d) => ({
-          tabs: patchTab(d.tabs, tabId, (t) => (mine(t) ? { ...slot.put(t, undefined), inflightId: undefined, error } : t)),
+          tabs: patchTab(d.tabs, tabId, (t) => (mine(t) ? { ...slot.put(t, undefined), inflightId: undefined, error, errorTiming } : t)),
         }));
         if (spec.recordsFailure(error)) record({});
       }

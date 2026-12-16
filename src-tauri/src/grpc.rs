@@ -152,10 +152,22 @@ pub async fn grpc_invoke(
     // unary and server-streaming: the one message is all the client sends
     drop(tx);
 
-    let run = run_call(&request, &method, rx, &on_event, started);
+    let timing = CallTiming::new();
+    let streamed = method.is_server_streaming() || client_streams;
+    let run = crate::timing::run(
+        timing.trace(),
+        run_timed(&request, &method, rx, &on_event, started, &timing),
+    );
     tokio::select! {
-        res = run => res,
+        res = run => {
+            // a call that failed to connect still shows how far it got; one that never dialed has nothing to show
+            if res.is_err() && timing.dialed() {
+                timing.emit(&on_event, streamed);
+            }
+            res
+        }
         _ = token.cancelled() => {
+            timing.emit(&on_event, streamed);
             let _ = on_event.send(GrpcEvent::End {
                 code: 1,
                 status: "CANCELLED".into(),
@@ -217,3 +229,5 @@ pub fn grpc_cancel(state: State<'_, GrpcState>, id: String) -> Result<(), String
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod timing_tests;

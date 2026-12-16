@@ -130,7 +130,11 @@ function HttpResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
         {res.status} {res.statusText}
       </span>
       {errors.length > 0 && <GqlErrCount n={errors.length} />}
-      <TimingButton res={res} />
+      <TimingButton
+        t={res.timing}
+        label={`${res.elapsedMs} ms`}
+        protocol={[res.httpVersion.replace(/^HTTP\/([23])\.0$/, "HTTP/$1"), res.timing?.tls].filter(Boolean).join(" · ")}
+      />
       <span className="dim">{formatBytes(res.size)}</span>
     </span>
   );

@@ -96,4 +96,7 @@ pub enum GrpcEvent {
         trailers: Vec<Kv>,
         elapsed_ms: u64,
     },
+    /// where the time went, once per call before its End: up to the response headers for a
+    /// stream, the whole exchange for a unary call
+    Timing { timing: crate::timing::Timing },
 }

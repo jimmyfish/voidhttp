@@ -167,6 +167,30 @@ fn error_details_decode() {
     assert_eq!(out[0]["@type"], "type.googleapis.com/google.rpc.ErrorInfo");
     assert_eq!(out[0]["reason"], "CUSTOMER_NOT_FOUND");
 }
+/// The one timing event of a call's events, sent before its end: its phases, and whether a
+/// download phase is there (a unary reply) or not (a streamed one).
+fn one_timing(ev: &[Value], download: bool) {
+    let at: Vec<_> = ev
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e["type"] == "timing")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(at.len(), 1, "one timing event: {ev:?}");
+    let end = ev.iter().position(|e| e["type"] == "end").expect("an end event");
+    assert!(at[0] < end, "timing before the end: {ev:?}");
+    let timing = &ev[at[0]]["timing"];
+    let names: Vec<_> = timing["phases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"tcp") && names.contains(&"wait"), "{names:?}");
+    assert_eq!(names.contains(&"download"), download, "{names:?}");
+    assert_eq!(timing["reused"], false, "{timing}");
+}
+
 /// Talks to grpcb.in, a public test server: `cargo test -- --ignored live_`
 #[tokio::test]
 #[ignore]
@@ -207,6 +231,7 @@ async fn live_reflection_and_calls() {
             timeout_ms: 10_000,
         };
         // unary
+        let from = events.lock().unwrap().len();
         let req = run("SayHello", r#"{"greeting":"void"}"#);
         let m = find_method(&pool, &req.service, &req.method).unwrap();
         let (tx, rx) = mpsc::channel(4);
@@ -217,7 +242,9 @@ async fn live_reflection_and_calls() {
         run_call(&req, &m, rx, &channel, Instant::now())
             .await
             .unwrap();
+        one_timing(&events.lock().unwrap()[from..], true);
         // server streaming
+        let from = events.lock().unwrap().len();
         let req = run("LotsOfReplies", r#"{"greeting":"void"}"#);
         let m = find_method(&pool, &req.service, &req.method).unwrap();
         let (tx, rx) = mpsc::channel(4);
@@ -228,6 +255,7 @@ async fn live_reflection_and_calls() {
         run_call(&req, &m, rx, &channel, Instant::now())
             .await
             .unwrap();
+        one_timing(&events.lock().unwrap()[from..], false);
 
         // bidi: two messages a moment apart, then end sending
         let req = run("BidiHello", "");

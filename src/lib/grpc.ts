@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { GrpcDef, GrpcEnd, GrpcMessage, GrpcStream, KV, RequestDef, Settings } from "../types";
+import type { GrpcDef, GrpcEnd, GrpcMessage, GrpcStream, KV, RequestDef, Settings, Timing } from "../types";
 import { resolve, type VarScope, resolveWithin } from "./vars";
 import { toWire } from "./http";
 import { stripJsonComments } from "./jsonc";
@@ -56,7 +56,8 @@ export interface SchemaInfo {
 export type GrpcEvent =
   | { type: "headers"; metadata: { key: string; value: string }[] }
   | ({ type: "message" } & GrpcMessage)
-  | ({ type: "end" } & GrpcEnd);
+  | ({ type: "end" } & GrpcEnd)
+  | { type: "timing"; timing: Timing };
 
 export interface PreparedCall {
   target: Target;

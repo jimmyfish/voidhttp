@@ -30,11 +30,10 @@
   outline-offset: 1px;
 }
 
-/* popover: the .upd-pop surface, anchored under the time */
+/* popover: the .upd-pop surface, under the time */
 .tm-pop {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: -120px;
+  /* fixed, placed by TimingButton from the time's box: the status line's row clips anything below it */
+  position: fixed;
   z-index: var(--z-dropdown);
   width: 380px;
   display: grid;
