@@ -364,8 +364,7 @@ pub(crate) fn match_route<'a>(
                     routes
                         .iter()
                         .filter(|r| {
-                            r.method.eq_ignore_ascii_case(&route.method)
-                                && segments(&r.path) == own
+                            r.method.eq_ignore_ascii_case(&route.method) && segments(&r.path) == own
                         })
                         .count()
                         == 1
@@ -500,7 +499,9 @@ async fn answer(
     // a browser's preflight is answered and not logged: it isn't the request the user sent
     if shared.read().is_ok_and(|s| s.settings.cors)
         && parts.method == Method::OPTIONS
-        && parts.headers.contains_key(header::ACCESS_CONTROL_REQUEST_METHOD)
+        && parts
+            .headers
+            .contains_key(header::ACCESS_CONTROL_REQUEST_METHOD)
     {
         return preflight(&parts.headers, origin.as_deref());
     }
@@ -546,7 +547,10 @@ async fn answer(
 
     if settings.cors {
         let h = response.headers_mut();
-        h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, allow_origin(origin.as_deref()));
+        h.insert(
+            header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            allow_origin(origin.as_deref()),
+        );
         h.insert(
             header::ACCESS_CONTROL_EXPOSE_HEADERS,
             HeaderValue::from_static("*"),
@@ -642,9 +646,14 @@ fn no_route(method: &str, path: &str) -> String {
 
 /// Hyper sets these itself from the body it sends; a saved example's values would lie.
 fn skipped_header(name: &str) -> bool {
-    ["content-length", "transfer-encoding", "connection", "content-encoding"]
-        .iter()
-        .any(|h| name.eq_ignore_ascii_case(h))
+    [
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "content-encoding",
+    ]
+    .iter()
+    .any(|h| name.eq_ignore_ascii_case(h))
 }
 
 fn from_example(example: &MockExample) -> Response<Bytes> {
@@ -683,7 +692,8 @@ fn from_example(example: &MockExample) -> Response<Bytes> {
 fn json_error(status: u16, message: &str) -> Response<Bytes> {
     let body = serde_json::json!({ "error": message }).to_string();
     let mut response = Response::new(Bytes::from(body));
-    *response.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    *response.status_mut() =
+        StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json"),
@@ -713,7 +723,10 @@ fn preflight(request: &HeaderMap, origin: Option<&str>) -> Response<Full<Bytes>>
             .cloned()
             .unwrap_or_else(|| HeaderValue::from_static("*")),
     );
-    h.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("86400"));
+    h.insert(
+        header::ACCESS_CONTROL_MAX_AGE,
+        HeaderValue::from_static("86400"),
+    );
     if origin.is_some() {
         h.insert(header::VARY, HeaderValue::from_static("Origin"));
     }

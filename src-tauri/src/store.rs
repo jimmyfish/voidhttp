@@ -46,7 +46,9 @@ pub(crate) fn env_file_value(text: &str, key: &str) -> Option<String> {
     for line in text.lines() {
         let line = line.trim();
         let line = line.strip_prefix("export ").unwrap_or(line);
-        let Some((k, v)) = line.split_once('=') else { continue };
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
         if line.starts_with('#') || k.trim() != key {
             continue;
         }
@@ -89,13 +91,14 @@ fn dev_config_dir() -> Option<&'static PathBuf> {
         let set = std::env::var_os(DEV_CONFIG_VAR).is_some()
             || text.is_some_and(|t| env_file_value(&t, DEV_CONFIG_VAR).is_some());
         if dir.is_none() && set {
-            eprintln!("voidHTTP: {DEV_CONFIG_VAR} is not an absolute path, using the real data folders");
+            eprintln!(
+                "voidHTTP: {DEV_CONFIG_VAR} is not an absolute path, using the real data folders"
+            );
         }
         dir
     })
     .as_ref()
 }
-
 
 pub(crate) fn local_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let mut dir = app_data_dir(app)?;
@@ -120,7 +123,9 @@ const OLD_APP_DATA: &str = "dev.voidhttp.app";
 /// Does nothing when the new folder already exists or the old one does not.
 pub(crate) fn move_old_app_data(app: &AppHandle) {
     let Ok(dir) = app_data_dir(app) else { return };
-    let Some(old) = dir.parent().map(|p| p.join(OLD_APP_DATA)) else { return };
+    let Some(old) = dir.parent().map(|p| p.join(OLD_APP_DATA)) else {
+        return;
+    };
     if old == dir || dir.exists() || !old.is_dir() {
         return;
     }
@@ -132,15 +137,19 @@ pub(crate) fn move_old_app_data(app: &AppHandle) {
 /// The folder that holds the vault folder (VAULT_NAME) on `os`, read through `env` (pure, testable on any host).
 /// Windows: %APPDATA% (must be absolute). macOS and Linux: $XDG_CONFIG_HOME when set and absolute, else $HOME/.config
 /// (this keeps today's macOS behaviour exactly). Err with a plain message when nothing usable is set.
-pub(crate) fn vault_root(os: Os, env: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf, String> {
+pub(crate) fn vault_root(
+    os: Os,
+    env: impl Fn(&str) -> Option<OsString>,
+) -> Result<PathBuf, String> {
     match os {
-        Os::Windows => abs_var(os, &env, "APPDATA")
-            .ok_or_else(|| "cannot find the AppData folder (APPDATA is not set to an absolute path)".into()),
+        Os::Windows => abs_var(os, &env, "APPDATA").ok_or_else(|| {
+            "cannot find the AppData folder (APPDATA is not set to an absolute path)".into()
+        }),
         Os::Mac | Os::Linux => match abs_var(os, &env, "XDG_CONFIG_HOME") {
             Some(xdg) => Ok(xdg),
-            None => home_in(os, &env)
-                .map(|h| h.join(".config"))
-                .ok_or_else(|| "cannot find the home folder (HOME is not set to an absolute path)".into()),
+            None => home_in(os, &env).map(|h| h.join(".config")).ok_or_else(|| {
+                "cannot find the home folder (HOME is not set to an absolute path)".into()
+            }),
         },
     }
 }
@@ -189,8 +198,11 @@ fn migrate_to_vault(app: &AppHandle) -> Result<(), String> {
         let old_responses = local.join("responses");
         if old_responses.is_dir() {
             let new_responses = vault.join("responses");
-            std::fs::create_dir_all(&new_responses).map_err(|e| format!("cannot create {new_responses:?}: {e}"))?;
-            for entry in std::fs::read_dir(&old_responses).map_err(|e| format!("read {old_responses:?}: {e}"))? {
+            std::fs::create_dir_all(&new_responses)
+                .map_err(|e| format!("cannot create {new_responses:?}: {e}"))?;
+            for entry in std::fs::read_dir(&old_responses)
+                .map_err(|e| format!("read {old_responses:?}: {e}"))?
+            {
                 let entry = entry.map_err(|e| e.to_string())?;
                 let name = entry.file_name();
                 let to = new_responses.join(&name);
@@ -207,7 +219,8 @@ fn migrate_to_vault(app: &AppHandle) -> Result<(), String> {
             }
         }
     }
-    std::fs::write(&marker, vault.to_string_lossy().as_bytes()).map_err(|e| format!("write {marker:?}: {e}"))
+    std::fs::write(&marker, vault.to_string_lossy().as_bytes())
+        .map_err(|e| format!("write {marker:?}: {e}"))
 }
 
 /// Returns `{ workspace, history, activity, session, tokens }`, each `null` when absent or corrupt.
@@ -298,7 +311,9 @@ pub async fn prune_responses(app: AppHandle, keep: Vec<String>) -> Result<u32, S
     let dir = responses_dir(&app)?;
     let keep: std::collections::HashSet<String> = keep.into_iter().collect();
     let mut removed = 0;
-    let mut entries = tokio::fs::read_dir(&dir).await.map_err(|e| format!("read {dir:?}: {e}"))?;
+    let mut entries = tokio::fs::read_dir(&dir)
+        .await
+        .map_err(|e| format!("read {dir:?}: {e}"))?;
     while let Some(entry) = entries.next_entry().await.map_err(|e| e.to_string())? {
         let name = entry.file_name().to_string_lossy().into_owned();
         let stale = match name.strip_suffix(".json") {
