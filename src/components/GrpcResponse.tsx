@@ -12,6 +12,7 @@ import { RunsButton } from "./Runs";
 import { Comparable, CompareButton } from "./ResponseDiff";
 import { ConsoleView, FailBox, FailConsole, Idle, Pending, ResponseShell, ScriptBlocked, TestsView, copyJson } from "./StreamKit";
 import { useLevels } from "./Inherit";
+import { TimingButton, TimingCard } from "./Timing";
 import { scriptChain } from "../lib/inherit";
 import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
 import { FoldingCode } from "./useCodeFold";
@@ -57,7 +58,9 @@ export function GrpcResponsePane({ tab, grow }: { tab: RequestTab; grow: number 
   if (tab.error)
     return (
       <ResponseShell grow={grow}>
-        <FailBox title="Could not call the method" msg={tab.error} />
+        <FailBox title="Could not call the method" msg={tab.error}>
+          {tab.errorTiming && <TimingCard t={tab.errorTiming} />}
+        </FailBox>
         <FailConsole run={tab.scripts} />
       </ResponseShell>
     );
@@ -177,6 +180,7 @@ function StatusLine({ g, live }: { g: GrpcResult; live: boolean }) {
       : g.stream === "server"
         ? `${(g.dropped ?? 0) + received.length} received`
         : `${sent} sent · ${received.length} received`;
+  const elapsed = durationSecs(g.end ? g.end.elapsedMs : Date.now() - g.startedAt);
   return (
     <span className="meta">
       {g.end ? (
@@ -189,7 +193,17 @@ function StatusLine({ g, live }: { g: GrpcResult; live: boolean }) {
           Streaming
         </span>
       )}
-      <span className="dim">{durationSecs(g.end ? g.end.elapsedMs : Date.now() - g.startedAt)}</span>
+      {/* while a unary call runs (or a stream before its headers) the time just ticks */}
+      {g.end || (g.timing && g.stream !== "unary") ? (
+        <TimingButton
+          t={g.timing}
+          label={elapsed}
+          protocol={["gRPC", g.timing?.tls].filter(Boolean).join(" · ")}
+          title={g.stream === "unary" ? "Timing" : "Timing until headers"}
+        />
+      ) : (
+        <span className="dim">{elapsed}</span>
+      )}
       {count && <span className="dim">{count}</span>}
       {g.end && <span className="dim">{formatBytes(size)}</span>}
       <span className="dim">{g.tls ? "gRPC · TLS" : "gRPC"}</span>

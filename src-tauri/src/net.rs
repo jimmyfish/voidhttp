@@ -259,7 +259,11 @@ impl Net {
         if let Some(p) = self.proxy_for(host) {
             return p.tunnel(host, port).await;
         }
-        let (ips, _) = self.lookup(host).await?;
+        // stamps a gRPC call's DNS time (`timing.rs`); outside a trace, as for WebSocket or MQTT,
+        // these do nothing
+        crate::timing::dns_start();
+        let (ips, source) = self.lookup(host).await?;
+        crate::timing::dns_end(&source);
         connect_any(&ips, port).await
     }
 

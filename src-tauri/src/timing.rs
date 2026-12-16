@@ -12,6 +12,9 @@
 //! The stamps go to a task-local trace set up by `send` (http.rs). Work outside that task, such as a
 //! connection hyper finishes in the background after a pooled one won the race, finds no trace and
 //! records nothing.
+//!
+//! gRPC (`grpc/conn.rs`) reuses all of it. tonic connects in a task of its own, so its connector
+//! is wrapped in `Scope`, which carries the call's trace into that task.
 
 use std::{
     future::Future,
@@ -79,6 +82,16 @@ impl Trace {
         self.tls_version = None;
         self.headers = None;
         self.body_end = None;
+    }
+
+    /// When the response headers arrived, if they have.
+    pub fn headers_at(&self) -> Option<Instant> {
+        self.headers
+    }
+
+    /// A connection was attempted: before it (a bad address) there is no phase to show.
+    pub fn dialed(&self) -> bool {
+        self.connect.is_some()
     }
 }
 
@@ -313,6 +326,42 @@ where
             }
             res
         })
+    }
+}
+
+/// A connector that stamps into a given trace wherever it runs: tonic drives connecting from its
+/// own task, outside the call's `run` scope. Includes `ConnectLayer`.
+pub fn scoped<S>(trace: Arc<Mutex<Trace>>, inner: S) -> Scope<Connect<S>> {
+    Scope {
+        trace,
+        inner: Connect(inner),
+    }
+}
+
+#[derive(Clone)]
+pub struct Scope<S> {
+    trace: Arc<Mutex<Trace>>,
+    inner: S,
+}
+
+impl<S, R> tower::Service<R> for Scope<S>
+where
+    S: tower::Service<R>,
+    S::Future: Send + 'static,
+{
+    type Response = S::Response;
+    type Error = S::Error;
+    type Future = Pin<Box<dyn Future<Output = Result<S::Response, S::Error>> + Send>>;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, req: R) -> Self::Future {
+        // `Connect` stamps the start in `call` itself, the rest while its future is polled
+        let inner = &mut self.inner;
+        let fut = TRACE.sync_scope(self.trace.clone(), || inner.call(req));
+        Box::pin(TRACE.scope(self.trace.clone(), fut))
     }
 }
 

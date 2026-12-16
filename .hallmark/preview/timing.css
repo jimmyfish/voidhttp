@@ -30,11 +30,21 @@
   outline-offset: 1px;
 }
 
-/* popover: the .upd-pop surface, anchored under the time */
+/* the app's .subtabs (src/styles.css): the row scrolls sideways and clips anything hanging below it */
+.subtabs {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.subtabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* popover: the .upd-pop surface, under the time */
 .tm-pop {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: -120px;
+  /* fixed, placed by the script from the time's box (as TimingButton does): the status line's row clips anything below it */
+  position: fixed;
   z-index: var(--z-dropdown);
   width: 380px;
   display: grid;

@@ -3,16 +3,18 @@ import { callsTo, type FakeChannel, onInvoke } from "../test/tauri";
 import { useStore } from "../store";
 import { DEFAULT_SETTINGS } from "./persist";
 import { reduceGrpc, reduceKafka, reduceMqtt, reducePubsub, reduceSocket } from "./sessions";
-import type { Environment, GrpcResult, KV, RequestDef, RequestTab, WsMessage, WsResult } from "../types";
+import type { Environment, GrpcResult, KV, RequestDef, RequestTab, Timing, WsMessage, WsResult } from "../types";
 import type { WsEvent } from "../lib/ws";
 import type { KafkaEvent } from "../lib/kafka";
 import type { MqttEvent } from "../lib/mqtt";
 import type { PubsubEvent } from "../lib/pubsub";
 import { newRequest } from "../lib/model";
+import { defaultGrpc, type GrpcEvent } from "../lib/grpc";
 
 const kv = (key: string, value: string): KV => ({ id: key, key, value, enabled: true });
 const msg = (data: string, dir: "in" | "out" = "in", atMs = 1): WsMessage => ({ dir, kind: "text", data, size: data.length, atMs });
 const ws = (partial: Partial<WsResult> = {}): WsResult => ({ connId: "c", startedAt: 0, url: "ws://x", messages: [], ...partial });
+const timing: Timing = { totalMs: 12, beforeMs: 0, redirects: 0, challenges: 0, reused: false, phases: [{ name: "wait", startMs: 2, ms: 10 }] };
 const hs = { status: 101, statusText: "Switching Protocols", requestHeaders: [], responseHeaders: [], protocol: null, elapsedMs: 5 };
 
 describe("reduceGrpc", () => {
@@ -38,6 +40,25 @@ describe("reduceGrpc", () => {
 
   test("a batch without the end leaves the call running", () => {
     expect(reduceGrpc(fresh(), [{ type: "message", dir: "out", json: "{}", size: 2, atMs: 1 }]).ended).toBe(false);
+  });
+
+  test("a timing event sets the timing and leaves the call running", () => {
+    const prev = fresh();
+    const out = reduceGrpc(prev, [{ type: "timing", timing }]);
+    expect(out.ended).toBe(false);
+    expect(out.next.timing).toEqual(timing);
+    expect(out.incoming).toEqual([]);
+    expect(prev.timing).toBeUndefined();
+  });
+
+  test("timing then the end in one batch sets both and ends the call", () => {
+    const out = reduceGrpc(fresh(), [
+      { type: "timing", timing },
+      { type: "end", code: 0, status: "OK", message: "", trailers: [], elapsedMs: 12 },
+    ]);
+    expect(out.ended).toBe(true);
+    expect(out.next.timing).toEqual(timing);
+    expect(out.next.end?.code).toBe(0);
   });
 });
 
@@ -404,6 +425,27 @@ describe("gRPC tab actions", () => {
     useStore.getState().endGrpcSending("t1");
     expect(callsTo("grpc_end")).toEqual([]);
     expect(tab().grpc?.sendOpen).toBe(true);
+  });
+
+  test("a call that fails to connect shows its error and the timing sent before it", async () => {
+    socketTab({
+      method: "GRPC",
+      url: "localhost:50051",
+      grpc: { ...defaultGrpc("localhost:50051"), service: "demo.Demo", method: "Get", stream: "unary" },
+      body: { mode: "json", raw: "{}", form: [], multipart: [] },
+    });
+    onInvoke((cmd, args) => {
+      if (cmd !== "grpc_invoke") return undefined;
+      (args.onEvent as FakeChannel<GrpcEvent>).onmessage({ type: "timing", timing });
+      throw "Connection refused";
+    });
+    await useStore.getState().callGrpc("t1", { skipScripts: true });
+    expect(callsTo("grpc_invoke")).toHaveLength(1);
+    const t = tab();
+    expect(t.error).toBe("Connection refused");
+    expect(t.errorTiming).toEqual(timing);
+    expect(t.grpc).toBeUndefined();
+    expect(t.inflightId).toBeUndefined();
   });
 
   test("clearGrpcMessages empties the list and the dropped count", () => {

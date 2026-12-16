@@ -57,6 +57,7 @@ export function reduceGrpc(prev: GrpcResult, batch: GrpcEvent[]): Reduced<GrpcRe
   for (const e of batch) {
     if (e.type === "headers") g.headers = e.metadata;
     else if (e.type === "message") incoming.push({ dir: e.dir, json: e.json, size: e.size, atMs: e.atMs });
+    else if (e.type === "timing") g.timing = e.timing;
     else {
       const end: GrpcEnd = { code: e.code, status: e.status, message: e.message, details: e.details, trailers: e.trailers, elapsedMs: e.elapsedMs };
       g.end = end;
@@ -424,6 +425,7 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
           ...t,
           inflightId: callId,
           error: undefined,
+          errorTiming: undefined,
           response: undefined,
           fromHistory: undefined,
           grpc: fresh,
@@ -442,12 +444,14 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
           fresh,
           limit: GRPC_MESSAGE_LIMIT,
           reduce: reduceGrpc,
-          urgent: (e) => e.type === "end",
+          // timing lands at once: on a failed connect it is the last event before the rejection
+          urgent: (e) => e.type === "end" || e.type === "timing",
           // the end event comes first; should it ever not, close the call rather than spin forever
           lost: (elapsedMs) => ({ type: "end", code: 2, status: "UNKNOWN", message: "The call ended without a status", trailers: [], elapsedMs }),
           summary: (g) => ({ status: g.end?.code, elapsedMs: g.end?.elapsedMs }),
           keepResult: keepGrpc,
           recordsFailure: () => true,
+          failTiming: (g) => g.timing,
           // the call ended (or was cancelled): the post-response scripts read it as it ended
           onEnd: post.length
             ? async (g) => {

@@ -1,6 +1,6 @@
 import "./Timing.css";
-import { useCallback, useState } from "react";
-import type { HttpResponse, Timing, TimingPhase } from "../types";
+import { useCallback, useEffect, useState } from "react";
+import type { Timing, TimingPhase } from "../types";
 import { fmtMs } from "../lib/time";
 import { useDismiss } from "./useDismiss";
 import { CornerDownRight, RefreshCw, ico } from "./Icon";
@@ -112,24 +112,48 @@ function Waterfall({ t, open }: { t: Timing; open?: boolean }) {
   );
 }
 
-/** The elapsed time in the status line; opens the waterfall. A response kept before timing existed shows the plain time. */
-export function TimingButton({ res }: { res: HttpResponse }) {
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const ref = useDismiss(open, close);
-  const t = res.timing;
-  if (!t?.phases.length) return <span className="dim">{res.elapsedMs} ms</span>;
-  const protocol = [res.httpVersion.replace(/^HTTP\/([23])\.0$/, "HTTP/$1"), t.tls].filter(Boolean).join(" · ");
+/** .tm-pop's width in Timing.css */
+const POP_WIDTH = 380;
+
+/**
+ * The elapsed time in the status line (an HTTP response's, a gRPC call's); opens the waterfall.
+ * A result kept before timing existed shows the plain `label`.
+ */
+export function TimingButton({ t, label, protocol, title = "Timing" }: { t?: Timing; label: string; protocol?: string; title?: string }) {
+  // where the popover sits in the window: it is position: fixed, since the status line sits in a row that
+  // scrolls sideways (.subtabs, overflow hidden) and would clip anything hanging below it
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const open = !!at;
+  const close = useCallback(() => setAt(null), []);
+  const ref = useDismiss<HTMLSpanElement>(open, close);
+  // the anchor moves on a resize or a scroll: close rather than float away from it
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [open, close]);
+  if (!t?.phases.length) return <span className="dim">{label}</span>;
+  const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (open) return close();
+    const r = e.currentTarget.getBoundingClientRect();
+    // right edge 120px past the time, as before; kept inside the window
+    const left = Math.max(8, Math.min(r.right + 120 - POP_WIDTH, window.innerWidth - POP_WIDTH - 8));
+    setAt({ top: r.bottom + 8, left });
+  };
   return (
     <span className="tm-wrap" ref={ref}>
-      <button type="button" className="tm-btn" aria-haspopup="dialog" aria-expanded={open} title="Where the time went" onClick={() => setOpen(!open)}>
-        {res.elapsedMs} ms
+      <button type="button" className="tm-btn" aria-haspopup="dialog" aria-expanded={open} title="Where the time went" onClick={toggle}>
+        {label}
       </button>
-      {open && (
-        <div className="tm-pop" role="dialog" aria-label="Timing">
+      {at && (
+        <div className="tm-pop" role="dialog" aria-label={title} style={{ top: at.top, left: at.left }}>
           <div className="tm-head">
-            <strong>Timing</strong>
-            <span className="tm-total">{res.elapsedMs} ms</span>
+            <strong>{title}</strong>
+            <span className="tm-total">{label}</span>
           </div>
           <Waterfall t={t} />
           <Facts

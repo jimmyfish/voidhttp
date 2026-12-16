@@ -1,3 +1,5 @@
+import type { Timing } from "../types";
+
 /** What each non-HTTP request kind keeps (GraphQL, Socket.IO, Pub/Sub, Kafka, MQTT, WebSocket, gRPC) and its live results. */
 /** A GraphQL request: sent as an HTTP POST of `{ query, variables, operationName }` as JSON. */
 export interface GqlDef {
@@ -520,4 +522,6 @@ export interface GrpcResult {
   /** the client can still send (client and bidi streams, until End sending) */
   sendOpen?: boolean;
   end?: GrpcEnd;
+  /** where the call's time went; a stream's covers setup, up to the response headers */
+  timing?: Timing;
 }
