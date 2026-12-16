@@ -1,10 +1,16 @@
 {
 	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
 	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-	"files": { "includes": ["src/**", "scripts/**"] },
-	// Lint only. The code is hand-formatted; a formatter pass would rewrite most files.
-	"formatter": { "enabled": false },
+	"files": { "includes": ["src/**", "scripts/**", ".hallmark/preview/**/*.css"] },
+	// CSS only: `biome format --write` lays out every rule over several lines.
+	// TS/JSON stay hand-formatted; a formatter pass would rewrite most files.
+	"formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 200 },
+	"javascript": { "formatter": { "enabled": false } },
+	"json": { "formatter": { "enabled": false } },
+	"css": { "formatter": { "enabled": true, "quoteStyle": "double" } },
 	"assist": { "enabled": false },
+	// Hallmark previews are in scope for the CSS formatter only, not lint
+	"overrides": [{ "includes": [".hallmark/**"], "linter": { "enabled": false } }],
 	"linter": {
 		"enabled": true,
 		"rules": {

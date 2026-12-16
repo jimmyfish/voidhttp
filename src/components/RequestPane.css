@@ -1,24 +1,68 @@
 /* RequestPane.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
 /* Save: one button, 96px in every state (Saved with a green check / Save with the blue unsaved dot), so nothing beside it moves */
-.request-line .btn--save { min-width: 96px; gap: 6px; justify-content: center; }
-.btn--save .save-ico { width: 15px; height: 15px; color: var(--color-ok); }
+.request-line .btn--save {
+  min-width: 96px;
+  gap: 6px;
+  justify-content: center;
+}
+.btn--save .save-ico {
+  width: 15px;
+  height: 15px;
+  color: var(--color-ok);
+}
 /* the tab's unsaved dot (.tab .dirty): 6px, accent */
-.btn--save .save-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); flex-shrink: 0; }
-.btn--save[data-saved="true"]:disabled { opacity: 1; cursor: default; color: var(--color-muted); background: var(--color-paper); }
+.btn--save .save-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  flex-shrink: 0;
+}
+.btn--save[data-saved="true"]:disabled {
+  opacity: 1;
+  cursor: default;
+  color: var(--color-muted);
+  background: var(--color-paper);
+}
 /* a narrow request line (the same 640px as Send's shortcut, SendButton.css) drops Save's label: the green check when
  * saved, the blue unsaved dot otherwise, one 44px width; the label stays for screen readers */
 @container (max-width: 640px) {
-  .request-line .btn--save { min-width: 44px; padding: 0 var(--space-sm); }
+  .request-line .btn--save {
+    min-width: 44px;
+    padding: 0 var(--space-sm);
+  }
   .request-line .btn--save .save-label {
-    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 /* forms inside a section */
-.form-row { display: grid; grid-template-columns: 120px minmax(0, 420px); align-items: center; gap: var(--space-sm); margin-bottom: var(--space-xs); }
-.form-row > span { color: var(--color-muted); }
+.form-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 420px);
+  align-items: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-xs);
+}
+.form-row > span {
+  color: var(--color-muted);
+}
 /* Path variables (approved 2026-11-19, preview .hallmark/preview/pathvars.html): "Query params" / "Path variables" heads,
  * shown only when the URL has a :name segment; the name comes from the URL, so it is text, not an input */
-.kv-h { margin: 0; color: var(--color-ink); font-size: var(--text-sm); font-weight: 600; }
+.kv-h {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
 
 /* Assert on a GraphQL subscription: visible, greyed, the reason in its tooltip */
-.subtab.gsub-off { color: var(--color-muted); opacity: .55; cursor: default; }
+.subtab.gsub-off {
+  color: var(--color-muted);
+  opacity: 0.55;
+  cursor: default;
+}

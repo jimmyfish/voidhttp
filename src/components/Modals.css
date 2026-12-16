@@ -1,33 +1,139 @@
 /* Modals.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
-.dialog.sh > form { display: contents; }
-.sh-foot .sh-danger { background: var(--color-error); border-color: var(--color-error); color: var(--color-accent-ink); font-weight: 600; }
-.sh-foot .sh-danger:hover { background: var(--color-error); filter: brightness(1.08); }
-.sh-foot .sh-danger:focus-visible { outline-color: var(--color-error); }
-/* the prompt: a big name field, then the tree the new item lands in */
-.dialog.sh .sh-label { display: block; margin: 0 0 var(--space-2xs); color: var(--color-muted); font-size: var(--text-sm); }
-.sh-input[aria-invalid="true"] { border-color: var(--color-error); }
-.sh-input[aria-invalid="true"]:focus, .sh-input[aria-invalid="true"]:focus-visible { outline-color: var(--color-error); }
-.sh-err { display: flex; align-items: center; gap: var(--space-2xs); margin: var(--space-xs) 0 0; color: var(--color-error); font-size: var(--text-sm); }
-.sh-err .ico { width: 14px; height: 14px; flex-shrink: 0; }
-.sh-tree { margin-top: var(--space-md); padding: var(--space-2xs); border: 1px solid var(--color-rule); border-radius: 10px; background: var(--color-paper-3); pointer-events: none; }
-.sh-tree .row { height: 28px; }
-.sh-sib { opacity: 0.6; }
-.sh-tag { margin-left: auto; color: var(--color-error); font-size: var(--text-xs); }
-.sh-ghost { background: var(--color-accent-soft); animation: sh-in var(--dur-short) var(--ease-out); }
-.sh-ghost.is-dupe { background: transparent; }
-.sh-sib.sh-dupe { opacity: 1; background: color-mix(in oklab, var(--color-error) 12%, var(--color-paper)); }
-.sh-more { margin: 0; padding: var(--space-2xs) var(--space-xs); padding-left: calc(var(--indent, 0px) + var(--space-xs)); color: var(--color-muted); font-size: var(--text-xs); }
-@media (prefers-reduced-motion: reduce) {
-  .sh-ghost { animation: none; }
+.dialog.sh > form {
+  display: contents;
 }
-.vars { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-md); min-height: 300px; }
-.vars ul { list-style: none; margin: 0; padding: 0 var(--space-xs) 0 0; border-right: 1px solid var(--color-rule); }
-.vars li { margin-bottom: var(--space-3xs); }
-.vars li > button:not(.icon-btn):hover { background: var(--color-paper-3); }
-.dialog label.check input { accent-color: var(--color-accent); width: 16px; height: 16px; margin: 0; }
+.sh-foot .sh-danger {
+  background: var(--color-error);
+  border-color: var(--color-error);
+  color: var(--color-accent-ink);
+  font-weight: 600;
+}
+.sh-foot .sh-danger:hover {
+  background: var(--color-error);
+  filter: brightness(1.08);
+}
+.sh-foot .sh-danger:focus-visible {
+  outline-color: var(--color-error);
+}
+/* the prompt: a big name field, then the tree the new item lands in */
+.dialog.sh .sh-label {
+  display: block;
+  margin: 0 0 var(--space-2xs);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.sh-input[aria-invalid="true"] {
+  border-color: var(--color-error);
+}
+.sh-input[aria-invalid="true"]:focus,
+.sh-input[aria-invalid="true"]:focus-visible {
+  outline-color: var(--color-error);
+}
+.sh-err {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  margin: var(--space-xs) 0 0;
+  color: var(--color-error);
+  font-size: var(--text-sm);
+}
+.sh-err .ico {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.sh-tree {
+  margin-top: var(--space-md);
+  padding: var(--space-2xs);
+  border: 1px solid var(--color-rule);
+  border-radius: 10px;
+  background: var(--color-paper-3);
+  pointer-events: none;
+}
+.sh-tree .row {
+  height: 28px;
+}
+.sh-sib {
+  opacity: 0.6;
+}
+.sh-tag {
+  margin-left: auto;
+  color: var(--color-error);
+  font-size: var(--text-xs);
+}
+.sh-ghost {
+  background: var(--color-accent-soft);
+  animation: sh-in var(--dur-short) var(--ease-out);
+}
+.sh-ghost.is-dupe {
+  background: transparent;
+}
+.sh-sib.sh-dupe {
+  opacity: 1;
+  background: color-mix(in oklab, var(--color-error) 12%, var(--color-paper));
+}
+.sh-more {
+  margin: 0;
+  padding: var(--space-2xs) var(--space-xs);
+  padding-left: calc(var(--indent, 0px) + var(--space-xs));
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-ghost {
+    animation: none;
+  }
+}
+.vars {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--space-md);
+  min-height: 300px;
+}
+.vars ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-xs) 0 0;
+  border-right: 1px solid var(--color-rule);
+}
+.vars li {
+  margin-bottom: var(--space-3xs);
+}
+.vars li > button:not(.icon-btn):hover {
+  background: var(--color-paper-3);
+}
+.dialog label.check input {
+  accent-color: var(--color-accent);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
 /* project dialog: [mark][name], both 40px; the mark opens IconPicker's popover */
-.proj-ident { display: flex; gap: var(--space-xs); }
-.proj-ident .sh-input { flex: 1; min-width: 0; height: 40px; font-size: var(--text-md); font-weight: 500; border-radius: 10px; }
-.unit-field { position: relative; display: inline-flex; }
-.unit-field .unit { position: absolute; right: var(--space-sm); top: 50%; transform: translateY(-50%); color: var(--color-muted); font-size: var(--text-sm); pointer-events: none; }
-.switch--warn:checked { background: var(--color-warn); }
+.proj-ident {
+  display: flex;
+  gap: var(--space-xs);
+}
+.proj-ident .sh-input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  font-size: var(--text-md);
+  font-weight: 500;
+  border-radius: 10px;
+}
+.unit-field {
+  position: relative;
+  display: inline-flex;
+}
+.unit-field .unit {
+  position: absolute;
+  right: var(--space-sm);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+.switch--warn:checked {
+  background: var(--color-warn);
+}

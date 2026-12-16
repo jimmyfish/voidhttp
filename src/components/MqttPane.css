@@ -1,18 +1,76 @@
 /* MqttPane.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
-.mq-scheme.bad { color: var(--color-error); }
+.mq-scheme.bad {
+  color: var(--color-error);
+}
 /* message tab: topic, QoS, retain in one line; Payload | Properties at its end */
-.mq-head { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; min-height: var(--control); }
-.mq-head .lbl { color: var(--color-muted); font-size: var(--text-sm); }
-.mq-head .gap { margin-left: var(--space-sm); }
-.mq-head .ev-input { width: 300px; }
-.mq-check { display: inline-flex; align-items: center; gap: var(--space-xs); color: var(--color-ink-2); font-size: var(--text-sm); }
+.mq-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+  min-height: var(--control);
+}
+.mq-head .lbl {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.mq-head .gap {
+  margin-left: var(--space-sm);
+}
+.mq-head .ev-input {
+  width: 300px;
+}
+.mq-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
 /* a part with content: the same 6px green dot the Scripts switch uses */
-.mq-has { display: inline-block; width: 6px; height: 6px; margin-left: var(--space-2xs); border-radius: 50%; background: var(--color-ok); vertical-align: middle; }
-.mq-props .set-ctl .field.mono, .mq-settings .set-ctl .field.mono { font: var(--text-code) var(--font-mono); }
-.mq-props .set-ctl .field.narrow, .mq-settings .set-ctl .field.narrow { width: 96px; text-align: right; }
-.mq-props .set-ctl .unit, .mq-settings .set-ctl .unit { color: var(--color-muted); font-size: var(--text-sm); }
-.mq-sub-h { margin: var(--space-xs) 0 0; color: var(--color-ink); font-size: var(--text-sm); font-weight: 600; }
+.mq-has {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: var(--space-2xs);
+  border-radius: 50%;
+  background: var(--color-ok);
+  vertical-align: middle;
+}
+.mq-props .set-ctl .field.mono,
+.mq-settings .set-ctl .field.mono {
+  font: var(--text-code) var(--font-mono);
+}
+.mq-props .set-ctl .field.narrow,
+.mq-settings .set-ctl .field.narrow {
+  width: 96px;
+  text-align: right;
+}
+.mq-props .set-ctl .unit,
+.mq-settings .set-ctl .unit {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.mq-sub-h {
+  margin: var(--space-xs) 0 0;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
 /* last will / settings: rows that don't apply fade */
-.mq-settings .set-item.off, .mq-head.off, .mq-off { opacity: .5; }
-.mq-off { pointer-events: none; }
-.mq-settings .v5 { margin-left: var(--space-2xs); padding: 0 var(--space-2xs); border-radius: 4px; background: var(--color-paper-2); color: var(--color-muted); font: 600 var(--text-xs)/1.6 var(--font-ui); }
+.mq-settings .set-item.off,
+.mq-head.off,
+.mq-off {
+  opacity: 0.5;
+}
+.mq-off {
+  pointer-events: none;
+}
+.mq-settings .v5 {
+  margin-left: var(--space-2xs);
+  padding: 0 var(--space-2xs);
+  border-radius: 4px;
+  background: var(--color-paper-2);
+  color: var(--color-muted);
+  font: 600 var(--text-xs) / 1.6 var(--font-ui);
+}

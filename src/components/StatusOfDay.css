@@ -1,7 +1,32 @@
 /* StatusOfDay.tsx: one code a day, with a line of lore; Another rolls a new one. The card frame and the tone colours are in Home.css. */
-.hm-sotd { display: flex; align-items: baseline; gap: var(--space-md); min-width: 0; margin-top: auto; }
-.hm-code { font: 700 56px/1 var(--font-mono); letter-spacing: -0.03em; color: var(--tone); font-variant-numeric: tabular-nums; }
-.hm-code-name { font-size: var(--text-lg); font-weight: 600; min-width: 0; }
-.hm-sotd.is-rolling .hm-code { color: var(--color-muted); }
-.hm-sotd.is-rolling .hm-code-name { opacity: .4; }
-.hm-note { margin: 0; max-width: 54ch; color: var(--color-ink-2); font-size: var(--text-sm); line-height: 1.5; }
+.hm-sotd {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+  min-width: 0;
+  margin-top: auto;
+}
+.hm-code {
+  font: 700 56px / 1 var(--font-mono);
+  letter-spacing: -0.03em;
+  color: var(--tone);
+  font-variant-numeric: tabular-nums;
+}
+.hm-code-name {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  min-width: 0;
+}
+.hm-sotd.is-rolling .hm-code {
+  color: var(--color-muted);
+}
+.hm-sotd.is-rolling .hm-code-name {
+  opacity: 0.4;
+}
+.hm-note {
+  margin: 0;
+  max-width: 54ch;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}

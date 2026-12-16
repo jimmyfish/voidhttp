@@ -1,68 +1,199 @@
 /* Sidebar.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
-.side-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: transparent; transition: background-color var(--dur-micro) var(--ease-out); }
-.side-head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-sm) var(--space-md) var(--space-2xs); }
-.side-tools { display: flex; gap: var(--space-xs); padding: var(--space-2xs) var(--space-md) var(--space-xs); }
-.tree { flex: 1; overflow: auto; padding: 0 var(--space-xs) var(--space-md); }
-.row.dragging { opacity: 0.4; }
+.side-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background: transparent;
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-sm) var(--space-md) var(--space-2xs);
+}
+.side-tools {
+  display: flex;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-md) var(--space-xs);
+}
+.tree {
+  flex: 1;
+  overflow: auto;
+  padding: 0 var(--space-xs) var(--space-md);
+}
+.row.dragging {
+  opacity: 0.4;
+}
 /* multi-select: tinted rows; .tree raises them over the shared .row:hover and .row[aria-current] in styles.css */
-.tree .row.selected { background: var(--color-accent-soft); }
-.tree .row.selected:hover { background: color-mix(in srgb, var(--color-accent) 12%, var(--color-accent-soft)); }
+.tree .row.selected {
+  background: var(--color-accent-soft);
+}
+.tree .row.selected:hover {
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-accent-soft));
+}
 /* neighbouring selected rows join into one block */
-.tree .row.selected:has(+ .row.selected) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.tree .row.selected + .row.selected { border-top-left-radius: 0; border-top-right-radius: 0; }
+.tree .row.selected:has(+ .row.selected) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.tree .row.selected + .row.selected {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
 /* the open tab's request inside a selection keeps reading as open */
-.tree .row.selected[aria-current="page"] .name { font-weight: 600; }
-.row.drop-inside { background: var(--color-accent-soft); box-shadow: inset 0 0 0 1px var(--color-accent); }
-.row.drop-before::before, .row.drop-after::after {
-  content: ""; position: absolute; left: calc(var(--indent, 0px) + 2px); right: var(--space-2xs); height: 8px; pointer-events: none;
+.tree .row.selected[aria-current="page"] .name {
+  font-weight: 600;
+}
+.row.drop-inside {
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+.row.drop-before::before,
+.row.drop-after::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--indent, 0px) + 2px);
+  right: var(--space-2xs);
+  height: 8px;
+  pointer-events: none;
   background:
     radial-gradient(circle at 4px 50%, transparent 1.75px, var(--color-accent) 2.25px 3.5px, transparent 4px),
     linear-gradient(var(--color-accent), var(--color-accent)) 8px 50% / calc(100% - 8px) 2px no-repeat;
 }
-.row.drop-before::before { top: -5px; }
-.row.drop-after::after { bottom: -5px; }
-.drag-ghost .m { width: auto; }
-.drag-ghost .ms-name { overflow: hidden; text-overflow: ellipsis; }
+.row.drop-before::before {
+  top: -5px;
+}
+.row.drop-after::after {
+  bottom: -5px;
+}
+.drag-ghost .m {
+  width: auto;
+}
+.drag-ghost .ms-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* a multi-select drag: the ghost is a small stack with the count */
 .drag-ghost.ms-stack {
   overflow: visible;
-  box-shadow: 0 0 0 1px var(--color-rule), 3px 3px 0 0 var(--color-paper), 3px 3px 0 1px var(--color-rule), 0 10px 28px var(--color-shadow);
+  box-shadow:
+    0 0 0 1px var(--color-rule),
+    3px 3px 0 0 var(--color-paper),
+    3px 3px 0 1px var(--color-rule),
+    0 10px 28px var(--color-shadow);
 }
 .drag-ghost .ms-count {
-  display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: var(--space-2xs); padding: 0 5px;
-  border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-accent-ink);
-  font: 600 var(--text-xs) var(--font-mono); font-variant-numeric: tabular-nums;
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: var(--space-2xs);
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font: 600 var(--text-xs) var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 /* history day header: pinned to the top of the list while its day scrolls, so the date is always in view */
 .day {
-  position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: var(--space-xs);
-  margin: 0 calc(-1 * var(--space-xs)); padding: var(--space-xs) var(--space-sm) var(--space-3xs);
-  background: var(--color-canvas); box-shadow: inset 0 -1px 0 var(--color-rule);
-  font-size: var(--text-sm); font-weight: 600; color: var(--color-muted);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  margin: 0 calc(-1 * var(--space-xs));
+  padding: var(--space-xs) var(--space-sm) var(--space-3xs);
+  background: var(--color-canvas);
+  box-shadow: inset 0 -1px 0 var(--color-rule);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-muted);
 }
-.hday + .hday .day { margin-top: var(--space-xs); }
+.hday + .hday .day {
+  margin-top: var(--space-xs);
+}
 /* any day before today reads in ink, with a warm marker, so an old request isn't mistaken for a fresh one */
-.day.past { color: var(--color-ink); }
-.day.past::before { content: ""; align-self: center; width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--m-post); }
-.day-ago { margin-left: auto; font: 400 var(--text-xs) var(--font-display); color: var(--color-muted); }
-.hstatus { margin-left: auto; padding-right: var(--space-xs); font: 600 var(--text-xs) var(--font-mono); }
-.hstatus.ok { color: var(--color-ok); }
+.day.past {
+  color: var(--color-ink);
+}
+.day.past::before {
+  content: "";
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--m-post);
+}
+.day-ago {
+  margin-left: auto;
+  font: 400 var(--text-xs) var(--font-display);
+  color: var(--color-muted);
+}
+.hstatus {
+  margin-left: auto;
+  padding-right: var(--space-xs);
+  font: 600 var(--text-xs) var(--font-mono);
+}
+.hstatus.ok {
+  color: var(--color-ok);
+}
 /* the Postman import link wears Postman's orange (the POST method colour, AA in both themes) */
-.link--postman { color: var(--m-post); }
+.link--postman {
+  color: var(--m-post);
+}
 /* an empty tree centres its message in the whole sidebar height */
-.tree > .empty { height: 100%; }
+.tree > .empty {
+  height: 100%;
+}
 /* one choice per line: Create one / or / Import from Postman */
-.empty-actions { display: grid; justify-items: center; gap: var(--space-2xs); }
+.empty-actions {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2xs);
+}
 /* ---------- response history + examples ---------- */
 /* history rows: when it was sent, then the status */
-.htime { margin-left: auto; color: var(--color-muted); font: var(--text-xs) var(--font-mono); font-variant-numeric: tabular-nums; }
-.htime + .hstatus { margin-left: var(--space-xs); min-width: 3ch; text-align: right; }
+.htime {
+  margin-left: auto;
+  color: var(--color-muted);
+  font: var(--text-xs) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.htime + .hstatus {
+  margin-left: var(--space-xs);
+  min-width: 3ch;
+  text-align: right;
+}
 /* a collection whose mock server is on: a green pill with the port before its "…", opens the mock tab */
 .mk-side {
-  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; height: 20px; margin-right: 2px; padding: 0 6px;
-  border: none; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-ok) 12%, transparent);
-  color: var(--color-ok); font: 600 var(--text-xs) var(--font-mono); cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  height: 20px;
+  margin-right: 2px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-ok) 12%, transparent);
+  color: var(--color-ok);
+  font: 600 var(--text-xs) var(--font-mono);
+  cursor: pointer;
 }
-.mk-side .ico { width: 12px; height: 12px; }
-.mk-side:hover { background: color-mix(in srgb, var(--color-ok) 20%, transparent); }
-.mk-side:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.mk-side .ico {
+  width: 12px;
+  height: 12px;
+}
+.mk-side:hover {
+  background: color-mix(in srgb, var(--color-ok) 20%, transparent);
+}
+.mk-side:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}

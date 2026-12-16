@@ -3,42 +3,131 @@
  * No new colour tokens: valid = --color-ok, expired = --color-warn, failed = --color-error. */
 
 /* the form: rows keep their own margin */
-.auth-form { display: block; }
-.auth-form .field.mono { font: var(--text-code) var(--font-mono); }
-.form-row.is-top { align-items: start; }
-.form-row.is-top > span { padding-top: 6px; }
+.auth-form {
+  display: block;
+}
+.auth-form .field.mono {
+  font: var(--text-code) var(--font-mono);
+}
+.form-row.is-top {
+  align-items: start;
+}
+.form-row.is-top > span {
+  padding-top: 6px;
+}
 
 /* a muted line under a field, in the field column (120px label + gap) */
-.auth-help { max-width: 420px; margin: calc(var(--space-2xs) * -1) 0 var(--space-xs) calc(120px + var(--space-sm)); color: var(--color-muted); font-size: var(--text-sm); }
-.auth-help code, .auth-sw code { font: var(--text-code) var(--font-mono); color: var(--color-ink-2); }
+.auth-help {
+  max-width: 420px;
+  margin: calc(var(--space-2xs) * -1) 0 var(--space-xs) calc(120px + var(--space-sm));
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.auth-help code,
+.auth-sw code {
+  font: var(--text-code) var(--font-mono);
+  color: var(--color-ink-2);
+}
 /* the type can't go on this connection */
-.auth-help.auth-warn { display: flex; align-items: flex-start; gap: 6px; color: var(--color-ink); }
-.auth-help.auth-warn .ico, .inh-card .auth-warn .ico { width: 14px; height: 14px; flex-shrink: 0; margin-top: 2px; color: var(--color-warn); }
-.inh-card .auth-warn { display: flex; align-items: flex-start; gap: 6px; color: var(--color-ink); font-size: var(--text-sm); }
+.auth-help.auth-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-ink);
+}
+.auth-help.auth-warn .ico,
+.inh-card .auth-warn .ico {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-warn);
+}
+.inh-card .auth-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
 
 /* a switch with its words, in the field column */
-.auth-sw { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs); min-height: var(--control); color: var(--color-ink-2); font-size: var(--text-sm); }
-.auth-sw .unit-field .field { width: 96px; }
+.auth-sw {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  min-height: var(--control);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.auth-sw .unit-field .field {
+  width: 96px;
+}
 
 /* a field plus a button (key file + Choose…) */
-.auth-pick { display: flex; gap: var(--space-xs); min-width: 0; }
-.auth-pick .field { flex: 1; min-width: 0; }
-.auth-pick .btn { white-space: nowrap; }
+.auth-pick {
+  display: flex;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.auth-pick .field {
+  flex: 1;
+  min-width: 0;
+}
+.auth-pick .btn {
+  white-space: nowrap;
+}
 
 /* Advanced: a quiet disclosure that opens more rows below it */
 .auth-more {
-  display: inline-flex; align-items: center; gap: 4px; margin: var(--space-2xs) 0 var(--space-xs) calc(120px + var(--space-sm)); padding: 0;
-  border: none; background: none; color: var(--color-muted); font-size: var(--text-sm); font-weight: 600; cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: var(--space-2xs) 0 var(--space-xs) calc(120px + var(--space-sm));
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
 }
-.auth-more:hover { color: var(--color-ink); }
-.auth-more .ico { width: 14px; height: 14px; transition: transform var(--dur-short) var(--ease-out); }
-.auth-more[aria-expanded="true"] .ico { transform: rotate(90deg); }
-.auth-more:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 4px; }
+.auth-more:hover {
+  color: var(--color-ink);
+}
+.auth-more .ico {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--dur-short) var(--ease-out);
+}
+.auth-more[aria-expanded="true"] .ico {
+  transform: rotate(90deg);
+}
+.auth-more:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
 
 /* Get new access token, under the fields */
-.auth-go { display: flex; align-items: center; gap: var(--space-sm); }
-.auth-go .btn .ico { width: 14px; height: 14px; }
+.auth-go {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.auth-go .btn .ico {
+  width: 14px;
+  height: 14px;
+}
 
 /* JWT header and payload: the code editor, short */
-.auth-ed { display: flex; flex-direction: column; height: 132px; min-width: 0; }
-.auth-ed.is-short { height: 64px; }
+.auth-ed {
+  display: flex;
+  flex-direction: column;
+  height: 132px;
+  min-width: 0;
+}
+.auth-ed.is-short {
+  height: 64px;
+}

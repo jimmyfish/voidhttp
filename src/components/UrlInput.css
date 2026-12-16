@@ -4,29 +4,79 @@
 /* The line is one text line tall, centred in the field, not stretched to it: an empty contenteditable draws its caret at
    the top of its content box, so a stretched line put the caret above the placeholder. Its padding keeps the field's
    height clickable and gives the pills' background room inside the overflow clip */
-.url-input { position: relative; flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; }
+.url-input {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+}
 .url-edit {
-  flex: 1; min-width: 0; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden;
-  box-sizing: border-box; min-height: calc(1.4em + 10px);
-  padding: 5px var(--space-sm) 5px var(--space-2xs); font: var(--text-md) var(--font-ui); line-height: 1.4; color: var(--color-ink);
-  white-space: pre; outline: none; caret-color: var(--color-ink); cursor: text; scrollbar-width: none;
-  user-select: text; -webkit-user-select: text; /* body is none; an editable line must be selectable */
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  box-sizing: border-box;
+  min-height: calc(1.4em + 10px);
+  padding: 5px var(--space-sm) 5px var(--space-2xs);
+  font: var(--text-md) var(--font-ui);
+  line-height: 1.4;
+  color: var(--color-ink);
+  white-space: pre;
+  outline: none;
+  caret-color: var(--color-ink);
+  cursor: text;
+  scrollbar-width: none;
+  user-select: text;
+  -webkit-user-select: text; /* body is none; an editable line must be selectable */
 }
-.url-edit::-webkit-scrollbar { display: none; }
-.url-edit:empty::before { content: attr(data-placeholder); color: var(--color-placeholder); pointer-events: none; }
-.url-edit ::selection { background: color-mix(in srgb, var(--color-focus) 28%, transparent); }
+.url-edit::-webkit-scrollbar {
+  display: none;
+}
+.url-edit:empty::before {
+  content: attr(data-placeholder);
+  color: var(--color-placeholder);
+  pointer-events: none;
+}
+.url-edit ::selection {
+  background: color-mix(in srgb, var(--color-focus) 28%, transparent);
+}
 /* the pill: 4px padding inside, 3px space to the text either side (owner pick, 2026-12-02) */
-.tok-var, .tok-path { padding: 2px 4px; margin-inline: 3px; border-radius: 4px; background: var(--tok-bg); }
-.tok-var { color: var(--color-var); --tok-bg: color-mix(in srgb, var(--color-var) 12%, transparent); }
-.tok-var i { font-style: normal; opacity: 0.55; }
-.tok-var.is-missing {
-  color: var(--color-unresolved); --tok-bg: color-mix(in srgb, var(--color-unresolved) 14%, transparent);
-  text-decoration: line-through var(--color-unresolved); text-decoration-thickness: 1px;
+.tok-var,
+.tok-path {
+  padding: 2px 4px;
+  margin-inline: 3px;
+  border-radius: 4px;
+  background: var(--tok-bg);
 }
-.tok-path { color: var(--m-patch); --tok-bg: color-mix(in srgb, var(--m-patch) 12%, transparent); }
-.tok-q { color: var(--color-muted); }
+.tok-var {
+  color: var(--color-var);
+  --tok-bg: color-mix(in srgb, var(--color-var) 12%, transparent);
+}
+.tok-var i {
+  font-style: normal;
+  opacity: 0.55;
+}
+.tok-var.is-missing {
+  color: var(--color-unresolved);
+  --tok-bg: color-mix(in srgb, var(--color-unresolved) 14%, transparent);
+  text-decoration: line-through var(--color-unresolved);
+  text-decoration-thickness: 1px;
+}
+.tok-path {
+  color: var(--m-patch);
+  --tok-bg: color-mix(in srgb, var(--m-patch) 12%, transparent);
+}
+.tok-q {
+  color: var(--color-muted);
+}
 /* a :name with no value reads like an unresolved {{variable}} */
 .tok-path.is-missing {
-  color: var(--color-unresolved); --tok-bg: color-mix(in srgb, var(--color-unresolved) 14%, transparent);
-  text-decoration: line-through var(--color-unresolved); text-decoration-thickness: 1px;
+  color: var(--color-unresolved);
+  --tok-bg: color-mix(in srgb, var(--color-unresolved) 14%, transparent);
+  text-decoration: line-through var(--color-unresolved);
+  text-decoration-thickness: 1px;
 }

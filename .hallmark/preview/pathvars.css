@@ -4,16 +4,36 @@
  * No new colour tokens: an empty path variable uses --color-unresolved like an unresolved {{variable}}. */
 
 /* "Query params" / "Path variables" heads: only shown when the URL has a :name segment */
-.kv-h { margin: 0; color: var(--color-ink); font-size: var(--text-sm); font-weight: 600; }
-.kv-h + .kv { margin-top: calc(-1 * var(--space-2xs)); }
-.kv + .kv-h { margin-top: var(--space-xs); }
+.kv-h {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.kv-h + .kv {
+  margin-top: calc(-1 * var(--space-2xs));
+}
+.kv + .kv-h {
+  margin-top: var(--space-xs);
+}
 
 /* name comes from the URL: plain mono text at the same inset as a .field, not an input */
-.kv-key { display: block; padding: 0 var(--space-xs); font: var(--text-code) var(--font-mono); color: var(--m-patch); line-height: var(--control); }
-.kv--path tr.is-missing .kv-key { color: var(--color-unresolved); }
+.kv-key {
+  display: block;
+  padding: 0 var(--space-xs);
+  font: var(--text-code) var(--font-mono);
+  color: var(--m-patch);
+  line-height: var(--control);
+}
+.kv--path tr.is-missing .kv-key {
+  color: var(--color-unresolved);
+}
 
 /* address bar: a :name with no value reads like an unresolved {{variable}} */
 .tok-path.is-missing {
-  color: var(--color-unresolved); --tok-bg: color-mix(in srgb, var(--color-unresolved) 14%, transparent);
-  text-decoration: underline wavy var(--color-unresolved); text-underline-offset: 3px; text-decoration-thickness: 1px;
+  color: var(--color-unresolved);
+  --tok-bg: color-mix(in srgb, var(--color-unresolved) 14%, transparent);
+  text-decoration: underline wavy var(--color-unresolved);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
 }
