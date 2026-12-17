@@ -619,5 +619,7 @@ pub(crate) fn root_cause(e: &(dyn std::error::Error + 'static)) -> String {
     }
 }
 
+pub mod cookie_commands;
+
 #[cfg(test)]
 mod tests;

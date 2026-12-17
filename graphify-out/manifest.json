@@ -24,15 +24,15 @@
     "semantic_hash": "7d6a92b95a7d43899111ab28f7c0c962"
   },
   "src-tauri/src/http.rs": {
-    "mtime": 1797415358.812779,
-    "seen": 1797415717.258165,
-    "ast_hash": "d4f60410c6d005b32b4cdb36564beae3",
+    "mtime": 1797496748.3001263,
+    "seen": 1797496757.9238532,
+    "ast_hash": "f154606c434b7a95b104c1405fece35a",
     "semantic_hash": ""
   },
   "src-tauri/src/lib.rs": {
-    "mtime": 1797415160.6974704,
-    "seen": 1797415163.815727,
-    "ast_hash": "6497891ca6cd454a2a085a86abd0d3e6",
+    "mtime": 1797496748.300334,
+    "seen": 1797496757.92386,
+    "ast_hash": "75df1df42f5efb8786b494db52b4db49",
     "semantic_hash": ""
   },
   "src-tauri/src/main.rs": {
@@ -414,9 +414,9 @@
     "semantic_hash": ""
   },
   "src/components/GrpcPane.tsx": {
-    "mtime": 1797415536.2581306,
-    "seen": 1797415717.258208,
-    "ast_hash": "487f1272c6054ec26c35141a58ae9d22",
+    "mtime": 1797496758.6046028,
+    "seen": 1797496766.387012,
+    "ast_hash": "0f4c29076d0a8055eab6dcda522db545",
     "semantic_hash": ""
   },
   "src/components/GrpcResponse.tsx": {
@@ -684,9 +684,9 @@
     "semantic_hash": "783e22e19c23c10636c9482d98b075c0"
   },
   "CHANGELOG.md": {
-    "mtime": 1797324386.9664156,
-    "seen": 1797415011.209443,
-    "ast_hash": "3c15de00a920e692b86a69e7630032e1",
+    "mtime": 1797418082.8251061,
+    "seen": 1797496757.924105,
+    "ast_hash": "eae1f5afcd9d8e5e77e6cc7154c9605f",
     "semantic_hash": ""
   },
   "CODE_OF_CONDUCT.md": {
@@ -762,9 +762,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/script.rs": {
-    "mtime": 1797323833.504177,
-    "seen": 1797323836.93359,
-    "ast_hash": "992da420bfa5ae7e099a3b47af1761ee",
+    "mtime": 1797496765.1715567,
+    "seen": 1797496766.386987,
+    "ast_hash": "667e5921488f4d18c99d2913ac881c78",
     "semantic_hash": ""
   },
   "src/lib/script.ts": {
@@ -1248,9 +1248,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/auth/oauth.rs": {
-    "mtime": 1797238173.9451616,
-    "seen": 1797238371.582973,
-    "ast_hash": "e40716174316f08225c3dfefaebdb55e",
+    "mtime": 1797496781.125944,
+    "seen": 1797496799.8602061,
+    "ast_hash": "aca0bc5915de0fb80c81e117b273e497",
     "semantic_hash": ""
   },
   "src/lib/auth.ts": {
@@ -1476,9 +1476,9 @@
     "semantic_hash": ""
   },
   "src/store/sessions.ts": {
-    "mtime": 1797416482.1570652,
-    "seen": 1797416489.15472,
-    "ast_hash": "b0d5f184c40c888fe40bf66a68f3dfbb",
+    "mtime": 1797496811.7378893,
+    "seen": 1797496988.481341,
+    "ast_hash": "107164e69dae8ad7bd643d9b5d797f26",
     "semantic_hash": ""
   },
   "src/lib/formats/brunoAssert.ts": {
@@ -2046,8 +2046,8 @@
     "semantic_hash": ""
   },
   "src-tauri/src/grpc/tests.rs": {
-    "mtime": 1797417497.7804945,
-    "seen": 1797417599.4011252,
+    "mtime": 1797417922.5466588,
+    "seen": 1797496757.923851,
     "ast_hash": "d1a707607a7f1b02282b417d6bc1d48f",
     "semantic_hash": ""
   },
@@ -2454,15 +2454,15 @@
     "semantic_hash": ""
   },
   "src-tauri/src/cookies.rs": {
-    "mtime": 1797415074.1441898,
-    "seen": 1797415117.392582,
-    "ast_hash": "4e562b0353b61d18030595be33ebccb9",
+    "mtime": 1797496748.2997804,
+    "seen": 1797496757.92384,
+    "ast_hash": "87a77d2e3b703c91715f06075253f1e1",
     "semantic_hash": ""
   },
   "src/components/CookieJarModal.tsx": {
-    "mtime": 1797238173.961647,
-    "seen": 1797238371.5830138,
-    "ast_hash": "7e13fceb3581de981d2797fd784cd584",
+    "mtime": 1797496771.0192757,
+    "seen": 1797496771.4620721,
+    "ast_hash": "d9d9196a5bb9f08a92f7b95fe1b277ef",
     "semantic_hash": ""
   },
   "src/components/ActivityHeat.tsx": {
@@ -2526,9 +2526,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/mock.rs": {
-    "mtime": 1797417571.7454572,
-    "seen": 1797417599.401153,
-    "ast_hash": "0dc266cfa4a674eae0c9fdec5b8c9f4d",
+    "mtime": 1797496772.1179965,
+    "seen": 1797496777.577184,
+    "ast_hash": "2bb449cc4316ea7b7137a66a973eb16b",
     "semantic_hash": ""
   },
   "src/store/mock.ts": {
@@ -2568,8 +2568,8 @@
     "semantic_hash": ""
   },
   "src/lib/fake-locale.json": {
-    "mtime": 1797416955.6096,
-    "seen": 1797417025.7286022,
+    "mtime": 1797496982.6842823,
+    "seen": 1797496988.481214,
     "ast_hash": "7f189b050ee5dd5e9d13e457423710a3",
     "semantic_hash": ""
   },
@@ -2784,9 +2784,105 @@
     "semantic_hash": ""
   },
   "src-tauri/src/grpc/timing_tests.rs": {
-    "mtime": 1797417497.7815373,
-    "seen": 1797417599.4011269,
+    "mtime": 1797417922.5468059,
+    "seen": 1797496757.923851,
     "ast_hash": "0bd08166888b561376e2372509133df6",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/http/cookie_commands.rs": {
+    "mtime": 1797496748.2999249,
+    "seen": 1797496757.923854,
+    "ast_hash": "72f2c131661496e3ca2d58cb9d5aa78c",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/script/tests.rs": {
+    "mtime": 1797496765.3248599,
+    "seen": 1797496766.386988,
+    "ast_hash": "36b5a0b55964c443f1a2cdf6848c5965",
+    "semantic_hash": ""
+  },
+  "src/components/GrpcMessageEditor.tsx": {
+    "mtime": 1797496749.710191,
+    "seen": 1797496757.923899,
+    "ast_hash": "98e2acbb5e8a05e7f2141be91087753e",
+    "semantic_hash": ""
+  },
+  "src/components/GrpcMethodPicker.tsx": {
+    "mtime": 1797496749.710095,
+    "seen": 1797496757.9239,
+    "ast_hash": "2d19d23854af66f210549d4c094d36b2",
+    "semantic_hash": ""
+  },
+  "src/components/GrpcSchemaEditor.tsx": {
+    "mtime": 1797496749.7102652,
+    "seen": 1797496757.923902,
+    "ast_hash": "0fe37815534ab765ad96043b64621d1e",
+    "semantic_hash": ""
+  },
+  "src/components/useCookieJar.ts": {
+    "mtime": 1797496754.5417905,
+    "seen": 1797496757.923957,
+    "ast_hash": "60a695d3477392a154e307faf9fa7072",
+    "semantic_hash": ""
+  },
+  "src/lib/cookieJar.ts": {
+    "mtime": 1797496754.522288,
+    "seen": 1797496757.92397,
+    "ast_hash": "fe8a0159b204550e532499292726695d",
+    "semantic_hash": ""
+  },
+  "src/components/CookieJarRows.tsx": {
+    "mtime": 1797496758.6374469,
+    "seen": 1797496766.3870049,
+    "ast_hash": "ed350e6aee61a0d0e99b2b2f45272237",
+    "semantic_hash": ""
+  },
+  "src/lib/cookieJar.test.ts": {
+    "mtime": 1797496767.8880048,
+    "seen": 1797496771.4621499,
+    "ast_hash": "a482a0114d4d4f65c90e51e98ca8c3bc",
+    "semantic_hash": ""
+  },
+  "src/store/grpcActions.ts": {
+    "mtime": 1797496771.9256487,
+    "seen": 1797496777.5773811,
+    "ast_hash": "c29369aa42aeb83ff854337f26cdbf30",
+    "semantic_hash": ""
+  },
+  "src/store/sessionReducers.ts": {
+    "mtime": 1797496771.9257817,
+    "seen": 1797496777.5773911,
+    "ast_hash": "ceef43aece79a4dac4d513f48ca139c2",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/mock/routing.rs": {
+    "mtime": 1797496772.1224287,
+    "seen": 1797496777.577185,
+    "ast_hash": "e806a8f95eeb9123082ffc062e219ab3",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/mock/server.rs": {
+    "mtime": 1797496772.1140616,
+    "seen": 1797496777.577186,
+    "ast_hash": "67b8934547450b1618e0cf4c1c16ec7e",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/auth/oauth/browser.rs": {
+    "mtime": 1797496796.669766,
+    "seen": 1797496799.860207,
+    "ast_hash": "d1d97b3316877612649c7edaf46637bf",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/auth/oauth/tests.rs": {
+    "mtime": 1797496796.6705072,
+    "seen": 1797496799.860208,
+    "ast_hash": "6c7c6a10e080322b26b34a1320ca322a",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/auth/oauth/token.rs": {
+    "mtime": 1797496781.1260486,
+    "seen": 1797496799.860208,
+    "ast_hash": "66804f21588a9ae866587f1ae7d614f3",
     "semantic_hash": ""
   }
 }

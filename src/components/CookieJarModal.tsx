@@ -1,54 +1,17 @@
 import "./CookieJarModal.css";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Shell } from "./Shell";
+import { CookieLine, DomainHead } from "./CookieJarRows";
+import { useCookieJar } from "./useCookieJar";
 import { useStore } from "../store";
-import type { CookieSettings, TreeNode } from "../types";
-import {
-  clearCookies,
-  cookieSettings,
-  deleteCookies,
-  keyOf,
-  listCookies,
-  persistCookies,
-  relExpiry,
-  setCookie,
-  toLine,
-  type CookieKey,
-  type CookieRow,
-} from "../lib/cookies";
+import type { CookieSettings } from "../types";
+import { clearCookies, cookieSettings, deleteCookies, keyOf, persistCookies, setCookie, toLine, type CookieRow } from "../lib/cookies";
+import { bare, firstHost, idOf } from "../lib/cookieJar";
 import { plural } from "../lib/text";
-import { RowMenu, openAtPointer, type MenuItem, type MenuState } from "./RowMenu";
-import { Check, ChevronDown, ChevronRight, CircleAlert, Cookie, Copy, Ellipsis, Eye, EyeOff, Globe, Info, Pencil, Plus, Search, Trash2, ico } from "./Icon";
+import { Check, CircleAlert, Cookie, Eye, EyeOff, Info, Plus, Search, Trash2, ico } from "./Icon";
 
-const DAY = 24 * 60 * 60e3;
-/** how often the open dialog reads the jar again, so cookies that sends set show up */
-const POLL_MS = 2000;
-/** ".shopfront.test" -> "shopfront.test": what the add form's Domain field takes */
-const bare = (dom: string) => dom.replace(/^\./, "");
-/** one cookie's id in the dialog: what tells it from the others in its jar */
-const idOf = (k: CookieKey) => `${k.domain}\n${k.path}\n${k.name}`;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const notify = (msg: string) => useStore.getState().notify(msg);
-
-/** the host of the collection's first request, when its URL has a plain one (no {{variables}}) */
-function firstHost(nodes: TreeNode[]): string {
-  for (const n of nodes) {
-    if (n.type === "folder") {
-      const h = firstHost(n.children);
-      if (h) return h;
-      continue;
-    }
-    const url = n.url.trim();
-    if (!url) continue;
-    try {
-      const host = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `http://${url}`).hostname.toLowerCase();
-      return /^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(host) ? host : "";
-    } catch {
-      return "";
-    }
-  }
-  return "";
-}
 
 /**
  * A collection's cookie jar: its three switches (Send, Store, Keep after quit), then every cookie in it by domain.
@@ -61,8 +24,6 @@ export function CookieJarModal({ collectionId, onClose }: { collectionId: string
   const { persist } = settings;
   const id = useId();
 
-  const [rows, setRows] = useState<CookieRow[] | null>(null);
-  const [loadErr, setLoadErr] = useState("");
   const [show, setShow] = useState(false);
   const [q, setQ] = useState("");
   // the cookie whose editor is open (idOf), its Set-Cookie line and what the jar said about it
@@ -90,35 +51,7 @@ export function CookieJarModal({ collectionId, onClose }: { collectionId: string
     if (!collection) onClose();
   }, [collection, onClose]);
 
-  // the newest read wins, so a slow poll never paints over what an edit just did
-  const seq = useRef(0);
-  const refresh = useCallback(() => {
-    const n = ++seq.current;
-    return listCookies(collectionId, persist).then(
-      (r) => {
-        if (n !== seq.current) return;
-        setRows(r);
-        setLoadErr("");
-      },
-      (e) => {
-        if (n === seq.current) setLoadErr(message(e));
-      },
-    );
-  }, [collectionId, persist]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  // polled while open; an open editor holds the list still until it is saved or cancelled
-  const openRef = useRef(open);
-  openRef.current = open;
-  useEffect(() => {
-    const t = setInterval(() => {
-      if (!openRef.current) void refresh();
-    }, POLL_MS);
-    return () => clearInterval(t);
-  }, [refresh]);
+  const { rows, loadErr, refresh } = useCookieJar(collectionId, persist, open);
 
   // the cookie being edited went away (deleted, cleared, expired): close its editor
   useEffect(() => {
@@ -613,179 +546,5 @@ export function CookieJarModal({ collectionId, onClose }: { collectionId: string
         </button>
       </footer>
     </Shell>
-  );
-}
-
-/** A domain's sticky row: fold it, how many cookies, and its "…" menu. A leading dot means its subdomains get them too. */
-function DomainHead({
-  dom,
-  count,
-  total,
-  shut,
-  onFold,
-  onAddHere,
-  onDelete,
-  onMenu,
-}: {
-  dom: string;
-  /** shown under the filter */
-  count: number;
-  /** in the jar, what Delete removes */
-  total: number;
-  shut: boolean;
-  onFold: () => void;
-  onAddHere: () => void;
-  onDelete: () => void;
-  onMenu: (open: boolean) => void;
-}) {
-  const moreRef = useRef<HTMLButtonElement>(null);
-  const [menu, setMenuState] = useState<MenuState>(false);
-  const setMenu = (m: MenuState) => {
-    setMenuState(m);
-    onMenu(!!m);
-  };
-  const items: MenuItem[] = [
-    { label: "Add cookie here", icon: <Plus {...ico} />, run: onAddHere },
-    "sep",
-    { label: `Delete ${plural(total, "cookie")}`, icon: <Trash2 {...ico} />, run: onDelete, danger: true },
-  ];
-  return (
-    <div className="cj-dom" role="row" onContextMenu={openAtPointer(setMenu)}>
-      <button type="button" className="cj-dom-btn" aria-expanded={!shut} onClick={onFold}>
-        {shut ? <ChevronRight {...ico} className="ico caret" /> : <ChevronDown {...ico} className="ico caret" />}
-        <Globe {...ico} />
-        <b>{dom}</b>
-        {dom.startsWith(".") && <span className="cj-sub">and its subdomains</span>}
-        <span className="cj-count">{count}</span>
-      </button>
-      <button
-        ref={moreRef}
-        type="button"
-        className="icon-btn"
-        aria-label={`More for ${dom}`}
-        title="More actions"
-        aria-haspopup="menu"
-        aria-expanded={!!menu}
-        onClick={() => setMenu(!menu)}
-      >
-        <Ellipsis {...ico} />
-      </button>
-      {menu && <RowMenu anchor={moreRef} label={`${dom} actions`} items={items} onClose={() => setMenu(false)} at={menu} />}
-    </div>
-  );
-}
-
-/** One cookie: click or Enter opens its Set-Cookie line under it; the rest is in its "…" menu. */
-function CookieLine({
-  rowId,
-  c,
-  show,
-  open,
-  fresh,
-  onMouseDown,
-  onToggle,
-  onEdit,
-  onCopyValue,
-  onCopyHeader,
-  onDelete,
-  onMenu,
-  editor,
-}: {
-  rowId: string;
-  c: CookieRow;
-  show: boolean;
-  open: boolean;
-  /** just written: lit up for a moment */
-  fresh: boolean;
-  onMouseDown: () => void;
-  /** a click (not Enter) that only closed a "…" menu is skipped */
-  onToggle: (viaKey: boolean) => void;
-  onEdit: () => void;
-  onCopyValue: () => void;
-  onCopyHeader: () => void;
-  onDelete: () => void;
-  onMenu: (open: boolean) => void;
-  editor: ReactNode;
-}) {
-  const moreRef = useRef<HTMLButtonElement>(null);
-  const [menu, setMenuState] = useState<MenuState>(false);
-  const setMenu = (m: MenuState) => {
-    setMenuState(m);
-    onMenu(!!m);
-  };
-  const items: MenuItem[] = [
-    { label: "Edit", icon: <Pencil {...ico} />, run: onEdit },
-    { label: "Copy value", icon: <Copy {...ico} />, run: onCopyValue },
-    { label: "Copy as Cookie header", icon: <Copy {...ico} />, run: onCopyHeader },
-    "sep",
-    { label: "Delete", icon: <Trash2 {...ico} />, run: onDelete, danger: true },
-  ];
-  const now = Date.now();
-  const soon = c.expires != null && c.expires - now < DAY;
-  const flags = [c.secure ? "Secure" : "", c.httpOnly ? "HttpOnly" : "", c.sameSite ?? ""].filter(Boolean);
-  return (
-    <>
-      <div
-        tabIndex={0}
-        className={`cj-row cj-grid${open ? " is-open" : ""}${fresh ? " is-new" : ""}`}
-        role="row"
-        data-id={rowId}
-        aria-expanded={open}
-        onMouseDown={onMouseDown}
-        onClick={(e) => {
-          if ((e.target as HTMLElement).closest(".cj-acts")) return;
-          onToggle(false);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && e.target === e.currentTarget) {
-            e.preventDefault();
-            onToggle(true);
-          }
-        }}
-        onContextMenu={openAtPointer(setMenu)}
-      >
-        <span className="cj-name" role="cell" title={c.name}>
-          {c.name}
-        </span>
-        {show ? (
-          <span className="cj-val" role="cell" title={c.value}>
-            {c.value || <i className="cj-blank">empty</i>}
-          </span>
-        ) : (
-          <span className="cj-val is-masked" role="cell" aria-label="hidden value">
-            ••••••••
-          </span>
-        )}
-        <span className="cj-path" role="cell" title={c.path}>
-          {c.path}
-        </span>
-        <span className={`cj-exp${soon ? " is-soon" : ""}`} role="cell" title={c.expires != null ? new Date(c.expires).toUTCString() : undefined}>
-          {c.expires != null ? relExpiry(c.expires, now) : "Session"}
-        </span>
-        <span className="cj-flags" role="cell">
-          {flags.map((f) => (
-            <span className="cj-flag" key={f}>
-              {f}
-            </span>
-          ))}
-        </span>
-        <span className="cj-acts" role="cell">
-          <button
-            ref={moreRef}
-            type="button"
-            className="icon-btn"
-            aria-label={`More for ${c.name}`}
-            title="More actions"
-            aria-haspopup="menu"
-            aria-expanded={!!menu}
-            onClick={() => setMenu(!menu)}
-          >
-            <Ellipsis {...ico} />
-          </button>
-        </span>
-      </div>
-      {editor}
-      {menu && <RowMenu anchor={moreRef} label={`${c.name} actions`} items={items} onClose={() => setMenu(false)} at={menu} />}
-    </>
   );
 }

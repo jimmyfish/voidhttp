@@ -20,11 +20,9 @@ use cookie_store::{
 };
 use reqwest::{cookie::CookieStore as Provider, header::HeaderValue};
 use serde::{Deserialize, Serialize};
-use tauri::State;
 use url::Url;
 
 use crate::fsutil::{private_dir, write_atomic_blocking};
-use crate::http::HttpState;
 
 /// Which jar a request uses and what it may do with it.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, Hash)]
@@ -581,65 +579,6 @@ fn parse_line(domain: &str, line: &str) -> Result<(RawCookie<'static>, Url), Str
     };
     let url = Url::parse(&format!("https://{host}/")).map_err(|_| BAD_DOMAIN)?;
     Ok((raw, url))
-}
-
-#[tauri::command]
-pub async fn cookies_list(
-    http: State<'_, HttpState>,
-    jar: String,
-    persist: bool,
-) -> Result<Vec<CookieRow>, String> {
-    http.cookies.list(&jar, persist)
-}
-
-#[tauri::command]
-pub async fn cookies_set(
-    http: State<'_, HttpState>,
-    jar: String,
-    persist: bool,
-    domain: String,
-    line: String,
-    replace: Option<CookieKey>,
-) -> Result<CookieRow, String> {
-    http.cookies
-        .set(&jar, persist, &domain, &line, replace.as_ref())
-}
-
-#[tauri::command]
-pub async fn cookies_delete(
-    http: State<'_, HttpState>,
-    jar: String,
-    persist: bool,
-    keys: Vec<CookieKey>,
-) -> Result<(), String> {
-    http.cookies.delete(&jar, persist, &keys)
-}
-
-#[tauri::command]
-pub async fn cookies_clear(
-    http: State<'_, HttpState>,
-    jar: String,
-    persist: bool,
-    domain: Option<String>,
-) -> Result<(), String> {
-    http.cookies.clear(&jar, persist, domain.as_deref())
-}
-
-#[tauri::command]
-pub async fn cookies_persist(
-    http: State<'_, HttpState>,
-    jar: String,
-    on: bool,
-) -> Result<(), String> {
-    http.cookies.persist(&jar, on)
-}
-
-/// Also drops that jar's pooled clients, which hold its store.
-#[tauri::command]
-pub async fn cookies_forget(http: State<'_, HttpState>, jar: String) -> Result<(), String> {
-    http.cookies.forget(&jar)?;
-    http.drop_jar_clients(&jar);
-    Ok(())
 }
 
 #[cfg(test)]
