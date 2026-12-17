@@ -2,7 +2,7 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.17] - 2026-12-17
 
 ### Added
 
@@ -331,6 +331,7 @@ First tagged release.
 - Import from voidHTTP, Postman v2.x, OpenAPI 3 / Swagger 2, HAR, and cURL / grpcurl commands. Export to voidHTTP, Postman v2.1 and HAR.
 - Light and dark themes with colour schemes, system fonts, and compact mode.
 
+[0.1.17]: https://github.com/jimmyfish/voidhttp/compare/v0.1.16...v0.1.17
 [0.1.16]: https://github.com/jimmyfish/voidhttp/compare/v0.1.15...v0.1.16
 [0.1.15]: https://github.com/jimmyfish/voidhttp/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/jimmyfish/voidhttp/compare/v0.1.13...v0.1.14
