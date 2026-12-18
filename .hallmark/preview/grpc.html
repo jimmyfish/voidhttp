@@ -5,9 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>voidHTTP gRPC preview</title>
 <meta name="description" content="Design preview of gRPC requests in voidHTTP, before it is applied to the app.">
-<link rel="stylesheet" href="./app.css">
+<link rel="stylesheet" href="./bundle.css">
 <link rel="stylesheet" href="./preview.css">
-<link rel="stylesheet" href="./grpc.css">
 </head>
 <body>
 <!-- icons: Phosphor duotone (MIT), the drawings of src/components/phosphor.ts -->
@@ -51,6 +50,7 @@
   <symbol id="i-wand-sparkles" viewBox="0 0 256 256"><g fill="none" stroke="none"><g fill="currentColor"><path d="M176 112L74.34 213.66a8 8 0 0 1-11.31 0L42.34 193a8 8 0 0 1 0-11.31L144 80Z" opacity=".2"/><path d="M248 152a8 8 0 0 1-8 8h-16v16a8 8 0 0 1-16 0v-16h-16a8 8 0 0 1 0-16h16v-16a8 8 0 0 1 16 0v16h16a8 8 0 0 1 8 8M56 72h16v16a8 8 0 0 0 16 0V72h16a8 8 0 0 0 0-16H88V40a8 8 0 0 0-16 0v16H56a8 8 0 0 0 0 16m128 120h-8v-8a8 8 0 0 0-16 0v8h-8a8 8 0 0 0 0 16h8v8a8 8 0 0 0 16 0v-8h8a8 8 0 0 0 0-16m35.31-112L80 219.31a16 16 0 0 1-22.62 0l-20.7-20.68a16 16 0 0 1 0-22.63L176 36.69a16 16 0 0 1 22.63 0l20.68 20.68a16 16 0 0 1 0 22.63m-54.63 32L144 91.31l-96 96L68.68 208ZM208 68.69L187.31 48l-32 32L176 100.69Z"/></g></g></symbol>
   <symbol id="i-panel-right" viewBox="0 0 256 256"><g fill="none" stroke="none"><g fill="currentColor"><path d="M208,56V200a8,8,0,0,1-8,8H128V48h72A8,8,0,0,1,208,56Z" opacity="0.2"/><path d="M200,40H56A16,16,0,0,0,40,56V200a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40ZM56,56h64V200H56ZM200,200H136V56h64V200Z"/></g></g></symbol>
   <symbol id="i-panel-bottom" viewBox="0 0 256 256"><g fill="none" stroke="none"><g fill="currentColor"><path d="M208,128v72a8,8,0,0,1-8,8H56a8,8,0,0,1-8-8V128Z" opacity="0.2"/><path d="M200,40H56A16,16,0,0,0,40,56V200a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,16v64H56V56Zm0,144H56V136H200v64Z"/></g></g></symbol>
+  <symbol id="i-wrap-text" viewBox="0 0 256 256"><g fill="none" stroke="none"><g transform="translate(0 -8)"><g fill="currentColor"><path d="M80,120v96L32,168Z" opacity="0.2"/><path d="M168,48H80a8,8,0,0,0,0,16h88a48,48,0,0,1,0,96H88V120a8,8,0,0,0-13.66-5.66l-48,48a8,8,0,0,0,0,11.32l48,48A8,8,0,0,0,88,216V176h80a64,64,0,0,0,0-128ZM72,196.69,43.31,168,72,139.31Z"/></g></g></g></symbol>
   <symbol id="i-x" viewBox="0 0 256 256"><g fill="none" stroke="none"><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" d="M68 68l120 120M188 68L68 188"/></g></symbol>
 </svg>
 
@@ -58,6 +58,21 @@
   <nav class="pv-screens" aria-label="Preview screens">
     <a class="btn btn--quiet" href="./index.html" style="min-height:var(--control)">← Base preview</a>
   </nav>
+  <div class="pv-screens" role="group" aria-label="Message type">
+    <span class="pv-muted">Type</span>
+    <button type="button" data-pv-type="short" aria-pressed="true">Short</button>
+    <button type="button" data-pv-type="long" aria-pressed="false">Long</button>
+  </div>
+  <div class="pv-screens" role="group" aria-label="Window width">
+    <span class="pv-muted">Window</span>
+    <button type="button" data-pv-width="wide" aria-pressed="true">Wide</button>
+    <button type="button" data-pv-width="narrow" aria-pressed="false">Narrow</button>
+  </div>
+  <div class="pv-screens" role="group" aria-label="Drop a file">
+    <span class="pv-muted">Drop</span>
+    <button type="button" data-pv-drop="proto" title="Hold a .proto file over the tab, then drop it">.proto file</button>
+    <button type="button" data-pv-drop="other" title="Hold another file over the tab, then drop it">Other file</button>
+  </div>
   <div class="pv-theme" role="group" aria-label="Theme">
     <button type="button" data-theme-set="light" aria-pressed="true">Light</button>
     <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
@@ -134,8 +149,7 @@
           <button type="button" class="icon-btn tls-btn" aria-pressed="true" aria-label="TLS on" title="TLS on · click for plaintext"><svg aria-hidden="true" class="ico"><use href="#i-lock"/></svg></button>
 
           <div class="url-input">
-            <div class="url-hl" aria-hidden="true"><span class="url-hl-in"><span class="tok-var"><i>{{</i>customerGrpc<i>}}</i></span> </span></div>
-            <input aria-label="Server" value="{{customerGrpc}}" spellcheck="false">
+            <div class="url-edit" role="textbox" aria-label="Server" aria-multiline="false" tabindex="0" contenteditable="plaintext-only" spellcheck="false"><span class="tok-var"><i>{{</i>customerGrpc<i>}}</i></span></div>
           </div>
 
           <span class="gf-sep" aria-hidden="true"></span>
@@ -168,25 +182,15 @@
       </div>
 
       <nav class="subtabs" aria-label="Request">
-        <button type="button" class="subtab" aria-pressed="true">Message</button>
-        <button type="button" class="subtab" aria-pressed="false">Metadata <span class="n">2</span></button>
-        <button type="button" class="subtab">Auth</button>
-        <button type="button" class="subtab" aria-pressed="false">Schema</button>
+        <button type="button" class="subtab" data-sec="message" aria-pressed="true">Message</button>
+        <button type="button" class="subtab" data-sec="metadata" aria-pressed="false">Metadata <span class="n">2</span></button>
+        <button type="button" class="subtab" data-sec="auth" aria-pressed="false">Auth</button>
+        <button type="button" class="subtab" data-sec="schema" aria-pressed="false">Schema</button>
         <button type="button" class="icon-btn push" title="Copy as grpcurl" aria-label="Copy as grpcurl"><svg aria-hidden="true" class="ico"><use href="#i-code-xml"/></svg></button>
       </nav>
 
-      <!-- message: unary -->
-      <div class="section" style="flex:1">
-        <div class="msg-head">
-          <span class="lbl">Request</span><span class="type">customer.v1.GetCustomerRequest</span>
-          <button type="button" class="btn btn--quiet push" title="Fill every field with a sample value"><svg aria-hidden="true" class="ico"><use href="#i-braces"/></svg>Fill example</button>
-        </div>
-        <div class="editor">
-          <div class="editor-bar"><button type="button" class="btn btn--quiet"><svg aria-hidden="true" class="ico"><use href="#i-wand-sparkles"/></svg>Beautify</button></div>
-          <pre class="code" aria-label="Request message" data-json='{"customer_id":"cus_8f2c41","view":"CUSTOMER_VIEW_FULL"}'></pre>
-
-        </div>
-      </div>
+      <!-- request section: painted from S below (Message, Schema) -->
+      <div class="section" id="req-sec" style="flex:1"></div>
 
       <!-- message: server stream (one request message) -->
 
@@ -254,6 +258,182 @@
   };
   const pretty = (json) => JSON.stringify(JSON.parse(json), null, 2);
   document.querySelectorAll("pre[data-json]").forEach((pre) => { pre.innerHTML = pretty(pre.dataset.json).split("\n").map(line).join(""); });
+
+  // ---------- live state: message header, Schema, and .proto files dropped on the tab ----------
+  const TYPES = { short: "customer.v1.GetCustomerRequest", long: "amarbank.transaction.biller.v1.InquiryRequest" };
+  const MESSAGE = '{"customer_id":"cus_8f2c41","view":"CUSTOMER_VIEW_FULL"}';
+  const S = {
+    sec: "message",
+    type: "short",
+    wrap: false,
+    raw: JSON.stringify(JSON.parse(MESSAGE)),
+    source: "reflection",
+    protos: [],
+    imports: [],
+    compile: "idle", // idle | loading | ok
+    held: null, // "proto" | "other" while a file is held over the window
+    toast: "",
+  };
+  const $ = (q) => document.querySelector(q);
+  const icon = (id) => `<svg aria-hidden="true" class="ico"><use href="#i-${id}"/></svg>`;
+  const base = (p) => p.split(/[\\/]/).pop();
+  const dir = (p) => p.slice(0, p.length - base(p).length - 1) || "/";
+
+  function messageHtml() {
+    const t = TYPES[S.type];
+    return `
+      <div class="msg-head">
+        <span class="msg-title"><span class="lbl">Request</span><span class="type" title="${t}">${t}</span></span>
+        <button type="button" class="btn btn--quiet push" data-act="fill" title="Fill every field with a sample value">${icon("braces")}Fill example</button>
+        <button type="button" class="icon-btn" data-act="beautify" title="Beautify" aria-label="Beautify">${icon("wand-sparkles")}</button>
+        <button type="button" class="icon-btn" data-act="wrap" title="${S.wrap ? "Don't wrap lines" : "Wrap lines"}" aria-label="Wrap lines" aria-pressed="${S.wrap}">${icon("wrap-text")}</button>
+      </div>
+      <div class="editor">
+        <pre class="code" aria-label="Request message" style="${S.wrap ? "white-space:pre-wrap" : ""}">${S.raw.split("\n").map(line).join("")}</pre>
+      </div>`;
+  }
+
+  function statusHtml() {
+    const ok = S.compile === "ok";
+    return `<div class="set-list"><div class="set-item compact">
+      <div class="svc-row">
+        ${S.compile === "loading" ? '<span class="spinner"></span>' : ok ? icon("circle-check").replace('class="ico"', 'class="ico ok-ico"') : icon("scan-search")}
+        <div class="set-text">
+          <span class="set-label">${S.compile === "loading" ? "Loading…" : ok ? "Compiled" : "Not compiled yet"}</span>
+          <span class="desc">${ok ? "1 service, 4 methods · just now · " : ""}google/protobuf types are built in</span>
+        </div>
+      </div>
+      <div class="set-ctl"><button type="button" class="btn" data-act="compile" ${S.compile === "loading" ? "disabled" : ""}>${icon("refresh-cw")}${ok ? "Reload" : "Load"}</button></div>
+    </div></div>`;
+  }
+
+  function schemaHtml() {
+    const modes = `
+      <div class="modes" role="group" aria-label="Schema source">
+        <button type="button" class="mode" data-src="reflection" aria-pressed="${S.source === "reflection"}">Server reflection</button>
+        <button type="button" class="mode" data-src="protos" aria-pressed="${S.source === "protos"}">.proto files</button>
+      </div>`;
+    if (S.source === "reflection")
+      return modes + `<div class="set-list"><div class="set-item compact"><div class="svc-row">${icon("circle-check").replace('class="ico"', 'class="ico ok-ico"')}
+        <div class="set-text"><span class="set-label">Loaded from the server</span><span class="desc">1 service, 4 methods · 2 min ago · uses the server, TLS and metadata above</span></div></div>
+        <div class="set-ctl"><button type="button" class="btn">${icon("refresh-cw")}Reload</button></div></div>
+        <div class="set-item compact"><div class="svc-row">${icon("server")}<code>customer.v1.CustomerService</code><span class="count">4 methods</span></div></div></div>
+        <p class="muted">Drop a .proto file on this tab to read the methods from it instead.</p>`;
+    const files = S.protos.length
+      ? `<div class="set-list">${S.protos.map((f, i) => `
+          <div class="set-item compact">
+            <div class="file-row" title="${f}">${icon("file-code")}<code>${base(f)}</code><span class="dim">${dir(f)}</span></div>
+            <button type="button" class="icon-btn row-del" data-del-proto="${i}" aria-label="Remove ${f}">${icon("x")}</button>
+          </div>`).join("")}</div>`
+      : '<p class="muted">No files yet. Add the .proto files that define the service.</p>';
+    const imports = S.imports.length
+      ? `<div class="set-list">${S.imports.map((p, i) => `
+          <div class="set-item compact">
+            <div class="file-row" title="${p}">${icon("folder")}<code>${p}</code></div>
+            <button type="button" class="icon-btn row-del" data-del-import="${i}" aria-label="Remove ${p}">${icon("x")}</button>
+          </div>`).join("")}</div>`
+      : "";
+    return modes + `
+      <div class="set-head"><h4>Files</h4><button type="button" class="btn push" data-act="add-files">${icon("file-up")}Add files</button></div>
+      ${files}
+      <div class="set-head"><h4>Import paths</h4><span class="desc">Where <code>import</code> lines are looked up</span><button type="button" class="btn push" data-act="add-folder">${icon("folder-open")}Add folder</button></div>
+      ${imports}
+      ${S.protos.length ? statusHtml() : ""}`;
+  }
+
+  function paint() {
+    const sec = $("#req-sec");
+    const top = sec.scrollTop;
+    sec.innerHTML =
+      S.sec === "message" ? messageHtml()
+      : S.sec === "schema" ? schemaHtml()
+      : `<p class="muted">${S.sec === "metadata" ? "Metadata" : "Auth"} is not part of this preview.</p>`;
+    sec.scrollTop = top;
+    document.querySelectorAll("[data-sec]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sec === S.sec)));
+    document.querySelectorAll("[data-pv-type]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pvType === S.type)));
+    const narrow = $(".pv-stage").hasAttribute("data-narrow");
+    document.querySelectorAll("[data-pv-width]").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.pvWidth === "narrow") === narrow)));
+
+    // the drop overlay: the tab's own while a .proto file is held, Import's for anything else
+    let over = $("#pv-drop");
+    if (S.held) {
+      if (!over) { over = document.createElement("div"); over.id = "pv-drop"; over.className = "xf-dropover"; over.setAttribute("aria-hidden", "true"); $(".app").append(over); }
+      over.innerHTML = S.held === "proto"
+        ? `<svg class="ico" aria-hidden="true"><use href="#i-file-up"/></svg><strong>Drop to add to this request's schema</strong><span>.proto files</span>`
+        : `<svg class="ico" aria-hidden="true"><use href="#i-file-up"/></svg><strong>Drop to import into Amarbank</strong><span>voidHTTP · Postman · Insomnia · Bruno · OpenAPI · HAR · cURL</span>`;
+    } else over?.remove();
+
+    let t = $("#pv-toast");
+    if (S.toast) { if (!t) { t = document.createElement("div"); t.id = "pv-toast"; t.className = "toast"; t.setAttribute("role", "status"); $(".app").append(t); } t.textContent = S.toast; }
+    else t?.remove();
+  }
+
+  const toast = (msg) => { S.toast = msg; paint(); clearTimeout(toast.t); toast.t = setTimeout(() => { S.toast = ""; paint(); }, 2400); };
+  const compile = () => {
+    if (!S.protos.length) return;
+    S.compile = "loading"; paint();
+    clearTimeout(compile.t);
+    compile.t = setTimeout(() => { S.compile = S.protos.length ? "ok" : "idle"; paint(); }, 700);
+  };
+  // what GrpcPane does with dropped .proto paths: they join the files, the source turns to .proto files, Schema opens
+  const addProtos = (paths) => {
+    const added = paths.filter((p) => !S.protos.includes(p));
+    S.protos.push(...added);
+    S.source = "protos";
+    S.sec = "schema";
+    toast(added.length ? `Added ${added.length === 1 ? base(added[0]) : `${added.length} .proto files`} to the schema` : "Already in the schema");
+    if (added.length) compile();
+  };
+  const isProto = (name) => /\.proto$/i.test(name);
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.sec) { S.sec = b.dataset.sec; return paint(); }
+    if (b.dataset.pvType) { S.type = b.dataset.pvType; return paint(); }
+    if (b.dataset.pvWidth) { $(".pv-stage").toggleAttribute("data-narrow", b.dataset.pvWidth === "narrow"); return paint(); }
+    if (b.dataset.pvDrop) {
+      // hold the file over the window for a moment, then drop it
+      const kind = b.dataset.pvDrop;
+      S.held = kind; paint();
+      clearTimeout(addProtos.t);
+      addProtos.t = setTimeout(() => {
+        S.held = null;
+        if (kind === "proto") addProtos([`~/work/amarbank/proto/biller/v1/biller${S.protos.length ? "_" + (S.protos.length + 1) : ""}.proto`]);
+        else toast("Import opens with customers.postman_collection.json");
+      }, 1100);
+      return;
+    }
+    if (b.dataset.src) { S.source = b.dataset.src; if (S.source === "protos" && S.protos.length && S.compile !== "ok") compile(); return paint(); }
+    if (b.dataset.delProto) { S.protos.splice(+b.dataset.delProto, 1); S.protos.length ? compile() : (S.compile = "idle"); return paint(); }
+    if (b.dataset.delImport) { S.imports.splice(+b.dataset.delImport, 1); return paint(); }
+    switch (b.dataset.act) {
+      case "fill": S.raw = JSON.stringify({ customer_id: "", view: "CUSTOMER_VIEW_UNSPECIFIED" }); return paint();
+      case "beautify": S.raw = pretty(S.raw); return paint();
+      case "wrap": S.wrap = !S.wrap; return paint();
+      case "compile": return compile();
+      case "add-files": return addProtos([`~/work/amarbank/proto/common/v${S.protos.length + 1}/types.proto`]);
+      case "add-folder": if (!S.imports.includes("~/work/amarbank/proto")) S.imports.push("~/work/amarbank/proto"); compile(); return paint();
+    }
+  });
+
+  // a real file dragged in from Finder: the browser hides names until the drop, so the overlay guesses from the type
+  let depth = 0;
+  const guess = (dt) => [...dt.items].every((i) => i.kind === "file" && !i.type) ? "proto" : "other";
+  document.addEventListener("dragenter", (e) => { if (!e.dataTransfer?.types.includes("Files")) return; e.preventDefault(); depth++; S.held = guess(e.dataTransfer); paint(); });
+  document.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
+  document.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; S.held = null; paint(); } });
+  document.addEventListener("drop", (e) => {
+    e.preventDefault();
+    depth = 0; S.held = null;
+    const names = [...(e.dataTransfer?.files ?? [])].map((f) => f.name);
+    if (names.length && names.every(isProto)) addProtos(names.map((n) => `~/Downloads/${n}`));
+    else if (names.length) toast(`Import opens with ${names[0]}`);
+    else paint();
+  });
+
+  S.raw = pretty(S.raw);
+  paint();
 
   const setTheme = (t) => {
     document.documentElement.dataset.theme = t;

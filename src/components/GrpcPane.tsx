@@ -1,7 +1,7 @@
 import "./GrpcPane.css";
 import { RequestTitle } from "./RequestTitle";
 import { RENDER_GROWTH } from "../lib/vars";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useScope, useStore } from "../store";
 import type { GrpcDef } from "../types";
 import {
@@ -26,7 +26,9 @@ import { hasScript } from "../lib/script";
 import type { ScriptPhase } from "../store/paneUi";
 import type { InheritProps, PaneProps, SwitchProps } from "./paneProps";
 import { authCount, withInherited } from "../lib/inherit";
-import { ChevronDown, CodeXml, Lock, LockOpen, SlidersHorizontal, ico } from "./Icon";
+import { ChevronDown, CodeXml, FileUp, Lock, LockOpen, SlidersHorizontal, ico } from "./Icon";
+import { addDropTarget } from "../lib/dropTarget";
+import { basename } from "../lib/platform";
 import { countBadge } from "./PaneKit";
 import { useDismiss } from "./useDismiss";
 import { GrpcMethodPicker } from "./GrpcMethodPicker";
@@ -112,9 +114,37 @@ export function GrpcRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
 
   const enabledMeta = req.headers.filter((h) => h.enabled && h.key).length;
 
+  // .proto files dropped on the tab join its schema, instead of opening Import; any other file still goes to Import
+  const lineRef = useRef<HTMLFormElement>(null);
+  const [held, setHeld] = useState(false);
+  const addProtos = useRef((_: string[]) => {});
+  addProtos.current = (paths) => {
+    const cur = useStore.getState().tabs.find((t) => t.id === tab.id);
+    const now = (cur?.kind === "request" && cur.request.grpc) || def;
+    const added = paths.filter((p) => !now.protoFiles.includes(p));
+    update(tab.id, { grpc: { ...now, source: "protos", protoFiles: [...now.protoFiles, ...added] } });
+    setSection("schema");
+    st.notify(added.length ? `Added ${added.length === 1 ? basename(added[0]) : `${added.length} .proto files`} to the schema` : "Already in the schema");
+  };
+  useEffect(() => {
+    // the whole tab body: in the side-by-side layout the pane itself has no box (display: contents)
+    const el = lineRef.current?.closest<HTMLElement>(".work-body") ?? lineRef.current;
+    if (ex || !el) return;
+    return addDropTarget({
+      el,
+      accepts: (paths) => paths.length > 0 && paths.every((p) => /\.proto$/i.test(p)),
+      over: (paths) => setHeld(!!paths),
+      drop: (paths) => {
+        setHeld(false);
+        addProtos.current(paths);
+      },
+    });
+  }, [ex]);
+
   return (
     <div className="req-pane" style={{ flexGrow: grow }}>
       <form
+        ref={lineRef}
         className="request-line"
         onSubmit={(e) => {
           e.preventDefault();
@@ -271,6 +301,13 @@ export function GrpcRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
           {section === "schema" && <GrpcSchemaEditor def={def} schema={schema} onChange={setDef} onLoad={load} />}
         </fieldset>
       </div>
+      {held && (
+        <div className="xf-dropover" aria-hidden="true">
+          <FileUp size={40} className="ico" />
+          <strong>Drop to add to this request's schema</strong>
+          <span>.proto files</span>
+        </div>
+      )}
     </div>
   );
 }

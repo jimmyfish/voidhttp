@@ -28,6 +28,9 @@ body {
 .pv-bar button {
   white-space: nowrap;
 }
+.pv-screens {
+  align-items: center;
+}
 .pv-theme {
   margin-left: auto;
 }
@@ -85,6 +88,15 @@ body {
 }
 .pv-stage .app {
   height: 100%;
+}
+/* a small window: the request column the way a 13" screen with the sidebar open leaves it */
+.pv-stage[data-narrow] .app {
+  max-width: 960px;
+  margin-inline: auto;
+}
+/* the app's drop overlay covers the window; in a preview, only the app below the bar */
+.pv-stage .xf-dropover {
+  position: absolute;
 }
 .pv-muted {
   color: var(--color-muted);

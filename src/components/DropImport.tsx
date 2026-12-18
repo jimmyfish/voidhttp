@@ -8,7 +8,7 @@ import { READS } from "../lib/formats";
 
 /**
  * A file dragged over the window shows where it will go; dropping it opens Import with that file, unless it is
- * over a place that takes a file itself (a binary body, src/lib/dropTarget.ts).
+ * over a place that takes the file itself (a binary body, a gRPC request's .proto files: src/lib/dropTarget.ts).
  * Tauri hands over the dropped paths, so OpenAPI can also read the `$ref` files beside it,
  * and a dropped folder is read as a Bruno collection.
  */
@@ -36,7 +36,8 @@ export function DropImport() {
           return;
         }
         if (payload.type === "enter") paths = payload.paths;
-        const at = dropTargetAt(payload.position.x / devicePixelRatio, payload.position.y / devicePixelRatio);
+        const dropped = payload.type === "drop" && payload.paths.length ? payload.paths : paths;
+        const at = dropTargetAt(payload.position.x / devicePixelRatio, payload.position.y / devicePixelRatio, dropped);
         if (payload.type === "enter" || payload.type === "over") {
           hold(at);
           setOver(!at);
@@ -45,7 +46,6 @@ export function DropImport() {
         // drop
         hold(undefined);
         setOver(false);
-        const dropped = payload.paths.length ? payload.paths : paths;
         if (at) return at.drop(dropped);
         const path = dropped[0];
         if (!path) return;

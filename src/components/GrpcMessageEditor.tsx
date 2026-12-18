@@ -43,7 +43,11 @@ export function GrpcMessageEditor({
       <div className="msg-head">
         <span className="msg-title">
           <span className="lbl">{streamsOut ? "Next message" : "Request"}</span>
-          {def.inputType && <span className="type">{def.inputType}</span>}
+          {def.inputType && (
+            <span className="type" title={def.inputType}>
+              {def.inputType}
+            </span>
+          )}
         </span>
         <button type="button" className="btn btn--quiet push" title="Fill every field with a sample value" disabled={!canFill} onClick={onFill}>
           <Braces {...ico} />
