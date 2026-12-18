@@ -2,6 +2,13 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **`.proto` files dropped on a gRPC tab.** Dropping `.proto` files on a gRPC tab opened Import. They now join that request's schema: the source switches to `.proto` files and Schema opens. A file already in the schema isn't added twice. A drop with any other file in it still goes to Import.
+- **Long message types in gRPC.** A long request type in the message header ran under Fill example. It now ends in an ellipsis, with the full name on hover, and the header buttons keep their size.
+
 ## [0.1.17] - 2026-12-17
 
 ### Added
