@@ -1,7 +1,17 @@
 //! The link to the broker: TCP, TLS, WebSocket, and why opening one failed.
 
-use super::*;
-use crate::dial::{dial, dial_hint, not_tls, Io};
+use std::{io, sync::Arc};
+
+use futures_util::{SinkExt, StreamExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest, Message as WsFrame};
+
+use super::{
+    opts::{Opts, Target},
+    packet::Version,
+    MAX_IN,
+};
+use crate::dial::{dial_hint, not_tls, Io};
 
 // ---------- the link: TCP, TLS, WebSocket ----------
 
@@ -89,23 +99,34 @@ impl Failure {
 pub(super) async fn open_link(t: &Target, opts: &Opts) -> Result<(Link, Option<String>), Failure> {
     let within = |what: &str| format!("Timed out after {} ms {what}", opts.timeout.as_millis());
     let net = crate::net::current();
+    let tcp = tokio::time::timeout(opts.timeout, net.connect(&t.host, t.port))
+        .await
+        .map_err(|_| Failure::new("connect", within("connecting")))?
+        .map_err(|e| Failure::new("connect", e.to_string()))?;
+    let _ = tcp.set_nodelay(true);
     // the address the name resolved to, for the Connection tab (not when a proxy resolves it)
     let ip = if net.proxy_for(&t.host).is_none() {
-        net.lookup(&t.host)
-            .await
-            .ok()
-            .and_then(|(ips, _)| ips.first().map(|i| i.to_string()))
+        tcp.peer_addr().ok().map(|a| a.ip().to_string())
     } else {
         None
     };
-    let io = dial(
-        &t.host,
-        t.port,
-        t.tls.then_some(opts.insecure),
-        opts.timeout,
-    )
-    .await
-    .map_err(|e| Failure::new(e.stage, e.message))?;
+    let io: Box<dyn Io> = if t.tls {
+        let config = crate::certs::tls_config(opts.insecure, &t.host, t.port)
+            .map_err(|e| Failure::new("tls", e))?;
+        let name =
+            rustls::pki_types::ServerName::try_from(t.host.trim_matches(['[', ']']).to_string())
+                .map_err(|e| Failure::new("tls", e.to_string()))?;
+        let stream = tokio::time::timeout(
+            opts.timeout,
+            tokio_rustls::TlsConnector::from(Arc::new(config)).connect(name, tcp),
+        )
+        .await
+        .map_err(|_| Failure::new("tls", within("in the TLS handshake")))?
+        .map_err(|e| Failure::new("tls", e.to_string()))?;
+        Box::new(stream)
+    } else {
+        Box::new(tcp)
+    };
     if !t.ws {
         return Ok((Link::Stream(io), ip));
     }

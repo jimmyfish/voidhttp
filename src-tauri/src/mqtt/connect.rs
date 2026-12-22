@@ -1,6 +1,17 @@
 //! Connecting: open the link, CONNECT, wait for CONNACK, then hand over to the session.
 
-use super::*;
+use tokio::{sync::mpsc, time::Instant};
+
+use crate::session::until_close;
+
+use super::{
+    link::{hint_for, open_link, Failure, Link},
+    opts::{Opts, Target},
+    packet::{self, Packet},
+    session::Session,
+    types::{ConnInfo, MqttEvent, SubRequest, UserProp},
+    Cmd, Emit, MAX_IN,
+};
 
 // ---------- connecting ----------
 

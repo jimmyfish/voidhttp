@@ -14,33 +14,16 @@ mod packet;
 mod session;
 mod types;
 
-use std::{
-    collections::{BTreeMap, HashMap, HashSet},
-    io,
-    time::Duration,
-};
+use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
-use serde::{Deserialize, Serialize};
 use tauri::{ipc::Channel as IpcChannel, State};
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    sync::mpsc,
-    // tokio's clock, so keep-alive tests can run on paused time
-    time::Instant,
-};
-use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest, Message as WsFrame};
 
-use crate::session::{text_or_b64, until_close, Conns};
-use connect::*;
-use link::*;
-use opts::*;
-use packet::{
-    Ack, Connect, Disconnect, Packet, Props, Publish, SubOpts, Subscribe, Unsubscribe, Version,
-    Will,
-};
-use session::*;
-pub use types::*;
+use crate::session::Conns;
+use connect::connect_and_run;
+use opts::{Opts, Target};
+pub use types::{MqttEvent, MqttRequest, PublishRequest, SubRequest};
+#[cfg(test)]
+pub(crate) use types::{UserProp, WillRequest};
 
 /// Largest packet we take from a broker; MQTT 5 brokers are told so in CONNECT.
 const MAX_IN: usize = 64 * 1024 * 1024;

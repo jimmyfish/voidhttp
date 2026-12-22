@@ -1,6 +1,12 @@
 //! Where to connect (the broker URL) and the connection options taken from the request.
 
-use super::*;
+use std::time::Duration;
+
+use super::{
+    packet::{self, Connect, Packet, Props, Version, Will},
+    types::MqttRequest,
+    DEFAULT_TIMEOUT, MAX_IN,
+};
 
 // ---------- where to connect ----------
 

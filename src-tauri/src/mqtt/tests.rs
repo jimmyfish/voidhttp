@@ -1,12 +1,21 @@
 //! Session tests: the client against an in-memory broker that speaks through the same packet code.
 //! The `live_*` tests at the end need a real broker (see `live_broker`); they are ignored by default.
 
-use super::*;
-use packet::{ConnAck, SubAck};
+use std::time::Duration;
+
+use super::{
+    connect::{connect_and_run, run_over},
+    link::Link,
+    opts::{random_client_id, Opts, Target},
+    packet::{
+        self, Ack, ConnAck, Connect, Disconnect, Packet, Props, Publish, SubAck, SubOpts, Version,
+    },
+    Cmd, MqttEvent, MqttRequest, PublishRequest, SubRequest, UserProp, WillRequest, MAX_IN,
+};
 use serde_json::{json, Value};
 use tokio::{
-    io::{duplex, DuplexStream},
-    sync::mpsc::{unbounded_channel, UnboundedReceiver},
+    io::{duplex, AsyncReadExt, AsyncWriteExt, DuplexStream},
+    sync::mpsc::{self, unbounded_channel, UnboundedReceiver},
     task::JoinHandle,
 };
 
