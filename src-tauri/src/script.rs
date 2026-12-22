@@ -47,17 +47,23 @@ pub async fn run_script(
         .map_err(|e| format!("The script stopped unexpectedly: {e}"))?
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct SyntaxError {
+    pub message: String,
+    pub line: Option<u32>,
+}
+
 /// Whether a script parses, without running it: its first syntax error (`message`, `line`), or null.
 /// The editor asks while the user types, so a mistake shows before Send.
 #[tauri::command]
-pub async fn check_script(code: String) -> Option<serde_json::Value> {
+pub async fn check_script(code: String) -> Option<SyntaxError> {
     tauri::async_runtime::spawn_blocking(move || check(&code))
         .await
         .ok()
         .flatten()
 }
 
-pub fn check(code: &str) -> Option<serde_json::Value> {
+pub fn check(code: &str) -> Option<SyntaxError> {
     // a NUL in the text: QuickJS reads C strings, and nothing it could say would help
     let src = std::ffi::CString::new(code).ok()?;
     let rt = Runtime::new().ok()?;
@@ -92,7 +98,7 @@ pub fn check(code: &str) -> Option<serde_json::Value> {
                 .parse::<u32>()
                 .ok()
         });
-        Some(serde_json::json!({ "message": message, "line": line }))
+        Some(SyntaxError { message, line })
     })
 }
 

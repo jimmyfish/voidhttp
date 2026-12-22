@@ -579,8 +579,11 @@ fn check_finds_syntax_errors_without_running() {
     // sloppy mode, as the run: an undeclared assignment parses
     assert!(check("x = 1").is_none());
     let p = check("const a = 1;\n\nconst b = {\n  c: 1,,\n};").expect("a syntax error");
-    assert_eq!(p["line"], 4, "{p}");
-    assert!(p["message"].as_str().is_some_and(|m| !m.is_empty()), "{p}");
+    assert_eq!(p.line, Some(4), "{p:?}");
+    assert!(!p.message.is_empty(), "{p:?}");
+    let wire = serde_json::to_value(&p).unwrap();
+    assert_eq!(wire["line"], 4);
+    assert_eq!(wire["message"], p.message);
     let p = check("pm.test('a', () => {\n  pm.expect(1).to.eql(1);\n").expect("unclosed");
-    assert!(p["line"].as_u64().is_some(), "{p}");
+    assert!(p.line.is_some(), "{p:?}");
 }

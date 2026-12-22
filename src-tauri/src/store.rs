@@ -19,7 +19,8 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde_json::{Map, Value};
+use serde::Serialize;
+use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
 use crate::fsutil::{private_dir, write_atomic, write_atomic_blocking};
@@ -223,28 +224,53 @@ fn migrate_to_vault(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| format!("write {marker:?}: {e}"))
 }
 
+#[derive(Debug, Serialize)]
+pub struct LoadedState {
+    pub workspace: Value,
+    pub history: Value,
+    pub activity: Value,
+    pub session: Value,
+    pub tokens: Value,
+}
+
 /// Returns `{ workspace, history, activity, session, tokens }`, each `null` when absent or corrupt.
 /// Fails when a file exists but cannot be read (permissions, a cloud-offloaded file), so the
 /// frontend never mistakes real data for a fresh install and saves an empty state over it.
 #[tauri::command]
-pub async fn load_state(app: AppHandle) -> Result<Value, String> {
-    migrate_to_vault(&app)?;
-    let mut out = Map::new();
-    for name in VAULT_DOCS.iter().chain(LOCAL_DOCS) {
-        let path = doc_path(&app, name)?;
-        let value = match tokio::fs::read(&path).await {
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-                // Keep the corrupt file for manual recovery instead of overwriting it.
-                let _ = std::fs::rename(&path, path.with_extension("json.corrupt"));
-                eprintln!("voidHTTP: {name}.json is corrupt ({e}); moved aside");
-                Value::Null
-            }),
-            Err(e) if e.kind() == ErrorKind::NotFound => Value::Null,
-            Err(e) => return Err(format!("cannot read {path:?}: {e}")),
-        };
-        out.insert((*name).to_string(), value);
-    }
-    Ok(Value::Object(out))
+pub async fn load_state(app: AppHandle) -> Result<LoadedState, String> {
+    let app_for_migrate = app.clone();
+    tokio::task::spawn_blocking(move || migrate_to_vault(&app_for_migrate))
+        .await
+        .map_err(|e| format!("vault migration failed: {e}"))??;
+
+    let names = ["workspace", "history", "activity", "session", "tokens"];
+    let reads = names.into_iter().map(|name| {
+        let app = app.clone();
+        async move {
+            let path = doc_path(&app, name)?;
+            match tokio::fs::read(&path).await {
+                Ok(bytes) => match serde_json::from_slice(&bytes) {
+                    Ok(v) => Ok(v),
+                    Err(e) => {
+                        // Keep the corrupt file for manual recovery instead of overwriting it.
+                        let _ = tokio::fs::rename(&path, path.with_extension("json.corrupt")).await;
+                        eprintln!("voidHTTP: {name}.json is corrupt ({e}); moved aside");
+                        Ok(Value::Null)
+                    }
+                },
+                Err(e) if e.kind() == ErrorKind::NotFound => Ok(Value::Null),
+                Err(e) => Err(format!("cannot read {path:?}: {e}")),
+            }
+        }
+    });
+    let mut values = futures_util::future::try_join_all(reads).await?.into_iter();
+    Ok(LoadedState {
+        workspace: values.next().unwrap_or(Value::Null),
+        history: values.next().unwrap_or(Value::Null),
+        activity: values.next().unwrap_or(Value::Null),
+        session: values.next().unwrap_or(Value::Null),
+        tokens: values.next().unwrap_or(Value::Null),
+    })
 }
 
 /// Writes atomically: temp file + rename, so a crash never leaves a half file.
