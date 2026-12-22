@@ -17,7 +17,6 @@ import {
   useSchema,
   type MethodInfo,
 } from "../lib/grpc";
-import { looksLikeCurl, parseCurl } from "../lib/curl";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput } from "./UrlInput";
 import { HeadersSection, ScriptOrder } from "./Inherit";
@@ -29,7 +28,7 @@ import { authCount, withInherited } from "../lib/inherit";
 import { ChevronDown, CodeXml, FileUp, Lock, LockOpen, SlidersHorizontal, ico } from "./Icon";
 import { addDropTarget } from "../lib/dropTarget";
 import { basename } from "../lib/platform";
-import { countBadge } from "./PaneKit";
+import { countBadge, handleCurlPaste } from "./PaneKit";
 import { useDismiss } from "./useDismiss";
 import { GrpcMethodPicker } from "./GrpcMethodPicker";
 import { GrpcMessageEditor } from "./GrpcMessageEditor";
@@ -187,13 +186,9 @@ export function GrpcRequestPane({ tab, grow, lookup, vars, missing, path, saveCo
                 update(tab.id, parsed.request);
                 if (parsed.request.grpc?.method) setSection("message");
                 st.notify(["Imported from grpcurl", ...parsed.notes].join(" · "));
-              } else if (looksLikeCurl(text)) {
+              } else {
                 // a cURL command turns this tab back into an HTTP request
-                e.preventDefault();
-                const parsed = parseCurl(text);
-                if (!parsed) return st.notify("Couldn’t find a URL in that cURL command");
-                update(tab.id, parsed);
-                st.notify("Imported from cURL");
+                handleCurlPaste(e, tab.id, { disabled: !!ex });
               }
             }}
           />

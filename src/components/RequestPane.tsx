@@ -5,20 +5,18 @@ import { RequestSettings, ownSettings } from "./RequestSettings";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { subscribing, useScope, useStore } from "../store";
 import type { RequestSection, ScriptPhase } from "../store/paneUi";
-import type { BodyMode, RequestDef, RequestTab } from "../types";
-import { capRequest } from "../lib/formats/common";
+import type { BodyMode, RequestTab } from "../types";
 import { findNode, paramsFromUrl, pathTo, pathVarsFromUrl, urlWithParams } from "../lib/model";
 import { unresolved } from "../lib/vars";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput, type PathInfo } from "./UrlInput";
 import { VarScope, useVarLookup } from "./VarField";
-import { looksLikeCurl, parseCurl } from "../lib/curl";
 import { KVEditor, PathVarsEditor } from "./KVEditor";
 import { BinaryBody } from "./BinaryBody";
 import { CodeArea } from "./CodeArea";
-import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { KEYS } from "../shortcuts";
-import { CircleCheck, WandSparkles, WrapText, ico } from "./Icon";
+import { CircleCheck, ico } from "./Icon";
+import { JsonCodeToolbar, handleCurlPaste } from "./PaneKit";
 import { hasScript } from "../lib/script";
 import { isGrpc, looksLikeGrpcurl, parseGrpcurl } from "../lib/grpc";
 import { GrpcRequestPane } from "./GrpcPane";
@@ -208,13 +206,7 @@ export function RequestPane({ tab, grow }: { tab: RequestTab; grow: number }) {
                 set({ ...parsed.request, params: [], pathVars: undefined });
                 return st.notify(["Imported from grpcurl", ...parsed.notes].join(" · "));
               }
-              if (ex || !looksLikeCurl(text)) return;
-              e.preventDefault();
-              const parsed = parseCurl(text);
-              if (!parsed) return st.notify("Couldn’t find a URL in that cURL command");
-              set({ ...capRequest(parsed as RequestDef), pathVars: pathVarsFromUrl(parsed.url) });
-              if (parsed.body.mode !== "none") setSection("body");
-              st.notify("Imported from cURL");
+              handleCurlPaste(e, tab.id, { disabled: !!ex, onBody: () => setSection("body") });
             }}
           />
         </div>
@@ -318,20 +310,9 @@ const BODY_MODES: { mode: BodyMode; label: string }[] = [
 function BodyEditor({ tab }: { tab: RequestTab }) {
   const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
-  const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
-  const setSettings = useStore((s) => s.setSettings);
   const body = tab.request.body;
   const set = (patch: Partial<typeof body>) => update(tab.id, { body: { ...body, ...patch } });
-
-  const beautify = () => {
-    try {
-      JSON.parse(stripJsonComments(body.raw)); // validate; formatting keeps comments
-      set({ raw: formatJsonc(body.raw) });
-    } catch (e) {
-      notify(`Invalid JSON: ${(e as Error).message}`);
-    }
-  };
 
   return (
     <>
@@ -351,26 +332,7 @@ function BodyEditor({ tab }: { tab: RequestTab }) {
           vars={varLayers}
           placeholder={body.mode === "json" ? '{ "hello": "world" }' : ""}
           wrap={wrap}
-          tools={
-            <>
-              <button
-                type="button"
-                className="icon-btn"
-                title={wrap ? "Don't wrap lines" : "Wrap lines"}
-                aria-label="Wrap lines"
-                aria-pressed={wrap}
-                onClick={() => setSettings({ wrapRequestBody: !wrap })}
-              >
-                <WrapText {...ico} />
-              </button>
-              {body.mode === "json" && (
-                <button type="button" className="btn btn--quiet" onClick={beautify}>
-                  <WandSparkles {...ico} />
-                  Beautify
-                </button>
-              )}
-            </>
-          }
+          tools={<JsonCodeToolbar value={body.raw} onChange={(raw) => set({ raw })} json={body.mode === "json"} />}
         />
       )}
       {body.mode === "form" && <KVEditor rows={body.form} addLabel="Add a field" onChange={(form) => set({ form })} />}

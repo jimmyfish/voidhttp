@@ -1,5 +1,5 @@
 import "./UrlInput.css";
-import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import type { CompletionItem } from "../lib/pmComplete";
 import { varCompletionsAt } from "../lib/varComplete";
 import { nameCompletions } from "../lib/headerNames";
@@ -190,8 +190,10 @@ export function UrlInput({ value, onChange, lookup, pathLookup, vars, names, ope
   const [pop, setPop] = useState<Popup | null>(null);
   const listId = useId();
   const wantList = useRef(false);
-  const toks: Tok[] = !lookup ? (value ? [{ t: "text", s: value }] : []) : plain ? tokenizeText(value) : tokenizeUrl(value);
-  const html = markup(toks, lookup ?? (() => ({ kind: "dynamic" })), pathLookup);
+  const { toks, html } = useMemo(() => {
+    const t: Tok[] = !lookup ? (value ? [{ t: "text", s: value }] : []) : plain ? tokenizeText(value) : tokenizeUrl(value);
+    return { toks: t, html: markup(t, lookup ?? (() => ({ kind: "dynamic" })), pathLookup) };
+  }, [value, lookup, pathLookup, plain]);
   const completes = !!(vars || names?.length);
 
   // what the DOM holds, and whether the browser has edited it since

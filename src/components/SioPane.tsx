@@ -5,8 +5,6 @@ import { useMemo, useState } from "react";
 import { useScope, useStore } from "../store";
 import type { SioDef, RequestTab } from "../types";
 import { defaultSio } from "../lib/sio";
-import { formatJsonc, stripJsonComments } from "../lib/jsonc";
-import { looksLikeCurl, parseCurl } from "../lib/curl";
 import { paramsFromUrl, urlWithParams } from "../lib/model";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput } from "./UrlInput";
@@ -15,8 +13,8 @@ import { HeadersSection } from "./Inherit";
 import { authCount } from "../lib/inherit";
 import type { InheritProps, PaneProps, SwitchProps } from "./paneProps";
 import { CodeArea } from "./CodeArea";
-import { Send, WandSparkles, WrapText, ico } from "./Icon";
-import { ConnectButton, countBadge } from "./PaneKit";
+import { Send, ico } from "./Icon";
+import { ConnectButton, JsonCodeToolbar, countBadge, handleCurlPaste } from "./PaneKit";
 
 type Section = "message" | "params" | "headers" | "auth" | "settings";
 
@@ -78,14 +76,8 @@ export function SioRequestPane({ tab, grow, lookup, vars, missing, path, saveCon
             value={req.url}
             onChange={(v) => update(tab.id, { url: v, params: paramsFromUrl(v, req.params) })}
             onPaste={(e) => {
-              const text = e.clipboardData.getData("text");
-              if (lock || !looksLikeCurl(text)) return;
               // a cURL command turns this tab back into an HTTP request
-              e.preventDefault();
-              const parsed = parseCurl(text);
-              if (!parsed) return st.notify("Couldn’t find a URL in that cURL command");
-              update(tab.id, parsed);
-              st.notify("Imported from cURL");
+              handleCurlPaste(e, tab.id, { disabled: lock });
             }}
           />
           <span className="gf-sep" aria-hidden="true" />
@@ -153,9 +145,7 @@ export function SioRequestPane({ tab, grow, lookup, vars, missing, path, saveCon
 function EmitEditor({ tab, def, onChange }: { tab: RequestTab; def: SioDef; onChange: (patch: Partial<SioDef>) => void }) {
   const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
-  const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
-  const setSettings = useStore((s) => s.setSettings);
   const st = useStore.getState();
   const body = tab.request.body;
   const json = body.mode !== "text";
@@ -175,15 +165,6 @@ function EmitEditor({ tab, def, onChange }: { tab: RequestTab; def: SioDef; onCh
     }
     return names;
   }, [w?.messages]);
-
-  const beautify = () => {
-    try {
-      JSON.parse(stripJsonComments(body.raw));
-      update(tab.id, { body: { ...body, raw: formatJsonc(body.raw) } });
-    } catch (e) {
-      notify(`Invalid JSON: ${(e as Error).message}`);
-    }
-  };
 
   return (
     <>
@@ -223,26 +204,7 @@ function EmitEditor({ tab, def, onChange }: { tab: RequestTab; def: SioDef; onCh
         onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
         placeholder={json ? '{ "room": "lobby" }  (empty emits no argument)' : "Text argument; empty emits none"}
         wrap={wrap}
-        tools={
-          <>
-            <button
-              type="button"
-              className="icon-btn"
-              title={wrap ? "Don't wrap lines" : "Wrap lines"}
-              aria-label="Wrap lines"
-              aria-pressed={wrap}
-              onClick={() => setSettings({ wrapRequestBody: !wrap })}
-            >
-              <WrapText {...ico} />
-            </button>
-            {json && (
-              <button type="button" className="btn btn--quiet" onClick={beautify}>
-                <WandSparkles {...ico} />
-                Beautify
-              </button>
-            )}
-          </>
-        }
+        tools={<JsonCodeToolbar value={body.raw} onChange={(raw) => update(tab.id, { body: { ...body, raw } })} json={json} />}
       />
       <div className="composer-bar">
         <button type="button" className="btn btn--primary" disabled={!joined} onClick={() => st.sendSocketMessage(tab.id)}>

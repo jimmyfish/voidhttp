@@ -7,14 +7,13 @@ import { useScope, useStore } from "../store";
 import type { MqttDef, RequestTab } from "../types";
 import { defaultMqtt, propCount, schemeLabel, transportOf } from "../lib/mqtt";
 import { resolve } from "../lib/vars";
-import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput } from "./UrlInput";
 import type { PaneProps, SwitchProps } from "./paneProps";
 import { KVEditor } from "./KVEditor";
 import { CodeArea } from "./CodeArea";
-import { CircleCheck, Send, WandSparkles, WrapText, ico } from "./Icon";
-import { ConnectButton, countBadge } from "./PaneKit";
+import { CircleCheck, Send, ico } from "./Icon";
+import { ConnectButton, JsonCodeToolbar, countBadge } from "./PaneKit";
 import { QosSeg } from "./MqttFields";
 import { NumField } from "./NumField";
 import { WillEditor } from "./MqttWill";
@@ -136,14 +135,11 @@ function SchemeChip({ url, version, tab }: { url: string; version: MqttDef["vers
 // ---------- message ----------
 
 function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; onChange: (patch: Partial<MqttDef>) => void }) {
-  const { layers: varLayers } = useScope(tab.id);
+  const { scope, layers: varLayers } = useScope(tab.id);
   const [part, setPart] = useState<"payload" | "props">("payload");
   const update = useStore((s) => s.updateRequest);
-  const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
-  const setSettings = useStore((s) => s.setSettings);
   const st = useStore.getState();
-  const { scope } = useScope(tab.id);
   const body = tab.request.body;
   const json = body.mode !== "text";
   const v5 = def.version === "5";
@@ -152,15 +148,6 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; 
   const connecting = !!tab.inflightId && !ready;
   const props = propCount(tab.request);
   const showProps = part === "props" && v5;
-
-  const beautify = () => {
-    try {
-      JSON.parse(stripJsonComments(body.raw));
-      update(tab.id, { body: { ...body, raw: formatJsonc(body.raw) } });
-    } catch (e) {
-      notify(`Invalid JSON: ${(e as Error).message}`);
-    }
-  };
 
   return (
     <>
@@ -206,32 +193,21 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: MqttDef; 
           placeholder={json ? '{ "reason": "cash_jam" }' : "Text payload"}
           wrap={wrap}
           tools={
-            <>
-              <div className="seg" role="group" aria-label="Format">
-                <button type="button" aria-pressed={!json} onClick={() => update(tab.id, { body: { ...body, mode: "text" } })}>
-                  Text
-                </button>
-                <button type="button" aria-pressed={json} onClick={() => update(tab.id, { body: { ...body, mode: "json" } })}>
-                  JSON
-                </button>
-              </div>
-              <button
-                type="button"
-                className="icon-btn"
-                title={wrap ? "Don't wrap lines" : "Wrap lines"}
-                aria-label="Wrap lines"
-                aria-pressed={wrap}
-                onClick={() => setSettings({ wrapRequestBody: !wrap })}
-              >
-                <WrapText {...ico} />
-              </button>
-              {json && (
-                <button type="button" className="btn btn--quiet" onClick={beautify}>
-                  <WandSparkles {...ico} />
-                  Beautify
-                </button>
-              )}
-            </>
+            <JsonCodeToolbar
+              value={body.raw}
+              onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
+              json={json}
+              lead={
+                <div className="seg" role="group" aria-label="Format">
+                  <button type="button" aria-pressed={!json} onClick={() => update(tab.id, { body: { ...body, mode: "text" } })}>
+                    Text
+                  </button>
+                  <button type="button" aria-pressed={json} onClick={() => update(tab.id, { body: { ...body, mode: "json" } })}>
+                    JSON
+                  </button>
+                </div>
+              }
+            />
           }
         />
       )}

@@ -5,8 +5,6 @@ import { useState } from "react";
 import { useScope, useStore } from "../store";
 import type { RequestTab, WsDef } from "../types";
 import { defaultWs } from "../lib/ws";
-import { formatJsonc, stripJsonComments } from "../lib/jsonc";
-import { looksLikeCurl, parseCurl } from "../lib/curl";
 import { paramsFromUrl, urlWithParams } from "../lib/model";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput } from "./UrlInput";
@@ -15,8 +13,8 @@ import { HeadersSection } from "./Inherit";
 import { authCount } from "../lib/inherit";
 import type { InheritProps, PaneProps, SwitchProps } from "./paneProps";
 import { CodeArea } from "./CodeArea";
-import { Send, WandSparkles, WrapText, ico } from "./Icon";
-import { ConnectButton, countBadge } from "./PaneKit";
+import { Send, ico } from "./Icon";
+import { ConnectButton, JsonCodeToolbar, countBadge, handleCurlPaste } from "./PaneKit";
 
 type Section = "message" | "params" | "headers" | "auth" | "settings";
 
@@ -76,14 +74,8 @@ export function WsRequestPane({ tab, grow, lookup, vars, missing, path, saveCont
             value={req.url}
             onChange={(v) => update(tab.id, { url: v, params: paramsFromUrl(v, req.params) })}
             onPaste={(e) => {
-              const text = e.clipboardData.getData("text");
-              if (ex || busy || !looksLikeCurl(text)) return;
               // a cURL command turns this tab back into an HTTP request
-              e.preventDefault();
-              const parsed = parseCurl(text);
-              if (!parsed) return st.notify("Couldn’t find a URL in that cURL command");
-              update(tab.id, parsed);
-              st.notify("Imported from cURL");
+              handleCurlPaste(e, tab.id, { disabled: !!ex || busy });
             }}
           />
         </div>
@@ -139,22 +131,11 @@ export function WsRequestPane({ tab, grow, lookup, vars, missing, path, saveCont
 function MessageEditor({ tab, open }: { tab: RequestTab; open: boolean }) {
   const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
-  const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
-  const setSettings = useStore((s) => s.setSettings);
   const st = useStore.getState();
   const body = tab.request.body;
   const json = body.mode !== "text";
   const setFormat = (mode: "json" | "text") => update(tab.id, { body: { ...body, mode } });
-
-  const beautify = () => {
-    try {
-      JSON.parse(stripJsonComments(body.raw));
-      update(tab.id, { body: { ...body, raw: formatJsonc(body.raw) } });
-    } catch (e) {
-      notify(`Invalid JSON: ${(e as Error).message}`);
-    }
-  };
 
   return (
     <>
@@ -178,26 +159,7 @@ function MessageEditor({ tab, open }: { tab: RequestTab; open: boolean }) {
         onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
         placeholder={json ? '{ "type": "ping" }' : "Text to send"}
         wrap={wrap}
-        tools={
-          <>
-            <button
-              type="button"
-              className="icon-btn"
-              title={wrap ? "Don't wrap lines" : "Wrap lines"}
-              aria-label="Wrap lines"
-              aria-pressed={wrap}
-              onClick={() => setSettings({ wrapRequestBody: !wrap })}
-            >
-              <WrapText {...ico} />
-            </button>
-            {json && (
-              <button type="button" className="btn btn--quiet" onClick={beautify}>
-                <WandSparkles {...ico} />
-                Beautify
-              </button>
-            )}
-          </>
-        }
+        tools={<JsonCodeToolbar value={body.raw} onChange={(raw) => update(tab.id, { body: { ...body, raw } })} json={json} />}
       />
       <div className="composer-bar">
         <button type="button" className="btn btn--primary" disabled={!open} onClick={() => st.sendSocketMessage(tab.id)}>

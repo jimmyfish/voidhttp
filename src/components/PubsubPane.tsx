@@ -5,14 +5,13 @@ import { useState } from "react";
 import { useScope, useStore } from "../store";
 import type { PubsubDef, RequestTab } from "../types";
 import { MODES, authLabel, defaultPubsub } from "../lib/pubsub";
-import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput } from "./UrlInput";
 import type { PaneProps, SwitchProps } from "./paneProps";
 import { KVEditor } from "./KVEditor";
 import { CodeArea } from "./CodeArea";
-import { Send, TriangleAlert, WandSparkles, WrapText, ico } from "./Icon";
-import { ConnectButton, countBadge } from "./PaneKit";
+import { Send, TriangleAlert, ico } from "./Icon";
+import { ConnectButton, JsonCodeToolbar, countBadge } from "./PaneKit";
 import { NumField } from "./NumField";
 import { AuthEditor } from "./PubsubAuth";
 import { ProjectPicker, SubscriptionPicker, TopicPicker } from "./PubsubPickers";
@@ -127,9 +126,7 @@ export function PubsubRequestPane({ tab, grow, lookup, vars, missing, path, save
 function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: PubsubDef; onChange: (patch: Partial<PubsubDef>) => void }) {
   const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
-  const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
-  const setSettings = useStore((s) => s.setSettings);
   const st = useStore.getState();
   const body = tab.request.body;
   const json = body.mode !== "text";
@@ -137,15 +134,6 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: PubsubDef
   const w = tab.ws;
   const ready = !!tab.inflightId && !!w?.pubsub?.info && !w.close;
   const connecting = !!tab.inflightId && !ready;
-
-  const beautify = () => {
-    try {
-      JSON.parse(stripJsonComments(body.raw));
-      update(tab.id, { body: { ...body, raw: formatJsonc(body.raw) } });
-    } catch (e) {
-      notify(`Invalid JSON: ${(e as Error).message}`);
-    }
-  };
 
   return (
     <>
@@ -180,26 +168,7 @@ function MessageEditor({ tab, def, onChange }: { tab: RequestTab; def: PubsubDef
         onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
         placeholder={json ? '{ "transfer_id": "trf_77a0c3" }' : "Text data"}
         wrap={wrap}
-        tools={
-          <>
-            <button
-              type="button"
-              className="icon-btn"
-              title={wrap ? "Don't wrap lines" : "Wrap lines"}
-              aria-label="Wrap lines"
-              aria-pressed={wrap}
-              onClick={() => setSettings({ wrapRequestBody: !wrap })}
-            >
-              <WrapText {...ico} />
-            </button>
-            {json && (
-              <button type="button" className="btn btn--quiet" onClick={beautify}>
-                <WandSparkles {...ico} />
-                Beautify
-              </button>
-            )}
-          </>
-        }
+        tools={<JsonCodeToolbar value={body.raw} onChange={(raw) => update(tab.id, { body: { ...body, raw } })} json={json} />}
       />
       <div className="composer-bar">
         <button type="button" className="btn btn--primary" disabled={!ready} onClick={() => st.sendSocketMessage(tab.id)}>

@@ -1,9 +1,9 @@
 import type { GrpcDef, RequestTab } from "../types";
 import { useScope, useStore } from "../store";
-import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { CodeArea } from "./CodeArea";
 import { keyLabel } from "../lib/platform";
-import { Braces, Send, WandSparkles, WrapText, ico } from "./Icon";
+import { Braces, Send, ico } from "./Icon";
+import { JsonCodeToolbar } from "./PaneKit";
 
 // ---------- message ----------
 
@@ -22,21 +22,10 @@ export function GrpcMessageEditor({
 }) {
   const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
-  const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
-  const setSettings = useStore((s) => s.setSettings);
   const st = useStore.getState();
   const body = tab.request.body;
   const open = !!tab.inflightId && !!tab.grpc?.sendOpen;
-
-  const beautify = () => {
-    try {
-      JSON.parse(stripJsonComments(body.raw));
-      update(tab.id, { body: { ...body, raw: formatJsonc(body.raw) } });
-    } catch (e) {
-      notify(`Invalid JSON: ${(e as Error).message}`);
-    }
-  };
 
   return (
     <>
@@ -54,19 +43,7 @@ export function GrpcMessageEditor({
           Fill example
         </button>
         {/* in the header, not floating over the editor: there they covered the ends of long lines */}
-        <button type="button" className="icon-btn" title="Beautify" aria-label="Beautify" onClick={beautify}>
-          <WandSparkles {...ico} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          title={wrap ? "Don't wrap lines" : "Wrap lines"}
-          aria-label="Wrap lines"
-          aria-pressed={wrap}
-          onClick={() => setSettings({ wrapRequestBody: !wrap })}
-        >
-          <WrapText {...ico} />
-        </button>
+        <JsonCodeToolbar value={body.raw} onChange={(raw) => update(tab.id, { body: { ...body, raw } })} iconOnly />
       </div>
       <CodeArea
         value={body.raw}

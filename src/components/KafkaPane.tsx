@@ -6,14 +6,13 @@ import { useDismiss } from "./useDismiss";
 import { useScope, useStore } from "../store";
 import type { KafkaDef, RequestTab } from "../types";
 import { KEY_TYPES, defaultKafka } from "../lib/kafka";
-import { formatJsonc, stripJsonComments } from "../lib/jsonc";
 import { MethodMenu } from "./MethodMenu";
 import { UrlInput } from "./UrlInput";
 import type { PaneProps, SwitchProps } from "./paneProps";
 import { KVEditor } from "./KVEditor";
 import { CodeArea } from "./CodeArea";
-import { Check, ChevronDown, Send, WandSparkles, WrapText, ico } from "./Icon";
-import { ConnectButton, countBadge } from "./PaneKit";
+import { Check, ChevronDown, Send, ico } from "./Icon";
+import { ConnectButton, JsonCodeToolbar, countBadge } from "./PaneKit";
 import { NumField } from "./NumField";
 
 type Section = "message" | "headers" | "auth" | "settings";
@@ -139,9 +138,7 @@ export function KafkaRequestPane({ tab, grow, lookup, vars, missing, path, saveC
 function RecordEditor({ tab, def, onChange }: { tab: RequestTab; def: KafkaDef; onChange: (patch: Partial<KafkaDef>) => void }) {
   const { layers: varLayers } = useScope(tab.id);
   const update = useStore((s) => s.updateRequest);
-  const notify = useStore((s) => s.notify);
   const wrap = useStore((s) => s.settings.wrapRequestBody ?? false);
-  const setSettings = useStore((s) => s.setSettings);
   const st = useStore.getState();
   const body = tab.request.body;
   const json = body.mode !== "text";
@@ -150,15 +147,6 @@ function RecordEditor({ tab, def, onChange }: { tab: RequestTab; def: KafkaDef; 
   const ready = !!tab.inflightId && !!w?.kafka?.cluster && !w.close;
   const connecting = !!tab.inflightId && !ready;
   const partitions = w?.kafka?.cluster?.partitions.map((p) => p.partition) ?? [];
-
-  const beautify = () => {
-    try {
-      JSON.parse(stripJsonComments(body.raw));
-      update(tab.id, { body: { ...body, raw: formatJsonc(body.raw) } });
-    } catch (e) {
-      notify(`Invalid JSON: ${(e as Error).message}`);
-    }
-  };
 
   return (
     <>
@@ -197,26 +185,7 @@ function RecordEditor({ tab, def, onChange }: { tab: RequestTab; def: KafkaDef; 
         onChange={(raw) => update(tab.id, { body: { ...body, raw } })}
         placeholder={json ? '{ "transfer_id": "trf_77a0c3" }' : "Text value"}
         wrap={wrap}
-        tools={
-          <>
-            <button
-              type="button"
-              className="icon-btn"
-              title={wrap ? "Don't wrap lines" : "Wrap lines"}
-              aria-label="Wrap lines"
-              aria-pressed={wrap}
-              onClick={() => setSettings({ wrapRequestBody: !wrap })}
-            >
-              <WrapText {...ico} />
-            </button>
-            {json && (
-              <button type="button" className="btn btn--quiet" onClick={beautify}>
-                <WandSparkles {...ico} />
-                Beautify
-              </button>
-            )}
-          </>
-        }
+        tools={<JsonCodeToolbar value={body.raw} onChange={(raw) => update(tab.id, { body: { ...body, raw } })} json={json} />}
       />
       <div className="composer-bar">
         <button type="button" className="btn btn--primary" disabled={!ready} onClick={() => st.sendSocketMessage(tab.id)}>
