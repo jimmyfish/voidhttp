@@ -1,6 +1,6 @@
 use std::fs;
 
-use rustls::pki_types::{PrivatePkcs8KeyDer, ServerName};
+use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 
 use super::load::*;
 use super::*;

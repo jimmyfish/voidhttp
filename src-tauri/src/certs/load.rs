@@ -11,7 +11,7 @@ use rustls::{
 };
 use serde::Serialize;
 
-use super::{provider, CertFormat, ClientCert, Identity};
+use super::types::{provider, CertFormat, ClientCert, Identity};
 
 // ---------- reading files ----------
 

@@ -14,89 +14,24 @@ use std::{
 
 use rustls::{
     client::WebPkiServerVerifier,
-    crypto::CryptoProvider,
-    pki_types::{CertificateDer, PrivateKeyDer},
+    pki_types::CertificateDer,
     ClientConfig, RootCertStore,
 };
-use serde::Deserialize;
 
 mod keychain;
 mod load;
+mod types;
 mod verify;
 
 use load::{info, key_error, load_identity, read_certs, FileInfo};
+pub use types::{CertConfig, ClientCert};
+#[cfg(test)]
+pub(crate) use types::CertFormat;
+use types::{provider, Identity};
 pub use verify::tls_hint;
 use verify::{AddedCertVerifier, NoVerify};
 
-// ---------- configuration (camelCase from the webview) ----------
-
-#[derive(Debug, Deserialize, Clone, Default)]
-#[serde(rename_all = "camelCase", default)]
-pub struct CertConfig {
-    /// Trust the CA files below on top of the public CAs.
-    pub ca_enabled: bool,
-    /// PEM (or DER) files holding one or more certificates.
-    pub ca_files: Vec<String>,
-    pub clients: Vec<ClientCert>,
-}
-
-#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
-pub struct ClientCert {
-    /// Stable id; also the account of the passphrase in the OS secret store.
-    pub id: String,
-    /// api.example.com, or *.example.com for its subdomains.
-    pub host: String,
-    /// None: any port.
-    pub port: Option<u16>,
-    pub format: CertFormat,
-    pub cert: String,
-    /// Empty: the key is in the certificate file.
-    pub key: String,
-    pub pfx: String,
-}
-
-/// How a client certificate is stored.
-#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum CertFormat {
-    /// "pem": certificate + key files
-    #[default]
-    Pem,
-    /// "pfx": one PKCS#12 file
-    Pfx,
-}
-
-impl ClientCert {
-    /// How well this entry fits host:port; None when it does not apply.
-    /// An exact host beats a wildcard, and a set port beats any port.
-    fn score(&self, host: &str, port: u16) -> Option<u8> {
-        if self.port.is_some_and(|p| p != port) {
-            return None;
-        }
-        let pat = self.host.trim().trim_end_matches('.').to_ascii_lowercase();
-        let host = host.trim_end_matches('.').to_ascii_lowercase();
-        let host_score = if !pat.is_empty() && pat == host {
-            2
-        } else if pat
-            .strip_prefix("*.")
-            .is_some_and(|base| !base.is_empty() && host.ends_with(&format!(".{base}")))
-        {
-            1
-        } else {
-            return None;
-        };
-        Some(host_score * 2 + u8::from(self.port.is_some()))
-    }
-}
-
 // ---------- the setup in force ----------
-
-#[derive(Debug)]
-struct Identity {
-    chain: Vec<CertificateDer<'static>>,
-    key: PrivateKeyDer<'static>,
-}
 
 struct Certs {
     roots: Arc<RootCertStore>,
@@ -115,10 +50,6 @@ fn current() -> Arc<Certs> {
         Ok(g) => g.clone(),
         Err(poisoned) => poisoned.into_inner().clone(),
     }
-}
-
-fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
 }
 
 impl Certs {
@@ -232,15 +163,28 @@ pub fn certs_configure(config: CertConfig) -> Result<(), String> {
 /// What a CA file holds, for its row in Settings.
 #[tauri::command]
 pub async fn certs_inspect_ca(path: String) -> FileInfo {
-    info(read_certs(&path))
+    tokio::task::spawn_blocking(move || info(read_certs(&path)))
+        .await
+        .unwrap_or_else(|e| FileInfo {
+            certs: vec![],
+            error: Some(e.to_string()),
+        })
 }
 
 /// Reads a client certificate the way a request would (saved passphrase included) and
 /// reports its certificate, or why it can't be used.
 #[tauri::command]
 pub async fn certs_inspect_client(client: ClientCert) -> FileInfo {
-    let loaded = keychain::get(&client.id).and_then(|pass| load_identity(&client, pass.as_deref()));
-    info(loaded.map(|id| id.chain.into_iter().take(1).collect()))
+    tokio::task::spawn_blocking(move || {
+        let loaded =
+            keychain::get(&client.id).and_then(|pass| load_identity(&client, pass.as_deref()));
+        info(loaded.map(|id| id.chain.into_iter().take(1).collect()))
+    })
+    .await
+    .unwrap_or_else(|e| FileInfo {
+        certs: vec![],
+        error: Some(e.to_string()),
+    })
 }
 
 /// Saves (Some) or forgets (None or empty) the passphrase of a client certificate.
