@@ -1,137 +1,19 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { promptNewCollection, useStore } from "./store";
+import { promptNewCollection, useStore, type State } from "./store";
 import { mockTab, requestTab, runnerTab } from "./lib/tabs";
 import { isMod } from "./lib/platform";
 
 /**
- * Keyboard shortcuts: the keys (shown in Settings › Shortcuts and in ⇧⌘P), the actions they run,
- * and the one window-level handler. Read-only: the keys are not user-configurable.
+ * Keyboard shortcuts: a single declarative binding table drives `KEYS`, `SHORTCUT_GROUPS` (Settings › Shortcuts),
+ * and `onGlobalKey`. Read-only: the keys are not user-configurable.
  * ⌘ means Ctrl on Windows and Linux; ⌘W comes from the native menu (src-tauri/src/lib.rs).
  */
-
-/** The label each shortcut shows, one per action. */
-export const KEYS = {
-  quickOpen: "⌘P",
-  actions: "⇧⌘P",
-  shortcuts: "⌘/",
-  send: "⌘↵",
-  cancel: "⌘.",
-  runCollection: "⇧⌘R",
-  save: "⌘S",
-  saveAs: "⇧⌘S",
-  focusUrl: "⌘L",
-  filter: "⌘F",
-  comment: "⌘/",
-  selectNext: "⌘D",
-  newTab: "⌘T",
-  closeTab: "⌘W",
-  reopenTab: "⇧⌘T",
-  nextTab: "⇧⌘]",
-  nextTabAlt: "⌃Tab",
-  prevTab: "⇧⌘[",
-  prevTabAlt: "⌃⇧Tab",
-  firstTabs: "⌘1",
-  eighthTab: "⌘8",
-  lastTab: "⌘9",
-  searchSidebar: "⇧⌘F",
-  rename: "F2",
-  duplicate: "⌘D",
-  remove: "⌘⌫",
-  toggleSidebar: "⌘\\",
-  toggleLayout: "⌘K",
-  variables: "⌘E",
-  environment: "⌥E",
-  zoomIn: "⌘+",
-  zoomOut: "⌘−",
-  zoomReset: "⌘0",
-  import: "⌘O",
-  settings: "⌘,",
-  closeProject: "⇧⌘W",
-  nextChange: "F7",
-  prevChange: "⇧F7",
-} as const;
 
 export interface ShortcutRow {
   label: string;
   keys: string[];
   /** word between the keys: "or" (either works), "to" (a range); none = shown side by side */
   joiner?: string;
-}
-
-/** Settings › Shortcuts, in order. */
-export const SHORTCUT_GROUPS: { title: string; rows: ShortcutRow[] }[] = [
-  {
-    title: "Quick open",
-    rows: [
-      { label: "Quick open a request", keys: [KEYS.quickOpen] },
-      { label: "Run an action", keys: [KEYS.actions] },
-      { label: "Keyboard shortcuts", keys: [KEYS.shortcuts] },
-    ],
-  },
-  {
-    title: "Request",
-    rows: [
-      { label: "Send", keys: [KEYS.send] },
-      { label: "Cancel request", keys: [KEYS.cancel] },
-      { label: "Run collection", keys: [KEYS.runCollection] },
-      { label: "Save", keys: [KEYS.save] },
-      { label: "Save as", keys: [KEYS.saveAs] },
-      { label: "Go to URL", keys: [KEYS.focusUrl] },
-      { label: "Filter response", keys: [KEYS.filter] },
-      { label: "Next change in a comparison", keys: [KEYS.nextChange] },
-      { label: "Previous change in a comparison", keys: [KEYS.prevChange] },
-      { label: "Toggle comment in the editor", keys: [KEYS.comment] },
-      { label: "Select a word, then add its next match", keys: [KEYS.selectNext] },
-    ],
-  },
-  {
-    title: "Tabs",
-    rows: [
-      { label: "New tab", keys: [KEYS.newTab] },
-      { label: "Close tab", keys: [KEYS.closeTab] },
-      { label: "Reopen closed tab", keys: [KEYS.reopenTab] },
-      { label: "Next tab", keys: [KEYS.nextTab, KEYS.nextTabAlt], joiner: "or" },
-      { label: "Previous tab", keys: [KEYS.prevTab, KEYS.prevTabAlt], joiner: "or" },
-      { label: "Go to tab 1 to 8", keys: [KEYS.firstTabs, KEYS.eighthTab], joiner: "to" },
-      { label: "Go to last tab", keys: [KEYS.lastTab] },
-    ],
-  },
-  {
-    title: "Sidebar",
-    rows: [
-      { label: "Search sidebar", keys: [KEYS.searchSidebar] },
-      { label: "Move up or down", keys: ["↑", "↓"] },
-      { label: "Open", keys: ["↵"] },
-      { label: "Expand or collapse", keys: ["→", "←"] },
-      { label: "Expand or collapse all", keys: ["⌥→", "⌥←"] },
-      { label: "Add or remove a row", keys: ["⌘ click"] },
-      { label: "Select a range", keys: ["⇧ click", "⇧↑ ⇧↓"], joiner: "or" },
-      { label: "Select all", keys: ["⌘A"] },
-      { label: "Clear selection", keys: ["Esc"] },
-      { label: "Rename", keys: [KEYS.rename] },
-      { label: "Duplicate", keys: [KEYS.duplicate] },
-      { label: "Delete", keys: [KEYS.remove] },
-    ],
-  },
-  {
-    title: "Interface",
-    rows: [
-      { label: "Show or hide sidebar", keys: [KEYS.toggleSidebar] },
-      { label: "Response below or beside the request", keys: [KEYS.toggleLayout] },
-      { label: "Variables", keys: [KEYS.variables] },
-      { label: "Switch environment", keys: [KEYS.environment] },
-      { label: "Zoom in, out, reset", keys: [KEYS.zoomIn, KEYS.zoomOut, KEYS.zoomReset] },
-      { label: "Import", keys: [KEYS.import] },
-      { label: "Settings", keys: [KEYS.settings] },
-      { label: "Close project", keys: [KEYS.closeProject] },
-    ],
-  },
-];
-
-/** The ⌘1–⌘8 / ⌘9 label of the tab at `i` of `n`, or undefined. */
-export function tabKey(i: number, n: number): string | undefined {
-  if (i < 8) return `⌘${i + 1}`;
-  return i === n - 1 ? KEYS.lastTab : undefined;
 }
 
 // ---------- zoom ----------
@@ -304,6 +186,292 @@ export const act = {
   later: nextFrame,
 };
 
+// ---------- single declarative binding table ----------
+
+type Scope = "global" | "project" | "projectNoModal";
+
+interface GlobalBinding {
+  scope: Scope;
+  /** True for non-⌘ bindings (⌥E, ⌃Tab) checked before the `mod && !altKey` gate. */
+  raw?: boolean;
+  /** Default true; set false to ignore when focus is in an editable element. */
+  allowEditable?: boolean;
+  match: (e: KeyboardEvent, k: string, mod: boolean) => boolean;
+  when?: (s: State) => boolean;
+  run: (e: KeyboardEvent) => unknown;
+}
+
+interface KeySpec {
+  id?: KeyId;
+  key: string;
+  global?: GlobalBinding;
+}
+
+interface RowSpec {
+  label: string;
+  joiner?: string;
+  specs: KeySpec[];
+}
+
+interface GroupSpec {
+  title: string;
+  rows: RowSpec[];
+}
+
+type KeyId =
+  | "quickOpen"
+  | "actions"
+  | "shortcuts"
+  | "send"
+  | "cancel"
+  | "runCollection"
+  | "save"
+  | "saveAs"
+  | "focusUrl"
+  | "filter"
+  | "comment"
+  | "selectNext"
+  | "newTab"
+  | "closeTab"
+  | "reopenTab"
+  | "nextTab"
+  | "nextTabAlt"
+  | "prevTab"
+  | "prevTabAlt"
+  | "firstTabs"
+  | "eighthTab"
+  | "lastTab"
+  | "searchSidebar"
+  | "rename"
+  | "duplicate"
+  | "remove"
+  | "toggleSidebar"
+  | "toggleLayout"
+  | "variables"
+  | "environment"
+  | "zoomIn"
+  | "zoomOut"
+  | "zoomReset"
+  | "import"
+  | "settings"
+  | "closeProject"
+  | "nextChange"
+  | "prevChange";
+
+const GROUPS: GroupSpec[] = [
+  {
+    title: "Quick open",
+    rows: [
+      {
+        label: "Quick open a request",
+        specs: [{ id: "quickOpen", key: "⌘P", global: { scope: "project", match: (e, k) => k === "p" && !e.shiftKey, run: () => act.quickOpen(false) } }],
+      },
+      {
+        label: "Run an action",
+        specs: [{ id: "actions", key: "⇧⌘P", global: { scope: "project", match: (e, k) => k === "p" && e.shiftKey, run: () => act.quickOpen(true) } }],
+      },
+      {
+        label: "Keyboard shortcuts",
+        specs: [
+          {
+            id: "shortcuts",
+            key: "⌘/",
+            // inside an editor ⌘/ comments lines (or nothing); everywhere else it opens the list
+            global: { scope: "global", allowEditable: false, match: (e) => e.code === "Slash" && !e.shiftKey, run: act.shortcuts },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    title: "Request",
+    rows: [
+      {
+        label: "Send",
+        specs: [{ id: "send", key: "⌘↵", global: { scope: "project", match: (e) => e.key === "Enter", when: (s) => !!s.activeTabId, run: act.send } }],
+      },
+      {
+        label: "Cancel request",
+        specs: [{ id: "cancel", key: "⌘.", global: { scope: "projectNoModal", match: (e, k) => k === "." && !e.shiftKey, run: act.cancel } }],
+      },
+      {
+        label: "Run collection",
+        specs: [{ id: "runCollection", key: "⇧⌘R", global: { scope: "projectNoModal", match: (e, k) => k === "r" && e.shiftKey, run: act.runCollection } }],
+      },
+      {
+        label: "Save",
+        specs: [{ id: "save", key: "⌘S", global: { scope: "project", match: (e, k) => k === "s" && !e.shiftKey, when: (s) => !!s.activeTabId, run: act.save } }],
+      },
+      {
+        label: "Save as",
+        specs: [{ id: "saveAs", key: "⇧⌘S", global: { scope: "project", match: (e, k) => k === "s" && e.shiftKey, when: (s) => !!s.activeTabId, run: act.saveAs } }],
+      },
+      {
+        label: "Go to URL",
+        specs: [{ id: "focusUrl", key: "⌘L", global: { scope: "projectNoModal", match: (e, k) => k === "l" && !e.shiftKey, run: act.focusUrl } }],
+      },
+      {
+        label: "Filter response",
+        specs: [
+          {
+            id: "filter",
+            key: "⌘F",
+            // ⌘F only takes over when a response body (and its filter) is on screen
+            global: { scope: "project", match: (e, k) => k === "f" && !e.shiftKey, when: () => !!document.querySelector(".rf-input"), run: act.filterResponse },
+          },
+        ],
+      },
+      { label: "Next change in a comparison", specs: [{ id: "nextChange", key: "F7" }] },
+      { label: "Previous change in a comparison", specs: [{ id: "prevChange", key: "⇧F7" }] },
+      { label: "Toggle comment in the editor", specs: [{ id: "comment", key: "⌘/" }] },
+      { label: "Select a word, then add its next match", specs: [{ id: "selectNext", key: "⌘D" }] },
+    ],
+  },
+  {
+    title: "Tabs",
+    rows: [
+      {
+        label: "New tab",
+        specs: [{ id: "newTab", key: "⌘T", global: { scope: "project", match: (e, k) => k === "t" && !e.shiftKey, run: act.newTab } }],
+      },
+      { label: "Close tab", specs: [{ id: "closeTab", key: "⌘W" }] },
+      {
+        label: "Reopen closed tab",
+        specs: [{ id: "reopenTab", key: "⇧⌘T", global: { scope: "project", match: (e, k) => k === "t" && e.shiftKey, run: act.reopenTab } }],
+      },
+      {
+        label: "Next tab",
+        joiner: "or",
+        specs: [
+          { id: "nextTab", key: "⇧⌘]", global: { scope: "projectNoModal", match: (e) => e.shiftKey && e.code === "BracketRight", run: () => act.cycleTab(1) } },
+          {
+            id: "nextTabAlt",
+            key: "⌃Tab",
+            global: { scope: "projectNoModal", raw: true, match: (e) => e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && e.key === "Tab", run: () => act.cycleTab(1) },
+          },
+        ],
+      },
+      {
+        label: "Previous tab",
+        joiner: "or",
+        specs: [
+          { id: "prevTab", key: "⇧⌘[", global: { scope: "projectNoModal", match: (e) => e.shiftKey && e.code === "BracketLeft", run: () => act.cycleTab(-1) } },
+          {
+            id: "prevTabAlt",
+            key: "⌃⇧Tab",
+            global: { scope: "projectNoModal", raw: true, match: (e) => e.ctrlKey && !e.metaKey && !e.altKey && e.shiftKey && e.key === "Tab", run: () => act.cycleTab(-1) },
+          },
+        ],
+      },
+      {
+        label: "Go to tab 1 to 8",
+        joiner: "to",
+        specs: [
+          {
+            id: "firstTabs",
+            key: "⌘1",
+            global: {
+              scope: "projectNoModal",
+              match: (e) => !e.shiftKey && /^Digit[1-8]$/.test(e.code),
+              run: (e) => act.goTab(Number(e.code.slice(5)) - 1),
+            },
+          },
+          { id: "eighthTab", key: "⌘8" },
+        ],
+      },
+      {
+        label: "Go to last tab",
+        specs: [{ id: "lastTab", key: "⌘9", global: { scope: "projectNoModal", match: (e) => !e.shiftKey && e.code === "Digit9", run: act.lastTab } }],
+      },
+    ],
+  },
+  {
+    title: "Sidebar",
+    rows: [
+      {
+        label: "Search sidebar",
+        specs: [{ id: "searchSidebar", key: "⇧⌘F", global: { scope: "project", match: (e, k) => k === "f" && e.shiftKey, run: act.searchSidebar } }],
+      },
+      { label: "Move up or down", specs: [{ key: "↑" }, { key: "↓" }] },
+      { label: "Open", specs: [{ key: "↵" }] },
+      { label: "Expand or collapse", specs: [{ key: "→" }, { key: "←" }] },
+      { label: "Expand or collapse all", specs: [{ key: "⌥→" }, { key: "⌥←" }] },
+      { label: "Add or remove a row", specs: [{ key: "⌘ click" }] },
+      { label: "Select a range", joiner: "or", specs: [{ key: "⇧ click" }, { key: "⇧↑ ⇧↓" }] },
+      { label: "Select all", specs: [{ key: "⌘A" }] },
+      { label: "Clear selection", specs: [{ key: "Esc" }] },
+      { label: "Rename", specs: [{ id: "rename", key: "F2" }] },
+      { label: "Duplicate", specs: [{ id: "duplicate", key: "⌘D" }] },
+      { label: "Delete", specs: [{ id: "remove", key: "⌘⌫" }] },
+    ],
+  },
+  {
+    title: "Interface",
+    rows: [
+      {
+        label: "Show or hide sidebar",
+        specs: [{ id: "toggleSidebar", key: "⌘\\", global: { scope: "project", match: (_e, k) => k === "\\", run: act.toggleSidebar } }],
+      },
+      {
+        label: "Response below or beside the request",
+        specs: [{ id: "toggleLayout", key: "⌘K", global: { scope: "project", match: (e, k) => k === "k" && !e.shiftKey, run: act.toggleLayout } }],
+      },
+      {
+        label: "Variables",
+        specs: [{ id: "variables", key: "⌘E", global: { scope: "project", match: (e, k) => k === "e" && !e.shiftKey, run: act.variables } }],
+      },
+      {
+        label: "Switch environment",
+        specs: [
+          {
+            id: "environment",
+            key: "⌥E",
+            // by physical key, since ⌥E types an accent on macOS; never while typing
+            global: { scope: "projectNoModal", raw: true, allowEditable: false, match: (e, _k, mod) => e.altKey && !mod && !e.shiftKey && e.code === "KeyE", run: act.environment },
+          },
+        ],
+      },
+      {
+        label: "Zoom in, out, reset",
+        specs: [
+          { id: "zoomIn", key: "⌘+", global: { scope: "global", match: (_e, k) => k === "=" || k === "+", run: act.zoomIn } },
+          { id: "zoomOut", key: "⌘−", global: { scope: "global", match: (_e, k) => k === "-" || k === "_", run: act.zoomOut } },
+          { id: "zoomReset", key: "⌘0", global: { scope: "global", match: (e) => e.code === "Digit0" && !e.shiftKey, run: act.zoomReset } },
+        ],
+      },
+      {
+        label: "Import",
+        specs: [{ id: "import", key: "⌘O", global: { scope: "global", match: (e, k) => k === "o" && !e.shiftKey, run: act.importDialog } }],
+      },
+      {
+        label: "Settings",
+        specs: [{ id: "settings", key: "⌘,", global: { scope: "global", match: (_e, k) => k === ",", run: act.settings } }],
+      },
+      { label: "Close project", specs: [{ id: "closeProject", key: "⇧⌘W" }] },
+    ],
+  },
+];
+
+/** The label each shortcut shows, one per action, derived from the binding table. */
+export const KEYS: Readonly<Record<KeyId, string>> = Object.fromEntries(
+  GROUPS.flatMap((g) => g.rows.flatMap((r) => r.specs.flatMap((s) => (s.id ? [[s.id, s.key] as const] : [])))),
+) as Record<KeyId, string>;
+
+/** Settings › Shortcuts, in order, derived from the binding table. */
+export const SHORTCUT_GROUPS: { title: string; rows: ShortcutRow[] }[] = GROUPS.map((g) => ({
+  title: g.title,
+  rows: g.rows.map((r) => ({ label: r.label, keys: r.specs.map((s) => s.key), ...(r.joiner && { joiner: r.joiner }) })),
+}));
+
+const RAW_BINDINGS: GlobalBinding[] = GROUPS.flatMap((g) => g.rows.flatMap((r) => r.specs.flatMap((s) => (s.global?.raw ? [s.global] : []))));
+const MOD_BINDINGS: GlobalBinding[] = GROUPS.flatMap((g) => g.rows.flatMap((r) => r.specs.flatMap((s) => (s.global && !s.global.raw ? [s.global] : []))));
+
+/** The ⌘1–⌘8 / ⌘9 label of the tab at `i` of `n`, or undefined. */
+export function tabKey(i: number, n: number): string | undefined {
+  if (i < 8) return `⌘${i + 1}`;
+  return i === n - 1 ? KEYS.lastTab : undefined;
+}
+
 // ---------- the window-level handler ----------
 
 export const isEditable = (t: EventTarget | null) =>
@@ -315,61 +483,24 @@ export function onGlobalKey(e: KeyboardEvent) {
   const s = useStore.getState();
   const inProject = s.view === "project";
   const mod = isMod(e);
-  const run = (fn: () => unknown) => {
-    e.preventDefault();
-    fn();
-  };
-
-  // ⌥E: by physical key, since ⌥E types an accent on macOS; never while typing
-  if (e.altKey && !mod && !e.shiftKey && e.code === "KeyE") {
-    if (inProject && !s.modal && !isEditable(e.target)) run(act.environment);
-    return;
-  }
-  // ⌃Tab / ⌃⇧Tab, before the ⌘ keys: on Windows and Linux Ctrl is also the main modifier
-  if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === "Tab") {
-    if (inProject && !s.modal) run(() => act.cycleTab(e.shiftKey ? -1 : 1));
-    return;
-  }
-  if (!mod || e.altKey) return;
   const k = e.key.toLowerCase();
 
-  // anywhere, Home included
-  if (k === ",") return run(act.settings);
-  if (k === "=" || k === "+") return run(act.zoomIn);
-  if (k === "-" || k === "_") return run(act.zoomOut);
-  if (e.code === "Digit0" && !e.shiftKey) return run(act.zoomReset);
-  if (e.code === "Slash" && !e.shiftKey) {
-    // inside an editor ⌘/ comments lines (or nothing); everywhere else it opens the list
-    if (!isEditable(e.target)) run(act.shortcuts);
-    return;
-  }
-  if (k === "o" && !e.shiftKey) return run(act.importDialog);
+  const tryList = (list: GlobalBinding[]) => {
+    for (const b of list) {
+      if (!b.match(e, k, mod)) continue;
+      if (b.scope !== "global" && !inProject) return true;
+      if (b.scope === "projectNoModal" && s.modal) return true;
+      if (b.allowEditable === false && isEditable(e.target)) return true;
+      if (b.when && !b.when(s)) return true;
+      e.preventDefault();
+      b.run(e);
+      return true;
+    }
+    return false;
+  };
 
-  if (!inProject) return; // the rest work on the open project's tabs
-  if (k === "p") return run(() => act.quickOpen(e.shiftKey));
-  if (k === "e" && !e.shiftKey) return run(act.variables);
-  if (k === "\\") return run(act.toggleSidebar);
-  if (k === "k" && !e.shiftKey) return run(act.toggleLayout);
-  if (e.key === "Enter" && s.activeTabId) return run(act.send);
-  if (k === "s" && s.activeTabId) return run(e.shiftKey ? act.saveAs : act.save);
-  if (k === "t") return run(e.shiftKey ? act.reopenTab : act.newTab);
-  if (k === "f") {
-    if (e.shiftKey) return run(act.searchSidebar);
-    // ⌘F only takes over when a response body (and its filter) is on screen
-    if (document.querySelector(".rf-input")) run(act.filterResponse);
-    return;
-  }
-
-  // the rest move around the tabs behind a dialog, so not while one is open
-  if (s.modal) return;
-  if (k === "l" && !e.shiftKey) return run(act.focusUrl);
-  if (k === "." && !e.shiftKey) return run(act.cancel);
-  if (k === "r" && e.shiftKey) return run(act.runCollection);
-  if (e.shiftKey && e.code === "BracketRight") return run(() => act.cycleTab(1));
-  if (e.shiftKey && e.code === "BracketLeft") return run(() => act.cycleTab(-1));
-  const digit = /^Digit([1-9])$/.exec(e.code);
-  if (digit && !e.shiftKey) {
-    const n = Number(digit[1]);
-    return run(() => (n === 9 ? act.lastTab() : act.goTab(n - 1)));
-  }
+  // non-⌘ bindings (⌥E, ⌃Tab / ⌃⇧Tab) run before the ⌘ gate: on Windows/Linux Ctrl is also the main modifier
+  if (tryList(RAW_BINDINGS)) return;
+  if (!mod || e.altKey) return;
+  tryList(MOD_BINDINGS);
 }
