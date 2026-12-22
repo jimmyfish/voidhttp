@@ -4,10 +4,29 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+
+- **Faster connect past a dead address.** When a host has several addresses, the next one is now tried after 250 ms while the first is still going, instead of after 5 s.
+- **Faster Kafka connects.** Partition leaders are connected to at the same time, and their offsets are read together, instead of one broker after another.
+- **Under the hood.** The larger Rust modules (network, HTTP, cookies, OAuth 2.0, MQTT, Pub/Sub, Socket.IO) are split into smaller ones. The response panes share one message list, the request panes share one toolbar, and each component's styles sit next to it.
+
 ### Fixed
 
 - **`.proto` files dropped on a gRPC tab.** Dropping `.proto` files on a gRPC tab opened Import. They now join that request's schema: the source switches to `.proto` files and Schema opens. A file already in the schema isn't added twice. A drop with any other file in it still goes to Import.
 - **Long message types in gRPC.** A long request type in the message header ran under Fill example. It now ends in an ellipsis, with the full name on hover, and the header buttons keep their size.
+- **Broker and Socket.IO credentials in exports.** An export with values set to Blank kept typed-in Kafka and MQTT passwords, Pub/Sub tokens and credential file paths, and secrets in Socket.IO auth and an MQTT will. They are now emptied, as other credentials are; `{{variables}}` stay.
+- **Local paths in imported files.** Importing a collection kept its Pub/Sub credential files and gRPC `.proto` paths. They are now left out, and the review lists them so you can choose the files again.
+- **Masking in JSON with variables.** A secret written with `\u` escapes could be missed when the JSON also had an unquoted `{{variable}}`. It is now masked.
+- **Edited `.proto` files.** A gRPC request could keep using the old schema after its `.proto` file changed on disk. The file is now read again.
+- **Switching projects while connecting.** A gRPC call or a live connection that was still starting could lose its tab or use the other project's variables when you switched projects. It now stays with the project it started in.
+- **Cancel during a gRPC sign-in.** A gRPC call waiting for an OAuth 2.0 sign-in can now be cancelled.
+- **Tokens with `{{` in them.** An OAuth 2.0 or JWT token that contains `{{` is now sent as it is, instead of being read as a variable.
+- **Variables left over from another protocol.** After switching a request's method, variables from the old protocol's settings still counted as used. Those settings are now cleared.
+- **Script conversion on import and export.** Converting scripts between clients could rewrite text inside template literals and comments. Only code is converted now.
+- **Unknown auth types from Postman.** A request with an auth type voidHTTP doesn't know was imported as inheriting its collection's auth. It now has no auth.
+- **Repeated headers in fetch code.** Generated fetch code kept only the last of several headers with the same name. It now keeps them all.
+- **`pm` suggestions in comments.** The script editor no longer suggests `pm` calls inside block comments and multi-line template literals.
+- **Repeated toasts.** A message shown twice in a row could disappear early. The second one now stays its full time.
 
 ## [0.1.17] - 2026-12-17
 
