@@ -2,8 +2,9 @@ import "./CloseUnsavedModal.css";
 import { useEffect, useState } from "react";
 import { Shell } from "./Shell";
 import { useStore } from "../store";
-import { FilePenLine, Folder, Info, Layers, Play, Save, Server, X, ico } from "./Icon";
-import { methodLabel, pathTo } from "../lib/model";
+import { FilePenLine, Info, Save, X, ico } from "./Icon";
+import { TabGlyph } from "./TabGlyph";
+import { pathTo } from "../lib/model";
 import { tabName, unsaved } from "../lib/tabs";
 import { changesOf, type Change } from "../lib/changes";
 import type { Collection, Tab } from "../types";
@@ -21,14 +22,6 @@ function whereOf(t: Tab, collections: Collection[]): string {
   const col = ref && collections.find((c) => c.id === ref.collectionId);
   if (!col || !ref) return "";
   return [col.name, ...(pathTo(col.children, ref.nodeId) ?? [])].join(" / ");
-}
-
-/** What a row leads with: the method a request sends, or the folder's or collection's icon. */
-function Lead({ t }: { t: Tab }) {
-  if (t.kind === "settings") return t.settings.folderId ? <Folder {...ico} /> : <Layers {...ico} />;
-  if (t.kind === "runner") return <Play {...ico} className="ico tab-kind run-kind" />;
-  if (t.kind === "mock") return <Server {...ico} className="ico tab-kind mk-kind" />;
-  return <span className={`m m-${t.request.method}`}>{methodLabel(t.request.method)}</span>;
 }
 
 /**
@@ -78,7 +71,7 @@ export function CloseUnsavedModal({ ids, focus, onClose }: { ids: string[]; focu
     const chips: Change[] = changes.length ? changes : [{ label: "Changed" }];
     const inner = (
       <>
-        <Lead t={t} />
+        <TabGlyph tab={t} />
         <span className="cu-name">
           <b>{name}</b>
           {where && <small>{where}</small>}

@@ -2,28 +2,23 @@ import "./TabsBar.css";
 import { keysIn } from "../lib/platform";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "../store";
-import { methodLabel } from "../lib/model";
 import { tabName, unsaved } from "../lib/tabs";
 import type { MockServer, Tab } from "../types";
 import { KEYS } from "../shortcuts";
 import { EnvMenu } from "./EnvMenu";
 import { RowMenu, type MenuItem } from "./RowMenu";
+import { TabGlyph } from "./TabGlyph";
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
-  Bookmark,
   CheckCheck,
   CopyX,
-  Folder,
-  Layers,
   ListX,
   PanelLeftClose,
   PanelLeftOpen,
   Pin,
   PinOff,
-  Play,
   Plus,
-  Server,
   X,
   ico,
 } from "./Icon";
@@ -216,18 +211,7 @@ export function TabsBar() {
           title={t.kind === "request" && t.request.url ? `${name}\n${t.request.url}` : name}
           onClick={() => s.setActiveTab(t.id)}
         >
-          {/* a collection's or folder's settings: its icon where a request shows its method; a runner: Play; a mock: Server, green while on */}
-          {t.kind === "settings" ? (
-            t.settings.folderId ? <Folder {...ico} className="ico tab-kind" /> : <Layers {...ico} className="ico tab-kind" />
-          ) : t.kind === "runner" ? (
-            <Play {...ico} className="ico tab-kind run-kind" />
-          ) : t.kind === "mock" ? (
-            <Server {...ico} className={`ico tab-kind mk-kind${mocksOn.split("\n").includes(t.collectionId) ? " is-on" : ""}`} />
-          ) : t.example ? (
-            <Bookmark {...ico} className="ico ex-ico" />
-          ) : (
-            <span className={`m m-${t.request.method}`}>{methodLabel(t.request.method)}</span>
-          )}
+          <TabGlyph tab={t} mockOn={t.kind === "mock" && mocksOn.split("\n").includes(t.collectionId)} />
           <span className="name">{name}</span>
           {unsaved(t) && <span className="dirty" role="img" aria-label="Unsaved changes" />}
         </button>

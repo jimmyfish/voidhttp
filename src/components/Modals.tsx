@@ -4,7 +4,7 @@ import { VariablesModal } from "./VariablesModal";
 import { Fragment, useEffect, useId, useState } from "react";
 import { Select } from "./Select";
 import { useStore, type PromptPlace } from "../store";
-import type { SavedRef } from "../types";
+import type { Collection, SavedRef } from "../types";
 import { findNode, listFolders, methodLabel, rowsSummary } from "../lib/model";
 import { requestTab } from "../lib/tabs";
 import { ExampleModal } from "./ExampleModal";
@@ -23,12 +23,16 @@ import { IconPicker } from "./IconPicker";
 export function Modals() {
   const modal = useStore((s) => s.modal);
   const close = () => useStore.getState().openModal(null);
+  const open = modal !== null;
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) close();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [open]);
 
   if (!modal) return null;
   switch (modal.kind) {
@@ -214,21 +218,59 @@ function PromptModal({
   );
 }
 
+/** Shared collection/folder target picker used by SaveModal and MoveModal. */
+function FolderTargetSelect({
+  collections,
+  value,
+  onChange,
+  blocked,
+  allowNew,
+  autoFocus,
+  onKeyDown,
+}: {
+  collections: Collection[];
+  value: string;
+  onChange: (value: string) => void;
+  blocked?: (folderId: string) => boolean;
+  allowNew?: boolean;
+  autoFocus?: boolean;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLSelectElement>) => void;
+}) {
+  return (
+    <Select className="field" autoFocus={autoFocus} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown}>
+      {collections.map((c) => [
+        <option key={c.id} value={`${c.id}|`}>
+          {c.name}
+        </option>,
+        ...listFolders(c.children).map(({ folder, depth }) => (
+          <option key={folder.id} value={`${c.id}|${folder.id}`} disabled={blocked?.(folder.id)}>
+            {"\u00A0\u00A0".repeat(depth + 1)}
+            {folder.name}
+          </option>
+        )),
+      ])}
+      {allowNew && <option value="">New collection…</option>}
+    </Select>
+  );
+}
+
 function SaveModal({ tabId, onClose }: { tabId: string; onClose: () => void }) {
-  const s = useStore.getState();
-  const tab = requestTab(s.tabs, tabId);
+  const tabs = useStore((s) => s.tabs);
+  const collections = useStore((s) => s.collections);
+  const tab = requestTab(tabs, tabId);
   const [name, setName] = useState(tab?.request.name ?? "Untitled request");
   const [target, setTarget] = useState(() => {
-    const c = s.collections[0];
+    const c = collections[0];
     return c ? `${c.id}|` : "";
   });
   const [newCol, setNewCol] = useState("My collection");
 
   const submit = () => {
     if (!name.trim()) return;
+    const st = useStore.getState();
     let [collectionId, parentId] = target.split("|");
-    if (!collectionId) collectionId = s.createCollection(newCol.trim() || "My collection");
-    s.saveTabAs(tabId, collectionId, parentId || null, name.trim());
+    if (!collectionId) collectionId = st.createCollection(newCol.trim() || "My collection");
+    st.saveTabAs(tabId, collectionId, parentId || null, name.trim());
     onClose();
   };
 
@@ -254,20 +296,7 @@ function SaveModal({ tabId, onClose }: { tabId: string; onClose: () => void }) {
         </label>
         <label>
           Save to
-          <Select className="field" value={target} onChange={(e) => setTarget(e.target.value)}>
-            {s.collections.map((c) => [
-              <option key={c.id} value={`${c.id}|`}>
-                {c.name}
-              </option>,
-              ...listFolders(c.children).map(({ folder, depth }) => (
-                <option key={folder.id} value={`${c.id}|${folder.id}`}>
-                  {"  ".repeat(depth + 1)}
-                  {folder.name}
-                </option>
-              )),
-            ])}
-            <option value="">New collection…</option>
-          </Select>
+          <FolderTargetSelect collections={collections} value={target} onChange={setTarget} allowNew />
         </label>
         {target === "" && (
           <label>
@@ -291,20 +320,20 @@ function SaveModal({ tabId, onClose }: { tabId: string; onClose: () => void }) {
 
 /** Sidebar "Move to…": one or more rows go to the end of a collection or folder picked from a list. */
 function MoveModal({ items, onClose }: { items: SavedRef[]; onClose: () => void }) {
-  const s = useStore.getState();
+  const collections = useStore((s) => s.collections);
   const nodes = items.flatMap((r) => {
-    const n = findNode(s.collections.find((c) => c.id === r.collectionId)?.children ?? [], r.nodeId);
+    const n = findNode(collections.find((c) => c.id === r.collectionId)?.children ?? [], r.nodeId);
     return n ? [n] : [];
   });
   // a folder cannot go into itself or a folder inside it
   const blocked = (id: string) => nodes.some((n) => n.id === id || (n.type === "folder" && !!findNode(n.children, id)));
-  const [target, setTarget] = useState(() => (s.collections[0] ? `${s.collections[0].id}|` : ""));
+  const [target, setTarget] = useState(() => (collections[0] ? `${collections[0].id}|` : ""));
   const one = nodes.length === 1 ? nodes[0] : null;
 
   const submit = () => {
     const [collectionId, folderId] = target.split("|");
     if (!collectionId) return;
-    s.moveNodes(items, collectionId, folderId || collectionId, "inside");
+    useStore.getState().moveNodes(items, collectionId, folderId || collectionId, "inside");
     onClose();
   };
 
@@ -328,19 +357,14 @@ function MoveModal({ items, onClose }: { items: SavedRef[]; onClose: () => void 
       <div className="sh-body">
         <label>
           Move to
-          <Select className="field" autoFocus value={target} onChange={(e) => setTarget(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()}>
-            {s.collections.map((c) => [
-              <option key={c.id} value={`${c.id}|`}>
-                {c.name}
-              </option>,
-              ...listFolders(c.children).map(({ folder, depth }) => (
-                <option key={folder.id} value={`${c.id}|${folder.id}`} disabled={blocked(folder.id)}>
-                  {"  ".repeat(depth + 1)}
-                  {folder.name}
-                </option>
-              )),
-            ])}
-          </Select>
+          <FolderTargetSelect
+            collections={collections}
+            value={target}
+            onChange={setTarget}
+            blocked={blocked}
+            autoFocus
+            onKeyDown={(e) => e.key === "Enter" && submit()}
+          />
         </label>
       </div>
       <footer className="sh-foot">
@@ -358,8 +382,8 @@ function MoveModal({ items, onClose }: { items: SavedRef[]; onClose: () => void 
 
 /** Create a project, or edit one: [mark][name]. The mark opens the icon and colour picker; a new project starts on a random one. */
 function ProjectModal({ projectId, onClose }: { projectId?: string; onClose: () => void }) {
-  const s = useStore.getState();
-  const existing = projectId ? s.projects.find((p) => p.id === projectId) : undefined;
+  const projects = useStore((s) => s.projects);
+  const existing = projectId ? projects.find((p) => p.id === projectId) : undefined;
   const [name, setName] = useState(existing?.name ?? "");
   const [mark, setMark] = useState(() =>
     existing ? { icon: existing.icon && PROJECT_ICONS[existing.icon] ? existing.icon : "landmark", color: existing.color ?? 1 } : randomMark(),
@@ -369,8 +393,9 @@ function ProjectModal({ projectId, onClose }: { projectId?: string; onClose: () 
   const submit = () => {
     const n = name.trim();
     if (!n) return;
-    if (existing) s.updateProject(existing.id, { name: n, ...mark });
-    else s.openProject(s.createProject({ name: n, ...mark }));
+    const st = useStore.getState();
+    if (existing) st.updateProject(existing.id, { name: n, ...mark });
+    else st.openProject(st.createProject({ name: n, ...mark }));
     onClose();
   };
 

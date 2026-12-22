@@ -1,7 +1,8 @@
 import "./App.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useStore } from "./store";
+import type { Tab } from "./types";
 import { Sidebar, type SideView } from "./components/Sidebar";
 import { TabsBar } from "./components/TabsBar";
 import { RequestPane } from "./components/RequestPane";
@@ -122,6 +123,19 @@ const MENU: Record<string, () => void> = {
   "menu:close-project": closeCurrentProject,
 };
 
+type SplitTab = Exclude<Tab, { kind: "settings" }>;
+type SplitEntry<K extends SplitTab["kind"]> = {
+  label: string;
+  Primary: ComponentType<{ tab: Extract<SplitTab, { kind: K }>; grow: number }>;
+  Secondary: ComponentType<{ tab: Extract<SplitTab, { kind: K }>; grow: number }>;
+};
+
+const SPLIT_PANES: { [K in SplitTab["kind"]]: SplitEntry<K> } = {
+  request: { label: "Resize request and response", Primary: RequestPane, Secondary: ResponsePane },
+  runner: { label: "Resize runner and results", Primary: RunnerPane, Secondary: RunnerResults },
+  mock: { label: "Resize routes and log", Primary: MockPane, Secondary: MockLog },
+};
+
 /**
  * The active tab's panes. The tab is read here, not in App: a live session replaces it with every batch of events,
  * and only these panes show it.
@@ -129,46 +143,31 @@ const MENU: Record<string, () => void> = {
 function WorkBody(props: { split: number; splitX: number; sideSplit: boolean; bodyRef: React.RefObject<HTMLDivElement | null>; onDrag: (e: React.MouseEvent) => void }) {
   const { split, splitX, sideSplit, bodyRef, onDrag } = props;
   const tab = useStore((s) => s.tabs.find((t) => t.id === s.activeTabId));
+  if (!tab) return null;
+  if (tab.kind === "settings") {
+    return (
+      <div className="work-body">
+        <InheritPane key={tab.id} tab={tab} />
+      </div>
+    );
+  }
+  const { Primary, Secondary, label } = SPLIT_PANES[tab.kind] as SplitEntry<typeof tab.kind>;
   return (
-    <>
-      {tab?.kind === "settings" && (
-        <div className="work-body">
-          <InheritPane key={tab.id} tab={tab} />
-        </div>
-      )}
-      {/* a runner tab splits like a request: its requests and settings, then its results; a mock tab: its routes, then its log */}
-      {(tab?.kind === "request" || tab?.kind === "runner" || tab?.kind === "mock") && (
-        <div
-          className={`work-body${sideSplit ? " split" : ""}`}
-          ref={bodyRef}
-          style={sideSplit ? { gridTemplateColumns: `minmax(0, ${splitX}fr) 12px minmax(0, ${1 - splitX}fr)` } : undefined}
-        >
-          {tab.kind === "runner" ? (
-            <RunnerPane key={tab.id} tab={tab} grow={split} />
-          ) : tab.kind === "mock" ? (
-            <MockPane key={tab.id} tab={tab} grow={split} />
-          ) : (
-            <RequestPane key={tab.id} tab={tab} grow={split} />
-          )}
-          <div
-            className="divider"
-            role="separator"
-            aria-orientation={sideSplit ? "vertical" : "horizontal"}
-            aria-label={
-              tab.kind === "runner" ? "Resize runner and results" : tab.kind === "mock" ? "Resize routes and log" : "Resize request and response"
-            }
-            onMouseDown={onDrag}
-          />
-          {tab.kind === "runner" ? (
-            <RunnerResults key={`r-${tab.id}`} tab={tab} grow={1 - split} />
-          ) : tab.kind === "mock" ? (
-            <MockLog key={`r-${tab.id}`} tab={tab} grow={1 - split} />
-          ) : (
-            <ResponsePane key={`r-${tab.id}`} tab={tab} grow={1 - split} />
-          )}
-        </div>
-      )}
-    </>
+    <div
+      className={`work-body${sideSplit ? " split" : ""}`}
+      ref={bodyRef}
+      style={sideSplit ? { gridTemplateColumns: `minmax(0, ${splitX}fr) 12px minmax(0, ${1 - splitX}fr)` } : undefined}
+    >
+      <Primary key={tab.id} tab={tab as never} grow={split} />
+      <div
+        className="divider"
+        role="separator"
+        aria-orientation={sideSplit ? "vertical" : "horizontal"}
+        aria-label={label}
+        onMouseDown={onDrag}
+      />
+      <Secondary key={`r-${tab.id}`} tab={tab as never} grow={1 - split} />
+    </div>
   );
 }
 

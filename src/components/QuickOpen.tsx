@@ -9,6 +9,7 @@ import { ago } from "../lib/time";
 import { KEYS, act, tabKey } from "../shortcuts";
 import { ProjectTile } from "./ProjectIcon";
 import { Highlight, runsOf } from "./Highlight";
+import { TabGlyph } from "./TabGlyph";
 import {
   Bookmark,
   Braces,
@@ -16,7 +17,6 @@ import {
   CircleStop,
   CircleX,
   Cookie,
-  Folder,
   FolderPlus,
   House,
   Import,
@@ -35,7 +35,6 @@ import {
   Search,
   SearchX,
   Send,
-  Server,
   Settings2,
   SunMoon,
   Undo2,
@@ -166,12 +165,14 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
   const [q, setQ] = useState(actions ? ">" : "");
   const [sel, setSel] = useState(0);
   // ⌘P and ⇧⌘P swap the mode on the same box (no remount, so the open and close animations never double up)
-  const [mode, setMode] = useState(!!actions);
-  if (mode !== !!actions) {
-    setMode(!!actions);
-    setQ(actions ? ">" : "");
-    setSel(0);
-  }
+  const prevActions = useRef(!!actions);
+  useEffect(() => {
+    if (prevActions.current !== !!actions) {
+      prevActions.current = !!actions;
+      setQ(actions ? ">" : "");
+      setSel(0);
+    }
+  }, [actions]);
   const listRef = useRef<HTMLDivElement>(null);
   const tabs = useStore((s) => s.tabs);
   const activeTabId = useStore((s) => s.activeTabId);
@@ -279,18 +280,7 @@ export function QuickOpen({ actions, onClose }: { actions?: boolean; onClose: ()
     const tabItems: Item[] = tabs.map((t, i) => ({
       id: `t${t.id}`,
       group: "Open tabs",
-      lead:
-        t.kind === "settings" ? (
-          t.settings.folderId ? <Folder {...ico} /> : <Layers {...ico} />
-        ) : t.kind === "runner" ? (
-          <Play {...ico} className="ico tab-kind run-kind" />
-        ) : t.kind === "mock" ? (
-          <Server {...ico} className="ico tab-kind mk-kind" />
-        ) : t.example ? (
-          <ExIcon />
-        ) : (
-          <Method m={t.request.method} />
-        ),
+      lead: <TabGlyph tab={t} />,
       name: tabName(t),
       where: pathOf(collections, t),
       dirty: unsaved(t),
