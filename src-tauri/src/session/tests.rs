@@ -119,3 +119,49 @@ fn other_bytes_show_as_standard_base64() {
     // STANDARD keeps its padding and alphabet
     assert_eq!(text_or_b64(&[0xfb, 0xff]), ("+/8=".to_string(), true));
 }
+
+#[tokio::test]
+async fn conns_guard_drop_does_not_remove_a_newer_connection() {
+    let conns = Conns::<TestCmd>::default();
+    let (_rx1, guard1) = conns.open("c1").unwrap();
+    let (mut rx2, guard2) = conns.open("c1").unwrap();
+    drop(guard1);
+    assert!(conns.get("c1").is_some());
+    conns.send("c1", TestCmd::Send("second".into())).await.unwrap();
+    assert_eq!(rx2.recv().await, Some(TestCmd::Send("second".into())));
+    drop(guard2);
+    assert!(conns.get("c1").is_none());
+}
+
+#[test]
+fn registry_guard_prevents_aba_removal_and_returns_displaced() {
+    let reg = Registry::<u32>::default();
+    let (prev1, guard1) = reg.insert("k".into(), 1).unwrap();
+    assert_eq!(prev1, None);
+    let (prev2, guard2) = reg.insert("k".into(), 2).unwrap();
+    assert_eq!(prev2, Some(1));
+    // stale guard update and drop must leave the newer entry intact
+    guard1.update(|v| *v = 99);
+    assert_eq!(reg.with("k", |v| *v).unwrap(), Some(2));
+    drop(guard1);
+    assert_eq!(reg.with("k", |v| *v).unwrap(), Some(2));
+    guard2.update(|v| *v = 42);
+    assert_eq!(reg.with("k", |v| *v).unwrap(), Some(42));
+    drop(guard2);
+    assert_eq!(reg.with("k", |v| *v).unwrap(), None);
+}
+
+#[tokio::test]
+async fn connect_with_cancel_reports_ready_failed_and_cancelled() {
+    let (_tx, mut rx) = mpsc::channel::<TestCmd>(4);
+    let (out, _) = connect_with_cancel(&mut rx, async { Ok::<_, &str>(7) }).await;
+    assert!(matches!(out, ConnectOutcome::Ready(7)));
+
+    let (out, _) = connect_with_cancel(&mut rx, async { Err::<i32, _>("boom") }).await;
+    assert!(matches!(out, ConnectOutcome::Failed("boom")));
+
+    let (tx, mut rx) = mpsc::channel::<TestCmd>(4);
+    tx.send(TestCmd::Close).await.unwrap();
+    let (out, _) = connect_with_cancel(&mut rx, std::future::pending::<Result<(), ()>>()).await;
+    assert!(matches!(out, ConnectOutcome::Cancelled));
+}
