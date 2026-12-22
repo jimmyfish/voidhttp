@@ -4,41 +4,25 @@ import { useEffect, useMemo, useState } from "react";
 import type { GrpcResult, RequestTab } from "../types";
 import { formatBytes } from "../lib/model";
 import { highlightLines, prettyOrSelf } from "../lib/highlight";
-import { durationSecs, seconds } from "../lib/time";
+import { durationSecs } from "../lib/time";
 import { grpcSide } from "../lib/compare";
 import { useStore } from "../store";
 import { BodyViewer, ExampleBanner, PairsTable, useTabExample } from "./ResponseBody";
 import { RunsButton } from "./Runs";
 import { Comparable, CompareButton } from "./ResponseDiff";
-import { ConsoleView, FailBox, FailConsole, Idle, Pending, ResponseShell, ScriptBlocked, TestsView, copyJson } from "./StreamKit";
+import { ConsoleView, FailBox, FailConsole, Idle, Pending, ResponseShell, SaveExampleButton, ScriptBlocked, TestsView } from "./ResponseKit";
+import { CopyClear, LiveTag, StreamList, StreamRow, WaitLine, copyJson } from "./StreamKit";
 import { useLevels } from "./Inherit";
 import { TimingButton, TimingCard } from "./Timing";
 import { scriptChain } from "../lib/inherit";
 import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
 import { FoldingCode } from "./useCodeFold";
-import { ArrowDown, ArrowUp, BookmarkPlus, Copy, Trash2, ico } from "./Icon";
+import { ArrowDown, ArrowUp, ico } from "./Icon";
 
 type Sub = "body" | "metadata" | "trailers" | "tests" | "console";
 
 /** Compare mode's tab names for a unary call. */
 const GRPC_LABELS = { body: "Message", groups: ["Metadata", "Trailers"] };
-
-/** "Save as example", once the call has ended; an example tab has nothing to save. */
-function SaveExampleButton({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
-  const openModal = useStore((s) => s.openModal);
-  if (tab.example || !g.end || tab.inflightId) return null;
-  return (
-    <button
-      type="button"
-      className="icon-btn"
-      title="Save as example"
-      aria-label="Save as example"
-      onClick={() => openModal({ kind: "example", request: useStore.getState().effectiveRequest(tab.id), response: g, target: tab.savedRef })}
-    >
-      <BookmarkPlus {...ico} />
-    </button>
-  );
-}
 
 /** The response side of a gRPC tab: one reply (or error) for unary calls, a live message list for streams. */
 export function GrpcResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
@@ -188,10 +172,7 @@ function StatusLine({ g, live }: { g: GrpcResult; live: boolean }) {
           {g.end.code} {g.end.status}
         </span>
       ) : (
-        <span className="live">
-          <span className="live-dot" aria-hidden="true" />
-          Streaming
-        </span>
+        <LiveTag>Streaming</LiveTag>
       )}
       {/* while a unary call runs (or a stream before its headers) the time just ticks */}
       {g.end || (g.timing && g.stream !== "unary") ? (
@@ -248,7 +229,7 @@ function UnaryBody({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
       tools={
         <>
           <CompareButton tab={tab} />
-          <SaveExampleButton tab={tab} g={g} />
+          <SaveExampleButton tab={tab} response={g} />
         </>
       }
     />
@@ -279,82 +260,65 @@ function MessageList({ tab, g }: { tab: RequestTab; g: GrpcResult }) {
   const end = g.end;
   const live = !!tab.inflightId && !end;
   return (
-    <>
-      <div className="res-tools">
-        <span className="dir-legend">
-          <span className="out">
-            <ArrowUp {...ico} />
-            Sent
+    <StreamList
+      stick={stick}
+      dropped={base}
+      tools={
+        <>
+          <span className="dir-legend">
+            <span className="out">
+              <ArrowUp {...ico} />
+              Sent
+            </span>
+            <span className="in">
+              <ArrowDown {...ico} />
+              Received
+            </span>
           </span>
-          <span className="in">
-            <ArrowDown {...ico} />
-            Received
-          </span>
-        </span>
-        <span style={{ marginLeft: "auto" }} />
-        {!tab.inflightId && <RunsButton tab={tab} />}
-        <SaveExampleButton tab={tab} g={g} />
-        <button
-          type="button"
-          className="icon-btn"
-          title="Copy all messages as JSON"
-          aria-label="Copy all messages"
-          disabled={!g.messages.length}
-          onClick={copyAll}
-        >
-          <Copy {...ico} />
-        </button>
-        {!tab.example && (
-          <button type="button" className="icon-btn" title="Clear messages" aria-label="Clear messages" disabled={!g.messages.length} onClick={() => clear(tab.id)}>
-            <Trash2 {...ico} />
-          </button>
-        )}
-      </div>
-      <div className="res-body">
-        <div className="stream" {...stick}>
-          {base > 0 && <div className="smsg-wait">{base} earlier messages not kept</div>}
-          {g.messages.map((m, i) => {
-            const n = base + i + 1;
-            return (
-              <MessageRow key={n} n={n} m={m} open={open.has(n)} onToggle={() => toggle(n)} />
-            );
-          })}
-          {live && (
-            <div className="smsg-wait">
-              <span className="spinner" />
-              {g.sendOpen ? "Stream open · waiting for the server" : "Waiting for the next message"}
-            </div>
-          )}
+          <span style={{ marginLeft: "auto" }} />
+          {!tab.inflightId && <RunsButton tab={tab} />}
+          <SaveExampleButton tab={tab} response={g} />
+          <CopyClear
+            noun="all messages"
+            canCopy={!!g.messages.length}
+            onCopy={copyAll}
+            clearLabel="Clear messages"
+            canClear={!!g.messages.length}
+            onClear={() => clear(tab.id)}
+            hideClear={!!tab.example}
+          />
+        </>
+      }
+      tail={
+        <>
+          {live && <WaitLine>{g.sendOpen ? "Stream open · waiting for the server" : "Waiting for the next message"}</WaitLine>}
           {end && <EndRow end={end} />}
           {!live && !end && g.messages.length === 0 && <div className="smsg-wait">No messages</div>}
-        </div>
-      </div>
-    </>
+        </>
+      }
+    >
+      {g.messages.map((m, i) => {
+        const n = base + i + 1;
+        return <MessageRow key={n} n={n} m={m} open={open.has(n)} onToggle={() => toggle(n)} />;
+      })}
+    </StreamList>
   );
 }
 
 function MessageRow({ n, m, open, onToggle }: { n: number; m: GrpcResult["messages"][number]; open: boolean; onToggle: () => void }) {
   const html = useMemo(() => (open ? highlightLines(prettyOrSelf(m.json), true) : ""), [open, m.json]);
   return (
-    <>
-      <button
-        type="button"
-        className={`smsg ${m.dir}`}
-        aria-expanded={open}
-        aria-label={`${m.dir === "in" ? "Received" : "Sent"} message ${n}`}
-        onClick={onToggle}
-      >
-        {m.dir === "in" ? <ArrowDown {...ico} /> : <ArrowUp {...ico} />}
-        <span className="n">{n}</span>
-        <span className="t">{seconds(m.atMs)}</span>
-        <span className="p">{m.json}</span>
-      </button>
-      {open && (
-        <div className="smsg-open">
-          <FoldingCode html={html} />
-        </div>
-      )}
-    </>
+    <StreamRow
+      rowClass={m.dir}
+      icon={m.dir === "in" ? <ArrowDown {...ico} /> : <ArrowUp {...ico} />}
+      n={n}
+      atMs={m.atMs}
+      ariaLabel={`${m.dir === "in" ? "Received" : "Sent"} message ${n}`}
+      open={open}
+      onToggle={onToggle}
+      preview={m.json}
+      detail={<FoldingCode html={html} />}
+    />
   );
 }
 

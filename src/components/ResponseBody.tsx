@@ -30,8 +30,18 @@ const EXAMPLES: [string, string][] = [
   ["$.data[0:2]", "first two items"],
 ];
 
-/** Filter text per tab, kept while the app runs (the pane remounts on every tab switch). */
+/** Filter text per tab, bounded and pruned of closed tabs so closing tabs never leaks entries. */
+const MAX_FILTERS = 64;
 const filters = new Map<string, string>();
+function rememberFilter(tabId: string, value: string) {
+  filters.delete(tabId);
+  if (value) filters.set(tabId, value);
+  if (filters.size > 0) {
+    const open = new Set(useStore.getState().tabs.map((t) => t.id));
+    for (const id of filters.keys()) if (!open.has(id)) filters.delete(id);
+  }
+  while (filters.size > MAX_FILTERS) filters.delete(filters.keys().next().value!);
+}
 
 interface Filtered {
   status: string;
@@ -140,7 +150,7 @@ export function BodyViewer({
   const marks = useRef<HTMLElement[][]>([]);
 
   const setFilter = (v: string) => {
-    filters.set(tabId, v);
+    rememberFilter(tabId, v);
     setFilterState(v);
   };
   const q = useDeferredValue(filter);

@@ -13,16 +13,15 @@ import {
   DirFilter,
   type Dir,
   EndLine,
-  FailBox,
   FailedStatus,
   FilterMenu,
-  Idle,
   LiveTag,
   MsgBody,
-  Pending,
   PauseToggle,
-  ResponseShell,
+  StreamGuard,
+  StreamList,
   StreamResponse,
+  StreamRow,
   SysLine,
   WaitLine,
   copyJson,
@@ -48,30 +47,26 @@ const FAILED: Record<string, string> = {
 /** The response side of an MQTT tab: messages received and published, and the broker's answer to Connect. */
 export function MqttResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const w = tab.ws;
-  if (tab.error)
-    return (
-      <ResponseShell grow={grow}>
-        <FailBox title="Could not connect" msg={tab.error} />
-      </ResponseShell>
-    );
-  if (!w?.mqtt)
-    return (
-      <ResponseShell grow={grow}>
-        <Idle tab={tab}>
+  const m = w?.mqtt;
+  return (
+    <StreamGuard
+      tab={tab}
+      grow={grow}
+      hasSession={!!m}
+      ready={!!m && (!!m.conn || !!m.failed || !!w.close)}
+      connId={w?.connId}
+      pendingLabel="Connecting to the broker…"
+      idle={
+        <>
           <Plug {...icoLg} />
           <strong>Not connected</strong>
           <span>Connect subscribes to the filters in Topics. Messages you receive and publish show up here.</span>
-        </Idle>
-      </ResponseShell>
-    );
-  if (!w.mqtt.conn && !w.mqtt.failed && !w.close)
-    return (
-      <ResponseShell grow={grow}>
-        <Pending label="Connecting to the broker…" />
-      </ResponseShell>
-    );
-  // a new connection starts on its messages, the list unpaused
-  return <Connection key={w.connId} tab={tab} grow={grow} w={w} m={w.mqtt} />;
+        </>
+      }
+    >
+      {w && m && <Connection tab={tab} grow={grow} w={w} m={m} />}
+    </StreamGuard>
+  );
 }
 
 function Connection({ tab, grow, w, m }: { tab: RequestTab; grow: number; w: WsResult; m: MqttSession }) {
@@ -187,45 +182,50 @@ function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: Mqt
   const startAt = w.startedAt + (conn?.connectMs ?? 0);
 
   return (
-    <>
-      <div className="res-tools">
-        <DirFilter show={show} onChange={setShow} inLabel="Received" outLabel="Published" />
-        <FilterMenu
-          label="Topics"
-          items={topics.map(([t, count]) => ({ key: t, name: t, count }))}
-          only={only}
-          onChange={setOnly}
-          allLabel="Show all topics"
-          note="Only the list is filtered; the subscriptions stay as they are."
-          disabled={!topics.length}
-        />
-        <label className="res-search">
-          <Search {...ico} />
-          <input placeholder="Topic or payload contains" aria-label="Filter by topic or payload" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <span style={{ marginLeft: "auto" }} />
-        {live && (
-          <PauseToggle
-            paused={pausedAt !== null}
-            onChange={(v) => setPausedAt(v ? total : null)}
-            pauseTitle="Pause the list (messages are still received)"
-            resumeTitle="Resume the list"
+    <StreamList
+      stick={stick}
+      dropped={base}
+      formatDropped
+      tools={
+        <>
+          <DirFilter show={show} onChange={setShow} inLabel="Received" outLabel="Published" />
+          <FilterMenu
+            label="Topics"
+            items={topics.map(([t, count]) => ({ key: t, name: t, count }))}
+            only={only}
+            onChange={setOnly}
+            allLabel="Show all topics"
+            note="Only the list is filtered; the subscriptions stay as they are."
+            disabled={!topics.length}
           />
-        )}
-        <CopyClear
-          noun="messages"
-          canCopy={!!pubs.length}
-          onCopy={copyAll}
-          clearLabel="Clear the list"
-          canClear={!!w.messages.length}
-          onClear={() => {
-            setPausedAt(null);
-            clear(tab.id);
-          }}
-        />
-      </div>
-      <div className="res-body">
-        <div className="stream" {...stick}>
+          <label className="res-search">
+            <Search {...ico} />
+            <input placeholder="Topic or payload contains" aria-label="Filter by topic or payload" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <span style={{ marginLeft: "auto" }} />
+          {live && (
+            <PauseToggle
+              paused={pausedAt !== null}
+              onChange={(v) => setPausedAt(v ? total : null)}
+              pauseTitle="Pause the list (messages are still received)"
+              resumeTitle="Resume the list"
+            />
+          )}
+          <CopyClear
+            noun="messages"
+            canCopy={!!pubs.length}
+            onCopy={copyAll}
+            clearLabel="Clear the list"
+            canClear={!!w.messages.length}
+            onClear={() => {
+              setPausedAt(null);
+              clear(tab.id);
+            }}
+          />
+        </>
+      }
+      head={
+        <>
           {conn && (
             <SysLine at={0} tone="ok">
               <span>
@@ -259,27 +259,10 @@ function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: Mqt
               ))}
             </SysLine>
           )}
-          {base > 0 && <div className="smsg-wait">{num(base)} earlier messages not kept</div>}
-          {rows.map((r) =>
-            r.slot === "wait" ? (
-              <WaitLine key={`w${r.n}`} kind="ack">
-                Waiting for the broker
-              </WaitLine>
-            ) : r.slot === "sent" ? (
-              <div key={`s${r.n}`} className="smsg ack q0" role="status">
-                <CornerDownLeft {...ico} />
-                <span className="n">{r.n}</span>
-                <span className="t">{seconds(r.m.atMs)}</span>
-                <span className="p">
-                  <span className="ack-tag">sent</span>QoS 0 has no ack from the broker
-                </span>
-              </div>
-            ) : r.slot === "ack" ? (
-              <AckRow key={`a${r.n}`} n={r.recN ?? r.n} m={r.m} />
-            ) : (
-              <MessageRow key={r.n} n={r.n} m={r.m} open={open.has(r.n)} onToggle={() => toggle(r.n)} matched={matched} startAt={startAt} />
-            ),
-          )}
+        </>
+      }
+      tail={
+        <>
           {live && pausedAt === null && (
             <WaitLine>
               {granted.length ? `Listening on ${granted.length === 1 ? "1 topic filter" : `${granted.length} topic filters`}` : "Connected. Add a topic filter in Topics to receive messages."}
@@ -292,9 +275,30 @@ function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: Mqt
           )}
           {w.close && <CloseRow tab={tab} w={w} conn={conn} live={live} onReconnect={() => reconnect(tab.id)} />}
           {!live && !w.close && pubs.length === 0 && <div className="smsg-wait">No messages</div>}
-        </div>
-      </div>
-    </>
+        </>
+      }
+    >
+      {rows.map((r) =>
+        r.slot === "wait" ? (
+          <WaitLine key={`w${r.n}`} kind="ack">
+            Waiting for the broker
+          </WaitLine>
+        ) : r.slot === "sent" ? (
+          <div key={`s${r.n}`} className="smsg ack q0" role="status">
+            <CornerDownLeft {...ico} />
+            <span className="n">{r.n}</span>
+            <span className="t">{seconds(r.m.atMs)}</span>
+            <span className="p">
+              <span className="ack-tag">sent</span>QoS 0 has no ack from the broker
+            </span>
+          </div>
+        ) : r.slot === "ack" ? (
+          <AckRow key={`a${r.n}`} n={r.recN ?? r.n} m={r.m} />
+        ) : (
+          <MessageRow key={r.n} n={r.n} m={r.m} open={open.has(r.n)} onToggle={() => toggle(r.n)} matched={matched} startAt={startAt} />
+        ),
+      )}
+    </StreamList>
   );
 }
 
@@ -343,98 +347,104 @@ function MessageRow({
   const p = m.props;
   const from = m.dir === "in" ? matched(m.topic) : [];
   return (
-    <>
-      <button type="button" className={`smsg ${m.dir}`} aria-expanded={open} aria-label={`${m.dir === "in" ? "Received" : "Published"} message ${n}`} onClick={onToggle}>
-        {m.dir === "in" ? <ArrowDown {...ico} /> : <ArrowUp {...ico} />}
-        <span className="n">{n}</span>
-        <span className="t">{seconds(m.atMs)}</span>
-        <span className="p">
+    <StreamRow
+      rowClass={m.dir}
+      icon={m.dir === "in" ? <ArrowDown {...ico} /> : <ArrowUp {...ico} />}
+      n={n}
+      atMs={m.atMs}
+      ariaLabel={`${m.dir === "in" ? "Received" : "Published"} message ${n}`}
+      open={open}
+      onToggle={onToggle}
+      preview={
+        <>
           <span className="ev" title={m.topic}>
             {m.topic}
           </span>
           <span className="qtag">Q{m.qos ?? 0}</span>
           {m.retain && <span className="rtag">retained</span>}
           {m.size === 0 ? <i className="null">empty</i> : text}
-        </span>
-      </button>
-      {open && body && (
-        <div className="smsg-open">
-          <dl className="kdetail">
-            <dt>Topic</dt>
-            <dd>{m.topic}</dd>
-            {from.length > 0 && (
-              <>
-                <dt>Matched</dt>
-                <dd>
-                  {from.map((f) => (
-                    <span key={f} className="hrow">
-                      {f}
-                    </span>
-                  ))}
-                </dd>
-              </>
-            )}
-            <dt>QoS</dt>
-            <dd>
-              {m.qos ?? 0}
-              {m.packetId !== undefined && <span className="dim"> · packet {m.packetId}</span>}
-              {m.dup && <span className="dim"> · resent (dup)</span>}
-            </dd>
-            <dt>Retained</dt>
-            <dd>{m.retain ? (m.dir === "in" ? "yes: the broker kept it and sent it on subscribe" : "yes") : "no"}</dd>
-            <dt>Time</dt>
-            <dd>{recordTime(startAt + m.atMs)}</dd>
-            {p && (
-              <>
-                <dt>Properties</dt>
-                <dd>
-                  {p.contentType !== undefined && (
-                    <span className="hrow">
-                      <span className="hk">content-type:</span> {p.contentType}
-                    </span>
-                  )}
-                  {p.utf8 !== undefined && (
-                    <span className="hrow">
-                      <span className="hk">payload-format:</span> {p.utf8 ? "UTF-8" : "bytes"}
-                    </span>
-                  )}
-                  {p.messageExpiry !== undefined && (
-                    <span className="hrow">
-                      <span className="hk">message-expiry:</span> {p.messageExpiry} s
-                    </span>
-                  )}
-                  {p.responseTopic !== undefined && (
-                    <span className="hrow">
-                      <span className="hk">response-topic:</span> {p.responseTopic}
-                    </span>
-                  )}
-                  {p.correlation !== undefined && (
-                    <span className="hrow">
-                      <span className="hk">correlation-data:</span> {p.correlationBin ? `${hexPreview(p.correlation)} (hex)` : p.correlation}
-                    </span>
-                  )}
-                  {p.subscriptionIds?.length ? (
-                    <span className="hrow">
-                      <span className="hk">subscription-id:</span> {p.subscriptionIds.join(", ")}
-                    </span>
-                  ) : null}
-                  {p.user?.map((u, i) => (
-                    <span key={i} className="hrow">
-                      <span className="hk">{u.key}:</span> {u.value} <span className="dim">user property</span>
-                    </span>
-                  ))}
-                </dd>
-              </>
-            )}
-          </dl>
-          <p className="kvalue-h">
-            Payload · {formatBytes(m.size)}
-            {m.valueBin && " · not text, shown as hex"}
-          </p>
-          <MsgBody body={body} empty={<i className="null">empty</i>} />
-        </div>
-      )}
-    </>
+        </>
+      }
+      detail={
+        body && (
+          <>
+            <dl className="kdetail">
+              <dt>Topic</dt>
+              <dd>{m.topic}</dd>
+              {from.length > 0 && (
+                <>
+                  <dt>Matched</dt>
+                  <dd>
+                    {from.map((f) => (
+                      <span key={f} className="hrow">
+                        {f}
+                      </span>
+                    ))}
+                  </dd>
+                </>
+              )}
+              <dt>QoS</dt>
+              <dd>
+                {m.qos ?? 0}
+                {m.packetId !== undefined && <span className="dim"> · packet {m.packetId}</span>}
+                {m.dup && <span className="dim"> · resent (dup)</span>}
+              </dd>
+              <dt>Retained</dt>
+              <dd>{m.retain ? (m.dir === "in" ? "yes: the broker kept it and sent it on subscribe" : "yes") : "no"}</dd>
+              <dt>Time</dt>
+              <dd>{recordTime(startAt + m.atMs)}</dd>
+              {p && (
+                <>
+                  <dt>Properties</dt>
+                  <dd>
+                    {p.contentType !== undefined && (
+                      <span className="hrow">
+                        <span className="hk">content-type:</span> {p.contentType}
+                      </span>
+                    )}
+                    {p.utf8 !== undefined && (
+                      <span className="hrow">
+                        <span className="hk">payload-format:</span> {p.utf8 ? "UTF-8" : "bytes"}
+                      </span>
+                    )}
+                    {p.messageExpiry !== undefined && (
+                      <span className="hrow">
+                        <span className="hk">message-expiry:</span> {p.messageExpiry} s
+                      </span>
+                    )}
+                    {p.responseTopic !== undefined && (
+                      <span className="hrow">
+                        <span className="hk">response-topic:</span> {p.responseTopic}
+                      </span>
+                    )}
+                    {p.correlation !== undefined && (
+                      <span className="hrow">
+                        <span className="hk">correlation-data:</span> {p.correlationBin ? `${hexPreview(p.correlation)} (hex)` : p.correlation}
+                      </span>
+                    )}
+                    {p.subscriptionIds?.length ? (
+                      <span className="hrow">
+                        <span className="hk">subscription-id:</span> {p.subscriptionIds.join(", ")}
+                      </span>
+                    ) : null}
+                    {p.user?.map((u, i) => (
+                      <span key={i} className="hrow">
+                        <span className="hk">{u.key}:</span> {u.value} <span className="dim">user property</span>
+                      </span>
+                    ))}
+                  </dd>
+                </>
+              )}
+            </dl>
+            <p className="kvalue-h">
+              Payload · {formatBytes(m.size)}
+              {m.valueBin && " · not text, shown as hex"}
+            </p>
+            <MsgBody body={body} empty={<i className="null">empty</i>} />
+          </>
+        )
+      }
+    />
   );
 }
 

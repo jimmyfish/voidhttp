@@ -20,13 +20,13 @@ import { BodyViewer, ExampleBanner, PairsTable, useTabExample } from "./Response
 import { RunsButton } from "./Runs";
 import { Comparable, CompareButton } from "./ResponseDiff";
 import { httpSide } from "../lib/compare";
-import { BookmarkPlus, Copy, Download, ico } from "./Icon";
+import { Copy, Download, ico } from "./Icon";
 import { saveResponseToFile } from "../lib/saveResponse";
 import { scriptChain } from "../lib/inherit";
 import { useLevels } from "./Inherit";
 import { gqlErrors, isGql } from "../lib/graphql";
 import { TimingButton, TimingCard, failMessage } from "./Timing";
-import { ConsoleView, FailBox, FailConsole, GqlErrCount, GqlErrorList, Idle, Pending, ResponseShell, ScriptBlocked, TestsView } from "./StreamKit";
+import { ConsoleView, FailBox, FailConsole, GqlErrCount, GqlErrorList, Idle, Pending, ResponseShell, SaveExampleButton, ScriptBlocked, TestsView } from "./ResponseKit";
 import { copyText } from "../lib/clipboard";
 import { headerOf } from "../lib/headerNames";
 
@@ -46,7 +46,6 @@ export function ResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
 function HttpResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const [sub, setSub] = useState<"body" | "headers" | "tests" | "console">("body");
   const notify = useStore((s) => s.notify);
-  const openModal = useStore((s) => s.openModal);
   const maxMb = useStore((s) => s.settings.keepResponseMaxMb ?? 1);
   // an example tab reads when it was saved and what was masked from the example in its collection
   const example = useTabExample(tab);
@@ -106,17 +105,7 @@ function HttpResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const dropped = bodyDropped;
 
   const copyRaw = () => copyText(res.body, "Response copied");
-  const saveExample = !tab.example && (
-    <button
-      type="button"
-      className="icon-btn"
-      title="Save as example"
-      aria-label="Save as example"
-      onClick={() => openModal({ kind: "example", request: useStore.getState().effectiveRequest(tab.id), response: res, target: tab.savedRef })}
-    >
-      <BookmarkPlus {...ico} />
-    </button>
-  );
+  const saveExample = <SaveExampleButton tab={tab} response={res} />;
   const compareBtn = <CompareButton tab={tab} />;
   const saveFile = (
     <button type="button" className="icon-btn" title="Save response to file" aria-label="Save response to file" onClick={() => void saveResponseToFile(res, { notify, clear: () => useStore.setState({ toast: null, toastAction: null }) })}>

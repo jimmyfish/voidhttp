@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { RequestTab, WsClose, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { highlightLines, prettyJson } from "../lib/highlight";
-import { duration, seconds } from "../lib/time";
+import { duration } from "../lib/time";
 import { plural } from "../lib/text";
 import { CLOSE_NAMES, closeOk } from "../lib/ws";
 import { GQL_CLOSE_NAMES, eventPayload, framePayload, frameType, isEventType, type subProtocol, wsAddress } from "../lib/gqlSub";
@@ -14,18 +14,18 @@ import {
   ConsoleList,
   CopyClear,
   EndLine,
-  FailBox,
   GqlErrCount,
   GqlErrorList,
   Handshake,
-  Idle,
   LiveTag,
   MsgBody,
-  Pending,
   Refused,
   ResponseShell,
   ScriptBlocked,
+  StreamGuard,
+  StreamList,
   StreamResponse,
+  StreamRow,
   type SubTab,
   SysLine,
   WaitLine,
@@ -85,43 +85,32 @@ export function GqlSubResponsePane({ tab, grow }: { tab: RequestTab; grow: numbe
         <ScriptBlocked run={run} tabId={tab.id} status="Not subscribed" />
       </ResponseShell>
     );
-  if (tab.error)
-    return (
-      <ResponseShell grow={grow}>
-        <FailBox title="Could not connect" msg={tab.error} />
-      </ResponseShell>
-    );
-  if (!w) {
-    if (tab.inflightId)
-      return (
-        <ResponseShell grow={grow}>
-          <Pending label="Subscribing…" />
-        </ResponseShell>
-      );
-    const def = tab.request.gql;
-    const where = resolve(def?.sub?.url?.trim() || wsAddress(tab.request.url), scopeFor(tab.id)).trim();
-    const op = def?.operation;
-    return (
-      <ResponseShell grow={grow}>
-        <Idle tab={tab}>
+  const def = tab.request.gql;
+  const where = !w && !tab.inflightId && !tab.error ? resolve(def?.sub?.url?.trim() || wsAddress(tab.request.url), scopeFor(tab.id)).trim() : "";
+  const op = def?.operation;
+  return (
+    <StreamGuard
+      tab={tab}
+      grow={grow}
+      hasSession={!!w}
+      ready={!!w?.handshake}
+      connId={w?.connId}
+      pendingLabel="Connecting…"
+      inflightLabel="Subscribing…"
+      idle={
+        <>
           <Radio {...icoLg} />
           <strong>Not subscribed</strong>
           <span>
             Subscribe opens a WebSocket{where && <> to <code>{wsAddress(where)}</code></>} and starts {op ? <code>{op}</code> : "the subscription"}. Events show up here as
             the server sends them.
           </span>
-        </Idle>
-      </ResponseShell>
-    );
-  }
-  if (!w.handshake)
-    return (
-      <ResponseShell grow={grow}>
-        <Pending label="Connecting…" />
-      </ResponseShell>
-    );
-  // a new subscription starts on its events
-  return <Subscription key={w.connId} tab={tab} grow={grow} w={w} />;
+        </>
+      }
+    >
+      {w && <Subscription tab={tab} grow={grow} w={w} />}
+    </StreamGuard>
+  );
 }
 
 function Subscription({ tab, grow, w }: { tab: RequestTab; grow: number; w: WsResult }) {
@@ -236,54 +225,60 @@ function EventList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boole
     );
 
   return (
-    <>
-      <div className="res-tools">
-        <div className="seg" role="group" aria-label="Show">
-          <button type="button" aria-pressed={show === "events"} onClick={() => setShow("events")}>
-            Events
-          </button>
-          <button type="button" aria-pressed={show === "all"} onClick={() => setShow("all")}>
-            All messages
-          </button>
-        </div>
-        <span style={{ marginLeft: "auto" }} />
-        <CopyClear
-          noun={show === "events" ? "events" : "messages"}
-          canCopy={!!shown.length}
-          onCopy={copyAll}
-          clearLabel="Clear events"
-          canClear={!!w.messages.length}
-          onClear={() => clear(tab.id)}
-        />
-      </div>
-      <div className="res-body">
-        <div className="stream" {...stick}>
-          {show === "all" || gql.ackMs === undefined ? (
-            <SysLine at={0} tone="ok">
-              Connected to <code>{w.url}</code> · {hs.status} {hs.statusText}
-              {hs.protocol ? (
-                <>
-                  {" "}
-                  · <code>{hs.protocol}</code>
-                </>
-              ) : (
-                ""
-              )}
-            </SysLine>
-          ) : (
-            <SysLine icon={<Radio {...ico} />} at={gql.ackMs} tone="ok">
-              Subscribed to <b>{gql.operation || "anonymous subscription"}</b> · <code>{w.url}</code> · {subProtocolLabel(gql.protocol)} · ack in {gql.ackMs} ms
-            </SysLine>
-          )}
-          {(w.dropped ?? 0) > 0 && <div className="smsg-wait">{w.dropped} earlier messages not kept</div>}
-          {shown.map((r) => (
-            <EventRow key={r.i} r={r} all={show === "all"} open={open.has(r.i)} onToggle={() => toggle(r.i)} />
-          ))}
+    <StreamList
+      stick={stick}
+      dropped={w.dropped}
+      tools={
+        <>
+          <div className="seg" role="group" aria-label="Show">
+            <button type="button" aria-pressed={show === "events"} onClick={() => setShow("events")}>
+              Events
+            </button>
+            <button type="button" aria-pressed={show === "all"} onClick={() => setShow("all")}>
+              All messages
+            </button>
+          </div>
+          <span style={{ marginLeft: "auto" }} />
+          <CopyClear
+            noun={show === "events" ? "events" : "messages"}
+            canCopy={!!shown.length}
+            onCopy={copyAll}
+            clearLabel="Clear events"
+            canClear={!!w.messages.length}
+            onClear={() => clear(tab.id)}
+          />
+        </>
+      }
+      head={
+        show === "all" || gql.ackMs === undefined ? (
+          <SysLine at={0} tone="ok">
+            Connected to <code>{w.url}</code> · {hs.status} {hs.statusText}
+            {hs.protocol ? (
+              <>
+                {" "}
+                · <code>{hs.protocol}</code>
+              </>
+            ) : (
+              ""
+            )}
+          </SysLine>
+        ) : (
+          <SysLine icon={<Radio {...ico} />} at={gql.ackMs} tone="ok">
+            Subscribed to <b>{gql.operation || "anonymous subscription"}</b> · <code>{w.url}</code> · {subProtocolLabel(gql.protocol)} · ack in {gql.ackMs} ms
+          </SysLine>
+        )
+      }
+      tail={
+        <>
           {live && <WaitLine>{gql.ackMs === undefined ? "Connected · waiting for connection_ack" : "Subscribed · waiting for events"}</WaitLine>}
           {!live && <EndRow w={w} events={events} onAgain={again} />}
-        </div>
-      </div>
-    </>
+        </>
+      }
+    >
+      {shown.map((r) => (
+        <EventRow key={r.i} r={r} all={show === "all"} open={open.has(r.i)} onToggle={() => toggle(r.i)} />
+      ))}
+    </StreamList>
   );
 }
 
@@ -302,29 +297,23 @@ function EventRow({ r, all, open, onToggle }: { r: Row; all: boolean; open: bool
   const errors = parsed?.errors.length ?? 0;
   const line = all ? (type ? framePayload(m.data) : m.data) : (parsed?.data ?? m.data);
   return (
-    <>
-      <button
-        type="button"
-        className={`smsg ${m.dir}${event ? "" : " proto"}${errors ? " has-err" : ""}`}
-        aria-expanded={open}
-        aria-label={event ? `Event ${n}` : `${m.dir === "in" ? "Received" : "Sent"} ${type ?? "message"}`}
-        onClick={onToggle}
-      >
-        {m.dir === "in" ? <ArrowDown {...ico} /> : <ArrowUp {...ico} />}
-        <span className="n">{n ?? ""}</span>
-        <span className="t">{seconds(m.atMs)}</span>
-        <span className="p">
+    <StreamRow
+      rowClass={`${m.dir}${event ? "" : " proto"}${errors ? " has-err" : ""}`}
+      icon={m.dir === "in" ? <ArrowDown {...ico} /> : <ArrowUp {...ico} />}
+      n={n}
+      atMs={m.atMs}
+      ariaLabel={event ? `Event ${n}` : `${m.dir === "in" ? "Received" : "Sent"} ${type ?? "message"}`}
+      open={open}
+      onToggle={onToggle}
+      preview={
+        <>
           {all && type && <span className="ev">{type}</span>}
           {errors > 0 && <GqlErrCount n={errors} />}
           {line}
-        </span>
-      </button>
-      {body && (
-        <div className="smsg-open">
-          <MsgBody body={body} />
-        </div>
-      )}
-    </>
+        </>
+      }
+      detail={body && <MsgBody body={body} />}
+    />
   );
 }
 

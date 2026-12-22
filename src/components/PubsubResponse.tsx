@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type { PubsubInfo, PubsubMode, PubsubSession, RequestTab, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
-import { duration, seconds } from "../lib/time";
+import { duration } from "../lib/time";
 import { hexDump, hexPreview, parseMaybe } from "../lib/ws";
 import { recordTime, threadRecords } from "../lib/kafka";
 import { defaultPubsub } from "../lib/pubsub";
@@ -12,21 +12,19 @@ import {
   DirFilter,
   type Dir,
   EndLine,
-  FailBox,
   FailedStatus,
   HeaderRows,
-  Idle,
   LiveTag,
   MsgBody,
-  Pending,
   PauseToggle,
-  ResponseShell,
+  StreamGuard,
+  StreamList,
   StreamResponse,
+  StreamRow,
   SysLine,
   WaitLine,
   copyJson,
   jsonBody,
-  num,
 } from "./StreamKit";
 import { useOpenRows, useStickToBottom, useTicker } from "./useStream";
 import { ArrowDown, ArrowUp, Download, Eye, Plug, RefreshCw, Search, TriangleAlert, ico, icoLg } from "./Icon";
@@ -46,31 +44,27 @@ const FAILED: Record<string, string> = {
 /** The response side of a Pub/Sub tab: messages read and published, and the topic with its subscriptions. */
 export function PubsubResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const w = tab.ws;
-  if (tab.error)
-    return (
-      <ResponseShell grow={grow}>
-        <FailBox title="Could not connect" msg={tab.error} />
-      </ResponseShell>
-    );
-  if (!w?.pubsub)
-    return (
-      <ResponseShell grow={grow}>
-        <Idle tab={tab}>
+  const p = w?.pubsub;
+  return (
+    <StreamGuard
+      tab={tab}
+      grow={grow}
+      hasSession={!!p}
+      ready={!!p && (!!p.info || !!p.failed)}
+      connId={w?.connId}
+      pendingLabel="Signing in…"
+      idle={
+        <>
           <Plug {...icoLg} />
           <strong>Not connected</strong>
           <span>Connect signs in, checks the topic, and starts reading as set in Read. Messages you read and publish show up here.</span>
           <span className="why">By default voidHTTP reads through its own temporary subscription, so your services' subscriptions keep every message.</span>
-        </Idle>
-      </ResponseShell>
-    );
-  if (!w.pubsub.info && !w.pubsub.failed)
-    return (
-      <ResponseShell grow={grow}>
-        <Pending label="Signing in…" />
-      </ResponseShell>
-    );
-  // a new connection starts on its messages
-  return <Connection key={w.connId} tab={tab} grow={grow} w={w} p={w.pubsub} />;
+        </>
+      }
+    >
+      {w && p && <Connection tab={tab} grow={grow} w={w} p={p} />}
+    </StreamGuard>
+  );
 }
 
 function Connection({ tab, grow, w, p }: { tab: RequestTab; grow: number; w: WsResult; p: PubsubSession }) {
@@ -213,46 +207,40 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
 
   const reading = p.mode === "temp" || p.mode === "consume";
   return (
-    <>
-      <div className="res-tools">
-        <DirFilter show={show} onChange={setShow} inLabel="Received" outLabel="Published" />
-        <label className="res-search">
-          <Search {...ico} />
-          <input placeholder="Data or attribute contains" aria-label="Filter by data or attribute" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <span style={{ marginLeft: "auto" }} />
-        {live && p.mode === "peek" && (
-          <button type="button" className="btn" title="Pull once; every message goes straight back to the subscription" onClick={() => pull(tab.id)}>
-            <Download {...ico} />
-            Pull {pullMax}
-          </button>
-        )}
-        {live && reading && <PauseToggle paused={!!p.paused} onChange={(v) => pause(tab.id, v)} />}
-        <CopyClear noun="messages" canCopy={!!records.length} onCopy={copyAll} clearLabel="Clear the list" canClear={!!w.messages.length} onClear={() => clear(tab.id)} />
-      </div>
-      <div className="res-body">
-        <div className="stream" {...stick}>
-          <SysLine icon={p.mode === "peek" ? <Eye {...ico} /> : <Plug {...ico} />} at={0} tone="ok">
-            <span>
-              Connected to <b>{info.project}</b>
-            </span>
-            {MODE_LINE[info.mode](info)}
-            {info.emulator ? <span>emulator</span> : info.identity && <span title={info.identity}>{who(info.identity)}</span>}
-            {p.connectedMs !== undefined && <span>{p.connectedMs} ms</span>}
-          </SysLine>
-          {base > 0 && <div className="smsg-wait">{num(base)} earlier messages not kept</div>}
-          {rows.map((r) => (
-            <Fragment key={`${r.slot}${r.n}`}>
-              {r.slot === "msg" && r.m.dir === "in" && pullsBefore(r.n).map(pullLine)}
-              {r.slot === "wait" ? (
-                <WaitLine kind="ack">Waiting for Pub/Sub</WaitLine>
-              ) : r.slot === "ack" ? (
-                <AckRow n={r.recN ?? r.n} m={r.m} />
-              ) : (
-                <MessageRow n={r.n} m={r.m} info={info} open={open.has(r.n)} onToggle={() => toggle(r.n)} />
-              )}
-            </Fragment>
-          ))}
+    <StreamList
+      stick={stick}
+      dropped={base}
+      formatDropped
+      tools={
+        <>
+          <DirFilter show={show} onChange={setShow} inLabel="Received" outLabel="Published" />
+          <label className="res-search">
+            <Search {...ico} />
+            <input placeholder="Data or attribute contains" aria-label="Filter by data or attribute" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <span style={{ marginLeft: "auto" }} />
+          {live && p.mode === "peek" && (
+            <button type="button" className="btn" title="Pull once; every message goes straight back to the subscription" onClick={() => pull(tab.id)}>
+              <Download {...ico} />
+              Pull {pullMax}
+            </button>
+          )}
+          {live && reading && <PauseToggle paused={!!p.paused} onChange={(v) => pause(tab.id, v)} />}
+          <CopyClear noun="messages" canCopy={!!records.length} onCopy={copyAll} clearLabel="Clear the list" canClear={!!w.messages.length} onClear={() => clear(tab.id)} />
+        </>
+      }
+      head={
+        <SysLine icon={p.mode === "peek" ? <Eye {...ico} /> : <Plug {...ico} />} at={0} tone="ok">
+          <span>
+            Connected to <b>{info.project}</b>
+          </span>
+          {MODE_LINE[info.mode](info)}
+          {info.emulator ? <span>emulator</span> : info.identity && <span title={info.identity}>{who(info.identity)}</span>}
+          {p.connectedMs !== undefined && <span>{p.connectedMs} ms</span>}
+        </SysLine>
+      }
+      tail={
+        <>
           {pullsAfterAll.map(pullLine)}
           {live && reading && !p.paused && <WaitLine>Reading, waiting for new messages</WaitLine>}
           {live && reading && p.paused && <WaitLine kind="paused">Paused. New messages wait on the subscription; Resume reads them.</WaitLine>}
@@ -271,9 +259,22 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
             />
           )}
           {!live && !w.close && records.length === 0 && <div className="smsg-wait">No messages</div>}
-        </div>
-      </div>
-    </>
+        </>
+      }
+    >
+      {rows.map((r) => (
+        <Fragment key={`${r.slot}${r.n}`}>
+          {r.slot === "msg" && r.m.dir === "in" && pullsBefore(r.n).map(pullLine)}
+          {r.slot === "wait" ? (
+            <WaitLine kind="ack">Waiting for Pub/Sub</WaitLine>
+          ) : r.slot === "ack" ? (
+            <AckRow n={r.recN ?? r.n} m={r.m} />
+          ) : (
+            <MessageRow n={r.n} m={r.m} info={info} open={open.has(r.n)} onToggle={() => toggle(r.n)} />
+          )}
+        </Fragment>
+      ))}
+    </StreamList>
   );
 }
 
@@ -284,70 +285,76 @@ function MessageRow({ n, m, info, open, onToggle }: { n: number; m: WsMessage; i
   }, [open, m.valueBin, m.data]);
   const max = info.deadLetter?.maxAttempts;
   return (
-    <>
-      <button type="button" className={`smsg ${m.dir}`} aria-expanded={open} aria-label={`${m.dir === "in" ? "Received" : "Published"} message ${n}`} onClick={onToggle}>
-        {m.dir === "in" ? <ArrowDown {...ico} /> : <ArrowUp {...ico} />}
-        <span className="n">{n}</span>
-        <span className="t">{seconds(m.atMs)}</span>
-        <span className="p">
+    <StreamRow
+      rowClass={m.dir}
+      icon={m.dir === "in" ? <ArrowDown {...ico} /> : <ArrowUp {...ico} />}
+      n={n}
+      atMs={m.atMs}
+      ariaLabel={`${m.dir === "in" ? "Received" : "Published"} message ${n}`}
+      open={open}
+      onToggle={onToggle}
+      preview={
+        <>
           {m.dir === "in" && m.messageId && <span className="kp">{m.messageId}</span>}
           {m.attempt !== undefined && <span className="rtag">attempt {m.attempt}</span>}
           {m.key ? <span className="ev">{m.key}</span> : <span className="ev nokey">unordered</span>}
           {dataText(m) || <i className="null">no data</i>}
-        </span>
-      </button>
-      {open && body && (
-        <div className="smsg-open">
-          <dl className="kdetail">
-            {m.messageId && (
-              <>
-                <dt>Message ID</dt>
-                <dd>{m.messageId}</dd>
-              </>
-            )}
-            {m.ts !== undefined && (
-              <>
-                <dt>Published</dt>
-                <dd>{recordTime(m.ts)}</dd>
-              </>
-            )}
-            <dt>Ordering key</dt>
-            <dd>{m.key || <span className="dim">none</span>}</dd>
-            {!!m.headers?.length && (
-              <>
-                <dt>Attributes</dt>
-                <dd>
-                  <HeaderRows headers={m.headers} />
-                </dd>
-              </>
-            )}
-            {m.attempt !== undefined && (
-              <>
-                <dt>Delivery</dt>
-                <dd>
-                  attempt {m.attempt}
-                  {max ? ` of ${max}` : ""}
-                  {max && info.deadLetter && m.attempt >= max - 1 && <span className="dim"> one more and it moves to {info.deadLetter.topic}</span>}
-                </dd>
-              </>
-            )}
-            {m.handed && (
-              <>
-                <dt>Ack</dt>
-                <dd>
-                  {m.handed === "acked" ? "acked" : "handed back"}
-                  <span className="dim">
-                    {m.handed === "returned" ? " ack deadline set to 0" : info.mode === "temp" ? " temporary subscription, nobody else reads it" : ` gone from ${info.subscription}`}
-                  </span>
-                </dd>
-              </>
-            )}
-          </dl>
-          <p className="kvalue-h">Data · {formatBytes(m.size)}</p>
-          <MsgBody body={body} />
-        </div>
-      )}
-    </>
+        </>
+      }
+      detail={
+        body && (
+          <>
+            <dl className="kdetail">
+              {m.messageId && (
+                <>
+                  <dt>Message ID</dt>
+                  <dd>{m.messageId}</dd>
+                </>
+              )}
+              {m.ts !== undefined && (
+                <>
+                  <dt>Published</dt>
+                  <dd>{recordTime(m.ts)}</dd>
+                </>
+              )}
+              <dt>Ordering key</dt>
+              <dd>{m.key || <span className="dim">none</span>}</dd>
+              {!!m.headers?.length && (
+                <>
+                  <dt>Attributes</dt>
+                  <dd>
+                    <HeaderRows headers={m.headers} />
+                  </dd>
+                </>
+              )}
+              {m.attempt !== undefined && (
+                <>
+                  <dt>Delivery</dt>
+                  <dd>
+                    attempt {m.attempt}
+                    {max ? ` of ${max}` : ""}
+                    {max && info.deadLetter && m.attempt >= max - 1 && <span className="dim"> one more and it moves to {info.deadLetter.topic}</span>}
+                  </dd>
+                </>
+              )}
+              {m.handed && (
+                <>
+                  <dt>Ack</dt>
+                  <dd>
+                    {m.handed === "acked" ? "acked" : "handed back"}
+                    <span className="dim">
+                      {m.handed === "returned" ? " ack deadline set to 0" : info.mode === "temp" ? " temporary subscription, nobody else reads it" : ` gone from ${info.subscription}`}
+                    </span>
+                  </dd>
+                </>
+              )}
+            </dl>
+            <p className="kvalue-h">Data · {formatBytes(m.size)}</p>
+            <MsgBody body={body} />
+          </>
+        )
+      }
+    />
   );
 }
 

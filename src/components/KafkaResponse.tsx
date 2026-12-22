@@ -2,7 +2,7 @@ import "./KafkaResponse.css";
 import { useMemo, useState } from "react";
 import type { KafkaCluster, KafkaSeek, KafkaSession, RequestTab, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
-import { duration, seconds } from "../lib/time";
+import { duration } from "../lib/time";
 import { hexDump, hexPreview, parseMaybe } from "../lib/ws";
 import { b64ToHex, recordTime, seekLabel, threadRecords } from "../lib/kafka";
 import { useStore } from "../store";
@@ -12,17 +12,16 @@ import {
   DirFilter,
   type Dir,
   EndLine,
-  FailBox,
   FailedStatus,
   FilterMenu,
   HeaderRows,
-  Idle,
   LiveTag,
   MsgBody,
-  Pending,
   PauseToggle,
-  ResponseShell,
+  StreamGuard,
+  StreamList,
   StreamResponse,
+  StreamRow,
   SysLine,
   WaitLine,
   copyJson,
@@ -61,31 +60,27 @@ const FAILED: Record<string, string> = {
 /** The response side of a Kafka tab: records read and produced, and the topic's partitions. */
 export function KafkaResponsePane({ tab, grow }: { tab: RequestTab; grow: number }) {
   const w = tab.ws;
-  if (tab.error)
-    return (
-      <ResponseShell grow={grow}>
-        <FailBox title="Could not connect" msg={tab.error} />
-      </ResponseShell>
-    );
-  if (!w?.kafka)
-    return (
-      <ResponseShell grow={grow}>
-        <Idle tab={tab}>
+  const k = w?.kafka;
+  return (
+    <StreamGuard
+      tab={tab}
+      grow={grow}
+      hasSession={!!k}
+      ready={!!k && (!!k.cluster || !!k.failed)}
+      connId={w?.connId}
+      pendingLabel="Connecting to the cluster…"
+      idle={
+        <>
           <Plug {...icoLg} />
           <strong>Not connected</strong>
           <span>Connect reads the topic. Records you read and records you produce show up here.</span>
           <span className="why">voidHTTP reads without a consumer group and never commits offsets, so your services keep every record.</span>
-        </Idle>
-      </ResponseShell>
-    );
-  if (!w.kafka.cluster && !w.kafka.failed)
-    return (
-      <ResponseShell grow={grow}>
-        <Pending label="Connecting to the cluster…" />
-      </ResponseShell>
-    );
-  // a new connection starts on its records
-  return <Connection key={w.connId} tab={tab} grow={grow} w={w} k={w.kafka} />;
+        </>
+      }
+    >
+      {w && k && <Connection tab={tab} grow={grow} w={w} k={k} />}
+    </StreamGuard>
+  );
 }
 
 function Connection({ tab, grow, w, k }: { tab: RequestTab; grow: number; w: WsResult; k: KafkaSession }) {
@@ -186,51 +181,47 @@ function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: Kafk
 
   const ended = !live;
   return (
-    <>
-      <div className="res-tools">
-        <DirFilter show={show} onChange={setShow} inLabel="Read" outLabel="Produced" />
-        <SeekMenu tab={tab} k={k} disabled={ended} />
-        <FilterMenu
-          label="Partitions"
-          items={cluster.partitions.map((p) => ({ key: p.partition, name: `Partition ${p.partition}` }))}
-          only={only}
-          onChange={setOnly}
-          allLabel="Show all partitions"
-          note="Only the list is filtered; every partition is still read."
-        />
-        <label className="res-search">
-          <Search {...ico} />
-          <input placeholder="Key or value contains" aria-label="Filter by key or value" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <span style={{ marginLeft: "auto" }} />
-        {live && <PauseToggle paused={!!k.paused} onChange={(v) => pause(tab.id, v)} />}
-        <CopyClear noun="records" canCopy={!!records.length} onCopy={copyAll} clearLabel="Clear the list" canClear={!!w.messages.length} onClear={() => clear(tab.id)} />
-      </div>
-      <div className="res-body">
-        <div className="stream" {...stick}>
-          <SysLine at={0} tone="ok">
-            <span>
-              Connected to <b>{cluster.brokers.length === 1 ? "1 broker" : `${cluster.brokers.length} brokers`}</b>
-            </span>
-            <span>
-              <code>{cluster.topic}</code>, {cluster.partitions.length === 1 ? "1 partition" : `${cluster.partitions.length} partitions`}
-            </span>
-            <span>from {seekLabel(k.from)}</span>
-            {(cluster.sasl || cluster.tls) && <span>{[cluster.sasl, cluster.tls && "TLS"].filter(Boolean).join(" · ")}</span>}
-            {k.connectedMs !== undefined && <span>{k.connectedMs} ms</span>}
-          </SysLine>
-          {base > 0 && <div className="smsg-wait">{num(base)} earlier records not kept</div>}
-          {rows.map((r) =>
-            r.slot === "wait" ? (
-              <WaitLine key={`w${r.n}`} kind="ack">
-                Waiting for the broker
-              </WaitLine>
-            ) : r.slot === "ack" ? (
-              <AckRow key={`a${r.n}`} n={r.recN ?? r.n} m={r.m} />
-            ) : (
-              <RecordRow key={r.n} n={r.n} m={r.m} open={open.has(r.n)} onToggle={() => toggle(r.n)} />
-            ),
-          )}
+    <StreamList
+      stick={stick}
+      dropped={base}
+      droppedNoun="records"
+      formatDropped
+      tools={
+        <>
+          <DirFilter show={show} onChange={setShow} inLabel="Read" outLabel="Produced" />
+          <SeekMenu tab={tab} k={k} disabled={ended} />
+          <FilterMenu
+            label="Partitions"
+            items={cluster.partitions.map((p) => ({ key: p.partition, name: `Partition ${p.partition}` }))}
+            only={only}
+            onChange={setOnly}
+            allLabel="Show all partitions"
+            note="Only the list is filtered; every partition is still read."
+          />
+          <label className="res-search">
+            <Search {...ico} />
+            <input placeholder="Key or value contains" aria-label="Filter by key or value" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <span style={{ marginLeft: "auto" }} />
+          {live && <PauseToggle paused={!!k.paused} onChange={(v) => pause(tab.id, v)} />}
+          <CopyClear noun="records" canCopy={!!records.length} onCopy={copyAll} clearLabel="Clear the list" canClear={!!w.messages.length} onClear={() => clear(tab.id)} />
+        </>
+      }
+      head={
+        <SysLine at={0} tone="ok">
+          <span>
+            Connected to <b>{cluster.brokers.length === 1 ? "1 broker" : `${cluster.brokers.length} brokers`}</b>
+          </span>
+          <span>
+            <code>{cluster.topic}</code>, {cluster.partitions.length === 1 ? "1 partition" : `${cluster.partitions.length} partitions`}
+          </span>
+          <span>from {seekLabel(k.from)}</span>
+          {(cluster.sasl || cluster.tls) && <span>{[cluster.sasl, cluster.tls && "TLS"].filter(Boolean).join(" · ")}</span>}
+          {k.connectedMs !== undefined && <span>{k.connectedMs} ms</span>}
+        </SysLine>
+      }
+      tail={
+        <>
           {live && !k.paused && <WaitLine>Reading, waiting for new records</WaitLine>}
           {live && k.paused && (
             <WaitLine kind="paused">
@@ -250,9 +241,21 @@ function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: Kafk
             />
           )}
           {!live && !w.close && records.length === 0 && <div className="smsg-wait">No records</div>}
-        </div>
-      </div>
-    </>
+        </>
+      }
+    >
+      {rows.map((r) =>
+        r.slot === "wait" ? (
+          <WaitLine key={`w${r.n}`} kind="ack">
+            Waiting for the broker
+          </WaitLine>
+        ) : r.slot === "ack" ? (
+          <AckRow key={`a${r.n}`} n={r.recN ?? r.n} m={r.m} />
+        ) : (
+          <RecordRow key={r.n} n={r.n} m={r.m} open={open.has(r.n)} onToggle={() => toggle(r.n)} />
+        ),
+      )}
+    </StreamList>
   );
 }
 
@@ -266,18 +269,16 @@ function RecordRow({ n, m, open, onToggle }: { n: number; m: WsMessage; open: bo
     return jsonBody(m.data);
   }, [open, m.valueNull, m.valueBin, m.data]);
   return (
-    <>
-      <button
-        type="button"
-        className={`smsg ${m.dir}`}
-        aria-expanded={open}
-        aria-label={`${m.dir === "in" ? "Read" : "Produced"} record ${n}`}
-        onClick={onToggle}
-      >
-        {m.dir === "in" ? <ArrowDown {...ico} /> : <ArrowUp {...ico} />}
-        <span className="n">{n}</span>
-        <span className="t">{seconds(m.atMs)}</span>
-        <span className="p">
+    <StreamRow
+      rowClass={m.dir}
+      icon={m.dir === "in" ? <ArrowDown {...ico} /> : <ArrowUp {...ico} />}
+      n={n}
+      atMs={m.atMs}
+      ariaLabel={`${m.dir === "in" ? "Read" : "Produced"} record ${n}`}
+      open={open}
+      onToggle={onToggle}
+      preview={
+        <>
           {m.dir === "in" && (
             <span className="kp">
               {m.partition} · {m.offset}
@@ -285,44 +286,46 @@ function RecordRow({ n, m, open, onToggle }: { n: number; m: WsMessage; open: bo
           )}
           {key === null ? <span className="ev nokey">no key</span> : <span className="ev">{key}</span>}
           {value === null ? <i className="null">null</i> : value}
-        </span>
-      </button>
-      {open && body && (
-        <div className="smsg-open">
-          <dl className="kdetail">
-            <dt>Partition</dt>
-            <dd>{m.dir === "out" && m.offset === undefined ? `${m.partition} (picked)` : m.partition}</dd>
-            {m.offset !== undefined && (
-              <>
-                <dt>Offset</dt>
-                <dd>{m.offset}</dd>
-              </>
-            )}
-            {m.ts !== undefined && (
-              <>
-                <dt>Time</dt>
-                <dd>{recordTime(m.ts)}</dd>
-              </>
-            )}
-            <dt>Key</dt>
-            <dd>
-              {key === null ? <span className="dim">none</span> : key}
-              {m.keyBin && <span className="dim"> hex</span>}
-            </dd>
-            {!!m.headers?.length && (
-              <>
-                <dt>Headers</dt>
-                <dd>
-                  <HeaderRows headers={m.headers} />
-                </dd>
-              </>
-            )}
-          </dl>
-          <p className="kvalue-h">Value · {formatBytes(m.size)}</p>
-          <MsgBody body={body} />
-        </div>
-      )}
-    </>
+        </>
+      }
+      detail={
+        body && (
+          <>
+            <dl className="kdetail">
+              <dt>Partition</dt>
+              <dd>{m.dir === "out" && m.offset === undefined ? `${m.partition} (picked)` : m.partition}</dd>
+              {m.offset !== undefined && (
+                <>
+                  <dt>Offset</dt>
+                  <dd>{m.offset}</dd>
+                </>
+              )}
+              {m.ts !== undefined && (
+                <>
+                  <dt>Time</dt>
+                  <dd>{recordTime(m.ts)}</dd>
+                </>
+              )}
+              <dt>Key</dt>
+              <dd>
+                {key === null ? <span className="dim">none</span> : key}
+                {m.keyBin && <span className="dim"> hex</span>}
+              </dd>
+              {!!m.headers?.length && (
+                <>
+                  <dt>Headers</dt>
+                  <dd>
+                    <HeaderRows headers={m.headers} />
+                  </dd>
+                </>
+              )}
+            </dl>
+            <p className="kvalue-h">Value · {formatBytes(m.size)}</p>
+            <MsgBody body={body} />
+          </>
+        )
+      }
+    />
   );
 }
 
