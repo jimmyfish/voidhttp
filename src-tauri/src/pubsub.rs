@@ -14,36 +14,29 @@ mod api;
 mod auth;
 mod client;
 mod session;
+mod setup;
 #[cfg(test)]
 mod tests;
 mod types;
 mod values;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::Arc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
-use base64::Engine;
-use reqwest::Method;
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use tauri::{ipc::Channel as IpcChannel, State};
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 
 pub use auth::{AuthReq, Inspect};
-pub use client::{google_error, Clients};
 
-use crate::{
-    http::Kv,
-    session::{until_close, Conns},
-};
-pub use api::*;
-use session::*;
-pub use types::*;
-pub use values::*;
+use crate::session::Conns;
+use api::Api;
+use session::run;
+pub use types::{ListItem, Publish, PubsubEvent, PubsubRequest};
+use values::plural;
+pub use values::{delivery, short, topic_path};
 
 const DEFAULT_ENDPOINT: &str = "pubsub.googleapis.com";
 /// Limit when Settings has none (0).
@@ -133,24 +126,22 @@ pub async fn pubsub_list(
         }
         "topics" => {
             check_id(project, "a project ID")?;
-            let topics = api
-                .list_all(
-                    &format!("{}/v1/projects/{project}/topics?pageSize=1000", api.base),
-                    "topics",
-                )
-                .await
-                .map_err(|e| e.message)?;
+            let topics_url = format!("{}/v1/projects/{project}/topics?pageSize=1000", api.base);
+            let (topics_res, subs_res) = tokio::join!(
+                api.list_all(&topics_url, "topics"),
+                api.subscriptions(project),
+            );
+            let topics = topics_res.map_err(|e| e.message)?;
             // one more call for how many subscriptions each topic has; skipped when not allowed
-            let counts: Option<HashMap<String, usize>> =
-                api.subscriptions(project).await.ok().map(|subs| {
-                    let mut m = HashMap::new();
-                    for s in subs {
-                        if let Some(t) = s.get("topic").and_then(Value::as_str) {
-                            *m.entry(short(t).to_string()).or_insert(0) += 1;
-                        }
+            let counts: Option<HashMap<String, usize>> = subs_res.ok().map(|subs| {
+                let mut m = HashMap::new();
+                for s in subs {
+                    if let Some(t) = s.get("topic").and_then(Value::as_str) {
+                        *m.entry(short(t).to_string()).or_insert(0) += 1;
                     }
-                    m
-                });
+                }
+                m
+            });
             Ok(topics
                 .iter()
                 .filter_map(|t| t.get("name")?.as_str().map(short))

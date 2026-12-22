@@ -36,8 +36,7 @@ impl Clients {
         let port = u.port_or_known_default().unwrap_or(443);
         let generation = crate::net::generation();
         let key = (format!("{}://{host}:{port}", u.scheme()), generation);
-        let mut map = self.map.lock().map_err(|e| e.to_string())?;
-        if let Some(c) = map.get(&key) {
+        if let Some(c) = self.map.lock().map_err(|e| e.to_string())?.get(&key) {
             return Ok(c.clone());
         }
         let mut builder = Client::builder()
@@ -54,10 +53,10 @@ impl Clients {
             .apply(builder)?
             .build()
             .map_err(|e| format!("failed to build HTTP client: {e}"))?;
+        let mut map = self.map.lock().map_err(|e| e.to_string())?;
         // clients of older settings are never asked for again
         map.retain(|(_, g), _| *g == generation);
-        map.insert(key, client.clone());
-        Ok(client)
+        Ok(map.entry(key).or_insert(client).clone())
     }
 }
 

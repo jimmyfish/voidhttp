@@ -1,10 +1,30 @@
 //! The connection: pulling, acking, publishing and pausing until Disconnect.
 
-use super::*;
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use base64::Engine;
+use reqwest::Method;
+use serde_json::{json, Value};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use crate::{http::Kv, session::until_close};
+
+use super::{
+    api::{Api, ApiErr},
+    auth,
+    types::{Info, Publish, PubsubEvent, PubsubRequest},
+    values::{received, topic_path},
+    Cmd, Emit, MAX_FAILS, PULL_MAX,
+};
 
 // ---------- the connection ----------
 
-struct Fail {
+pub(super) struct Fail {
     pub(super) stage: &'static str,
     pub(super) message: String,
     pub(super) hint: Option<String>,
@@ -20,7 +40,7 @@ impl Fail {
     }
 }
 
-struct Session {
+pub(super) struct Session {
     pub(super) api: Arc<Api>,
     pub(super) req: PubsubRequest,
     pub(super) project: String,
@@ -29,6 +49,8 @@ struct Session {
     pub(super) sub: Option<String>,
     /// the subscription is ours: delete it on the way out
     pub(super) temp: bool,
+    /// shared slot so a cancel during setup can still delete a newly created temp subscription
+    pub(super) temp_sub: Arc<Mutex<Option<String>>>,
     pub(super) info: Info,
     started: Instant,
     pub(super) emit: Emit,
@@ -42,10 +64,14 @@ pub(super) async fn run(
 ) {
     let started = Instant::now();
     let elapsed = move || started.elapsed().as_millis() as u64;
+    let temp_sub: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     // Disconnect while signing in stops it; anything else sent before then has nowhere to go
     let setup = tokio::select! {
-        s = Session::start(api, req, started, emit.clone()) => s,
+        s = Session::start(api.clone(), req, started, emit.clone(), temp_sub.clone()) => s,
         _ = until_close(&mut rx) => {
+            if let Some(path) = temp_sub.lock().ok().and_then(|mut slot| slot.take()) {
+                let _ = api.call(Method::DELETE, &api.url(&path), None, api.timeout).await;
+            }
             emit(PubsubEvent::Close { by: "client", reason: "Cancelled".into(), elapsed_ms: elapsed() });
             return;
         }
@@ -75,6 +101,7 @@ impl Session {
         req: PubsubRequest,
         started: Instant,
         emit: Emit,
+        temp_sub: Arc<Mutex<Option<String>>>,
     ) -> Result<Self, Fail> {
         let project = req.project.trim().to_string();
         let topic = req.topic.trim().to_string();
@@ -104,13 +131,14 @@ impl Session {
             topic,
             sub: None,
             temp: false,
+            temp_sub,
             started,
             emit,
             req,
         };
-        s.check_topic().await?;
+        let prefetched_topic = s.check_topic().await?;
         s.set_up_reading().await?;
-        s.facts().await;
+        s.facts(prefetched_topic).await;
         Ok(s)
     }
 
@@ -118,184 +146,8 @@ impl Session {
         self.started.elapsed().as_millis() as u64
     }
 
-    fn notice(&self, message: String) {
+    pub(super) fn notice(&self, message: String) {
         (self.emit)(PubsubEvent::Notice { message });
-    }
-
-    /// The topic must exist. Reading its settings may be refused (a publisher-only account): that
-    /// only leaves the Topic tab emptier.
-    async fn check_topic(&mut self) -> Result<(), Fail> {
-        let path = topic_path(&self.project, &self.topic);
-        match self.api.get(&self.api.url(&path)).await {
-            Ok(_) => Ok(()),
-            Err(e) if e.status == 404 && self.api.emulator && self.req.create_topic => {
-                self.api
-                    .call(
-                        Method::PUT,
-                        &self.api.url(&path),
-                        Some(json!({})),
-                        self.api.timeout,
-                    )
-                    .await
-                    .map_err(|e| Fail::new("topic", &e, None))?;
-                self.notice(format!("Made the topic {} on the emulator", self.topic));
-                Ok(())
-            }
-            Err(e) if e.status == 404 => Err(Fail::new(
-                "topic",
-                &e,
-                Some(format!(
-                    "There is no topic {} in {}. Check the topic name and the project ID.",
-                    self.topic, self.project
-                )),
-            )),
-            Err(e) if e.status == 403 => {
-                self.notice(format!(
-                    "Can't read the topic's settings ({}); publishing and reading may still work.",
-                    e.message
-                ));
-                Ok(())
-            }
-            Err(e) => Err(Fail::new(
-                "topic",
-                &e,
-                (e.status == 0).then(|| {
-                    format!(
-                        "Couldn't reach {}. Check the network or proxy settings.",
-                        self.api.host
-                    )
-                }),
-            )),
-        }
-    }
-
-    async fn set_up_reading(&mut self) -> Result<(), Fail> {
-        match self.req.mode.as_str() {
-            "temp" => {
-                let name = temp_name();
-                let path = sub_path(&self.project, &name);
-                let mut body = json!({
-                    "topic": topic_path(&self.project, &self.topic),
-                    "ackDeadlineSeconds": self.req.ack_deadline.clamp(10, 600),
-                    "enableMessageOrdering": self.req.ordering,
-                    "expirationPolicy": { "ttl": "86400s" },
-                    "messageRetentionDuration": "600s",
-                    "labels": { "created-by": "voidhttp" },
-                });
-                if !self.req.filter.trim().is_empty() {
-                    body["filter"] = json!(self.req.filter.trim());
-                }
-                self.api.call(Method::PUT, &self.api.url(&path), Some(body), self.api.timeout).await.map_err(|e| {
-                    let hint = match e.status {
-                        403 => Some(format!(
-                            "The account may not create subscriptions in {}. Ask for Pub/Sub Editor, or Peek an existing subscription instead (Pub/Sub Subscriber is enough).",
-                            self.project
-                        )),
-                        400 if !self.req.filter.trim().is_empty() => Some("Check the filter, e.g. attributes.eventType = \"transfer.completed\".".into()),
-                        _ => None,
-                    };
-                    Fail::new("subscription", &e, hint)
-                })?;
-                self.sub = Some(path);
-                self.temp = true;
-                self.info.subscription = Some(name);
-            }
-            "peek" | "consume" => {
-                let name = self.req.subscription.trim().to_string();
-                let path = sub_path(&self.project, &name);
-                match self.api.get(&self.api.url(&path)).await {
-                    Ok(v) => {
-                        let d = delivery(&v);
-                        if d != "Pull" {
-                            return Err(Fail {
-                                stage: "subscription",
-                                message: format!(
-                                    "{name} is a {d} subscription and can't be pulled"
-                                ),
-                                hint: Some(
-                                    "Peek and Consume work on Pull subscriptions only.".into(),
-                                ),
-                            });
-                        }
-                        let want = topic_path(&self.project, &self.topic);
-                        if let Some(t) = v
-                            .get("topic")
-                            .and_then(Value::as_str)
-                            .filter(|t| *t != want)
-                        {
-                            self.notice(format!(
-                                "{name} reads {}, not {}. Publish still goes to {}.",
-                                short(t),
-                                self.topic,
-                                self.topic
-                            ));
-                        }
-                        self.info.dead_letter = dead_letter_of(&v);
-                    }
-                    Err(e) if e.status == 404 => {
-                        return Err(Fail::new(
-                            "subscription",
-                            &e,
-                            Some(format!(
-                                "There is no subscription {name} in {}.",
-                                self.project
-                            )),
-                        ));
-                    }
-                    // Pub/Sub Subscriber may pull but not read the settings: go on without them
-                    Err(e) if e.status == 403 => self.notice(format!(
-                        "Can't read {name}'s settings ({}); pulling may still work.",
-                        e.message
-                    )),
-                    Err(e) => return Err(Fail::new("subscription", &e, None)),
-                }
-                self.sub = Some(path);
-                self.info.subscription = Some(name);
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-
-    /// The Topic tab: the topic's settings and its subscriptions, each as far as allowed.
-    pub(super) async fn facts(&mut self) {
-        let path = topic_path(&self.project, &self.topic);
-        if let Ok(t) = self.api.get(&self.api.url(&path)).await {
-            self.info.retention = t
-                .get("messageRetentionDuration")
-                .and_then(Value::as_str)
-                .and_then(duration_label);
-            self.info.schema =
-                nonempty(&t, "/schemaSettings/schema").map(|s| short(&s).to_string());
-            self.info.kms = nonempty(&t, "/kmsKeyName");
-            self.info.labels = t
-                .get("labels")
-                .and_then(Value::as_object)
-                .map(|o| {
-                    o.iter()
-                        .map(|(k, v)| Kv {
-                            key: k.clone(),
-                            value: v.as_str().unwrap_or_default().into(),
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-        }
-        match self.api.subscriptions(&self.project).await {
-            Ok(subs) => {
-                self.info.subscriptions = Some(
-                    subs.iter()
-                        .filter(|s| s.get("topic").and_then(Value::as_str) == Some(path.as_str()))
-                        .filter_map(sub_info)
-                        .collect(),
-                );
-                self.info.subs_error = None;
-            }
-            Err(e) => {
-                self.info.subscriptions = None;
-                self.info.subs_error = Some(e.message);
-            }
-        }
     }
 
     fn reads_live(&self) -> bool {
@@ -394,7 +246,7 @@ impl Session {
                         (self.emit)(PubsubEvent::Paused { paused, at_ms: self.at() });
                     }
                     Some(Cmd::Refresh) => {
-                        self.facts().await;
+                        self.facts(None).await;
                         (self.emit)(PubsubEvent::Topic { info: self.info.clone() });
                     }
                 },
@@ -427,6 +279,9 @@ impl Session {
             return Ok(());
         };
         self.temp = false;
+        if let Ok(mut slot) = self.temp_sub.lock() {
+            *slot = None;
+        }
         match self
             .api
             .call(Method::DELETE, &self.api.url(&path), None, self.api.timeout)

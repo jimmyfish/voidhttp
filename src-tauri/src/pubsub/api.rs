@@ -1,6 +1,15 @@
 //! The Pub/Sub REST API over HTTP: one call, its errors, and the calls the session makes.
 
-use super::*;
+use std::time::Duration;
+
+use reqwest::Method;
+use serde_json::{json, Value};
+
+use super::{
+    auth::{self, AuthReq},
+    client::{google_error, Clients},
+    DEFAULT_ENDPOINT, DEFAULT_TIMEOUT, MAX_PAGES, PULL_WAIT,
+};
 
 // ---------- HTTP ----------
 
