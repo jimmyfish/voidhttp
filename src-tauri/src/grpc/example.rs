@@ -1,6 +1,7 @@
 //! Example messages: a JSON body for a message type, filled with placeholder values.
 
-use super::*;
+use prost_reflect::{FieldDescriptor, Kind, MessageDescriptor};
+use serde_json::{json, Map, Value};
 
 // ---------- example messages ----------
 

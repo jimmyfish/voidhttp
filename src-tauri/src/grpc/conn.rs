@@ -1,11 +1,19 @@
 //! The connection: the address as typed, TLS, Settings > Network and Certificates.
 
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc,
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::{Duration, Instant},
 };
 
-use super::*;
+use tauri::ipc::Channel as IpcChannel;
+use tonic::transport::{Channel, Endpoint};
+
+use crate::http::{root_cause, USER_AGENT};
+
+use super::types::{GrpcEvent, Target};
 
 // ---------- connection ----------
 

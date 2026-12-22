@@ -13,40 +13,22 @@ mod types;
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
-    sync::Mutex,
-    time::{Duration, Instant},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    },
+    time::Instant,
 };
 
-use base64::Engine;
-use http::uri::PathAndQuery;
-use prost::Message as _;
-use prost_reflect::{
-    DescriptorPool, DeserializeOptions, DynamicMessage, FieldDescriptor, Kind, MessageDescriptor,
-    MethodDescriptor, SerializeOptions,
-};
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use prost_reflect::{DynamicMessage, MessageDescriptor};
 use tauri::{ipc::Channel as IpcChannel, State};
 use tokio::sync::mpsc;
-use tokio_stream::wrappers::ReceiverStream;
 use tokio_util::sync::CancellationToken;
-use tonic::{
-    codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder},
-    metadata::{AsciiMetadataValue, BinaryMetadataValue, KeyAndValueRef, MetadataKey, MetadataMap},
-    transport::{Channel, Endpoint},
-    Status,
-};
 
-use crate::http::{root_cause, Kv, USER_AGENT};
-pub use call::code_name;
-use call::*;
-use codec::*;
-use conn::*;
-use example::*;
-use schema::*;
-use status::*;
-pub use types::*;
+use call::{emit_message, find_method, parse_message, run_timed};
+use conn::CallTiming;
+use schema::{cached_pool, describe, load_pool, pool_key, PoolCache};
+pub use types::{GrpcEvent, InvokeRequest, SchemaInfo, SchemaSource, Target};
 
 /// Largest message accepted either way.
 const MAX_MESSAGE: usize = 64 * 1024 * 1024;
@@ -54,6 +36,7 @@ const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 // ---------- state ----------
 
 struct Call {
+    call_token: u64,
     token: CancellationToken,
     /// open while the client may still send
     sender: Option<mpsc::Sender<DynamicMessage>>,
@@ -65,20 +48,27 @@ struct Call {
 #[derive(Default)]
 pub struct GrpcState {
     /// schemas by source key; reflection results stay until reloaded
-    pools: Mutex<HashMap<String, DescriptorPool>>,
+    pools: Mutex<PoolCache>,
     calls: Mutex<HashMap<String, Call>>,
+    next_token: AtomicU64,
 }
 
 /// Removes the call when it finishes, however it ends.
 struct CallGuard<'a> {
     state: &'a GrpcState,
     id: String,
+    token: u64,
 }
 
 impl Drop for CallGuard<'_> {
     fn drop(&mut self) {
         if let Ok(mut calls) = self.state.calls.lock() {
-            calls.remove(&self.id);
+            if calls
+                .get(&self.id)
+                .is_some_and(|c| c.call_token == self.token)
+            {
+                calls.remove(&self.id);
+            }
         }
     }
 }
@@ -121,12 +111,14 @@ pub async fn grpc_invoke(
         Some(parse_message(method.input(), &request.message)?)
     };
 
+    let call_token = state.next_token.fetch_add(1, Ordering::Relaxed);
     let token = CancellationToken::new();
     let (tx, rx) = mpsc::channel::<DynamicMessage>(64);
     let started = Instant::now();
-    state.calls.lock().map_err(|e| e.to_string())?.insert(
+    if let Some(prev) = state.calls.lock().map_err(|e| e.to_string())?.insert(
         request.id.clone(),
         Call {
+            call_token,
             token: token.clone(),
             sender: if client_streams {
                 Some(tx.clone())
@@ -137,10 +129,13 @@ pub async fn grpc_invoke(
             started,
             events: on_event.clone(),
         },
-    );
+    ) {
+        prev.token.cancel();
+    }
     let _guard = CallGuard {
         state: &state,
         id: request.id.clone(),
+        token: call_token,
     };
 
     if let Some(msg) = first {

@@ -1,6 +1,57 @@
 //! Where the schema comes from: .proto files or server reflection, cached per target.
 
-use super::*;
+use std::{
+    collections::{HashMap, VecDeque},
+    path::PathBuf,
+    time::UNIX_EPOCH,
+};
+
+use prost::Message as _;
+use prost_reflect::DescriptorPool;
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
+use tonic::{transport::Channel, Status};
+
+use crate::http::Kv;
+
+use super::{
+    call::{apply_metadata, code_name},
+    conn::{connect, parse_address},
+    example::example,
+    types::{MethodInfo, SchemaInfo, SchemaSource, ServiceInfo, Target},
+    GrpcState, MAX_MESSAGE,
+};
+
+const MAX_POOLS: usize = 64;
+
+#[derive(Default)]
+pub(super) struct PoolCache {
+    entries: HashMap<String, DescriptorPool>,
+    order: VecDeque<String>,
+}
+
+impl PoolCache {
+    pub(super) fn get(&self, key: &str) -> Option<DescriptorPool> {
+        self.entries.get(key).cloned()
+    }
+
+    pub(super) fn insert(&mut self, key: String, pool: DescriptorPool) {
+        if self.entries.contains_key(&key) {
+            self.order.retain(|k| k != &key);
+        } else {
+            while self.entries.len() >= MAX_POOLS {
+                if let Some(oldest) = self.order.pop_front() {
+                    self.entries.remove(&oldest);
+                } else {
+                    self.entries.clear();
+                    break;
+                }
+            }
+        }
+        self.order.push_back(key.clone());
+        self.entries.insert(key, pool);
+    }
+}
 
 // ---------- schema ----------
 
@@ -13,7 +64,22 @@ pub(super) fn pool_key(target: &Target, schema: &SchemaSource) -> String {
         SchemaSource::Protos {
             files,
             import_paths,
-        } => format!("protos|{}|{}", files.join(","), import_paths.join(",")),
+        } => {
+            let stamped: Vec<String> = files
+                .iter()
+                .map(|f| {
+                    let expanded = crate::util::expand(f);
+                    let mtime = std::fs::metadata(&expanded)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_nanos())
+                        .unwrap_or(0);
+                    format!("{f}@{mtime}")
+                })
+                .collect();
+            format!("protos|{}|{}", stamped.join(","), import_paths.join(","))
+        }
     }
 }
 
@@ -24,7 +90,7 @@ pub(super) async fn cached_pool(
 ) -> Result<DescriptorPool, String> {
     let key = pool_key(target, schema);
     if let Some(pool) = state.pools.lock().map_err(|e| e.to_string())?.get(&key) {
-        return Ok(pool.clone());
+        return Ok(pool);
     }
     let pool = load_pool(target, schema).await?;
     state

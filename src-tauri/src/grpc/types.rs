@@ -1,6 +1,8 @@
 //! What crosses the IPC boundary: targets, schemas and invoke requests in, call events out.
 
-use super::*;
+use serde::{Deserialize, Serialize};
+
+use crate::http::Kv;
 
 // ---------- wire types (camelCase to the webview) ----------
 

@@ -1,7 +1,23 @@
 //! Unit tests: wire names, metadata, schemas from .proto files, examples and error details.
 
-use super::*;
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use prost::Message as _;
+use prost_reflect::{DescriptorPool, DynamicMessage};
+use serde_json::{json, Value};
+use tauri::ipc::Channel as IpcChannel;
+use tokio::sync::mpsc;
+
+use super::{
+    call::{find_method, parse_message, run_call, to_json},
+    conn::parse_address,
+    schema::{compile_protos, describe, reflect},
+    status::{decode_details, error_details_pool, RpcStatus},
+    GrpcEvent, InvokeRequest, SchemaSource, Target,
+};
 
 #[test]
 fn wire_names_are_camel_case() {

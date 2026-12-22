@@ -1,7 +1,14 @@
 //! Unit tests: a call's phase timing (`CallTiming`) and the one timing event it sends.
 
-use super::*;
-use std::sync::Arc;
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use serde_json::Value;
+use tauri::ipc::Channel as IpcChannel;
+
+use super::{conn::CallTiming, GrpcEvent};
 
 /// A channel that keeps every event it is sent, as JSON.
 fn collect() -> (IpcChannel<GrpcEvent>, Arc<Mutex<Vec<Value>>>) {

@@ -1,6 +1,11 @@
 //! The codec tonic uses for messages known only at runtime.
 
-use super::*;
+use prost::Message as _;
+use prost_reflect::{DynamicMessage, MessageDescriptor};
+use tonic::{
+    codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder},
+    Status,
+};
 
 // ---------- codec: dynamic messages in and out ----------
 
