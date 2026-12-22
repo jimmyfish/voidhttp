@@ -1,4 +1,7 @@
+use super::probe::parse_target;
+use super::proxy::{parse_proxy, ProxyKind};
 use super::*;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[test]
 fn lists_cover_subdomains() {

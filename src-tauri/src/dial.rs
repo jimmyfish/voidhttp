@@ -55,9 +55,9 @@ pub(crate) fn dial_hint(lower: &str, host: &str) -> Option<String> {
         return None;
     }
     Some(if host.contains('.') {
-        "The name doesn't resolve from this Mac. Intranet hosts need the VPN, or add the domain to Settings › Network › Always use system DNS for.".into()
+        "The name doesn't resolve from this computer. Intranet hosts need the VPN, or add the domain to Settings › Network › Always use system DNS for.".into()
     } else {
-        "The name doesn't resolve from this Mac. A name like this is often a Docker container name."
+        "The name doesn't resolve from this computer. A name like this is often a Docker container name."
             .into()
     })
 }

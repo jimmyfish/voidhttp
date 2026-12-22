@@ -107,7 +107,7 @@ pub fn run() {
             mock::mock_update,
             mock::mock_stop,
             net::net_configure,
-            net::net_test,
+            net::probe::net_test,
             certs::certs_configure,
             certs::certs_inspect_ca,
             certs::certs_inspect_client,
