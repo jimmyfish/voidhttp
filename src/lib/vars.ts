@@ -100,14 +100,35 @@ function loadFake(): Promise<void> {
   ));
 }
 
+/** Recursively checks if any string inside `v` mentions `$random` without serializing large bodies. */
+function hasFakeVar(v: unknown): boolean {
+  if (typeof v === "string") return v.includes("$random");
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) if (hasFakeVar(v[i])) return true;
+    return false;
+  }
+  if (v && typeof v === "object") {
+    for (const val of Object.values(v)) if (hasFakeVar(val)) return true;
+  }
+  return false;
+}
+
 /**
  * Before a send: loads faker when the request or a variable it can reach mentions {{$random…}}, so the
  * synchronous `resolve` that follows fills it in. A no-op once loaded, and for requests that never use one.
  */
 export async function fakeReady(request: unknown, scope: VarScope): Promise<void> {
   if (fakeMod) return;
-  const uses = (s: string) => s.includes("$random");
-  if (!uses(JSON.stringify(request) ?? "") && ![...scope.values()].some(uses)) return;
+  if (!hasFakeVar(request)) {
+    let found = false;
+    for (const v of scope.values()) {
+      if (v.includes("$random")) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) return;
+  }
   await loadFake().catch(() => undefined); // offline chunk failure: the names stay as written
 }
 
@@ -147,11 +168,29 @@ export function resolve(input: string, scope: VarScope, depth = 0, budget = MAX_
 }
 
 /**
+ * Materialized auth values (OAuth 2.0 / JWT) that contain `{{`: kept out of `resolveWithin`
+ * so a literal token or prefix is never re-interpolated as a variable. Bounded to prevent unbounded growth.
+ */
+const literalValues = new Set<string>();
+const MAX_LITERALS = 64;
+
+export function markLiteral(value: string): string {
+  if (value.includes("{{")) {
+    if (literalValues.size >= MAX_LITERALS) {
+      const first = literalValues.values().next().value;
+      if (first !== undefined) literalValues.delete(first);
+    }
+    literalValues.add(value);
+  }
+  return value;
+}
+
+/**
  * `resolve` against a budget object: growth is charged, and so is each pass after the first (a chain of
  * same-length hops would otherwise rescan a large value for free). When it runs out, the rest stays as written.
  */
 export function resolveWithin(input: string, scope: VarScope, budget: Budget, depth = 0): string {
-  if (depth > 5 || !input.includes("{{") || budget.left <= 0) return input;
+  if (depth > 5 || !input.includes("{{") || literalValues.has(input) || budget.left <= 0) return input;
   if (depth > 0) budget.left -= input.length;
   const out = input.replace(VAR_RE, (m, raw: string) => {
     const name = raw.trim();

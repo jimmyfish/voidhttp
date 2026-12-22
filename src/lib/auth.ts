@@ -8,7 +8,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import type { Auth, JwtAuth, OAuth2Auth, OAuth2Grant, OAuth2Token, RequestDef } from "../types";
-import { resolve, type VarScope } from "./vars";
+import { markLiteral, resolve, type VarScope } from "./vars";
 import { resolveAuth, type Level } from "./inherit";
 
 export const AUTH_NAME: Record<Auth["type"], string> = {
@@ -235,8 +235,9 @@ export const failureText = (f: OAuthFailure) => (f.description ? `${f.error}: ${
 
 /** The header or query param a token goes out as, written as an API key so every send path takes it as is. */
 function asSent(token: string, prefix: string, where: "header" | "query", queryKey: string): Auth {
-  if (where === "query") return { type: "apikey", key: queryKey, value: token, in: "query" };
-  return { type: "apikey", key: "Authorization", value: prefix.trim() ? `${prefix.trim()} ${token}` : token, in: "header" };
+  if (where === "query") return { type: "apikey", key: queryKey, value: markLiteral(token), in: "query" };
+  const value = prefix.trim() ? `${prefix.trim()} ${token}` : token;
+  return { type: "apikey", key: "Authorization", value: markLiteral(value), in: "header" };
 }
 
 export function jwtArgs(a: JwtAuth, scope: VarScope) {

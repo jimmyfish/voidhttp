@@ -146,7 +146,9 @@ class Parser {
       }
       const n = this.s[this.i++];
       if (n === "u") {
-        out += String.fromCharCode(parseInt(this.s.slice(this.i, this.i + 4), 16));
+        const hex = this.s.slice(this.i, this.i + 4);
+        if (!/^[0-9a-fA-F]{4}$/.test(hex)) this.fail("4 hex digits after \\u");
+        out += String.fromCharCode(parseInt(hex, 16));
         this.i += 4;
       } else out += n === "n" ? "\n" : n === "t" ? "\t" : n === "r" ? "\r" : (n ?? "");
     }
@@ -326,7 +328,11 @@ const truthy = (v: unknown) => (typeof v === "number" ? v !== 0 && !Number.isNaN
 function equal(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  return JSON.stringify(a) === JSON.stringify(b);
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) return a.length === (b as unknown[]).length && a.every((x, i) => equal(x, (b as unknown[])[i]));
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => has(b, k) && equal((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
 function evaluate(e: Expr, at: unknown, root: unknown): unknown {

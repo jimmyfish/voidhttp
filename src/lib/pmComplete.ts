@@ -325,16 +325,70 @@ function usedNames(text: string, skipAt: number, partial: string, known: (root: 
   return [...seen].sort().map((name) => ({ label: name, insert: name, detail: "used in this script", doc: "", type: "word" as const }));
 }
 
+/** True when the end of `src` sits inside a string literal, template literal text, or `//` / `/*` comment. */
+function inStringOrComment(src: string): boolean {
+  let i = 0;
+  const tplBraces: number[] = [];
+  const scanTemplate = (): boolean => {
+    while (i < src.length) {
+      if (src[i] === "\\") { i += 2; continue; }
+      if (src[i] === "`") { i++; return true; }
+      if (src[i] === "$" && src[i + 1] === "{") { i += 2; tplBraces.push(1); return true; }
+      i++;
+    }
+    return false;
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === "/" && src[i + 1] === "/") {
+      const nl = src.indexOf("\n", i + 2);
+      if (nl === -1) return true;
+      i = nl + 1;
+      continue;
+    }
+    if (c === "/" && src[i + 1] === "*") {
+      const end = src.indexOf("*/", i + 2);
+      if (end === -1) return true;
+      i = end + 2;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      i++;
+      while (i < src.length && src[i] !== c && src[i] !== "\n") i += src[i] === "\\" ? 2 : 1;
+      if (i >= src.length) return true;
+      i++;
+      continue;
+    }
+    if (c === "`") {
+      i++;
+      if (!scanTemplate()) return true;
+      continue;
+    }
+    if (tplBraces.length) {
+      if (c === "{") tplBraces[tplBraces.length - 1]++;
+      else if (c === "}") {
+        tplBraces[tplBraces.length - 1]--;
+        if (tplBraces[tplBraces.length - 1] === 0) {
+          tplBraces.pop();
+          i++;
+          if (!scanTemplate()) return true;
+          continue;
+        }
+      }
+    }
+    i++;
+  }
+  return false;
+}
+
 /**
  * What to offer at `caret`. After a dot: the API's names under a pm or console chain (directly, or through a
  * `const x = pm.…`), otherwise names used after a dot elsewhere in the script. When `force` (⌃Space) on a bare word:
- * the two roots. Null inside strings and // comments, or when there is nothing to offer.
+ * the two roots. Null inside strings and comments, or when there is nothing to offer.
  */
 export function completionsAt(text: string, caret: number, ctx: CompleteContext, force = false): Completion | null {
   const before = text.slice(0, caret);
-  // not inside a string or a // comment on this line
-  const line = before.slice(before.lastIndexOf("\n") + 1);
-  if (/\/\//.test(line.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, "")) || (line.replace(/\\./g, "").match(/["'`]/g)?.length ?? 0) % 2) return null;
+  if (inStringOrComment(before)) return null;
 
   const m = CHAIN.exec(before);
   if (m) {

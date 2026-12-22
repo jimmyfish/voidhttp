@@ -78,7 +78,11 @@ export function prepareGrpc(req: RequestDef, scope: VarScope, settings: Settings
   // a preview (with a budget) shares one allowance between the metadata and the message
   const shared = budget === undefined ? undefined : { left: budget };
   const p = toWire({ ...req, auth, body: { ...req.body, mode: "none" } }, scope, budget);
-  if (shared) shared.left = budget! - JSON.stringify(p).length;
+  if (shared) {
+    let spent = p.url.length;
+    for (const h of p.headers) spent += h.key.length + h.value.length;
+    shared.left = Math.max(0, budget! - spent);
+  }
   return {
     target: { address: p.url.trim(), tls: def.tls, insecure: settings.insecure, metadata: p.headers },
     schema: schemaOf(def),
