@@ -253,6 +253,80 @@ pub async fn ws_close(state: State<'_, WsState>, id: String) -> Result<(), Strin
 
 // ---------- the open socket ----------
 
+/// Close-handshake and grace-deadline state machine shared by `ws` and `sio`.
+#[derive(Default)]
+pub(crate) struct WsCloser {
+    /// Set once we sent our Close frame: the server's Close (or this deadline) ends the loop.
+    closing: Option<tokio::time::Instant>,
+    /// The Close frame the server sent first, if any.
+    server_close: Option<(u16, String)>,
+}
+
+impl WsCloser {
+    pub(crate) fn is_closing(&self) -> bool {
+        self.closing.is_some()
+    }
+
+    pub(crate) fn deadline(&self) -> Option<tokio::time::Instant> {
+        self.closing
+    }
+
+    /// Sends a normal (1000) Close frame and arms the grace deadline.
+    /// Returns `Some(close)` immediately if sending the frame failed.
+    pub(crate) async fn start<S>(&mut self, sink: &mut S) -> Option<(u16, String, &'static str)>
+    where
+        S: futures_util::Sink<Message, Error = tungstenite::Error> + Unpin,
+    {
+        let frame = CloseFrame {
+            code: CloseCode::Normal,
+            reason: "".into(),
+        };
+        if sink.send(Message::Close(Some(frame))).await.is_err() {
+            return Some((1000, String::new(), "client"));
+        }
+        self.closing = Some(tokio::time::Instant::now() + CLOSE_GRACE);
+        None
+    }
+
+    /// Records a `Message::Close` from the server. Returns `Some(close)` if we were already closing.
+    pub(crate) fn on_frame(
+        &mut self,
+        frame: Option<CloseFrame>,
+    ) -> Option<(u16, String, &'static str)> {
+        let (code, reason) = frame
+            .map(|f| (u16::from(f.code), f.reason.as_str().to_string()))
+            .unwrap_or((1005, String::new()));
+        if self.closing.is_none() {
+            self.server_close = Some((code, reason));
+            None
+        } else {
+            Some((code, reason, "client"))
+        }
+    }
+
+    /// Stream ended cleanly (`None` or `ConnectionClosed`).
+    pub(crate) fn on_eof(&mut self) -> (u16, String, &'static str) {
+        match (self.server_close.take(), self.closing) {
+            (Some((code, reason)), _) => (code, reason, "server"),
+            (None, Some(_)) => (1000, String::new(), "client"),
+            (None, None) => (1006, "The connection dropped without a close".into(), "lost"),
+        }
+    }
+
+    /// Stream errored with a non-`ConnectionClosed` tungstenite error.
+    pub(crate) fn on_error(&mut self, e: &tungstenite::Error) -> (u16, String, &'static str) {
+        match self.server_close.take() {
+            Some((code, reason)) => (code, reason, "server"),
+            None => lost(e),
+        }
+    }
+
+    /// Grace deadline expired without a server Close frame.
+    pub(crate) fn on_timeout(&self) -> (u16, String, &'static str) {
+        (1000, String::new(), "client")
+    }
+}
+
 async fn run<S>(
     socket: tokio_tungstenite::WebSocketStream<S>,
     mut rx: mpsc::Receiver<Cmd>,
@@ -268,15 +342,11 @@ async fn run<S>(
         let every = Duration::from_secs(ping_sec);
         tokio::time::interval_at(tokio::time::Instant::now() + every, every)
     });
-    // set once we sent our close: the server's close (or the grace period) ends the loop
-    let mut closing: Option<tokio::time::Instant> = None;
-    // the close frame the server sent, if any
-    let mut server_close: Option<(u16, String)> = None;
-    let mut commands_open = true;
+    let mut closer = WsCloser::default();
 
     let close = loop {
         tokio::select! {
-            cmd = rx.recv(), if commands_open && closing.is_none() => match cmd {
+            cmd = rx.recv(), if !closer.is_closing() => match cmd {
                 Some(Cmd::Send(text)) => {
                     let size = text.len();
                     if let Err(e) = sink.send(Message::text(text.clone())).await {
@@ -285,12 +355,9 @@ async fn run<S>(
                     let _ = events.send(WsEvent::Message { dir: "out", kind: "text", data: text, size, at_ms: at() });
                 }
                 Some(Cmd::Close) | None => {
-                    commands_open = false;
-                    let frame = CloseFrame { code: CloseCode::Normal, reason: "".into() };
-                    if sink.send(Message::Close(Some(frame))).await.is_err() {
-                        break (1000, String::new(), "client");
+                    if let Some(close) = closer.start(&mut sink).await {
+                        break close;
                     }
-                    closing = Some(tokio::time::Instant::now() + CLOSE_GRACE);
                 }
             },
             msg = stream.next() => match msg {
@@ -304,34 +371,20 @@ async fn run<S>(
                 }
                 Some(Ok(Message::Close(frame))) => {
                     // tungstenite answers the close; the stream ends once that is sent
-                    let (code, reason) = frame.map(|f| (u16::from(f.code), f.reason.as_str().to_string())).unwrap_or((1005, String::new()));
-                    if closing.is_none() {
-                        server_close = Some((code, reason));
-                    } else {
-                        break (code, reason, "client");
+                    if let Some(close) = closer.on_frame(frame) {
+                        break close;
                     }
                 }
                 Some(Ok(_)) => {} // ping, pong (answered by tungstenite), raw frames
-                Some(Err(tungstenite::Error::ConnectionClosed)) | None => {
-                    break match (server_close.take(), closing) {
-                        (Some((code, reason)), _) => (code, reason, "server"),
-                        (None, Some(_)) => (1000, String::new(), "client"),
-                        (None, None) => (1006, "The connection dropped without a close".into(), "lost"),
-                    };
-                }
-                Some(Err(e)) => {
-                    break match server_close.take() {
-                        Some((code, reason)) => (code, reason, "server"),
-                        None => lost(&e),
-                    };
-                }
+                Some(Err(tungstenite::Error::ConnectionClosed)) | None => break closer.on_eof(),
+                Some(Err(e)) => break closer.on_error(&e),
             },
             _ = tick(&mut ping) => {
                 if let Err(e) = sink.send(Message::Ping(Default::default())).await {
                     break lost(&e);
                 }
             }
-            _ = until(closing) => break (1000, String::new(), "client"),
+            _ = until(closer.deadline()) => break closer.on_timeout(),
         }
     };
 
@@ -452,149 +505,4 @@ fn connect_error(e: &tungstenite::Error) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::Mutex;
-
-    fn req(url: &str) -> WsRequest {
-        WsRequest {
-            id: "t".into(),
-            url: url.into(),
-            headers: vec![],
-            subprotocols: vec![],
-            insecure: false,
-            ping_sec: 0,
-            timeout_ms: 0,
-        }
-    }
-
-    #[test]
-    fn url_schemes() {
-        assert_eq!(normalize_url("wss://a.b/x").unwrap(), "wss://a.b/x");
-        assert_eq!(normalize_url("https://a.b/x").unwrap(), "wss://a.b/x");
-        assert_eq!(normalize_url("http://a.b").unwrap(), "ws://a.b");
-        assert_eq!(
-            normalize_url("localhost:8080/ws").unwrap(),
-            "ws://localhost:8080/ws"
-        );
-        assert_eq!(
-            normalize_url("echo.example.com").unwrap(),
-            "wss://echo.example.com"
-        );
-        assert!(normalize_url("ftp://a").is_err());
-        assert!(normalize_url("  ").is_err());
-    }
-
-    #[test]
-    fn handshake_headers_are_kept_and_extras_added() {
-        let mut r = req("ws://localhost:9/ws");
-        r.headers = vec![
-            Kv {
-                key: "Authorization".into(),
-                value: "Bearer x".into(),
-            },
-            Kv {
-                key: "Upgrade".into(),
-                value: "nope".into(),
-            },
-        ];
-        r.subprotocols = vec!["graphql-ws".into(), " ".into(), "json".into()];
-        let built = build_request(&r).unwrap();
-        let h = built.headers();
-        assert_eq!(h["authorization"], "Bearer x");
-        assert_eq!(h["upgrade"], "websocket");
-        assert_eq!(h["sec-websocket-protocol"], "graphql-ws, json");
-        assert!(h.contains_key("sec-websocket-key"));
-        assert!(h.contains_key("user-agent"));
-    }
-
-    #[test]
-    fn bad_header_is_an_error() {
-        let mut r = req("ws://localhost:9");
-        r.headers = vec![Kv {
-            key: "bad header".into(),
-            value: "x".into(),
-        }];
-        assert!(build_request(&r).is_err());
-    }
-
-    /// A local echo server: open, echo, close by either side.
-    #[tokio::test]
-    async fn echo_and_close() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        tokio::spawn(async move {
-            let (tcp, _) = listener.accept().await.unwrap();
-            let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
-            while let Some(Ok(m)) = ws.next().await {
-                if m.is_text() || m.is_binary() {
-                    ws.send(m).await.unwrap();
-                }
-            }
-        });
-
-        let req = build_request(&req(&format!("ws://{addr}/"))).unwrap();
-        let (socket, res) = tokio_tungstenite::connect_async_tls_with_config(
-            req,
-            None,
-            true,
-            Some(Connector::Plain),
-        )
-        .await
-        .unwrap();
-        assert_eq!(res.status().as_u16(), 101);
-
-        let (tx, rx) = mpsc::channel(8);
-        let seen = Arc::new(Mutex::new(Vec::<WsEvent>::new()));
-        let sink = seen.clone();
-        let events: IpcChannel<WsEvent> = IpcChannel::new(move |body| {
-            if let tauri::ipc::InvokeResponseBody::Json(j) = body {
-                let v: serde_json::Value = serde_json::from_str(&j).unwrap();
-                let e = match v["type"].as_str().unwrap() {
-                    "message" => WsEvent::Message {
-                        dir: if v["dir"] == "in" { "in" } else { "out" },
-                        kind: "text",
-                        data: v["data"].as_str().unwrap().into(),
-                        size: 0,
-                        at_ms: 0,
-                    },
-                    _ => WsEvent::Close {
-                        code: v["code"].as_u64().unwrap() as u16,
-                        reason: String::new(),
-                        by: if v["by"] == "client" {
-                            "client"
-                        } else {
-                            "other"
-                        },
-                        elapsed_ms: 0,
-                    },
-                };
-                sink.lock().unwrap().push(e);
-            }
-            Ok(())
-        });
-        let runner = tokio::spawn(async move { run(socket, rx, &events, 0).await });
-        tx.send(Cmd::Send("hello".into())).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        tx.send(Cmd::Close).await.unwrap();
-        runner.await.unwrap();
-
-        let seen = seen.lock().unwrap();
-        let texts: Vec<_> = seen
-            .iter()
-            .filter_map(|e| match e {
-                WsEvent::Message { dir, data, .. } => Some(format!("{dir}:{data}")),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(texts, ["out:hello", "in:hello"]);
-        assert!(matches!(
-            seen.last(),
-            Some(WsEvent::Close {
-                code: 1000,
-                by: "client",
-                ..
-            })
-        ));
-    }
-}
+mod tests;

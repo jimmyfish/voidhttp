@@ -1,360 +1,28 @@
-//! Socket.IO client over the WebSocket engine (ws.rs). WebSocket transport only, no long-polling.
-//! Speaks Engine.IO 4 (Socket.IO 3 and 4) and Engine.IO 3 (Socket.IO 2): the open packet,
-//! heartbeats, one namespace with its handshake auth, events with one or more arguments,
-//! acks and binary attachments (received only).
+//! Open Socket.IO session loop: Engine.IO heartbeats, namespace join, events, acks and close.
 
 use std::time::{Duration, Instant};
 
-use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{ipc::Channel as IpcChannel, State};
+use tauri::ipc::Channel as IpcChannel;
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::{
-    self,
-    protocol::{frame::coding::CloseCode, CloseFrame},
-    Message,
+use tokio_tungstenite::tungstenite::{self, Message};
+
+use crate::ws::{self, WsCloser};
+
+use super::{
+    packet::{
+        decode, encode, fill_placeholders, Packet, ACK, BINARY_ACK, BINARY_EVENT, CONNECT,
+        CONNECT_ERROR, DISCONNECT, EVENT,
+    },
+    types::SioEvent,
+    Cmd,
 };
 
-use crate::http::Kv;
-use crate::session::{until_close, Conns};
-use crate::ws::{self, Handshake, WsRequest, CLOSE_GRACE};
-
-// ---------- wire types (camelCase to the webview) ----------
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SioRequest {
-    /// client id, used to emit and close
-    pub id: String,
-    /// the server: http(s):// or ws(s)://; a path on it is read as the namespace when `namespace` is empty
-    pub url: String,
-    #[serde(default)]
-    pub headers: Vec<Kv>,
-    /// where the server mounts Socket.IO; /socket.io when empty
-    #[serde(default)]
-    pub path: String,
-    #[serde(default)]
-    pub namespace: String,
-    /// sent with the namespace CONNECT (Engine.IO 4 only)
-    #[serde(default)]
-    pub auth: Option<Value>,
-    /// Engine.IO version: 4 for Socket.IO 3 and 4, 3 for Socket.IO 2
-    #[serde(default = "eio_default")]
-    pub eio: u8,
-    #[serde(default)]
-    pub insecure: bool,
-    #[serde(default)]
-    pub timeout_ms: u64,
-}
-
-fn eio_default() -> u8 {
-    4
-}
-
-#[derive(Debug, Serialize, Clone)]
-#[serde(
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase",
-    tag = "type"
-)]
-pub enum SioEvent {
-    /// the WebSocket upgrade succeeded (101)
-    Open(Handshake),
-    /// the server answered the upgrade with plain HTTP; the connection ends here
-    Refused(Handshake),
-    /// Engine.IO's open packet
-    Engine {
-        sid: String,
-        upgrades: Vec<String>,
-        ping_interval: u64,
-        ping_timeout: u64,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        max_payload: Option<u64>,
-        at_ms: u64,
-    },
-    /// the namespace accepted the CONNECT
-    Joined {
-        namespace: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        sid: Option<String>,
-        at_ms: u64,
-    },
-    /// the namespace refused the CONNECT; the connection closes after it
-    ConnectError {
-        namespace: String,
-        message: String,
-        /// the error's `data`, as JSON
-        #[serde(skip_serializing_if = "Option::is_none")]
-        data: Option<String>,
-        at_ms: u64,
-    },
-    Message {
-        /// "in" from the server, "out" to it
-        dir: &'static str,
-        /// "event", or "ack" answering the emit `ack_id`
-        kind: &'static str,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        event: Option<String>,
-        /// the arguments, as a JSON array
-        data: String,
-        argc: usize,
-        /// an event: the id its sender waits on an ack for; an ack: the emit it answers
-        #[serde(skip_serializing_if = "Option::is_none")]
-        ack_id: Option<u64>,
-        /// an emit that waits for an ack: how long, 0 for no limit
-        #[serde(skip_serializing_if = "Option::is_none")]
-        ack_ms: Option<u64>,
-        /// the frame's size, attachments included
-        size: usize,
-        /// ms since the socket opened
-        at_ms: u64,
-    },
-    /// no ack for emit `ack_id` within its limit
-    AckTimeout { ack_id: u64, at_ms: u64 },
-    Close {
-        /// the WebSocket close code
-        code: u16,
-        /// Socket.IO's reason: io server disconnect, io client disconnect, transport close,
-        /// transport error, ping timeout, parse error, connect_error
-        reason: String,
-        /// "server" or "client" ended it; "lost" when it dropped or stopped answering
-        by: &'static str,
-        /// ms the socket was open
-        elapsed_ms: u64,
-    },
-}
-
-// ---------- state ----------
-
-enum Cmd {
-    Emit {
-        event: String,
-        args: Vec<Value>,
-        ack_ms: Option<u64>,
-    },
-    Close,
-}
-
-impl crate::session::Cmd for Cmd {
-    fn close() -> Self {
-        Cmd::Close
-    }
-    fn is_close(&self) -> bool {
-        matches!(self, Cmd::Close)
-    }
-}
-
-#[derive(Default)]
-pub struct SioState {
-    conns: Conns<Cmd>,
-}
-
-// ---------- commands ----------
-
-/// Opens the socket, joins the namespace and runs until it closes. Err only when the socket never opened.
-#[tauri::command]
-pub async fn sio_connect(
-    state: State<'_, SioState>,
-    request: SioRequest,
-    on_event: IpcChannel<SioEvent>,
-) -> Result<(), String> {
-    let (url, nsp) = endpoint(&request.url, &request.path, &request.namespace, request.eio)?;
-    let (mut rx, _guard) = state.conns.open(&request.id)?;
-    let ws_req = WsRequest {
-        id: request.id.clone(),
-        url,
-        headers: request.headers,
-        subprotocols: vec![],
-        insecure: request.insecure,
-        ping_sec: 0,
-        timeout_ms: request.timeout_ms,
-    };
-    let (socket, handshake) = ws::upgrade(&ws_req, until_close(&mut rx)).await?;
-    let Some(socket) = socket else {
-        let _ = on_event.send(SioEvent::Refused(handshake));
-        return Ok(());
-    };
-    let _ = on_event.send(SioEvent::Open(handshake));
-    let auth = if request.eio >= 4 { request.auth } else { None };
-    run(
-        socket,
-        rx,
-        &on_event,
-        Session {
-            eio: request.eio,
-            nsp,
-            auth,
-        },
-    )
-    .await;
-    Ok(())
-}
-
-/// Emits one event on a joined namespace; `ack_ms` asks for an ack (0 waits as long as the socket is open).
-#[tauri::command]
-pub async fn sio_emit(
-    state: State<'_, SioState>,
-    id: String,
-    event: String,
-    args: Vec<Value>,
-    ack_ms: Option<u64>,
-) -> Result<(), String> {
-    if event.trim().is_empty() {
-        return Err("Enter an event name".into());
-    }
-    state
-        .conns
-        .send(
-            &id,
-            Cmd::Emit {
-                event,
-                args,
-                ack_ms,
-            },
-        )
-        .await
-}
-
-/// Leaves the namespace and closes the socket, or stops a handshake still running.
-#[tauri::command]
-pub async fn sio_close(state: State<'_, SioState>, id: String) -> Result<(), String> {
-    state.conns.close(&id).await
-}
-
-// ---------- the endpoint ----------
-
-/// The Engine.IO URL and the namespace: `https://host/chat` with an empty namespace joins /chat
-/// on `wss://host/socket.io/?EIO=4&transport=websocket`, as socket.io-client reads it.
-fn endpoint(raw: &str, path: &str, namespace: &str, eio: u8) -> Result<(String, String), String> {
-    let ws_url = ws::normalize_url(raw)?;
-    let mut u = url::Url::parse(&ws_url).map_err(|e| format!("Invalid URL: {e}"))?;
-    let mount = match path.trim().trim_matches('/') {
-        "" => "socket.io".to_string(),
-        p => p.to_string(),
-    };
-    let url_path = u.path().trim_matches('/').to_string();
-    let ns = namespace.trim().trim_matches('/');
-    let nsp = if !ns.is_empty() {
-        format!("/{ns}")
-    } else if !url_path.is_empty() && url_path != mount {
-        format!("/{url_path}")
-    } else {
-        "/".to_string()
-    };
-    u.set_path(&format!("/{mount}/"));
-    let keep: Vec<(String, String)> = u
-        .query_pairs()
-        .filter(|(k, _)| k != "EIO" && k != "transport")
-        .map(|(k, v)| (k.into_owned(), v.into_owned()))
-        .collect();
-    u.query_pairs_mut()
-        .clear()
-        .extend_pairs(keep)
-        .append_pair("EIO", if eio >= 4 { "4" } else { "3" })
-        .append_pair("transport", "websocket");
-    Ok((u.to_string(), nsp))
-}
-
-// ---------- packets ----------
-
-/// A Socket.IO packet: `<type>[<attachments>-][<nsp>,][<id>][<json>]`.
-#[derive(Debug, PartialEq)]
-struct Packet {
-    kind: u8,
-    attachments: usize,
-    nsp: String,
-    id: Option<u64>,
-    data: Option<Value>,
-}
-
-const CONNECT: u8 = 0;
-const DISCONNECT: u8 = 1;
-const EVENT: u8 = 2;
-const ACK: u8 = 3;
-const CONNECT_ERROR: u8 = 4;
-const BINARY_EVENT: u8 = 5;
-const BINARY_ACK: u8 = 6;
-
-fn decode(s: &str) -> Option<Packet> {
-    let b = s.as_bytes();
-    let kind = b.first()?.checked_sub(b'0').filter(|k| *k <= 6)?;
-    let mut i = 1;
-    let mut attachments = 0;
-    if kind == BINARY_EVENT || kind == BINARY_ACK {
-        let dash = s[i..].find('-')? + i;
-        attachments = s[i..dash].parse().ok()?;
-        i = dash + 1;
-    }
-    let mut nsp = "/".to_string();
-    if b.get(i) == Some(&b'/') {
-        let end = s[i..].find(',').map(|e| e + i).unwrap_or(s.len());
-        // Socket.IO 2 may carry a query on the namespace: /chat?token=x
-        nsp = s[i..end].split('?').next().unwrap_or("/").to_string();
-        i = (end + 1).min(s.len());
-    }
-    let digits = s[i..].bytes().take_while(u8::is_ascii_digit).count();
-    let id = if digits > 0 {
-        s[i..i + digits].parse().ok()
-    } else {
-        None
-    };
-    i += digits;
-    let rest = &s[i..];
-    let data = if rest.is_empty() {
-        None
-    } else {
-        Some(serde_json::from_str(rest).ok()?)
-    };
-    Some(Packet {
-        kind,
-        attachments,
-        nsp,
-        id,
-        data,
-    })
-}
-
-fn encode(kind: u8, nsp: &str, id: Option<u64>, data: Option<&Value>) -> String {
-    let mut s = kind.to_string();
-    if nsp != "/" {
-        s.push_str(nsp);
-        s.push(',');
-    }
-    if let Some(id) = id {
-        s.push_str(&id.to_string());
-    }
-    if let Some(d) = data {
-        s.push_str(&d.to_string());
-    }
-    s
-}
-
-/// Puts each attachment where its placeholder is, as `{"$binary": base64, "size": n}`.
-fn fill_placeholders(v: &mut Value, bins: &[Vec<u8>]) {
-    match v {
-        Value::Object(o) if o.get("_placeholder") == Some(&Value::Bool(true)) => {
-            let bin = o
-                .get("num")
-                .and_then(Value::as_u64)
-                .and_then(|n| bins.get(n as usize));
-            if let Some(b) = bin {
-                *v = serde_json::json!({ "$binary": base64::engine::general_purpose::STANDARD.encode(b), "size": b.len() });
-            }
-        }
-        Value::Object(o) => o.values_mut().for_each(|x| fill_placeholders(x, bins)),
-        Value::Array(a) => a.iter_mut().for_each(|x| fill_placeholders(x, bins)),
-        _ => {}
-    }
-}
-
-// ---------- the open socket ----------
-
-struct Session {
-    eio: u8,
-    nsp: String,
-    auth: Option<Value>,
+pub(super) struct Session {
+    pub(super) eio: u8,
+    pub(super) nsp: String,
+    pub(super) auth: Option<Value>,
 }
 
 /// A binary packet waiting for its attachments.
@@ -364,7 +32,7 @@ struct Partial {
     size: usize,
 }
 
-async fn run<S>(
+pub(super) async fn run<S>(
     socket: tokio_tungstenite::WebSocketStream<S>,
     mut rx: mpsc::Receiver<Cmd>,
     events: &IpcChannel<SioEvent>,
@@ -387,32 +55,23 @@ async fn run<S>(
     let mut next_ack: u64 = 0;
     let mut waiting: Vec<(u64, Option<tokio::time::Instant>)> = vec![];
     let mut partial: Option<Partial> = None;
-    // set once we started a close: the server's close (or the grace period) ends the loop
-    let mut closing: Option<tokio::time::Instant> = None;
+    let mut closer = WsCloser::default();
     // Socket.IO's reason for the close we started, or the server's
     let mut reason: Option<(&'static str, &'static str)> = None;
-    let mut server_close: Option<u16> = None;
-    let mut commands_open = true;
 
     macro_rules! start_close {
         ($why:expr, $by:expr) => {{
             reason.get_or_insert(($why, $by));
-            commands_open = false;
-            let frame = CloseFrame {
-                code: CloseCode::Normal,
-                reason: "".into(),
-            };
-            if sink.send(Message::Close(Some(frame))).await.is_err() {
-                break 1000;
+            if let Some((code, _, _)) = closer.start(&mut sink).await {
+                break code;
             }
-            closing = Some(tokio::time::Instant::now() + CLOSE_GRACE);
         }};
     }
 
     let code: u16 = loop {
         let ack_deadline = waiting.iter().filter_map(|(_, d)| *d).min();
         tokio::select! {
-            cmd = rx.recv(), if commands_open && closing.is_none() => match cmd {
+            cmd = rx.recv(), if !closer.is_closing() => match cmd {
                 Some(Cmd::Emit { event, args, ack_ms }) => {
                     if !joined {
                         continue;
@@ -531,38 +190,27 @@ async fn run<S>(
                     }
                 }
                 Some(Ok(Message::Close(frame))) => {
-                    let code = frame.map(|f| u16::from(f.code)).unwrap_or(1005);
-                    if closing.is_none() {
-                        server_close = Some(code);
-                    } else {
+                    if let Some((code, _, _)) = closer.on_frame(frame) {
                         break code;
                     }
                 }
                 Some(Ok(_)) => {}
                 Some(Err(tungstenite::Error::ConnectionClosed)) | None => {
-                    break match (server_close.take(), closing) {
-                        (Some(code), _) => {
-                            reason.get_or_insert(("transport close", "server"));
-                            code
-                        }
-                        (None, Some(_)) => 1000,
-                        (None, None) => {
-                            reason.get_or_insert(("transport close", "lost"));
-                            1006
-                        }
-                    };
+                    let (code, _, by) = closer.on_eof();
+                    if by != "client" {
+                        reason.get_or_insert(("transport close", by));
+                    }
+                    break code;
                 }
                 Some(Err(e)) => {
-                    break match server_close.take() {
-                        Some(code) => {
-                            reason.get_or_insert(("transport close", "server"));
-                            code
-                        }
-                        None => {
-                            reason.get_or_insert(("transport error", "lost"));
-                            ws::lost(&e).0
-                        }
+                    let (code, _, by) = closer.on_error(&e);
+                    let why = if by == "server" {
+                        "transport close"
+                    } else {
+                        "transport error"
                     };
+                    reason.get_or_insert((why, by));
+                    break code;
                 }
             },
             _ = ws::tick(&mut ping) => {
@@ -571,7 +219,7 @@ async fn run<S>(
                     break ws::lost(&e).0;
                 }
             }
-            _ = ws::until(alive_until), if closing.is_none() => start_close!("ping timeout", "lost"),
+            _ = ws::until(alive_until), if !closer.is_closing() => start_close!("ping timeout", "lost"),
             _ = ws::until(ack_deadline) => {
                 let now = tokio::time::Instant::now();
                 waiting.retain(|(id, d)| {
@@ -582,7 +230,7 @@ async fn run<S>(
                     !late
                 });
             }
-            _ = ws::until(closing) => break 1000,
+            _ = ws::until(closer.deadline()) => break closer.on_timeout().0,
         }
     };
 
@@ -699,6 +347,3 @@ fn handle(
         _ => Next::Go,
     }
 }
-
-#[cfg(test)]
-mod tests;
