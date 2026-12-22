@@ -3,10 +3,9 @@ import { RenameField } from "./InlineRename";
 import { RowMenu, openAtPointer, type MenuItem, type MenuState } from "./RowMenu";
 import { promptNewFolder, useStore } from "../store";
 import type { Collection, Example, TreeNode } from "../types";
-import { countRequests, entryStatus, findNode, methodLabel, rowsSummary } from "../lib/model";
-import { requestTab } from "../lib/tabs";
+import { countRequests, entryStatus, methodLabel, rowsSummary } from "../lib/model";
 import { Bookmark, Braces, ChevronDown, ChevronRight, Cookie, CopyPlus, Ellipsis, FileOutput, FilePlus, Folder, FolderInput, FolderPlus, Pencil, Play, Server, SlidersHorizontal, Trash2, ico } from "./Icon";
-import { DragCtx, OpenCtx, SelCtx, focusRow, nodeOf, type DragItem } from "./sidebarCtx";
+import { ActiveCtx, DragCtx, OpenCtx, SelCtx, focusRow, nodeOf, type DragItem } from "./sidebarCtx";
 import { isMod } from "../lib/platform";
 import { KEYS } from "../shortcuts";
 
@@ -45,16 +44,14 @@ export function CollectionView({ collection, filter }: { collection: Collection;
 function Node({ node, collectionId, depth, filter }: { node: TreeNode; collectionId: string; depth: number; filter: string }) {
   // a folder's open state is shared (expand / collapse all); a request's examples list is its own
   const { isOpen, setOpen: setOpenId } = useContext(OpenCtx);
+  const { activeNodeId, activeEx, activeAncestors } = useContext(ActiveCtx);
   const [exOpen, setExOpen] = useState(false);
   const open = node.type === "folder" ? isOpen(node.id, false) : exOpen;
   const setOpen = (v: boolean) => (node.type === "folder" ? setOpenId(node.id, v) : setExOpen(v));
-  const openSaved = useStore((s) => s.openSaved);
-  const activeNodeId = useStore((s) => requestTab(s.tabs, s.activeTabId)?.savedRef?.nodeId);
-  const activeEx = useStore((s) => requestTab(s.tabs, s.activeTabId)?.example);
   // a folder opens by itself when it holds the request (or example) in the active tab; a request, when it holds the example
   const holdsActive =
     node.type === "folder"
-      ? [activeNodeId, activeEx?.nodeId].some((id) => !!id && !!findNode(node.children, id))
+      ? activeAncestors.has(node.id)
       : activeEx?.collectionId === collectionId && activeEx.nodeId === node.id;
   useEffect(() => {
     if (holdsActive) setOpen(true);
@@ -73,7 +70,7 @@ function Node({ node, collectionId, depth, filter }: { node: TreeNode; collectio
           method={node.method}
           depth={depth}
           active={activeNodeId === node.id}
-          onClick={() => openSaved(collectionId, node.id)}
+          onClick={() => useStore.getState().openSaved(collectionId, node.id)}
           open={examples.length ? shownEx : undefined}
           onToggle={examples.length ? () => setOpen(!open) : undefined}
         />

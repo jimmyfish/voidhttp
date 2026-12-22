@@ -1,11 +1,12 @@
 import "./Sidebar.css";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { promptNewCollection, useStore } from "../store";
 import type { Collection, SavedRef, TreeNode } from "../types";
 import { methodLabel, nodeIds } from "../lib/model";
+import { requestTab } from "../lib/tabs";
 import { ChevronsDownUp, ChevronsUpDown, Folder, Import, Plus, ico } from "./Icon";
 import { SearchField } from "./SearchField";
-import { DragCtx, NO_SEL, OpenCtx, SelCtx, focusRow, nodeOf, type DragItem, type Drop, type Sel } from "./sidebarCtx";
+import { ActiveCtx, DragCtx, NO_SEL, OpenCtx, SelCtx, focusRow, nodeOf, type DragItem, type Drop, type Sel } from "./sidebarCtx";
 import { CollectionView } from "./SidebarTree";
 import { HistoryList } from "./SidebarHistory";
 import { isMod } from "../lib/platform";
@@ -104,6 +105,27 @@ export function Sidebar({ view, onResizeStart }: { view: SideView; onResizeStart
   const selRef = useRef(sel);
   selRef.current = sel;
   const collections = useStore((st) => st.collections);
+  const activeNodeId = useStore((st) => requestTab(st.tabs, st.activeTabId)?.savedRef?.nodeId);
+  const activeEx = useStore((st) => requestTab(st.tabs, st.activeTabId)?.example);
+  const activeCtx = useMemo(() => {
+    const activeAncestors = new Set<string>();
+    const targets = new Set([activeNodeId, activeEx?.nodeId].filter((x): x is string => !!x));
+    if (targets.size) {
+      const walk = (nodes: TreeNode[]): boolean => {
+        let hit = false;
+        for (const n of nodes) {
+          if (targets.has(n.id)) hit = true;
+          else if (n.type === "folder" && walk(n.children)) {
+            activeAncestors.add(n.id);
+            hit = true;
+          }
+        }
+        return hit;
+      };
+      for (const c of collections) walk(c.children);
+    }
+    return { activeNodeId, activeEx, activeAncestors };
+  }, [collections, activeNodeId, activeEx]);
   const openCtx = {
     isOpen: (id: string, byDefault: boolean) => openIds[id] ?? byDefault,
     setOpen: (id: string, open: boolean) => setOpenIds((o) => (o[id] === open ? o : { ...o, [id]: open })),
@@ -327,15 +349,17 @@ export function Sidebar({ view, onResizeStart }: { view: SideView; onResizeStart
             </span>
           </div>
         ) : (
-          <DragCtx.Provider value={{ dragIds, drop, start: startDrag }}>
-            <SelCtx.Provider value={selCtx}>
-              <OpenCtx.Provider value={openCtx}>
-                {collections.map((c) => (
-                  <CollectionView key={c.id} collection={c} filter={f} />
-                ))}
-              </OpenCtx.Provider>
-            </SelCtx.Provider>
-          </DragCtx.Provider>
+          <ActiveCtx.Provider value={activeCtx}>
+            <DragCtx.Provider value={{ dragIds, drop, start: startDrag }}>
+              <SelCtx.Provider value={selCtx}>
+                <OpenCtx.Provider value={openCtx}>
+                  {collections.map((c) => (
+                    <CollectionView key={c.id} collection={c} filter={f} />
+                  ))}
+                </OpenCtx.Provider>
+              </SelCtx.Provider>
+            </DragCtx.Provider>
+          </ActiveCtx.Provider>
         )}
       </div>
       {ghost && (

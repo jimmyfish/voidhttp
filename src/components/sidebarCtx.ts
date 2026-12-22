@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { Collection, SavedRef } from "../types";
+import type { Collection, ExampleRef, SavedRef } from "../types";
 import { findNode, type DropWhere } from "../lib/model";
 
 export type DragItem =
@@ -42,6 +42,18 @@ export const nodeOf = (collections: Collection[], r: SavedRef) => findNode(colle
 export const OpenCtx = createContext<{ isOpen: (id: string, byDefault: boolean) => boolean; setOpen: (id: string, open: boolean) => void }>({
   isOpen: (_, d) => d,
   setOpen: () => undefined,
+});
+
+/**
+ * Active tab's saved request/example and the precomputed set of ancestor folder IDs holding it,
+ * computed once in Sidebar so individual tree nodes don't subscribe to the store or scan subtrees.
+ */
+export const ActiveCtx = createContext<{
+  activeNodeId?: string;
+  activeEx?: ExampleRef;
+  activeAncestors: ReadonlySet<string>;
+}>({
+  activeAncestors: new Set(),
 });
 
 /** Focus a row's clickable body once it has rendered (after a rename, or a collapse that hid the focused row). */
