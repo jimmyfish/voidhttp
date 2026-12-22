@@ -3,3 +3,15 @@
 .ws-settings {
   max-width: 760px;
 }
+.ws-settings .set-text .desc code {
+  font: var(--text-code) var(--font-mono);
+  color: var(--color-ink-2);
+}
+.ws-settings .set-ctl .field {
+  width: 260px;
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+}
+.ws-settings .set-ctl .ws-num {
+  width: 96px;
+}

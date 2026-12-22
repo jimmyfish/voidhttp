@@ -65,3 +65,17 @@
 .set-ctl .net-test .field {
   width: 220px;
 }
+
+.net-test .field {
+  width: 200px;
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+}
+.net-steps dt {
+  color: var(--color-muted);
+}
+.net-steps dd {
+  margin: 0;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}

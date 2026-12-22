@@ -280,3 +280,16 @@
     transition: none;
   }
 }
+
+/* Settings > Updates: the badge inline after the version */
+.set-label .build-tag {
+  margin-left: var(--space-2xs);
+  height: 20px;
+  padding: 0 7px 0 6px;
+  vertical-align: 1px;
+  font-size: 10px;
+}
+.set-label .build-tag .ico {
+  width: 11px;
+  height: 11px;
+}

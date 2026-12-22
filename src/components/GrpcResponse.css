@@ -11,3 +11,13 @@
   align-items: center;
   gap: var(--space-3xs);
 }
+.dir-legend .ico {
+  width: 14px;
+  height: 14px;
+}
+.dir-legend .in .ico {
+  color: var(--color-ok);
+}
+.dir-legend .out .ico {
+  color: var(--color-link);
+}

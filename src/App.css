@@ -39,6 +39,44 @@
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
+.rail-item .ico {
+  width: 20px;
+  height: 20px;
+}
+.strip-settings.on,
+.strip-settings[aria-expanded="true"] {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+.xf-toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-lg);
+  z-index: var(--z-toast);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 40px;
+  padding: 0 var(--space-2xs) 0 var(--space-md);
+  border-radius: 10px;
+  background: var(--color-paper);
+  box-shadow:
+    0 0 0 1px var(--color-rule),
+    0 8px 24px var(--color-shadow);
+  white-space: nowrap;
+}
+.xf-toast > .ico {
+  color: var(--color-ok);
+}
+.xf-toast .dim {
+  color: var(--color-muted);
+}
+.xf-toast > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 60vw;
+}
 /* ---------- work area ---------- */
 .work {
   display: flex;

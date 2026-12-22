@@ -28,3 +28,11 @@
 .sc-pane .set-head h4 {
   font-size: var(--text-lg);
 }
+
+.sc-pane .set-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: var(--space-xs);
+  background: var(--color-paper);
+}

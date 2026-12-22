@@ -51,6 +51,13 @@
 .op-btn .kind {
   font-weight: 400;
   color: var(--j-bool);
+  flex-shrink: 0;
+}
+.op-btn .ico {
+  width: 14px;
+  height: 14px;
+  color: var(--color-muted);
+  flex-shrink: 0;
 }
 .op-btn .anon {
   font-weight: 400;
@@ -87,7 +94,20 @@
 }
 .op-menu button .name {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
+}
+.op-menu button .kind {
+  width: 12ch;
+  color: var(--j-bool);
+  flex-shrink: 0;
+}
+.op-menu button .ico {
+  color: var(--color-ok);
+  flex-shrink: 0;
 }
 .op-menu button .tick-gap {
   width: 16px;
@@ -116,23 +136,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.op-btn .kind,
-.op-btn .ico {
-  flex-shrink: 0;
-}
 .op-menu {
   max-width: min(480px, calc(100vw - 2 * var(--space-md)));
-}
-.op-menu button .name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.op-menu button .kind,
-.op-menu button .ico,
-.op-menu button .tick-gap {
-  flex-shrink: 0;
 }
 .op-menu button .via {
   flex-shrink: 0;

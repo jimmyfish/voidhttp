@@ -122,3 +122,13 @@
 .upd-actions .upd-link {
   margin-right: auto;
 }
+
+.upd-pop[hidden] {
+  display: none;
+}
+.upd-title .ok {
+  color: var(--color-ok);
+}
+.upd-title .bad {
+  color: var(--color-error);
+}

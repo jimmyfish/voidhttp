@@ -38,3 +38,7 @@
 .script-hint .link {
   font-size: var(--text-sm);
 }
+
+.script-head .push {
+  margin-left: auto;
+}

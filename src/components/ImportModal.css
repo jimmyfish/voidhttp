@@ -167,3 +167,36 @@ textarea.xf-paste {
 .xf-har-opts + .xf-opts-full {
   margin-top: var(--space-sm);
 }
+
+.xf-steps li[aria-current="step"] {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.xf-drop > .ico {
+  width: 28px;
+  height: 28px;
+  margin-bottom: var(--space-2xs);
+  color: var(--color-link);
+  stroke-width: 1.5;
+}
+.xf-formats code {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font: var(--text-sm) var(--font-mono);
+  color: var(--color-ink-2);
+}
+.xf-url .field {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+}
+.xf-resolve code {
+  font: var(--text-code) var(--font-mono);
+  color: var(--color-ink-2);
+}
+.xf-paste .code {
+  flex: 1;
+  margin: 0;
+  white-space: pre-wrap;
+}

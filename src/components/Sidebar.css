@@ -1,4 +1,28 @@
 /* Sidebar.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
+.sidebar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-right: 1px solid var(--color-rule);
+}
+/* below 40rem the sidebar folds away; the Tauri window never gets this small (minWidth 900) */
+@media (max-width: 40rem) {
+  .sidebar {
+    display: none;
+  }
+}
+/* drag the sidebar's right edge to resize; past the minimum width it hides */
+.side-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  width: 7px;
+  z-index: var(--z-raised);
+  cursor: col-resize;
+}
 .side-resize::after {
   content: "";
   position: absolute;
@@ -9,11 +33,22 @@
   background: transparent;
   transition: background-color var(--dur-micro) var(--ease-out);
 }
+.side-resize:hover::after,
+body.col-resizing .side-resize::after {
+  left: 2px;
+  width: 3px;
+  background: var(--color-accent);
+}
 .side-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: var(--space-sm) var(--space-md) var(--space-2xs);
+}
+.side-head h2 {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: 0;
 }
 .side-tools {
   display: flex;
@@ -70,8 +105,34 @@
 .row.drop-after::after {
   bottom: -5px;
 }
+.drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-tooltip);
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 240px;
+  height: 26px;
+  padding: 0 var(--space-sm) 0 var(--space-xs);
+  border-radius: var(--radius-control);
+  pointer-events: none;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px var(--color-rule),
+    0 10px 28px var(--color-shadow);
+  transform: rotate(-1.5deg);
+}
 .drag-ghost .m {
   width: auto;
+}
+.hstatus.fail {
+  color: var(--color-error);
 }
 .drag-ghost .ms-name {
   overflow: hidden;

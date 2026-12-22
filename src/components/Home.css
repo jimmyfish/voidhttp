@@ -1,4 +1,91 @@
 /* Home.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
+/* Hero with a faint dot field, then the project cards. Design: .hallmark/preview/home.html */
+.home {
+  grid-column: 1 / -1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-xl) var(--space-2xl);
+}
+.home h1,
+.home h2 {
+  max-width: none;
+  margin: 0;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.home h2 {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.hm-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
+  padding: var(--space-lg) var(--space-xl);
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+}
+.hm-hero > * {
+  position: relative;
+}
+.projects {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--space-md);
+}
+.project-card > :not(.project-open) {
+  position: relative;
+  pointer-events: none;
+}
+.pc-top .proj-tile {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+.pc-top .proj-tile .ico {
+  width: 20px;
+  height: 20px;
+}
+.proj-facts span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+.proj-facts .ico {
+  width: 14px;
+  height: 14px;
+}
+.project-card--new .ico {
+  width: 18px;
+  height: 18px;
+}
+.hm-picks .proj-tile {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+.hm-picks .proj-tile .ico {
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 40rem) {
+  .home {
+    padding: 0 var(--space-md) var(--space-md);
+  }
+  .hm-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: var(--space-lg);
+  }
+}
 .home-inner {
   max-width: 1200px;
   margin: 0 auto;

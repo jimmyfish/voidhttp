@@ -2,6 +2,11 @@
 .seek-menu {
   min-width: 300px;
 }
+.seek-menu button .sub {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
 .ktable td.warn {
   color: var(--color-warn);
   font-weight: 600;

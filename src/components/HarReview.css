@@ -130,3 +130,41 @@
   text-align: center;
   white-space: normal;
 }
+
+.xf-tools .search {
+  flex: 0 1 240px;
+}
+.xf-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 32px;
+  padding: 0 var(--space-xs);
+  border-bottom: 1px solid var(--color-rule);
+  background: var(--color-paper);
+  color: var(--color-muted);
+  font-weight: 600;
+  text-align: left;
+}
+.xf-table td {
+  height: 32px;
+  padding: 0 var(--space-xs);
+  border-bottom: 1px solid var(--color-rule);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.xf-table tr:last-child td {
+  border-bottom: none;
+}
+.xf-table .st-2 {
+  color: var(--color-ok);
+}
+.xf-table .st-3 {
+  color: var(--color-redir);
+}
+.xf-table .st-4,
+.xf-table .st-0,
+.xf-table .st-5 {
+  color: var(--color-error);
+}

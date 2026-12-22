@@ -189,3 +189,14 @@
     display: none;
   }
 }
+
+.svc-row code {
+  font: var(--text-code) var(--font-mono);
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.svc-row > .ico {
+  color: var(--color-muted);
+}

@@ -204,3 +204,15 @@ button.gdoc-row:hover {
   align-items: center;
   gap: var(--space-2xs);
 }
+
+.gdoc-crumbs .ico {
+  width: 12px;
+  height: 12px;
+}
+/* no schema yet / introspection refused */
+.gdoc .empty {
+  padding: var(--space-md);
+}
+.gdoc .empty.fail > .ico {
+  color: var(--color-error);
+}

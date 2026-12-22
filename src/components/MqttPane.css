@@ -1,4 +1,8 @@
 /* MqttPane.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
+/* request line: the broker URL alone; the chip says what its scheme picks */
+.mqtt-field .url-input {
+  flex: 1;
+}
 .mq-scheme.bad {
   color: var(--color-error);
 }
@@ -9,6 +13,9 @@
   gap: var(--space-xs);
   flex-wrap: wrap;
   min-height: var(--control);
+}
+.mq-head .push {
+  margin-left: auto;
 }
 .mq-head .lbl {
   color: var(--color-muted);

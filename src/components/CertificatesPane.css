@@ -86,3 +86,30 @@
 .cert-port[aria-invalid="true"] {
   border-color: var(--color-error);
 }
+
+.cert-row .file-row > .ico.bad {
+  color: var(--color-error);
+}
+.cert-file .why {
+  color: var(--color-error);
+  font-size: var(--text-sm);
+}
+.cert-file .why code {
+  font: var(--text-code) var(--font-mono);
+}
+.cert-add .hint code {
+  font: var(--text-code) var(--font-mono);
+  color: var(--color-ink-2);
+}
+/* add / edit a client certificate: rows inside the list, Cancel + Add at the end */
+.cert-form.set-item {
+  min-height: 44px;
+  padding-block: var(--space-xs);
+}
+.cert-host .field {
+  width: 200px;
+  font: var(--text-code) var(--font-mono);
+}
+.cert-host .cert-port {
+  width: 72px;
+}

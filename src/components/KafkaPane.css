@@ -99,3 +99,24 @@
   font-size: var(--text-sm);
   white-space: normal;
 }
+
+.kkey-type .ico,
+.kpart-btn .ico {
+  width: 14px;
+  height: 14px;
+  color: var(--color-muted);
+}
+.kkey-menu button,
+.kpart-menu button {
+  min-height: 28px;
+  font-size: var(--text-sm);
+}
+.kkey-menu button .ico,
+.kpart-menu button .ico {
+  width: 14px;
+  height: 14px;
+  color: var(--color-link);
+}
+.kpart-menu .menu-form {
+  padding: var(--space-2xs);
+}

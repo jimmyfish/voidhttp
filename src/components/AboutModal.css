@@ -1,7 +1,60 @@
-/* AboutModal.tsx: its own rules. Shared rules (used by more than one component) stay in src/styles.css; so do .about,
- * its keyframes and the .about-upd-row / .about-links button sizes, which have to load before later shared rules.
+/* AboutModal.tsx: its own rules.
  * Approved 2026-12-02 (preview .hallmark/preview/about.html): the dialog is a request tab, GET voidhttp://about,
  * with a response viewer under it: Updates (Build in a dev build), License as pretty JSON, Headers. */
+.about {
+  position: relative;
+  width: 560px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule);
+  box-shadow: 0 24px 64px var(--color-shadow);
+  -webkit-user-select: text;
+  user-select: text;
+}
+@keyframes about-ripple {
+  0% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.18;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+.about-upd-row .btn {
+  flex-shrink: 0;
+  gap: 6px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.about-upd-row .btn .ico {
+  width: 14px;
+  height: 14px;
+}
+.about-links .btn {
+  gap: 6px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: var(--text-sm);
+}
+.about-links .btn .ico {
+  width: 14px;
+  height: 14px;
+}
+.about-res dd .muted {
+  color: var(--color-muted);
+}
 
 /* the request line, as in the app: one filled field, the measured response meta at its right, close beside it */
 .about-bar {

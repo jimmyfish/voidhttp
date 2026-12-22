@@ -32,3 +32,9 @@ button.build-tag:hover {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
+
+.build-tag .ico {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
