@@ -340,11 +340,13 @@ export const useStore = create<State>((set, get) => {
     if (tab) await fakeReady(tab.request, get().scopeFor(tabId));
   };
   /** Apply a change to one project's data, whether it is open (top of state) or stashed. */
-  const applyToProject = (pid: string | null, fn: (d: ProjectData) => Partial<ProjectData>) => {
+  const applyToProject = (pid: string | null, fn: (d: ProjectData) => Partial<ProjectData>, extra?: (s: State) => Partial<State>) => {
     const s = get();
-    if (!pid || s.currentProjectId === pid) return set(fn(liveData(s)));
+    const top = extra?.(s);
+    if (!pid || s.currentProjectId === pid) return set({ ...fn(liveData(s)), ...top });
     const d = s.stash[pid];
-    if (d) set({ stash: { ...s.stash, [pid]: { ...d, ...fn(d) } } });
+    if (d) set({ stash: { ...s.stash, [pid]: { ...d, ...fn(d) } }, ...top });
+    else if (top) set(top);
   };
   /** One project's data, open or stashed. */
   const projectOf = (pid: string | null): ProjectData | undefined => {
@@ -364,6 +366,7 @@ export const useStore = create<State>((set, get) => {
   const deps: Deps = { applyToProject, projectOf, fakeFor, varsIn };
   // gRPC calls and every live session (src/store/sessions.ts)
   const { actions: sessions, subscribeGql } = createSessions(set, get, deps);
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
   return {
     loaded: false,
@@ -402,9 +405,13 @@ export const useStore = create<State>((set, get) => {
     },
 
     notify(msg, action) {
+      clearTimeout(toastTimer);
       set({ toast: msg, toastAction: action ?? null });
       // a toast with a button stays longer, so there is time to reach it
-      setTimeout(() => get().toast === msg && set({ toast: null, toastAction: null }), action ? 8000 : 3500);
+      toastTimer = setTimeout(() => {
+        toastTimer = undefined;
+        if (get().toast === msg) set({ toast: null, toastAction: null });
+      }, action ? 8000 : 3500);
     },
 
     openModal(m) {

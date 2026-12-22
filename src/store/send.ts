@@ -2,7 +2,7 @@
 import type { HttpResponse, ProjectData, RequestDef, SavedRef, ScriptRun, Timing } from "../types";
 import type { State } from "../store";
 import { uid } from "../lib/model";
-import { fakeReady, type VarScope } from "../lib/vars";
+import type { VarScope } from "../lib/vars";
 import { cancel, prepare, send, SendError } from "../lib/http";
 import { cookieScope, cookieSettings } from "../lib/cookies";
 import { checkAssertions } from "../lib/assert";
@@ -13,8 +13,8 @@ import { isGqlSub } from "../lib/gqlSub";
 import { isSession } from "../lib/kinds";
 import { requestTab } from "../lib/tabs";
 import { keepResult, loadingRun, patchTab, pushHistory, type Deps, type GetState, type SetState } from "./common";
-import { release, track } from "./inflight";
-import { scriptHost } from "./scripting";
+import { release } from "./inflight";
+import { prepareAndAuthorizeWithScripts } from "./scripting";
 import type { ScriptContext } from "../lib/script";
 import type { createSessions } from "./sessions";
 
@@ -62,7 +62,7 @@ export type CoreResult =
  * the caller does that with the result (and `onResponse`).
  */
 export async function sendCore(set: SetState, get: GetState, deps: Deps, o: CoreSend): Promise<CoreResult> {
-  const { projectOf, varsIn } = deps;
+  const { projectOf } = deps;
   const { pid, inflightId, alive } = o;
   const subscription = !!o.subscribe && isGqlSub(o.request);
   // the send's own project: a runner keeps going after another project is opened
@@ -80,58 +80,61 @@ export async function sendCore(set: SetState, get: GetState, deps: Deps, o: Core
   const colId = o.savedRef?.collectionId;
   // the collection's own jar, with its switches; a request outside any collection uses the default jar
   const cookies = cookieScope(colId, cookieSettings(collections.find((c) => c.id === colId)));
-  const scripts = scriptHost(set, get, deps, { pid, colId, envId, ref, iteration: o.iteration, writeVars: o.writeVars });
   const run: ScriptRun = { tests: [], logs: [] };
   // the Assert tab's rows: data, not script, so they run even with scripts off
   const asserts = (o.request.assertions ?? []).filter((a) => a.enabled);
-  // the variables as they are now: a data row over the environment, pm.variables over both
-  const scopeWith = (locals: Record<string, string>) => {
-    const scope = varsIn(pid, colId, envId).scope;
-    for (const [k, v] of Object.entries(o.iteration?.data ?? {})) scope.set(k, v);
-    for (const [k, v] of Object.entries(locals)) scope.set(k, v);
-    return scope;
-  };
 
-  // a pre-request script has no request to cancel yet: the send just stops waiting for it
-  // a subscription still signing in (OAuth) has no socket yet either
-  const drop = () => {
-    release(inflightId, held);
-    o.onDrop?.();
-  };
-  // signing in or on the wire: the engine cancels it
-  const onWire = () => void cancel(inflightId).catch(() => undefined);
-  let held = subscription ? track(inflightId, "starting", drop) : pre.length ? track(inflightId, "script", drop) : track(inflightId, "send", onWire);
+  // scripts see what goes on the wire: a GraphQL request as its POST and JSON payload; history keeps the GraphQL request
+  const prep = await prepareAndAuthorizeWithScripts(set, get, deps, {
+    pid,
+    colId,
+    envId,
+    ref,
+    iteration: o.iteration,
+    writeVars: o.writeVars,
+    inflightId,
+    wire: gqlAsHttp(request),
+    pre,
+    run,
+    tabId: o.tabId,
+    tokenKey: o.tokenKey,
+    skipAuthorize: subscription,
+    wirePhase: subscription ? "starting" : "send",
+    onWireCancel: subscription ? undefined : () => void cancel(inflightId).catch(() => undefined),
+    alive,
+    onDrop: o.onDrop,
+  });
+  if (prep.kind === "dropped") return { kind: "dropped" };
+  if (prep.kind === "preFailed") return { kind: "preFailed", request, run };
+  if (prep.kind === "error") {
+    release(inflightId, prep.held);
+    const e = prep.error;
+    const cancelled = e instanceof SendError && e.cancelled;
+    const timing = e instanceof SendError && !e.cancelled ? e.timing : undefined;
+    return { kind: "error", request, wire: prep.wire, error: String(e), cancelled, timing, run };
+  }
+
+  const toSend = prep.wire;
+  let locals = prep.locals;
   try {
-    // scripts see what goes on the wire: a GraphQL request as its POST and JSON payload; history keeps the GraphQL request
-    let toSend = gqlAsHttp(request);
-    const before = await scripts.pre(pre, toSend, run, alive);
-    if (before === "dropped") return { kind: "dropped" };
-    // nothing goes on the wire: the error stands in for the response
-    if (before === "failed") return { kind: "preFailed", request, run };
-    toSend = before.wire;
-    let locals = before.locals;
-    if (!subscription && pre.length) held = track(inflightId, "send", onWire);
-
     let url: string | undefined;
     try {
-      const scope = scopeWith(locals);
-      await fakeReady(toSend, scope);
       // a subscription goes out over a WebSocket from here: no response, so no post-response scripts or assertions
       if (subscription) {
-        await o.subscribe!({ request, wire: toSend, scope, run });
+        await o.subscribe!({ request, wire: toSend, scope: prep.scope, run });
         return { kind: "subscribed" };
       }
-      const prepared = prepare(await get().authorize(o.tabId ?? "", toSend, { scope, tokenKey: o.tokenKey }), scope, get().settings);
+      const prepared = prepare(prep.authorized, prep.scope, get().settings);
       url = prepared.url;
       const response = await send(prepared, inflightId, cookies);
       o.onResponse?.(response, request, run, pre.length > 0 || post.length > 0 || asserts.length > 0);
       if (!post.length && !asserts.length) return { kind: "response", request, wire: toSend, url, response, run, checked: false };
       // every post-response script runs, even after one fails: the first failure is the one shown
-      const after = await scripts.post(post, toSend, { response }, locals, run);
+      const after = await prep.scripts.post(post, toSend, { response }, locals, run);
       const done = after.run;
       locals = after.locals;
       // after the scripts: an expected `{{value}}` reads what they just set
-      if (asserts.length) done.tests.push(...checkAssertions(asserts, response, scopeWith(locals)));
+      if (asserts.length) done.tests.push(...checkAssertions(asserts, response, prep.scopeWith(locals)));
       return { kind: "response", request, wire: toSend, url, response, run: done, checked: true };
     } catch (e) {
       const cancelled = e instanceof SendError && e.cancelled;
@@ -141,7 +144,7 @@ export async function sendCore(set: SetState, get: GetState, deps: Deps, o: Core
     }
   } finally {
     // a subscription's session took over its entry; anything else ends with the send
-    release(inflightId, held);
+    release(inflightId, prep.held);
   }
 }
 
@@ -171,7 +174,7 @@ export function createSend(set: SetState, get: GetState, deps: Deps, subscribeGq
         scriptsOn: get().settings.runScripts !== false && !opts?.skipScripts,
         tabId,
         alive: () => requestTab(projectOf(pid)?.tabs ?? [], tabId)?.inflightId === inflightId,
-        onDrop: () => set((s) => ({ tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, inflightId: undefined })) })),
+        onDrop: () => applyToProject(pid, (d) => ({ tabs: patchTab(d.tabs, tabId, (t) => (t.inflightId === inflightId ? { ...t, inflightId: undefined } : t)) })),
         subscribe: ({ request, wire, scope, run }) => subscribeGql({ tabId, pid, connId: inflightId, request, wire, scope, run, ref }),
         onResponse: (response, request, run, ran) => {
           const entryId = uid();

@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { HistoryEntry, ProjectData, RequestTab, RunnerTab, SettingsTab, Tab } from "../types";
 import type { State } from "../store";
 import type { VarContext } from "../lib/vars";
+import { addSend } from "../lib/activity";
 
 export type SetState = StoreApi<State>["setState"];
 export type GetState = () => State;
@@ -26,9 +27,12 @@ export function keepResult<T>(get: GetState, id: string, size: number, data: T, 
  * Puts `entry` on top of project `pid`'s history, in the same update as `patch` (the tab it came from), and counts it:
  * counted with its history entry, so activity.json and a history-seeded start agree.
  */
-export function pushHistory(get: GetState, deps: Pick<Deps, "applyToProject">, pid: string | null, entry: HistoryEntry, patch?: (d: ProjectData) => Partial<ProjectData>) {
-  deps.applyToProject(pid, (d) => ({ ...patch?.(d), history: [entry, ...d.history].slice(0, HISTORY_LIMIT) }));
-  get().countSend(entry.request.method);
+export function pushHistory(_get: GetState, deps: Pick<Deps, "applyToProject">, pid: string | null, entry: HistoryEntry, patch?: (d: ProjectData) => Partial<ProjectData>) {
+  deps.applyToProject(
+    pid,
+    (d) => ({ ...patch?.(d), history: [entry, ...d.history].slice(0, HISTORY_LIMIT) }),
+    (s) => ({ activity: addSend(s.activity, entry.request.method) }),
+  );
 }
 
 /** Changes tab `id` when it holds a request: responses, sends and sessions never land on a settings tab. */
@@ -71,7 +75,7 @@ export const loadingRun = new Map<string, string>();
 /** Helpers made once inside `create`, shared by the store's actions and the session actions. */
 export interface Deps {
   /** Apply a change to one project's data, whether it is open (top of state) or stashed. */
-  applyToProject(pid: string | null, fn: (d: ProjectData) => Partial<ProjectData>): void;
+  applyToProject(pid: string | null, fn: (d: ProjectData) => Partial<ProjectData>, extra?: (s: State) => Partial<State>): void;
   /** One project's data, open or stashed. */
   projectOf(pid: string | null): ProjectData | undefined;
   /** Before a send reads a tab: faker loads first when the tab's request or its variables use {{$random…}}. */

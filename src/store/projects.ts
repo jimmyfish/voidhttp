@@ -1,10 +1,11 @@
 /** Projects: opening, closing and switching them (the open one sits at the top of the state), and imports into one. */
-import type { ProjectData } from "../types";
+import type { ProjectData, Tab } from "../types";
 import type { State } from "../store";
-import { uid } from "../lib/model";
+import { newRequest, uid } from "../lib/model";
 import { capEnvironments, capRows } from "../lib/formats/common";
 import { emptyData, liveData, type Deps, type GetState, type SetState } from "./common";
 import { stopInflight } from "./inflight";
+import { forgetClosedTabs } from "./tabs";
 
 export type ProjectActions = Pick<State, "projectData" | "openProject" | "goHome" | "closeProject" | "createProject" | "updateProject" | "deleteProject" | "applyImport">;
 
@@ -32,13 +33,15 @@ export function createProjects(set: SetState, get: GetState, { applyToProject, p
         delete stash[id];
         swap = { ...next, stash, currentProjectId: id };
       }
+      const nextTabs = swap.tabs ?? s.tabs;
+      const blank: Tab | null = nextTabs.length === 0 ? { kind: "request", id: uid(), request: newRequest(), dirty: false } : null;
       set({
         ...swap,
+        ...(blank && { tabs: [blank], activeTabId: blank.id }),
         view: "project",
         openProjectIds: s.openProjectIds.includes(id) ? s.openProjectIds : [...s.openProjectIds, id],
         projects: s.projects.map((p) => (p.id === id ? { ...p, openedAt: Date.now() } : p)),
       });
-      if (get().tabs.length === 0) get().newTab();
     },
 
     goHome() {
@@ -49,13 +52,18 @@ export function createProjects(set: SetState, get: GetState, { applyToProject, p
       const s = get();
       const openProjectIds = s.openProjectIds.filter((p) => p !== id);
       stopMocksOf(id);
-      set({ openProjectIds });
       // closing only hides the tab; the project and its data stay
       if (s.view === "project" && s.currentProjectId === id) {
         const next = openProjectIds[openProjectIds.length - 1];
-        if (next) get().openProject(next);
-        else set({ view: "home" });
+        if (next) {
+          set({ openProjectIds });
+          get().openProject(next);
+        } else {
+          set({ openProjectIds, view: "home" });
+        }
+        return;
       }
+      set({ openProjectIds });
     },
 
     createProject({ name, icon, color }) {
@@ -78,6 +86,7 @@ export function createProjects(set: SetState, get: GetState, { applyToProject, p
       // a runner keeps going in a stashed project too: stop any run the deleted project has
       for (const t of s.currentProjectId === id ? s.tabs : (s.stash[id]?.tabs ?? [])) if (t.kind === "runner" && t.run?.status === "running") s.stopRun(t.id);
       stopMocksOf(id);
+      forgetClosedTabs(id);
       const stash = { ...s.stash };
       delete stash[id];
       const openProjectIds = s.openProjectIds.filter((p) => p !== id);

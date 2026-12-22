@@ -190,8 +190,12 @@ export function createTree(set: SetState, get: GetState): TreeActions {
     addRequest(collectionId, parentId) {
       const req = newRequest();
       const node: TreeNode = { type: "request", ...req };
-      set((s) => ({ collections: s.collections.map((c) => (c.id === collectionId ? insertNode(c, parentId, node) : c)) }));
-      get().newTab(toRequestDef(node), { collectionId, nodeId: node.id });
+      const tab: Tab = { kind: "request", id: uid(), request: toRequestDef(node), savedRef: { collectionId, nodeId: node.id }, dirty: false };
+      set((s) => ({
+        collections: s.collections.map((c) => (c.id === collectionId ? insertNode(c, parentId, node) : c)),
+        tabs: [...s.tabs, tab],
+        activeTabId: tab.id,
+      }));
     },
 
     renameNode(collectionId, nodeId, name) {

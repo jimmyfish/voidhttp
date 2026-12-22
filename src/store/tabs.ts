@@ -1,10 +1,11 @@
 /** The tab strip of the open project: opening, closing, pinning, moving and reopening tabs. */
 import type { Collection, Example, ExampleRef, ProjectData, RequestTab, Tab } from "../types";
 import type { State } from "../store";
-import { findNode, newRequest, uid } from "../lib/model";
+import { findNode, mapTree, newRequest, toRequestDef, uid } from "../lib/model";
 import { settingsOf } from "../lib/inherit";
 import { snapshotTab, tabName, unsaved } from "../lib/tabs";
 import { stopInflight } from "./inflight";
+import { savedSettings } from "./settingsTabs";
 import type { GetState, SetState } from "./common";
 
 export type TabActions = Pick<State, "newTab" | "closeTab" | "closeTabs" | "closeTabsNow" | "saveAndCloseTabs" | "pinTab" | "moveTab" | "reopenTab" | "lastClosedTab" | "setActiveTab" | "openExample">;
@@ -12,6 +13,11 @@ export type TabActions = Pick<State, "newTab" | "closeTab" | "closeTabs" | "clos
 /** Closed tabs per project, newest last, for ⇧⌘T. Runtime only: a restart starts empty. */
 const closedTabs = new Map<string, Tab[]>();
 const CLOSED_LIMIT = 20;
+
+/** Drops the ⇧⌘T history of a deleted project so its tabs don't stay in memory. */
+export function forgetClosedTabs(pid: string) {
+  closedTabs.delete(pid);
+}
 
 /** A blank scratch tab: nothing typed, never saved, nothing received. */
 export const pristine = (t: Tab) => t.kind === "request" && !t.savedRef && !t.example && !t.dirty && !t.request.url && !t.response;
@@ -173,14 +179,86 @@ export function createTabs(set: SetState, get: GetState): TabActions {
     },
 
     saveAndCloseTabs(ids, save, focus) {
+      const s = get();
+      let collections = s.collections;
+      const savedIds = new Set<string>();
+      let missingTabId: string | undefined;
+
       for (const id of save) {
-        const t = get().tabs.find((x) => x.id === id);
-        if (t && unsaved(t)) get().saveTab(id);
+        const t = s.tabs.find((x) => x.id === id);
+        if (!t || !unsaved(t)) continue;
+        if (t.kind === "settings") {
+          const nextCols = savedSettings(collections, t);
+          if (nextCols) {
+            collections = nextCols;
+            savedIds.add(id);
+          }
+          continue;
+        }
+        if (t.kind === "request" && !t.example) {
+          const ref = t.savedRef;
+          const col = ref && collections.find((c) => c.id === ref.collectionId);
+          if (!ref || !col || !findNode(col.children, ref.nodeId)) {
+            missingTabId = id;
+            continue;
+          }
+          collections = collections.map((c) =>
+            c.id !== ref.collectionId
+              ? c
+              : {
+                  ...c,
+                  children: mapTree(c.children, ref.nodeId, (n) => ({
+                    type: "request",
+                    ...toRequestDef(t.request),
+                    id: ref.nodeId,
+                    examples: n.type === "request" ? n.examples : undefined,
+                  })),
+                },
+          );
+          savedIds.add(id);
+        }
       }
+
+      const keep = new Set(save);
+      const cleanedTabs = savedIds.size ? s.tabs.map((t) => (savedIds.has(t.id) ? { ...t, dirty: false } : t)) : s.tabs;
       // a tab left out of `save` closes without saving; one still unsaved after its save opened
       // Save request (its saved copy is gone) and stays open
-      const keep = new Set(save);
-      closeNow(ids.filter((id) => !(keep.has(id) && get().tabs.some((t) => t.id === id && unsaved(t)))), focus);
+      const closing = ids.filter((id) => {
+        const t = cleanedTabs.find((x) => x.id === id);
+        return !!t && !(keep.has(id) && unsaved(t));
+      });
+
+      const projectId = s.currentProjectId;
+      const key = projectId ?? "";
+      const before = { tabs: cleanedTabs, activeTabId: s.activeTabId, closed: [...(closedTabs.get(key) ?? [])] };
+      for (const id of closing) retireTab(projectId, cleanedTabs.find((t) => t.id === id)!, s.stopRun);
+
+      const next = closing.length ? withoutTabs({ tabs: cleanedTabs, activeTabId: s.activeTabId }, closing) : { tabs: cleanedTabs, activeTabId: s.activeTabId };
+      const activeTabId = focus && next.tabs.some((t) => t.id === focus) ? focus : next.activeTabId;
+      set({
+        collections,
+        tabs: next.tabs,
+        activeTabId,
+        ...(missingTabId && { modal: { kind: "save", tabId: missingTabId } }),
+      });
+
+      if (closing.length < 2) return;
+      get().notify(`Closed ${closing.length} tabs`, {
+        label: "Undo",
+        run: () => {
+          const st = get();
+          if (st.currentProjectId !== projectId) return set({ toast: null, toastAction: null });
+          const gone = new Set(closing);
+          const now = new Map(st.tabs.map((t) => [t.id, t]));
+          const back = restoreTabs(
+            before.tabs.flatMap((t) => (now.has(t.id) ? [now.get(t.id)!] : gone.has(t.id) ? [snapshotTab(t)] : [])),
+            st.collections,
+          );
+          const added = st.tabs.filter((t) => !before.tabs.some((b) => b.id === t.id));
+          closedTabs.set(key, before.closed);
+          set({ tabs: pinnedFirst([...back, ...added]), activeTabId: before.activeTabId, toast: null, toastAction: null });
+        },
+      });
     },
 
     pinTab(id, pinned) {

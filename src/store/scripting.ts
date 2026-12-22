@@ -5,7 +5,9 @@
 import type { RequestDef, ScriptRun } from "../types";
 import type { ChainedScript } from "../lib/inherit";
 import { applyVarOps, runScript, withScriptRequest, type ScriptContext, type VarOp } from "../lib/script";
+import { fakeReady, type VarScope } from "../lib/vars";
 import type { Deps, GetState, SetState } from "./common";
+import { release, track, type Inflight } from "./inflight";
 
 /**
  * What the scripts of one send read and write: the environment active at Send and the collection the request is saved in.
@@ -98,4 +100,111 @@ export function scriptHost(
   }
 
   return { ctx, saveVars, pre, post };
+}
+
+export interface PrepareWithScriptsOpts {
+  pid: string | null;
+  colId?: string;
+  envId: string | null;
+  ref?: string;
+  iteration?: ScriptContext["iteration"];
+  writeVars?: boolean;
+  inflightId: string;
+  /** initial wire request (HTTP: gqlAsHttp(request); gRPC: request) */
+  wire: RequestDef;
+  pre: ChainedScript[];
+  run: ScriptRun;
+  extra?: Pick<ScriptContext, "grpc">;
+  tabId?: string;
+  tokenKey?: string;
+  /** when true, skips authorize() (caller handles it, e.g. GraphQL subscription) */
+  skipAuthorize?: boolean;
+  /** inflight phase after pre-scripts (or from the start when `pre` is empty) */
+  wirePhase: "send" | "starting";
+  /** cancel handler for `wirePhase`; defaults to `drop` */
+  onWireCancel?: () => void;
+  alive(): boolean;
+  onDrop?(): void;
+}
+
+export type PrepareWithScriptsResult =
+  | { kind: "dropped" }
+  | { kind: "preFailed"; run: ScriptRun }
+  | {
+      kind: "ready";
+      wire: RequestDef;
+      authorized: RequestDef;
+      scope: VarScope;
+      locals: Record<string, string>;
+      held: Inflight;
+      scripts: ReturnType<typeof scriptHost>;
+      scopeWith(locals: Record<string, string>): VarScope;
+    }
+  | { kind: "error"; wire: RequestDef; error: unknown; run: ScriptRun; held: Inflight };
+
+/**
+ * Shared pre-request script + variable scope + faker + OAuth/JWT authorize pipeline for HTTP/GraphQL (`sendCore`)
+ * and gRPC (`callGrpc`). Tracks the inflight phase across pre-scripts and sign-in so Cancel always works.
+ * When returning `"ready"` or `"error"`, the caller owns releasing `held` via `release(inflightId, held)`.
+ */
+export async function prepareAndAuthorizeWithScripts(
+  set: SetState,
+  get: GetState,
+  deps: Deps,
+  o: PrepareWithScriptsOpts,
+): Promise<PrepareWithScriptsResult> {
+  const { pid, colId, envId, ref, inflightId, alive } = o;
+  const scripts = scriptHost(set, get, deps, { pid, colId, envId, ref, iteration: o.iteration, writeVars: o.writeVars });
+  const scopeWith = (locals: Record<string, string>) => {
+    const scope = deps.varsIn(pid, colId, envId).scope;
+    for (const [k, v] of Object.entries(o.iteration?.data ?? {})) scope.set(k, v);
+    for (const [k, v] of Object.entries(locals)) scope.set(k, v);
+    return scope;
+  };
+
+  let held: Inflight;
+  const drop = () => {
+    release(inflightId, held);
+    o.onDrop?.();
+  };
+  const wireCancel = o.onWireCancel ?? drop;
+  held = o.pre.length ? track(inflightId, o.wirePhase === "starting" ? "starting" : "script", drop) : track(inflightId, o.wirePhase, wireCancel);
+
+  let wire = o.wire;
+  let locals: Record<string, string> = {};
+  if (o.pre.length) {
+    const before = await scripts.pre(o.pre, wire, o.run, alive, o.extra);
+    if (before === "dropped") {
+      release(inflightId, held);
+      return { kind: "dropped" };
+    }
+    if (before === "failed") {
+      release(inflightId, held);
+      return { kind: "preFailed", run: o.run };
+    }
+    wire = before.wire;
+    locals = before.locals;
+    if (o.wirePhase === "send") held = track(inflightId, "send", wireCancel);
+  }
+
+  try {
+    const scope = scopeWith(locals);
+    await fakeReady(wire, scope);
+    if (!alive()) {
+      release(inflightId, held);
+      return { kind: "dropped" };
+    }
+    const authorized = o.skipAuthorize ? wire : await get().authorize(o.tabId ?? "", wire, { scope, tokenKey: o.tokenKey });
+    if (!alive()) {
+      release(inflightId, held);
+      return { kind: "dropped" };
+    }
+    return { kind: "ready", wire, authorized, scope, locals, held, scripts, scopeWith };
+  } catch (error) {
+    if (!alive()) {
+      release(inflightId, held);
+      return { kind: "dropped" };
+    }
+    return { kind: "error", wire, error, run: o.run, held };
+  }
 }

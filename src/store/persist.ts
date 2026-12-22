@@ -1,9 +1,24 @@
 /** Loading the saved files at start, and writing them back as the state changes. */
 import { invoke } from "@tauri-apps/api/core";
 import type { StoreApi, UseBoundStore } from "zustand";
-import type { ActivityDays, ActivityDoc, Environment, KV, ProjectData, ProjectMeta, SessionV2, Settings, Tab, VoidScore, WorkspaceV2 } from "../types";
+import type {
+  ActivityDays,
+  ActivityDoc,
+  Collection,
+  Environment,
+  HistoryEntry,
+  KV,
+  ProjectData,
+  ProjectMeta,
+  SessionV2,
+  Settings,
+  SettingsTab,
+  Tab,
+  VoidScore,
+  WorkspaceV2,
+} from "../types";
 import type { State } from "../store";
-import { uid } from "../lib/model";
+import { newRequest, uid } from "../lib/model";
 import { snapshotTab } from "../lib/tabs";
 import { fromHistory, pruneDays, readDays } from "../lib/activity";
 import { emptyData, type GetState, type SetState } from "./common";
@@ -11,23 +26,41 @@ import { restoreTabs } from "./tabs";
 
 export const DEFAULT_SETTINGS: Settings = { timeoutMs: 30000, followRedirects: true, insecure: false };
 
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
 /**
  * A tab as session.json kept it. Before 0.1.11 tabs had no `kind`, and a settings tab carried a stand-in request
  * (its name in `request.name`) beside `settings` and `draft`.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function migrateTab(t: any): Tab {
-  if (t.kind === "request" || t.kind === "settings" || t.kind === "runner" || t.kind === "mock") return t;
-  if (t.settings) return { kind: "settings", id: t.id, name: t.request?.name ?? "", settings: t.settings, draft: t.draft ?? {}, dirty: !!t.dirty, pinned: t.pinned };
+function migrateTab(t: unknown): Tab | null {
+  if (!isRecord(t)) return null;
+  if (t.kind === "request" || t.kind === "settings" || t.kind === "runner" || t.kind === "mock") return t as unknown as Tab;
+  if (isRecord(t.settings)) {
+    const req = isRecord(t.request) ? t.request : undefined;
+    return {
+      kind: "settings",
+      id: typeof t.id === "string" ? t.id : uid(),
+      name: typeof req?.name === "string" ? req.name : "",
+      settings: t.settings as unknown as SettingsTab["settings"],
+      draft: (isRecord(t.draft) ? t.draft : {}) as unknown as SettingsTab["draft"],
+      dirty: !!t.dirty,
+      pinned: typeof t.pinned === "boolean" ? t.pinned : undefined,
+    };
+  }
   const { settings: _s, draft: _d, ...rest } = t;
-  return { ...rest, kind: "request" };
+  return { ...rest, kind: "request" } as unknown as Tab;
 }
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const migrateTabs = (tabs: any): Tab[] => (Array.isArray(tabs) ? tabs.map(migrateTab) : []);
+
+const migrateTabs = (tabs: unknown): Tab[] =>
+  Array.isArray(tabs)
+    ? tabs.flatMap((t) => {
+        const m = migrateTab(t);
+        return m ? [m] : [];
+      })
+    : [];
 
 /** What `load_state` hands back: the five files as JSON, each missing on a fresh install, none of them checked yet. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type RawState = { workspace: any; history: any; session: any; tokens: any; activity?: any };
+export type RawState = { workspace: unknown; history: unknown; session: unknown; tokens: unknown; activity?: unknown };
 
 /** The saved files read into the store's shape: projects, each project's data, the session to reopen, and the app-wide parts. */
 export interface ReadState {
@@ -52,23 +85,26 @@ const count = (n: unknown): number => (typeof n === "number" && Number.isInteger
  * fresh install becomes one project, "My project". Tabs saved before 0.1.11 are brought up to date either way.
  */
 export function readState(raw: RawState): ReadState {
-  const ws = raw.workspace;
+  const ws = isRecord(raw.workspace) ? raw.workspace : undefined;
   const projects: ProjectMeta[] = [];
   const data: Record<string, ProjectData> = {};
   let session: SessionV2;
 
   if (ws?.version === 2) {
-    const sess = (raw.session ?? {}) as Partial<SessionV2>;
-    for (const p of (ws as WorkspaceV2).projects) {
+    const sess = isRecord(raw.session) ? (raw.session as Partial<SessionV2>) : {};
+    const hist = isRecord(raw.history) ? raw.history : undefined;
+    const rawProjects = Array.isArray(ws.projects) ? (ws.projects as WorkspaceV2["projects"]) : [];
+    for (const p of rawProjects) {
       const { collections, environments, activeEnvironmentId, globals, ...meta } = p;
       projects.push(meta);
       const per = sess.perProject?.[p.id];
+      const pHist = hist?.[p.id];
       data[p.id] = {
         collections,
         environments,
         globals: Array.isArray(globals) ? globals : [],
         activeEnvironmentId,
-        history: raw.history?.[p.id] ?? [],
+        history: Array.isArray(pHist) ? (pHist as HistoryEntry[]) : [],
         tabs: restoreTabs(migrateTabs(per?.tabs), collections),
         activeTabId: per?.activeTabId ?? null,
       };
@@ -84,33 +120,39 @@ export function readState(raw: RawState): ReadState {
     const id = uid();
     const now = Date.now();
     projects.push({ id, name: "My project", icon: "layers", color: 1, createdAt: now, openedAt: now });
-    const tabs = migrateTabs(raw.session?.tabs);
+    const sess = isRecord(raw.session) ? raw.session : undefined;
+    const tabs = migrateTabs(sess?.tabs);
     data[id] = {
-      collections: ws?.collections ?? [],
-      environments: ws?.environments ?? [],
+      collections: Array.isArray(ws?.collections) ? (ws.collections as Collection[]) : [],
+      environments: Array.isArray(ws?.environments) ? (ws.environments as Environment[]) : [],
       globals: [],
-      activeEnvironmentId: ws?.activeEnvironmentId ?? null,
-      history: Array.isArray(raw.history) ? raw.history : [],
+      activeEnvironmentId: typeof ws?.activeEnvironmentId === "string" ? ws.activeEnvironmentId : null,
+      history: Array.isArray(raw.history) ? (raw.history as HistoryEntry[]) : [],
       tabs,
-      activeTabId: raw.session?.activeTabId ?? tabs[0]?.id ?? null,
+      activeTabId: typeof sess?.activeTabId === "string" ? sess.activeTabId : (tabs[0]?.id ?? null),
     };
     session = { view: "project", currentProjectId: id, openProjectIds: [id], perProject: {} };
   }
 
   // No activity.json yet (a fresh install, or an upgrade from before it): history seeds it, so Home doesn't start empty.
-  const doc = raw.activity;
+  const doc = isRecord(raw.activity) ? raw.activity : undefined;
   const known = doc?.version === 1;
   const activity = known ? readDays(doc.days) : fromHistory(Object.values(data).flatMap((d) => (Array.isArray(d.history) ? d.history : [])));
-  const voidScore: VoidScore = known ? { best: count(doc.void?.best), teapots: count(doc.void?.teapots) } : { best: 0, teapots: 0 };
+  const voidObj = isRecord(doc?.void) ? doc.void : undefined;
+  const voidScore: VoidScore = known ? { best: count(voidObj?.best), teapots: count(voidObj?.teapots) } : { best: 0, teapots: 0 };
+
+  const tokDoc = isRecord(raw.tokens) ? raw.tokens : undefined;
+  const tokens = tokDoc && isRecord(tokDoc.tokens) ? (tokDoc.tokens as State["oauthTokens"]) : undefined;
+  const wsSettings = isRecord(ws?.settings) ? (ws.settings as Partial<Settings>) : undefined;
 
   return {
     projects,
     data,
     session,
-    settings: { ...DEFAULT_SETTINGS, ...ws?.settings },
-    appGlobals: Array.isArray(ws?.appGlobals) ? ws.appGlobals : [],
-    appEnvironments: Array.isArray(ws?.appEnvironments) ? ws.appEnvironments : [],
-    ...(raw.tokens?.tokens && typeof raw.tokens.tokens === "object" && { tokens: raw.tokens.tokens }),
+    settings: { ...DEFAULT_SETTINGS, ...wsSettings },
+    appGlobals: Array.isArray(ws?.appGlobals) ? (ws.appGlobals as KV[]) : [],
+    appEnvironments: Array.isArray(ws?.appEnvironments) ? (ws.appEnvironments as Environment[]) : [],
+    ...(tokens && { tokens }),
     activity,
     voidScore,
   };
@@ -125,41 +167,60 @@ export async function loadState(set: SetState, get: GetState) {
   try {
     const raw = await invoke<RawState>("load_state");
     // keep the untouched v1 files once, before anything is rewritten in v2 shape
-    if (raw.workspace && raw.workspace.version !== 2) await invoke("save_state", { name: "backup-v1", data: raw }).catch(() => undefined);
+    if (isRecord(raw.workspace) && raw.workspace.version !== 2) await invoke("save_state", { name: "backup-v1", data: raw }).catch(() => undefined);
     const { projects, data, session, settings, appGlobals, appEnvironments, tokens, activity, voidScore } = readState(raw);
-    if (tokens) set({ oauthTokens: tokens });
     // By default launch lands on Home with no project open. Each project's own tabs stay in the stash and come back
     // when that project is opened (openProject swaps them in). With restoreProjects on, the last session's open
     // projects and the one in front come back too.
     const known = new Set(projects.map((p) => p.id));
     const restore = settings.restoreProjects === true;
+    let openProjectIds = restore ? session.openProjectIds.filter((id) => known.has(id)) : [];
+    const target = restore && session.currentProjectId && known.has(session.currentProjectId) ? session.currentProjectId : null;
+    const stash = { ...data };
+    let live: Partial<ProjectData> = {};
+    let nextProjects = projects;
+    if (target) {
+      const picked = stash[target] ?? emptyData();
+      delete stash[target];
+      if (picked.tabs.length === 0) {
+        const blank: Tab = { kind: "request", id: uid(), request: newRequest(), dirty: false };
+        live = { ...picked, tabs: [blank], activeTabId: blank.id };
+      } else {
+        live = picked;
+      }
+      if (!openProjectIds.includes(target)) openProjectIds = [...openProjectIds, target];
+      const now = Date.now();
+      nextProjects = projects.map((p) => (p.id === target ? { ...p, openedAt: now } : p));
+    }
     set({
-      projects,
-      stash: data,
+      loaded: true,
+      ...(tokens && { oauthTokens: tokens }),
+      projects: nextProjects,
+      stash,
+      ...live,
+      currentProjectId: target,
+      view: target && session.view !== "home" ? "project" : "home",
       settings,
       appGlobals,
       appEnvironments,
       activity,
       voidScore,
-      openProjectIds: restore ? session.openProjectIds.filter((id) => known.has(id)) : [],
+      openProjectIds,
     });
-    const target = restore && session.currentProjectId && known.has(session.currentProjectId) ? session.currentProjectId : null;
-    if (target) get().openProject(target);
-    if (session.view === "home" || !target) set({ view: "home" });
   } catch (e) {
-    set({ saveBlocked: true });
+    set({ saveBlocked: true, loaded: true });
     get().notify(`Could not load data: ${e}. Changes won't be saved until restart.`);
   }
-  set({ loaded: true });
 }
 
 // ---------- persistence: debounced, only when the slices a file depends on changed ----------
 
 function shallowEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => v === b[i]);
+  if (!isRecord(a) || !isRecord(b)) return false;
   const ka = Object.keys(a);
-  return ka.length === Object.keys(b).length && ka.every((k) => (a as never)[k] === (b as never)[k]);
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
 }
 
 /** Every slice a file might need, by reference, so unrelated changes (a toast) skip the write. */
@@ -183,22 +244,48 @@ const refs = (s: State) => ({
 type Refs = ReturnType<typeof refs>;
 const dataOf = (v: Refs, id: string): ProjectData => (id === v.current ? v : (v.stash[id] ?? emptyData()));
 
+const pendingFlushes = new Set<() => Promise<void>>();
+
+/** Writes any pending debounced persistence updates immediately. */
+export async function flushPersist(): Promise<void> {
+  await Promise.all([...pendingFlushes].map((fn) => fn()));
+}
+
 /** Writes workspace, history, session, tokens and activity whenever what each holds changes. Called once, with the store. */
 export function persistStore(store: UseBoundStore<StoreApi<State>>) {
-  function persist<T>(name: string, select: (s: State) => T, toFile: (v: T) => unknown, delay = 400, after?: (v: T) => void) {
+  function persist<T>(
+    name: string,
+    select: (s: State) => T,
+    toFile: (v: T) => unknown,
+    delay = 400,
+    after?: (v: T) => void,
+    equal: (a: T, b: T) => boolean = shallowEqual,
+  ) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let prev: T | undefined;
+    let pending: T | undefined;
+    const flush = async () => {
+      if (timer === undefined) return;
+      clearTimeout(timer);
+      timer = undefined;
+      const snapshot = pending!;
+      pending = undefined;
+      try {
+        await invoke("save_state", { name, data: toFile(snapshot) });
+        after?.(snapshot);
+      } catch (e) {
+        store.getState().notify(`Save failed: ${e}`);
+      }
+    };
+    pendingFlushes.add(flush);
     store.subscribe((s) => {
       if (!s.loaded || s.saveBlocked) return;
       const next = select(s);
-      if (prev !== undefined && shallowEqual(prev, next)) return;
+      if (prev !== undefined && equal(prev, next)) return;
       prev = next;
+      pending = next;
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        invoke("save_state", { name, data: toFile(next) })
-          .then(() => after?.(next))
-          .catch((e) => store.getState().notify(`Save failed: ${e}`));
-      }, delay);
+      timer = setTimeout(() => void flush(), delay);
     });
   }
 
@@ -206,27 +293,45 @@ export function persistStore(store: UseBoundStore<StoreApi<State>>) {
     "workspace",
     (s) => {
       const r = refs(s);
-      return { settings: r.settings, projects: r.projects, stash: r.stash, current: r.current, collections: r.collections, environments: r.environments, globals: r.globals, activeEnvironmentId: r.activeEnvironmentId, appGlobals: r.appGlobals, appEnvironments: r.appEnvironments };
+      return {
+        settings: r.settings,
+        projects: r.projects,
+        appGlobals: r.appGlobals,
+        appEnvironments: r.appEnvironments,
+        per: r.projects.map((p) => {
+          const d = dataOf(r, p.id);
+          return { id: p.id, collections: d.collections, environments: d.environments, globals: d.globals, activeEnvironmentId: d.activeEnvironmentId };
+        }),
+      };
     },
     (v): WorkspaceV2 => ({
       version: 2,
       settings: v.settings,
       ...(v.appGlobals.length && { appGlobals: v.appGlobals }),
       ...(v.appEnvironments.length && { appEnvironments: v.appEnvironments }),
-      projects: v.projects.map((p) => {
-        const d = dataOf(v as Refs, p.id);
+      projects: v.projects.map((p, i) => {
+        const d = v.per[i];
         return { ...p, collections: d.collections, environments: d.environments, ...(d.globals.length && { globals: d.globals }), activeEnvironmentId: d.activeEnvironmentId };
       }),
     }),
+    400,
+    undefined,
+    (a, b) =>
+      a.settings === b.settings &&
+      a.projects === b.projects &&
+      a.appGlobals === b.appGlobals &&
+      a.appEnvironments === b.appEnvironments &&
+      a.per.length === b.per.length &&
+      a.per.every((x, i) => shallowEqual(x, b.per[i])),
   );
 
   persist(
     "history",
     (s) => {
       const r = refs(s);
-      return { projects: r.projects, stash: r.stash, current: r.current, history: r.history };
+      return r.projects.map((p) => ({ id: p.id, history: dataOf(r, p.id).history }));
     },
-    (v) => Object.fromEntries(v.projects.map((p) => [p.id, dataOf(v as Refs, p.id).history])),
+    (v) => Object.fromEntries(v.map((p) => [p.id, p.history])),
     1000,
     // stored responses live only as long as their history entry, across every project.
     // Read the state now, not the debounced snapshot: a send that landed since then has its file already.
@@ -235,27 +340,42 @@ export function persistStore(store: UseBoundStore<StoreApi<State>>) {
       const keep = v.projects.flatMap((p) => dataOf(v, p.id).history.filter((h) => h.kept).map((h) => h.id));
       invoke("prune_responses", { keep }).catch(() => undefined);
     },
+    (a, b) => a.length === b.length && a.every((x, i) => x.id === b[i].id && x.history === b[i].history),
   );
 
   persist(
     "session",
     (s) => {
       const r = refs(s);
-      return { projects: r.projects, stash: r.stash, current: r.current, tabs: r.tabs, activeTabId: r.activeTabId, view: r.view, openProjectIds: r.openProjectIds };
+      return {
+        view: r.view,
+        current: r.current,
+        openProjectIds: r.openProjectIds,
+        per: r.projects.map((p) => {
+          const d = dataOf(r, p.id);
+          return { id: p.id, tabs: d.tabs, activeTabId: d.activeTabId };
+        }),
+      };
     },
     (v): SessionV2 => ({
       view: v.view,
       currentProjectId: v.current,
       openProjectIds: v.openProjectIds,
       perProject: Object.fromEntries(
-        v.projects.map((p) => {
-          const d = dataOf(v as Refs, p.id);
+        v.per.map((d) => {
           // tab responses are not persisted: history keeps its own copy, and examples come from their collection
-          return [p.id, { activeTabId: d.activeTabId, tabs: d.tabs.map(snapshotTab) }];
+          return [d.id, { activeTabId: d.activeTabId, tabs: d.tabs.map(snapshotTab) }];
         }),
       ),
     }),
     800,
+    undefined,
+    (a, b) =>
+      a.view === b.view &&
+      a.current === b.current &&
+      a.openProjectIds === b.openProjectIds &&
+      a.per.length === b.per.length &&
+      a.per.every((x, i) => x.id === b.per[i].id && x.tabs === b.per[i].tabs && x.activeTabId === b.per[i].activeTabId),
   );
 
   // OAuth 2.0 tokens: on this device only (beside session.json, not in the vault), never in an export

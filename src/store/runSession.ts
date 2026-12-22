@@ -69,10 +69,15 @@ export function session<R extends Received, E>(spec: SessionSpec<R, E>, deps: De
   const { applyToProject } = deps;
   let queue: E[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let lostTimer: ReturnType<typeof setTimeout> | undefined;
   let latest = spec.fresh;
   let finished = false;
   let held: Inflight | undefined;
-  const done = () => held && release(id, held);
+  const done = () => {
+    clearTimeout(lostTimer);
+    lostTimer = undefined;
+    if (held) release(id, held);
+  };
 
   const record = (entry: Omit<HistoryEntry, "id" | "at" | "request">, kept?: (entryId: string) => HistoryEntry["kept"]) => {
     const entryId = uid();
@@ -101,23 +106,31 @@ export function session<R extends Received, E>(spec: SessionSpec<R, E>, deps: De
     if (!batch.length) return;
     let ended = false;
     const notices: string[] = [];
+    let applied = false;
+    const step = (prev: R) => {
+      const out = spec.reduce(prev, batch, notices);
+      const w = out.next;
+      if (out.incoming.length) {
+        const all = [...w.messages, ...out.incoming];
+        const over = Math.max(0, all.length - spec.limit);
+        w.messages = over ? all.slice(over) : all;
+        if (over) w.dropped = (w.dropped ?? 0) + over;
+      }
+      ended = out.ended;
+      latest = w;
+      return w;
+    };
     applyToProject(pid, (d) => ({
       tabs: patchTab(d.tabs, tabId, (t) => {
         const prev = mine(t);
         if (!prev) return t;
-        const out = spec.reduce(prev, batch, notices);
-        const w = out.next;
-        if (out.incoming.length) {
-          const all = [...w.messages, ...out.incoming];
-          const over = Math.max(0, all.length - spec.limit);
-          w.messages = over ? all.slice(over) : all;
-          if (over) w.dropped = (w.dropped ?? 0) + over;
-        }
-        ended = out.ended;
-        latest = w;
+        applied = true;
+        const w = step(prev);
         return ended ? { ...slot.put(t, w), inflightId: undefined } : slot.put(t, w);
       }),
     }));
+    // tab was closed or moved on: still fold the batch into `latest` so `ended` and `finish()` (history + onEnd) never drop
+    if (!applied) step(latest);
     for (const n of notices) get().notify(n);
     if (ended) finish();
   };
@@ -125,14 +138,17 @@ export function session<R extends Received, E>(spec: SessionSpec<R, E>, deps: De
   return {
     /** what a protocol learned outside the batches lands at once, ahead of the batched messages */
     patch(fn: (r: R) => R) {
+      let applied = false;
       applyToProject(pid, (d) => ({
         tabs: patchTab(d.tabs, tabId, (t) => {
           const prev = mine(t);
           if (!prev) return t;
+          applied = true;
           latest = fn(prev);
           return slot.put(t, latest);
         }),
       }));
+      if (!applied) latest = fn(latest);
     },
 
     /**
@@ -154,12 +170,15 @@ export function session<R extends Received, E>(spec: SessionSpec<R, E>, deps: De
       try {
         await connect(onEvent);
         // the end (or close) event comes first; should it ever not, end the session rather than spin forever
-        setTimeout(() => {
-          flush();
-          if (!finished) onEvent(spec.lost(Date.now() - spec.fresh.startedAt));
-          // the engine is done: nothing is left to stop, even when the tab was gone and nothing finished
-          done();
-        }, 1500);
+        if (!finished) {
+          lostTimer = setTimeout(() => {
+            lostTimer = undefined;
+            flush();
+            if (!finished) onEvent(spec.lost(Date.now() - spec.fresh.startedAt));
+            // the engine is done: nothing is left to stop, even when the tab was gone and nothing finished
+            done();
+          }, 1500);
+        }
       } catch (e) {
         clearTimeout(timer);
         flush();

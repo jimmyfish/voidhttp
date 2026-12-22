@@ -5,7 +5,9 @@
 import type { RequestDef, RequestTab, ScriptRun, WsResult } from "../types";
 import type { State } from "../store";
 import { uid } from "../lib/model";
-import { requestTab } from "../lib/tabs";
+import { collectionIdOf, requestTab } from "../lib/tabs";
+import { levelsFor, withInherited } from "../lib/inherit";
+import { tokenKeyFor } from "../lib/auth";
 import type { VarScope } from "../lib/vars";
 import { connectWs, prepareWs, wsClose, wsMessageText, wsSend, type WsEvent } from "../lib/ws";
 import { gqlSubDriver, prepareGqlSub } from "../lib/gqlSub";
@@ -65,7 +67,7 @@ export type SessionActions = Pick<
 >;
 
 export function createSessions(set: SetState, get: GetState, deps: Deps) {
-  const { applyToProject, projectOf, fakeFor } = deps;
+  const { applyToProject, projectOf, fakeFor, varsIn } = deps;
 
   /** Stores a WebSocket session (or Socket.IO, Kafka, MQTT, Pub/Sub) with its history entry, like keepGrpc (grpcActions.ts). */
   const keepWs = (id: string, w: WsResult) => keepResult<WsResult>(get, id, w.messages.reduce((n, m) => n + m.data.length, 0), { ...w, connId: undefined }, withoutMessages);
@@ -79,8 +81,8 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
     spec: Pick<SessionSpec<WsResult, E>, "reduce" | "urgent" | "lost" | "summary">,
   ) => {
     loadingRun.delete(o.tabId);
-    set((s) => ({
-      tabs: patchTab(s.tabs, o.tabId, (t) => ({ ...t, inflightId: o.connId, error: undefined, response: undefined, grpc: undefined, fromHistory: undefined, ws: o.fresh })),
+    applyToProject(o.pid, (d) => ({
+      tabs: patchTab(d.tabs, o.tabId, (t) => ({ ...t, inflightId: o.connId, error: undefined, response: undefined, grpc: undefined, fromHistory: undefined, ws: o.fresh })),
     }));
     return session<WsResult, E>(
       { ...o, id: o.connId, slot: WS_SLOT, limit: o.keep, keepResult: keepWs, recordsFailure: () => true, ...spec },
@@ -167,25 +169,33 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
     ...createGrpcActions(set, get, deps),
 
     async openSocket(tabId) {
+      const pid = get().currentProjectId;
       await fakeFor(tabId);
-      const tab = requestTab(get().tabs, tabId);
+      const proj = projectOf(pid);
+      const tab = requestTab(proj?.tabs ?? [], tabId);
       if (!tab || tab.example || tab.inflightId) return;
       if (isKafka(tab.request)) return get().openKafka(tabId);
       if (isMqtt(tab.request)) return get().openMqtt(tabId);
       if (isPubsub(tab.request)) return get().openPubsub(tabId);
-      const pid = get().currentProjectId;
       const connId = uid();
       const settings = get().settings;
-      const request = get().effectiveRequest(tabId, structuredClone(tab.request));
+      const levels = levelsFor(proj?.collections ?? [], tab.savedRef);
+      const request = withInherited(structuredClone(tab.request), levels);
+      const colId = collectionIdOf(tab);
+      const envId = proj?.activeEnvironmentId ?? null;
+      const tokenKey = tokenKeyFor(levels, tab.request.auth, tab.savedRef, tabId);
       const sio = isSio(request);
       let prepared: ReturnType<typeof prepareWs> | PreparedSio;
       try {
-        const sendable = await get().authorize(tabId, request);
-        prepared = sio ? prepareSio(sendable, get().scopeFor(tabId), settings) : prepareWs(sendable, get().scopeFor(tabId), settings);
+        const scope = varsIn(pid, colId, envId).scope;
+        const sendable = await get().authorize(tabId, request, { scope, tokenKey });
+        const freshScope = varsIn(pid, colId, projectOf(pid)?.activeEnvironmentId ?? envId).scope;
+        prepared = sio ? prepareSio(sendable, freshScope, settings) : prepareWs(sendable, freshScope, settings);
       } catch (e) {
         return get().notify((e as Error).message);
       }
-      if (requestTab(get().tabs, tabId)?.inflightId) return;
+      const now = requestTab(projectOf(pid)?.tabs ?? [], tabId);
+      if (!now || now.inflightId) return;
       loadingRun.delete(tabId);
       const fresh: WsResult = {
         connId,
@@ -194,8 +204,8 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
         messages: [],
         ...("eio" in prepared && { sio: { eio: prepared.eio, namespace: prepared.namespace || "/", auth: maskAuth(prepared.auth) } }),
       };
-      set((s) => ({
-        tabs: patchTab(s.tabs, tabId, (t) => ({ ...t, inflightId: connId, error: undefined, response: undefined, grpc: undefined, fromHistory: undefined, ws: fresh })),
+      applyToProject(pid, (d) => ({
+        tabs: patchTab(d.tabs, tabId, (t) => ({ ...t, inflightId: connId, error: undefined, response: undefined, grpc: undefined, fromHistory: undefined, ws: fresh })),
       }));
 
       const p = prepared;
@@ -206,15 +216,17 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
     },
 
     async openKafka(tabId) {
-      await fakeFor(tabId);
-      const tab = requestTab(get().tabs, tabId);
-      if (!tab || tab.example || tab.inflightId) return;
       const pid = get().currentProjectId;
+      await fakeFor(tabId);
+      const proj = projectOf(pid);
+      const tab = requestTab(proj?.tabs ?? [], tabId);
+      if (!tab || tab.example || tab.inflightId) return;
       const connId = uid();
       const request = structuredClone(tab.request);
       const def = request.kafka ?? defaultKafka();
       const keep = keepOf(def.keep);
-      const prepared = prepareKafka(request, get().scopeFor(tabId), get().settings);
+      const scope = varsIn(pid, collectionIdOf(tab), proj?.activeEnvironmentId ?? null).scope;
+      const prepared = prepareKafka(request, scope, get().settings);
       if (!prepared.brokers) return get().notify("Enter the bootstrap brokers, host:port");
       if (!prepared.topic) return get().notify("Enter a topic");
       const fresh: WsResult = { connId, startedAt: Date.now(), url: prepared.brokers, messages: [], kafka: { topic: prepared.topic, from: prepared.from } };
@@ -231,15 +243,17 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
     },
 
     async openPubsub(tabId) {
-      await fakeFor(tabId);
-      const tab = requestTab(get().tabs, tabId);
-      if (!tab || tab.example || tab.inflightId) return;
       const pid = get().currentProjectId;
+      await fakeFor(tabId);
+      const proj = projectOf(pid);
+      const tab = requestTab(proj?.tabs ?? [], tabId);
+      if (!tab || tab.example || tab.inflightId) return;
       const connId = uid();
       const request = structuredClone(tab.request);
       const def = request.pubsub ?? defaultPubsub();
       const keep = keepOf(def.keep);
-      const prepared = preparePubsub(request, get().scopeFor(tabId), get().settings);
+      const scope = varsIn(pid, collectionIdOf(tab), proj?.activeEnvironmentId ?? null).scope;
+      const prepared = preparePubsub(request, scope, get().settings);
       if (!prepared.project) return get().notify("Enter the Google Cloud project ID");
       if (!prepared.topic) return get().notify("Enter a topic");
       if ((prepared.mode === "peek" || prepared.mode === "consume") && !prepared.subscription) return get().notify("Pick the subscription to read in the Read tab");
@@ -265,17 +279,19 @@ export function createSessions(set: SetState, get: GetState, deps: Deps) {
     },
 
     async openMqtt(tabId) {
-      await fakeFor(tabId);
-      const tab = requestTab(get().tabs, tabId);
-      if (!tab || tab.example || tab.inflightId) return;
       const pid = get().currentProjectId;
+      await fakeFor(tabId);
+      const proj = projectOf(pid);
+      const tab = requestTab(proj?.tabs ?? [], tabId);
+      if (!tab || tab.example || tab.inflightId) return;
       const connId = uid();
       const request = structuredClone(tab.request);
       const def = request.mqtt ?? defaultMqtt();
       const keep = keepOf(def.keep);
+      const scope = varsIn(pid, collectionIdOf(tab), proj?.activeEnvironmentId ?? null).scope;
       let prepared;
       try {
-        prepared = prepareMqtt(request, get().scopeFor(tabId), get().settings);
+        prepared = prepareMqtt(request, scope, get().settings);
       } catch (e) {
         return get().notify(e instanceof Error ? e.message : String(e));
       }
