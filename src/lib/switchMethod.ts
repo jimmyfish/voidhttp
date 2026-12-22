@@ -11,26 +11,37 @@ import { defaultSio } from "./sio";
 import { defaultKafka } from "./kafka";
 import { defaultMqtt } from "./mqtt";
 import { defaultPubsub } from "./pubsub";
-import { isNonHttp } from "./kinds";
+import { isNonHttp, kindOf, PROTOCOL_BAGS } from "./kinds";
+
+/** Clears any protocol bag that does not belong to `targetMethod` so dead bags never linger or leak ghost variables. */
+function clearOtherBags(req: RequestDef, targetMethod: string): Partial<RequestDef> {
+  const keep = kindOf(targetMethod).bag;
+  const clear: Partial<RequestDef> = {};
+  for (const bag of PROTOCOL_BAGS) {
+    if (bag !== keep && req[bag] !== undefined) clear[bag] = undefined;
+  }
+  return clear;
+}
 
 export function switchMethod(req: RequestDef, m: string): Partial<RequestDef> {
-  if (m === "GQL") return { method: "GQL", gql: req.gql ?? (req.body.mode === "json" ? gqlFromJson(req.body.raw) : null) ?? defaultGql() };
-  if (isGql(req) && !isNonHttp(m) && req.body.mode === "none") return { method: m, body: { ...req.body, mode: "json", raw: gqlPayload(req.gql ?? defaultGql()) } };
-  if (m === "GRPC") return { method: "GRPC", grpc: req.grpc ?? defaultGrpc(req.url), body: { ...req.body, mode: "json" } };
+  const cleared = clearOtherBags(req, m);
+  if (m === "GQL") return { ...cleared, method: "GQL", gql: req.gql ?? (req.body.mode === "json" ? gqlFromJson(req.body.raw) : null) ?? defaultGql() };
+  if (isGql(req) && !isNonHttp(m) && req.body.mode === "none") return { ...cleared, method: m, body: { ...req.body, mode: "json", raw: gqlPayload(req.gql ?? defaultGql()) } };
+  if (m === "GRPC") return { ...cleared, method: "GRPC", grpc: req.grpc ?? defaultGrpc(req.url), body: { ...req.body, mode: "json" } };
   // a message body: text stays text, anything else becomes JSON
   const mode: BodyMode = req.body.mode === "text" ? "text" : "json";
   const body = { ...req.body, mode };
   switch (m) {
     case "WS":
-      return { method: "WS", ws: req.ws ?? defaultWs(), body };
+      return { ...cleared, method: "WS", ws: req.ws ?? defaultWs(), body };
     case "SIO":
-      return { method: "SIO", sio: req.sio ?? defaultSio(), body };
+      return { ...cleared, method: "SIO", sio: req.sio ?? defaultSio(), body };
     case "KAFKA":
-      return { method: "KAFKA", kafka: req.kafka ?? defaultKafka(), body };
+      return { ...cleared, method: "KAFKA", kafka: req.kafka ?? defaultKafka(), body };
     case "MQTT":
-      return { method: "MQTT", mqtt: req.mqtt ?? defaultMqtt(), body };
+      return { ...cleared, method: "MQTT", mqtt: req.mqtt ?? defaultMqtt(), body };
     case "PUBSUB":
-      return { method: "PUBSUB", pubsub: req.pubsub ?? defaultPubsub(), body };
+      return { ...cleared, method: "PUBSUB", pubsub: req.pubsub ?? defaultPubsub(), body };
   }
-  return { method: m };
+  return { ...cleared, method: m };
 }

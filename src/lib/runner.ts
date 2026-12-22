@@ -5,7 +5,7 @@
  */
 import { baseName, readTextFile } from "./files";
 import { settingsOf } from "./inherit";
-import { isGqlSubscription } from "./kinds";
+import { isGqlSubscription, kindName, kindOf } from "./kinds";
 import { varNamesIn } from "./vars";
 import { str } from "./formats/common";
 import type { Collection, RequestDef, RequestNode, RunnerConfig, RunnerRef, RunResult, RunState, TreeNode } from "../types";
@@ -100,20 +100,9 @@ export function runnableIds(items: RunnerItem[], config: RunnerConfig): string[]
   return items.filter((i) => i.runnable && !skip.has(i.nodeId)).map((i) => i.nodeId);
 }
 
-// a Map, not an object: a typed-in method like "constructor" must not find a prototype key
-const NOT_RUN = new Map<string, string>([
-  ["WS", "WebSocket"],
-  ["SIO", "Socket.IO"],
-  ["GRPC", "gRPC"],
-  ["KAFKA", "Kafka"],
-  ["MQTT", "MQTT"],
-  ["PUBSUB", "Pub/Sub"],
-]);
-
 /** What a request is when a runner can't send it (a connection that stays open, or gRPC); undefined when it can. */
 export function notRunKind(r: RequestDef): string | undefined {
-  const kind = NOT_RUN.get(r.method);
-  if (kind) return kind;
+  if (!kindOf(r.method).runnable) return kindName(r.method);
   if (isGqlSubscription(r)) return "GraphQL subscription";
   return undefined;
 }

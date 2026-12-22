@@ -5,7 +5,7 @@
  */
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { pickedOperation, gqlOperations } from "./graphql";
-import { isGqlSubscription } from "./kinds";
+import { isGqlSubscription, kindName, kindOf } from "./kinds";
 import type { Collection, MockConfig, MockExample, MockHit, MockRoute, RequestNode, TreeNode } from "../types";
 
 /** What a mock server does when Collection.mock leaves a setting out. */
@@ -85,20 +85,10 @@ export function mockBaseVar(col: Collection): string | undefined {
   return best;
 }
 
-// a Map, not an object: a typed-in method like "constructor" must not find a prototype key
-const LIVE = new Map<string, string>([
-  ["GRPC", "gRPC"],
-  ["WS", "WebSocket"],
-  ["SIO", "Socket.IO"],
-  ["KAFKA", "Kafka"],
-  ["MQTT", "MQTT"],
-  ["PUBSUB", "Pub/Sub"],
-]);
-
 /** What a request is when the mock can't serve it (a live connection); undefined when it can. */
 function liveKind(n: RequestNode): string | undefined {
-  const kind = LIVE.get(n.method.toUpperCase());
-  if (kind) return kind;
+  const method = n.method.toUpperCase();
+  if (!kindOf(method).mockable) return kindName(method);
   // a subscription goes out over a WebSocket, not a POST the mock could answer
   if (isGqlSubscription(n)) return "GraphQL subscription";
   return undefined;
