@@ -1,6 +1,24 @@
 //! The session: bootstrap, metadata, leaders, offsets and seeking.
 
-use super::*;
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+    time::Instant,
+};
+
+use rskafka::protocol::{
+    error::Error as ApiError,
+    messages::{
+        IsolationLevel, ListOffsetsRequest, ListOffsetsRequestPartition, ListOffsetsRequestTopic,
+        MetadataRequest, MetadataResponse, NORMAL_CONSUMER,
+    },
+    primitives::{Boolean, Int32, Int64, String_},
+};
+
+use super::{
+    conn::{open, Conn, Failure, Opts},
+    types::{Broker, Cluster, PartitionInfo, Seek},
+};
 
 // ---------- the session ----------
 
@@ -183,16 +201,43 @@ impl Session {
         let mut ids: Vec<i32> = self.leaders.iter().map(|l| l.leader).collect();
         ids.sort();
         ids.dedup();
-        for id in ids {
-            self.conn(id).await?;
+        let missing: Vec<(i32, String, u16)> = ids
+            .into_iter()
+            .filter(|id| !self.conns.contains_key(id))
+            .map(|id| {
+                self.brokers
+                    .get(&id)
+                    .cloned()
+                    .map(|(h, p)| (id, h, p))
+                    .ok_or_else(|| {
+                        Failure::new(
+                            "broker",
+                            None,
+                            format!("Broker {id} is not in the metadata"),
+                            None,
+                        )
+                    })
+            })
+            .collect::<Result<_, _>>()?;
+        let opened = futures_util::future::try_join_all(missing.into_iter().map(
+            |(id, host, port)| {
+                let opts = self.opts.clone();
+                async move { open_broker(&opts, id, &host, port).await.map(|c| (id, c)) }
+            },
+        ))
+        .await?;
+        for (id, c) in opened {
+            self.conns.insert(id, c);
         }
 
-        let earliest = self
-            .offsets(-2, &parts.iter().map(|p| p.partition).collect::<Vec<_>>())
-            .await;
-        let latest = self
-            .offsets(-1, &parts.iter().map(|p| p.partition).collect::<Vec<_>>())
-            .await;
+        let part_ids: Vec<i32> = parts.iter().map(|p| p.partition).collect();
+        let ((earliest, bad_lo), (latest, bad_hi)) = tokio::join!(
+            self.offsets_on(-2, &part_ids),
+            self.offsets_on(-1, &part_ids),
+        );
+        for leader in bad_lo.into_iter().chain(bad_hi) {
+            self.conns.remove(&leader);
+        }
         for p in &mut parts {
             p.earliest = earliest.get(&p.partition).copied();
             p.latest = latest.get(&p.partition).copied();
@@ -222,93 +267,102 @@ impl Session {
         })
     }
 
-    /// The connection to broker `id`, opened on first use.
-    pub(super) async fn conn(&mut self, id: i32) -> Result<Conn, Failure> {
-        if let Some(c) = self.conns.get(&id) {
-            return Ok(c.clone());
-        }
-        let (host, port) = self.brokers.get(&id).cloned().ok_or_else(|| {
-            Failure::new(
-                "broker",
-                None,
-                format!("Broker {id} is not in the metadata"),
-                None,
-            )
-        })?;
-        match open(&self.opts, &host, port).await {
-            Ok(c) => {
-                self.conns.insert(id, c.clone());
-                Ok(c)
-            }
-            Err(mut f) => {
-                if f.stage == "connect" {
-                    // the cluster answered, so this is the address the broker advertises
-                    f.stage = "broker";
-                    f.broker = Some(format!("{id} · {host}:{port}"));
-                    let why = "Kafka clients talk to each broker at the address it advertises, not the one you typed.";
-                    let fix = if host.contains('.') {
-                        format!("Broker {id} advertises {host}:{port}. Connect over the VPN, or add its domain to Settings › Network › Always use system DNS for.")
-                    } else {
-                        format!("Broker {id} advertises {host}:{port}, likely a Docker container name. Set the broker's advertised listener to an address this Mac reaches, such as localhost:9092.")
-                    };
-                    f.hint = Some(format!("{why} {fix}"));
-                }
-                Err(f)
-            }
-        }
-    }
-
     /// ListOffsets for the given partitions: -2 earliest, -1 latest, else the first offset at or after that time.
     /// A partition whose leader can't answer is left out.
     pub(super) async fn offsets(&mut self, at: i64, partitions: &[i32]) -> HashMap<i32, i64> {
+        let mut needed: Vec<i32> = self
+            .leaders
+            .iter()
+            .filter(|l| partitions.contains(&l.partition))
+            .map(|l| l.leader)
+            .collect();
+        needed.sort();
+        needed.dedup();
+        let missing: Vec<(i32, String, u16)> = needed
+            .into_iter()
+            .filter(|id| !self.conns.contains_key(id))
+            .filter_map(|id| self.brokers.get(&id).cloned().map(|(h, p)| (id, h, p)))
+            .collect();
+        if !missing.is_empty() {
+            let results = futures_util::future::join_all(missing.into_iter().map(
+                |(id, host, port)| {
+                    let opts = self.opts.clone();
+                    async move { (id, open_broker(&opts, id, &host, port).await) }
+                },
+            ))
+            .await;
+            for (id, res) in results {
+                if let Ok(c) = res {
+                    self.conns.insert(id, c);
+                }
+            }
+        }
+        let (out, failed) = self.offsets_on(at, partitions).await;
+        for leader in failed {
+            self.conns.remove(&leader);
+        }
+        out
+    }
+
+    /// Queries ListOffsets in parallel across all leaders that currently have an open connection.
+    async fn offsets_on(&self, at: i64, partitions: &[i32]) -> (HashMap<i32, i64>, Vec<i32>) {
         let mut by_leader: HashMap<i32, Vec<i32>> = HashMap::new();
         for l in &self.leaders {
             if partitions.contains(&l.partition) {
                 by_leader.entry(l.leader).or_default().push(l.partition);
             }
         }
+        let calls = by_leader.into_iter().filter_map(|(leader, parts)| {
+            let conn = self.conns.get(&leader)?.clone();
+            let topic = self.topic.clone();
+            let timeout = self.opts.timeout;
+            Some(async move {
+                let req = ListOffsetsRequest {
+                    replica_id: NORMAL_CONSUMER,
+                    isolation_level: Some(IsolationLevel::ReadCommitted),
+                    topics: vec![ListOffsetsRequestTopic {
+                        name: String_(topic),
+                        partitions: parts
+                            .iter()
+                            .map(|p| ListOffsetsRequestPartition {
+                                partition_index: Int32(*p),
+                                timestamp: Int64(at),
+                                max_num_offsets: Some(Int32(1)),
+                            })
+                            .collect(),
+                    }],
+                };
+                match tokio::time::timeout(timeout, conn.request(req)).await {
+                    Ok(Ok(res)) => Ok((leader, res)),
+                    _ => Err(leader),
+                }
+            })
+        });
         let mut out = HashMap::new();
-        for (leader, parts) in by_leader {
-            let Ok(conn) = self.conn(leader).await else {
-                continue;
-            };
-            let req = ListOffsetsRequest {
-                replica_id: NORMAL_CONSUMER,
-                isolation_level: Some(IsolationLevel::ReadCommitted),
-                topics: vec![ListOffsetsRequestTopic {
-                    name: String_(self.topic.clone()),
-                    partitions: parts
-                        .iter()
-                        .map(|p| ListOffsetsRequestPartition {
-                            partition_index: Int32(*p),
-                            timestamp: Int64(at),
-                            max_num_offsets: Some(Int32(1)),
-                        })
-                        .collect(),
-                }],
-            };
-            let Ok(Ok(res)) = tokio::time::timeout(self.opts.timeout, conn.request(req)).await
-            else {
-                self.conns.remove(&leader);
-                continue;
-            };
-            for t in res.topics {
-                for p in t.partitions {
-                    if p.error_code.is_some() {
-                        continue;
-                    }
-                    let offset = p.offset.map(|o| o.0).or_else(|| {
-                        p.old_style_offsets
-                            .and_then(|a| a.0)
-                            .and_then(|v| v.first().map(|o| o.0))
-                    });
-                    if let Some(o) = offset {
-                        out.insert(p.partition_index.0, o);
+        let mut failed = Vec::new();
+        for res in futures_util::future::join_all(calls).await {
+            match res {
+                Ok((_, r)) => {
+                    for t in r.topics {
+                        for p in t.partitions {
+                            if p.error_code.is_some() {
+                                continue;
+                            }
+                            let offset = p.offset.map(|o| o.0).or_else(|| {
+                                p.old_style_offsets
+                                    .and_then(|a| a.0)
+                                    .and_then(|v| v.first().map(|o| o.0))
+                            });
+                            if let Some(o) = offset {
+                                out.insert(p.partition_index.0, o);
+                            }
+                        }
                     }
                 }
+                Err(leader) => failed.push(leader),
             }
         }
-        out
+        (out, failed)
     }
 
     /// Sets where each partition is read from.
@@ -366,4 +420,23 @@ impl Session {
     pub(super) fn at_ms(&self) -> u64 {
         self.started.elapsed().as_millis() as u64
     }
+}
+
+/// Connects to an advertised broker, turning connect failures into advertised-listener hints.
+async fn open_broker(opts: &Opts, id: i32, host: &str, port: u16) -> Result<Conn, Failure> {
+    open(opts, host, port).await.map_err(|mut f| {
+        if f.stage == "connect" {
+            // the cluster answered, so this is the address the broker advertises
+            f.stage = "broker";
+            f.broker = Some(format!("{id} · {host}:{port}"));
+            let why = "Kafka clients talk to each broker at the address it advertises, not the one you typed.";
+            let fix = if host.contains('.') {
+                format!("Broker {id} advertises {host}:{port}. Connect over the VPN, or add its domain to Settings › Network › Always use system DNS for.")
+            } else {
+                format!("Broker {id} advertises {host}:{port}, likely a Docker container name. Set the broker's advertised listener to an address this computer reaches, such as localhost:9092.")
+            };
+            f.hint = Some(format!("{why} {fix}"));
+        }
+        f
+    })
 }

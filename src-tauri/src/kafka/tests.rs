@@ -1,6 +1,8 @@
 //! Unit tests: the key hash, broker lists, and text or base64.
 
-use super::*;
+use crate::session::text_or_b64;
+
+use super::{conn::parse_brokers, records::murmur2};
 
 #[test]
 fn murmur2_matches_the_java_client() {

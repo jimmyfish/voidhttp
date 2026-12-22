@@ -1,7 +1,22 @@
 //! Connections to brokers: options from the request, opening a link, and why one failed.
 
-use super::*;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use rskafka::{
+    client::{Credentials, SaslConfig},
+    messenger::Messenger,
+    protocol::record::RecordBatchCompression,
+};
+
 use crate::dial::{dial, dial_hint, not_tls, Io};
+
+use super::{
+    types::{KafkaEvent, KafkaRequest},
+    DEFAULT_TIMEOUT, MAX_FRAME,
+};
 
 // ---------- connections ----------
 

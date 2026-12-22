@@ -1,6 +1,6 @@
 //! What crosses the IPC boundary: requests from the webview and events back to it.
 
-use super::*;
+use serde::{Deserialize, Serialize};
 
 // ---------- wire types (camelCase to the webview) ----------
 

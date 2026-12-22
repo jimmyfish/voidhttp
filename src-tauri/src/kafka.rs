@@ -15,39 +15,16 @@ mod session;
 mod types;
 
 use std::{
-    collections::{BTreeMap, HashMap},
     sync::Arc,
     time::{Duration, Instant},
 };
 
-use base64::Engine;
-use rskafka::{
-    client::{Credentials, SaslConfig},
-    messenger::Messenger,
-    protocol::{
-        error::Error as ApiError,
-        messages::{
-            FetchRequest, FetchRequestPartition, FetchRequestTopic, FetchResponsePartition,
-            IsolationLevel, ListOffsetsRequest, ListOffsetsRequestPartition,
-            ListOffsetsRequestTopic, MetadataRequest, MetadataResponse, ProduceRequest,
-            ProduceRequestPartitionData, ProduceRequestTopicData, NORMAL_CONSUMER,
-        },
-        primitives::{Boolean, Int16, Int32, Int64, NullableString, Records, String_},
-        record::{
-            ControlBatchOrRecords, Record as WireRecord, RecordBatch, RecordBatchCompression,
-            RecordBatchTimestampType, RecordHeader,
-        },
-    },
-};
-use serde::{Deserialize, Serialize};
 use tauri::{ipc::Channel as IpcChannel, State};
-use tokio::sync::mpsc;
 
-use crate::session::{text_or_b64, until_close, Conns};
-use conn::*;
-use records::*;
-use session::*;
-pub use types::*;
+use crate::session::{until_close, Conns};
+use conn::{parse_brokers, Opts};
+use session::Session;
+pub use types::{KafkaEvent, KafkaRequest, Produce, Seek};
 
 /// Largest frame a broker may send us (a fetch answer included).
 const MAX_FRAME: usize = 64 * 1024 * 1024;

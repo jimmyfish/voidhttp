@@ -1,6 +1,10 @@
 //! Records and acks as events, produce errors in words, and the Java client's key hash.
 
-use super::*;
+use rskafka::protocol::{error::Error as ApiError, record::Record as WireRecord};
+
+use crate::session::text_or_b64;
+
+use super::types::{Header, KafkaEvent};
 
 pub(super) fn produce_error(e: ApiError) -> String {
     match e {

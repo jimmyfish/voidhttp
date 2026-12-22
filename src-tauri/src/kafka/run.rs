@@ -1,6 +1,34 @@
 //! The session's loop: fetching from every leader, commands from the tab, producing.
 
-use super::*;
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
+
+use base64::Engine;
+use rskafka::protocol::{
+    error::Error as ApiError,
+    messages::{
+        FetchRequest, FetchRequestPartition, FetchRequestTopic, FetchResponsePartition,
+        IsolationLevel, ProduceRequest, ProduceRequestPartitionData, ProduceRequestTopicData,
+        NORMAL_CONSUMER,
+    },
+    primitives::{Int16, Int32, Int64, NullableString, Records, String_},
+    record::{
+        ControlBatchOrRecords, Record as WireRecord, RecordBatch, RecordBatchTimestampType,
+        RecordHeader,
+    },
+};
+use tauri::ipc::Channel as IpcChannel;
+use tokio::sync::mpsc;
+
+use super::{
+    conn::FetchJob,
+    records::{ack_event, chrono_now_ms, murmur2, produce_error, record_event},
+    session::Session,
+    types::{KafkaEvent, Produce},
+    Cmd, FETCH_BYTES, FETCH_WAIT_MS, MAX_FAILS, PARTITION_BYTES, PAUSED_TICK,
+};
 
 // ---------- reading and producing ----------
 
@@ -177,9 +205,13 @@ impl Session {
         }
     }
 
-    /// Commands that change what is read. False when the session ends.
+    /// Handles a command from the tab. False when the session ends.
     pub(super) async fn command(&mut self, cmd: Option<Cmd>, out: &IpcChannel<KafkaEvent>) -> bool {
         match cmd {
+            Some(Cmd::Produce(p)) => {
+                self.produce(p, out);
+                true
+            }
             Some(Cmd::Seek(from)) => {
                 match self.refresh().await {
                     Ok(cluster) => match self.seek(&from, &cluster).await {
@@ -232,25 +264,6 @@ impl Session {
                 }
                 true
             }
-            other => self.command_now(other, out),
-        }
-    }
-
-    /// Commands that never wait on the broker here: produce (it runs on its own) and close.
-    fn command_now(&mut self, cmd: Option<Cmd>, out: &IpcChannel<KafkaEvent>) -> bool {
-        match cmd {
-            Some(Cmd::Produce(p)) => {
-                self.produce(p, out);
-                true
-            }
-            Some(Cmd::Pause(paused)) => {
-                self.paused = paused;
-                let _ = out.send(KafkaEvent::Paused {
-                    paused,
-                    at_ms: self.at_ms(),
-                });
-                true
-            }
             Some(Cmd::Close) | None => {
                 let _ = out.send(KafkaEvent::Close {
                     by: "client",
@@ -259,8 +272,6 @@ impl Session {
                 });
                 false
             }
-            // handled by `command`
-            Some(Cmd::Seek(_)) | Some(Cmd::Refresh) => true,
         }
     }
 
