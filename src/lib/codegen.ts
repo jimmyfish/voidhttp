@@ -3,6 +3,7 @@ import type { RequestOptions } from "../types";
 import { ntlmUser, toCurl } from "./curl";
 import { baseName } from "./files";
 import { headerOf } from "./headerNames";
+import { looksJson } from "./jsonc";
 import { shellQuote as q } from "./shell";
 
 /**
@@ -45,11 +46,12 @@ const NO_BODY = new Set(["GET", "HEAD"]);
 const isMultipart = (p: Prepared) => p.body?.type === "multipart";
 /** Headers as sent: a multipart body's Content-Type carries a boundary the client makes, so a set one is dropped. */
 const headersOf = (p: Prepared): KV[] => (isMultipart(p) ? p.headers.filter((h) => h.key.toLowerCase() !== "content-type") : p.headers);
+const unique = (rows: KV[]) => new Set(rows.map((r) => r.key)).size === rows.length;
 /** The body's JSON when it is JSON (by Content-Type or by look) and parses; undefined otherwise. */
 function jsonOf(p: Prepared): { value: unknown } | undefined {
   if (p.body?.type !== "text") return undefined;
   const ct = headerOf(p.headers, "content-type") ?? "";
-  if (!/json/i.test(ct) && !(!ct && /^\s*[[{]/.test(p.body.content))) return undefined;
+  if (!/json/i.test(ct) && !(!ct && looksJson(p.body.content))) return undefined;
   try {
     return { value: JSON.parse(p.body.content) };
   } catch {
@@ -117,9 +119,15 @@ function fetchJs(p: Prepared, o: Opts): string {
   lines.push(`  method: ${str(p.method)},`);
   const hs = headersOf(p);
   if (hs.length) {
-    lines.push("  headers: {");
-    for (const h of hs) lines.push(`    ${str(h.key)}: ${str(h.value)},`);
-    lines.push("  },");
+    if (unique(hs)) {
+      lines.push("  headers: {");
+      for (const h of hs) lines.push(`    ${str(h.key)}: ${str(h.value)},`);
+      lines.push("  },");
+    } else {
+      lines.push("  headers: new Headers([");
+      for (const h of hs) lines.push(`    [${str(h.key)}, ${str(h.value)}],`);
+      lines.push("  ]),");
+    }
   }
   const json = jsonOf(p);
   if (b?.type === "text") lines.push(json ? `  body: JSON.stringify(${indentTail(JSON.stringify(json.value, null, 2), "  ")}),` : `  body: ${str(b.content)},`);
@@ -149,7 +157,6 @@ function pyLiteral(v: unknown, ind = ""): string {
   return e.length ? `{\n${e.map(([k, x]) => `${inner}${JSON.stringify(k)}: ${pyLiteral(x, inner)}`).join(",\n")},\n${ind}}` : "{}";
 }
 const pyDict = (rows: KV[]) => (rows.length ? `{\n${rows.map((r) => `    ${str(r.key)}: ${str(r.value)},`).join("\n")}\n}` : "{}");
-const unique = (rows: KV[]) => new Set(rows.map((r) => r.key)).size === rows.length;
 const pyPairs = (rows: KV[]) => `[\n${rows.map((r) => `    (${str(r.key)}, ${str(r.value)}),`).join("\n")}\n]`;
 
 function python(p: Prepared, o: Opts): string {

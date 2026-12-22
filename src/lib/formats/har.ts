@@ -8,8 +8,9 @@ import { applyMasks, findSensitive } from "../mask";
 import { toWire } from "../http";
 import { isNonHttp } from "../kinds";
 import { headerOf } from "../headerNames";
+import { looksJson } from "../jsonc";
 import type { VarScope } from "../vars";
-import { requestsOf, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
+import { requestsOf, uniqueName, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
 
 export interface HarRow {
   id: string;
@@ -140,10 +141,7 @@ const STRIP_RES_HEADERS = /^set-cookie$/i;
 /** "auth.amarbank.dev" → "authUrl"; the most used host is always `baseUrl`. */
 function hostVar(host: string, used: Set<string>): string {
   const label = host.split(".")[0].replace(/[^a-zA-Z0-9]+(.)?/g, (_, c: string) => (c ? c.toUpperCase() : ""));
-  let name = `${label || "host"}Url`;
-  for (let i = 2; used.has(name); i++) name = `${label}Url${i}`;
-  used.add(name);
-  return name;
+  return uniqueName(`${label || "host"}Url`, used);
 }
 
 function harBody(post: Any): RequestBody {
@@ -158,7 +156,7 @@ function harBody(post: Any): RequestBody {
   } else if (/multipart\/form-data/i.test(mime)) {
     body.mode = "multipart";
     body.multipart = (post.params ?? []).map((p: Any): MultipartField => ({ ...kv(String(p.name ?? ""), p.fileName ? "" : String(p.value ?? "")), kind: p.fileName ? "file" : "text" }));
-  } else if (/json/i.test(mime) || /^\s*[[{]/.test(text)) {
+  } else if (/json/i.test(mime) || looksJson(text)) {
     body.mode = "json";
     try {
       body.raw = JSON.stringify(JSON.parse(text), null, 2);

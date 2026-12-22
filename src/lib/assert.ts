@@ -312,11 +312,26 @@ export function pathAsJs(path: string): string | null {
   return i === p.length ? out : null;
 }
 
+/** Chai assertion suffixes shared by Assert tab export and Bruno assert conversion. */
+export const RULE_TO_CHAI = {
+  eq: (v: string) => `.to.eql(${v})`,
+  neq: (v: string) => `.to.not.eql(${v})`,
+  gt: (v: string) => `.to.be.above(${v})`,
+  gte: (v: string) => `.to.be.at.least(${v})`,
+  lt: (v: string) => `.to.be.below(${v})`,
+  lte: (v: string) => `.to.be.at.most(${v})`,
+  in: (v: string) => `.to.be.oneOf(${v})`,
+  notIn: (v: string) => `.to.not.be.oneOf(${v})`,
+  contains: (v: string) => `.to.include(${v})`,
+  notContains: (v: string) => `.to.not.include(${v})`,
+  length: (v: string) => `.to.have.lengthOf(${v})`,
+} as const;
+
 const jsLiteral = (raw: string): string => {
   const t = raw.trim();
   if (/\{\{[^{}]+\}\}/.test(t)) {
     // the variable resolves at run time: compared as text, or as JSON when it reads as JSON
-    return `((v) => { try { return JSON.parse(v); } catch { return v; } })(pm.variables.replace(${JSON.stringify(t)}))`;
+    return `((v) => { try { return JSON.parse(v); } catch { return v; } })(pm.variables.replaceIn(${JSON.stringify(t)}))`;
   }
   return JSON.stringify(parseExpected(t));
 };
@@ -350,23 +365,23 @@ export function assertionAsPmTest(a: Assertion): string {
   }
   const v = jsLiteral(a.value);
   const check: Record<AssertRule, string> = {
-    eq: `.to.eql(${v})`,
-    neq: `.to.not.eql(${v})`,
-    gt: `.to.be.above(${v})`,
-    gte: `.to.be.at.least(${v})`,
-    lt: `.to.be.below(${v})`,
-    lte: `.to.be.at.most(${v})`,
-    in: `.to.be.oneOf(${JSON.stringify(parseList(a.value))})`,
-    notIn: `.to.not.be.oneOf(${JSON.stringify(parseList(a.value))})`,
-    contains: `.to.include(${v})`,
-    notContains: `.to.not.include(${v})`,
+    eq: RULE_TO_CHAI.eq(v),
+    neq: RULE_TO_CHAI.neq(v),
+    gt: RULE_TO_CHAI.gt(v),
+    gte: RULE_TO_CHAI.gte(v),
+    lt: RULE_TO_CHAI.lt(v),
+    lte: RULE_TO_CHAI.lte(v),
+    in: RULE_TO_CHAI.in(JSON.stringify(parseList(a.value))),
+    notIn: RULE_TO_CHAI.notIn(JSON.stringify(parseList(a.value))),
+    contains: RULE_TO_CHAI.contains(v),
+    notContains: RULE_TO_CHAI.notContains(v),
     exists: ".to.not.be.undefined",
     notExists: ".to.be.undefined",
     type: (() => {
       const t = a.value.trim().toLowerCase();
       return t === "null" ? ".to.be.null" : `.to.be.${t === "array" || t === "object" ? "an" : "a"}(${JSON.stringify(t)})`;
     })(),
-    length: `.to.have.lengthOf(${v})`,
+    length: RULE_TO_CHAI.length(v),
     matches: `.to.match(${(() => {
       try {
         return String(toRegExp(a.value));

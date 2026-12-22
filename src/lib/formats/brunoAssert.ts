@@ -3,7 +3,7 @@
  * has no row for one, and Assert tab rows back into assert lines.
  */
 import type { Assertion, AssertRule } from "../../types";
-import { newAssertion, normalPath, pathAsJs } from "../assert";
+import { newAssertion, normalPath, pathAsJs, RULE_TO_CHAI } from "../assert";
 import type { BruEntry } from "./bruLang";
 import { bruToPm } from "./scripts";
 
@@ -31,7 +31,7 @@ const TYPE_CHECK: Record<string, string> = { string: "isString", number: "isNumb
 /** The same, by check word. */
 const CHECK_TYPE: Record<string, string> = Object.fromEntries(Object.entries(TYPE_CHECK).map(([type, check]) => [check, type]));
 /** A table's own entry for a key: a word like `constructor` must not find Object.prototype's. */
-const own = (table: Record<string, string>, k: string): string | undefined => (Object.prototype.hasOwnProperty.call(table, k) ? table[k] : undefined);
+const own = <T>(table: Record<string, T>, k: string): T | undefined => (Object.prototype.hasOwnProperty.call(table, k) ? table[k] : undefined);
 
 /** One assert line (`res.body.id: isDefined`) as an Assert tab row; null when the tab has no row for it. */
 export function assertFromBruno(subject: string, value: string, enabled: boolean): Assertion | null {
@@ -107,17 +107,7 @@ function assertSubject(s: string): string {
 }
 
 const CHECK: Record<string, (v: string) => string> = {
-  eq: (v) => `.to.eql(${v})`,
-  neq: (v) => `.to.not.eql(${v})`,
-  gt: (v) => `.to.be.above(${v})`,
-  gte: (v) => `.to.be.at.least(${v})`,
-  lt: (v) => `.to.be.below(${v})`,
-  lte: (v) => `.to.be.at.most(${v})`,
-  in: (v) => `.to.be.oneOf(${v})`,
-  notIn: (v) => `.to.not.be.oneOf(${v})`,
-  contains: (v) => `.to.include(${v})`,
-  notContains: (v) => `.to.not.include(${v})`,
-  length: (v) => `.to.have.lengthOf(${v})`,
+  ...RULE_TO_CHAI,
   matches: (v) => `.to.match(new RegExp(${v}))`,
   notMatches: (v) => `.to.not.match(new RegExp(${v}))`,
   isEmpty: () => ".to.be.empty",
@@ -139,7 +129,7 @@ export function assertToPmTest(subject: string, value: string, enabled: boolean)
   const m = OP.exec(value);
   const op = m?.[1] ?? "eq";
   let arg = m?.[2] ?? "";
-  let check = CHECK[op];
+  let check = own(CHECK, op);
   // `between 1, 10`, `startsWith x`, `endsWith x`; anything unknown is read as `eq <value>`
   const subj = assertSubject(subject);
   let body: string;

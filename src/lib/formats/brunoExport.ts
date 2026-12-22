@@ -9,6 +9,7 @@ import { AUTH_NAME, grantUses, withDefaults } from "../auth";
 import { assertionAsPmTest } from "../assert";
 import { dictBlock, HTTP, oneLine, textBlock, type BruEntry } from "./bruLang";
 import { assertToBruno } from "./brunoAssert";
+import { uniqueName } from "./common";
 import { pmToBru } from "./scripts";
 
 /** Requests a `.bru` file can't hold here: anything but HTTP (with Bruno's methods) and GraphQL. */
@@ -24,10 +25,7 @@ function safeName(name: string, taken: Set<string>): string {
       .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-")
       .replace(/^[.\s]+|[.\s]+$/g, "")
       .slice(0, 120) || "untitled";
-  let n = base;
-  for (let i = 2; taken.has(n.toLowerCase()); i++) n = `${base} (${i})`;
-  taken.add(n.toLowerCase());
-  return n;
+  return uniqueName(base, taken, (b, i) => `${b} (${i})`, (s) => s.toLowerCase());
 }
 
 const bruRows = (rows: KV[]): BruEntry[] => rows.map((r) => ({ key: r.key, value: r.value, enabled: r.enabled }));

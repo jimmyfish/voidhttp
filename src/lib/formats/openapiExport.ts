@@ -9,10 +9,34 @@ import type { Auth, Collection, Environment, KV, RequestNode, TreeNode } from ".
 import { isGql } from "../graphql";
 import { grantUses } from "../auth";
 import { isNonHttp } from "../kinds";
-import { stripJsonComments } from "../jsonc";
+import { parseJsoncLoose } from "../jsonc";
 import { parseQuery } from "../model";
 import { buildScope, resolve, VAR_RE, type VarScope } from "../vars";
-import type { Any } from "./common";
+import { uniqueName } from "./common";
+
+type JsonObj = Record<string, unknown>;
+type SchemaObj = Record<string, unknown>;
+interface OAuthFlow {
+  authorizationUrl?: string;
+  tokenUrl?: string;
+  scopes: Record<string, string>;
+}
+type SecurityScheme =
+  | { type: "http"; scheme: string; bearerFormat?: string }
+  | { type: "apiKey"; in: string; name: string; "x-amazon-apigateway-authtype"?: string }
+  | { type: "oauth2"; flows: Record<string, OAuthFlow> };
+interface OpenApiParam {
+  name: string;
+  in: string;
+  required: boolean;
+  schema: SchemaObj;
+  example?: string;
+}
+interface OpenApiServer {
+  url: string;
+  description?: string;
+  variables?: Record<string, { default: string }>;
+}
 
 export interface OpenApiExportOptions {
   as: "yaml" | "json";
@@ -39,25 +63,11 @@ function exampleOf(value: string, scope: VarScope): string | undefined {
   return v === "" || v.includes("{{") ? undefined : v;
 }
 
-/** JSON as written in the editor: comments allowed, `{{var}}` left bare where a number or object would go. */
-function parseJsonBody(raw: string): { ok: true; value: unknown } | { ok: false } {
-  const src = stripJsonComments(raw);
-  const quoted = src.replace(/\{\{[^{}]*\}\}/g, (m, at: number) => (src[at - 1] === '"' && src[at + m.length] === '"' ? m : JSON.stringify(m)));
-  for (const text of [src, quoted]) {
-    try {
-      return { ok: true, value: JSON.parse(text) };
-    } catch {
-      // try the next form
-    }
-  }
-  return { ok: false };
-}
-
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A schema read from one JSON value: types and properties, arrays from their first item. */
-function schemaOf(v: unknown, depth = 0): Any {
+function schemaOf(v: unknown, depth = 0): SchemaObj {
   if (depth > 32) return {};
   if (v === null) return { nullable: true };
   if (Array.isArray(v)) return { type: "array", items: v.length ? schemaOf(v[0], depth + 1) : {} };
@@ -69,7 +79,7 @@ function schemaOf(v: unknown, depth = 0): Any {
     case "boolean":
       return { type: "boolean" };
     case "object": {
-      const properties: Record<string, Any> = {};
+      const properties: Record<string, SchemaObj> = {};
       for (const [k, x] of Object.entries(v as Record<string, unknown>)) properties[k] = schemaOf(x, depth + 1);
       return { type: "object", properties };
     }
@@ -105,7 +115,8 @@ function splitUrl(url: string): { prefix: string; path: string; names: string[] 
 // ---------- auth ----------
 
 interface Schemes {
-  defs: Record<string, Any>;
+  defs: Record<string, SecurityScheme>;
+  used: Set<string>;
   byKey: Map<string, string>;
   /** variables in OAuth 2.0 URLs are filled in from here */
   scope: VarScope;
@@ -120,7 +131,7 @@ const schemeUrl = (s: Schemes, url: string) => {
 };
 
 /** The scheme's name and definition for an auth that has none yet. */
-function schemeDef(s: Schemes, a: Exclude<Auth, { type: "none" | "inherit" }>): [string, Any] {
+function schemeDef(s: Schemes, a: Exclude<Auth, { type: "none" | "inherit" }>): [string, SecurityScheme] {
   switch (a.type) {
     case "bearer":
       return ["bearerAuth", { type: "http", scheme: "bearer" }];
@@ -138,11 +149,10 @@ function schemeDef(s: Schemes, a: Exclude<Auth, { type: "none" | "inherit" }>): 
       // the form API Gateway writes for Signature Version 4
       return ["sigv4", { type: "apiKey", in: "header", name: "Authorization", "x-amazon-apigateway-authtype": "awsSigv4" }];
     case "oauth2": {
-      const flow: Any = {};
+      const flow: OAuthFlow = { scopes: {} };
       const uses = grantUses(a.grant);
       if (uses.browser) flow.authorizationUrl = schemeUrl(s, a.authUrl ?? "");
       if (uses.tokenEndpoint) flow.tokenUrl = schemeUrl(s, a.tokenUrl ?? "");
-      flow.scopes = {};
       return ["oauth2", { type: "oauth2", flows: { [FLOW[a.grant] ?? "authorizationCode"]: flow } }];
     }
   }
@@ -166,13 +176,13 @@ function schemeFor(s: Schemes, a: Auth): string | undefined {
   let name = s.byKey.get(key);
   if (!name) {
     const [base, def] = schemeDef(s, a);
-    name = base;
-    for (let i = 2; s.defs[name]; i++) name = `${base}${i}`;
+    name = uniqueName(base, s.used);
     s.defs[name] = def;
     s.byKey.set(key, name);
   }
-  if (a.type === "oauth2") {
-    const flow = Object.values<Any>(s.defs[name].flows)[0];
+  const scheme = s.defs[name];
+  if (a.type === "oauth2" && scheme.type === "oauth2") {
+    const flow = Object.values(scheme.flows)[0];
     for (const sc of scopesOf(a)) flow.scopes[sc] ??= "";
   }
   return name;
@@ -180,29 +190,28 @@ function schemeFor(s: Schemes, a: Auth): string | undefined {
 
 // ---------- examples collected per media type, written as `example` or `examples` ----------
 
-type Media = { schema?: Any; examples: { name: string; value: unknown }[] };
+type Media = { schema?: SchemaObj; examples: { name: string; value: unknown }[] };
 
-function addExample(content: Map<string, Media>, media: string, schema: Any | undefined, name: string, value: unknown) {
+function addExample(content: Map<string, Media>, media: string, schema: SchemaObj | undefined, name: string, value: unknown) {
   const m = content.get(media) ?? { examples: [] };
   if (!m.schema && schema) m.schema = schema;
   if (value !== undefined) m.examples.push({ name, value });
   content.set(media, m);
 }
 
-function writeContent(content: Map<string, Media>): Any {
-  const out: Record<string, Any> = {};
+function writeContent(content: Map<string, Media>): Record<string, JsonObj> {
+  const out: Record<string, JsonObj> = {};
   for (const [media, m] of content) {
-    const obj: Any = { schema: m.schema ?? {} };
+    const obj: JsonObj = { schema: m.schema ?? {} };
     if (m.examples.length === 1) obj.example = m.examples[0].value;
     else if (m.examples.length > 1) {
-      obj.examples = {};
+      const examples: Record<string, { value: unknown }> = {};
       const used = new Set<string>();
       for (const e of m.examples) {
-        let k = e.name.trim() || "example";
-        for (let i = 2; used.has(k); i++) k = `${e.name.trim() || "example"} ${i}`;
-        used.add(k);
-        obj.examples[k] = { value: e.value };
+        const k = uniqueName(e.name.trim() || "example", used, (b, i) => `${b} ${i}`);
+        examples[k] = { value: e.value };
       }
+      obj.examples = examples;
     }
     out[media] = obj;
   }
@@ -220,7 +229,7 @@ interface Op {
   description?: string;
   operationId: string;
   tag?: string;
-  params: Map<string, Any>;
+  params: Map<string, OpenApiParam>;
   body: Map<string, Media>;
   bodyRequired: boolean;
   security?: string;
@@ -232,11 +241,11 @@ interface Op {
 function addBody(op: Op, r: RequestNode) {
   const name = r.name;
   if (isGql(r)) {
-    const vars = parseJsonBody(r.gql?.variables || "{}");
-    const value: Any = { query: r.gql?.query ?? "" };
+    const vars = parseJsoncLoose(r.gql?.variables || "{}");
+    const value: JsonObj = { query: r.gql?.query ?? "" };
     if (vars.ok && vars.value && typeof vars.value === "object" && Object.keys(vars.value).length) value.variables = vars.value;
     if (r.gql?.operation) value.operationName = r.gql.operation;
-    const schema = {
+    const schema: SchemaObj = {
       type: "object",
       required: ["query"],
       properties: { query: { type: "string" }, variables: { type: "object" }, operationName: { type: "string" } },
@@ -251,7 +260,7 @@ function addBody(op: Op, r: RequestNode) {
     case "none":
       return;
     case "json": {
-      const p = parseJsonBody(b.raw);
+      const p = parseJsoncLoose(b.raw);
       const media = declared ?? "application/json";
       if (p.ok) addExample(op.body, media, schemaOf(p.value), name, p.value);
       else addExample(op.body, media, {}, name, b.raw || undefined);
@@ -336,7 +345,7 @@ function addResponses(op: Op, r: RequestNode) {
       // a 204: no body, no content
       continue;
     }
-    const p = /json/.test(media) ? parseJsonBody(res.body) : ({ ok: false } as const);
+    const p = /json/.test(media) ? parseJsoncLoose(res.body) : ({ ok: false } as const);
     if (p.ok) addExample(entry.content, media, schemaOf(p.value), ex.name, p.value);
     else addExample(entry.content, media, { type: "string" }, ex.name, res.body);
   }
@@ -350,8 +359,8 @@ const camel = (s: string) => {
 // ---------- servers ----------
 
 /** Servers for one address prefix: one per environment it resolves in, else the collection's own value. */
-function serversFor(prefix: string, collectionScope: VarScope, envs: Environment[]): Any[] {
-  const out: Any[] = [];
+function serversFor(prefix: string, collectionScope: VarScope, envs: Environment[]): OpenApiServer[] {
+  const out: OpenApiServer[] = [];
   const seen = new Set<string>();
   const push = (url: string, description?: string) => {
     const u = url.replace(/\/+$/, "");
@@ -372,7 +381,7 @@ function serversFor(prefix: string, collectionScope: VarScope, envs: Environment
     if (u && !u.includes("{{")) push(u);
     else {
       // still a variable: an OpenAPI server variable, left for the reader to fill in
-      const variables: Record<string, Any> = {};
+      const variables: Record<string, { default: string }> = {};
       const url = u.replace(VAR_RE, (_, n: string) => {
         const name = n.trim();
         variables[name] = { default: "" };
@@ -390,7 +399,7 @@ export function exportOpenApi(c: Collection, envs: Environment[], opts: OpenApiE
   // examples: collection values under the first chosen environment, the same precedence as a send
   const scope = buildScope(c.variables, envs[0]?.variables);
   const collectionScope = buildScope(c.variables);
-  const schemes: Schemes = { defs: {}, byKey: new Map(), scope: collectionScope };
+  const schemes: Schemes = { defs: {}, used: new Set(), byKey: new Map(), scope: collectionScope };
   const ops = new Map<string, Op>();
   const ids = new Set<string>();
   const tags: string[] = [];
@@ -421,9 +430,7 @@ export function exportOpenApi(c: Collection, envs: Environment[], opts: OpenApiE
         const tag = folders.length ? folders.join(" / ") : undefined;
         if (tag && !tags.includes(tag)) tags.push(tag);
         const base = camel(n.name) || camel(`${method} ${path}`) || method;
-        let id = base;
-        for (let i = 2; ids.has(id); i++) id = `${base}${i}`;
-        ids.add(id);
+        const id = uniqueName(base, ids);
         op = {
           method,
           path,
@@ -451,14 +458,14 @@ export function exportOpenApi(c: Collection, envs: Environment[], opts: OpenApiE
 
   // the address most requests share is the spec's server; the others go on their operations
   const main = [...prefixUse].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
-  const paths: Record<string, Any> = {};
+  const paths: Record<string, Record<string, JsonObj>> = {};
   for (const op of ops.values()) {
-    const responses: Record<string, Any> = {};
+    const responses: Record<string, JsonObj> = {};
     for (const [code, r] of [...op.responses].sort((a, b) => Number(a[0]) - Number(b[0]))) {
       responses[code] = { description: r.description, ...(r.content.size && { content: writeContent(r.content) }) };
     }
     if (!Object.keys(responses).length) responses.default = { description: "No saved example" };
-    const operation: Any = {
+    const operation: JsonObj = {
       ...(op.tag && { tags: [op.tag] }),
       summary: op.summary,
       ...(op.description && { description: op.description }),
@@ -472,7 +479,7 @@ export function exportOpenApi(c: Collection, envs: Environment[], opts: OpenApiE
     (paths[op.path] ??= {})[op.method] = operation;
   }
 
-  const doc: Any = {
+  const doc: JsonObj = {
     openapi: "3.0.3",
     info: { title: c.name, version: "1.0.0" },
     ...(main && { servers: serversFor(main, collectionScope, envs) }),

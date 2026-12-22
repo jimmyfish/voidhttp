@@ -2,6 +2,7 @@ import type { Prepared } from "./http";
 import type { Auth, KV, MultipartField, RequestBody, RequestDef, RequestOptions } from "../types";
 import { kv, paramsFromUrl } from "./model";
 import { headerOf } from "./headerNames";
+import { looksJson as looksJsonText } from "./jsonc";
 import { shellQuote as q } from "./shell";
 
 /** NTLM's user as curl, HTTPie and requests_ntlm take it: `DOMAIN\user`, or the bare user when no domain is set. */
@@ -129,11 +130,10 @@ const LONG_VALUE = new Set([
   "mail-from", "mail-rcpt", "mail-auth", "quote", "socks4", "socks4a", "socks5", "socks5-hostname", "tls-max",
 ]);
 
-const looksJson = (s: string) => {
-  const t = s.trim();
-  if (!/^[[{]/.test(t)) return false;
+const isValidJson = (s: string) => {
+  if (!looksJsonText(s)) return false;
   try {
-    JSON.parse(t);
+    JSON.parse(s);
     return true;
   } catch {
     return false;
@@ -199,7 +199,7 @@ export function parseCurl(text: string): ParsedCurl | null {
         const eq = value.indexOf("=");
         const key = eq === -1 ? value : value.slice(0, eq);
         const v = eq === -1 ? "" : value.slice(eq + 1);
-        if (name === "form" && v.startsWith("@")) formFields.push({ ...kv(key, v.slice(1).replace(/;(type|filename|headers)=.*$/, "")), kind: "file" });
+        if (name === "form" && v.startsWith("@")) formFields.push({ ...kv(key, v.slice(1).replace(/;(type|filename|headers|encoder)=.*$/i, "")), kind: "file" });
         else formFields.push({ ...kv(key, v), kind: "text" });
         break;
       }
@@ -262,9 +262,9 @@ export function parseCurl(text: string): ParsedCurl | null {
     body.multipart = formFields;
   } else if (data.length) {
     const ctype = headerOf(headers, "content-type")?.toLowerCase() ?? "";
-    if (ctype.includes("json") || (!ctype && looksJson(joined))) {
+    if (ctype.includes("json") || (!ctype && isValidJson(joined))) {
       body.mode = "json";
-      body.raw = looksJson(joined) ? JSON.stringify(JSON.parse(joined), null, 2) : joined;
+      body.raw = isValidJson(joined) ? JSON.stringify(JSON.parse(joined), null, 2) : joined;
     } else if (ctype.includes("xml")) {
       body.mode = "xml";
       body.raw = joined;

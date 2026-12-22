@@ -7,10 +7,12 @@
 import { stringify as toYaml } from "yaml";
 import type { Auth, Collection, Environment, GqlDef, KV, MultipartField, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, pathVarNames, pathVarsFromUrl, uid } from "../model";
+import { ntlmUser } from "../curl";
 import { defaultGrpc } from "../grpc";
 import { defaultWs } from "../ws";
 import { isGql } from "../graphql";
 import { AUTH_NAME, blankOAuth2, grantUses, withDefaults } from "../auth";
+import { looksJson } from "../jsonc";
 import { plural } from "../text";
 import { arr, dropFilePaths, descriptionOf, grantOf, ImportTally, requestsOf, SAME_GRANTS, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
 import { hoistVars, mergeQuery } from "./build";
@@ -187,7 +189,7 @@ function convertBody(b: Any, seen: Seen): { body: RequestBody; gql?: GqlDef } {
   // a file body: binary, its path dropped with the others (dropFilePaths)
   if (b.fileName && !text) return { body: { ...body, mode: "binary", file: { path: str(b.fileName), ...(mime && { type: mime }) } } };
   if (!text) return { body };
-  const mode = mime.includes("json") ? "json" : mime.includes("xml") ? "xml" : !mime && /^\s*[[{]/.test(text) ? "json" : "text";
+  const mode = mime.includes("json") ? "json" : mime.includes("xml") ? "xml" : !mime && looksJson(text) ? "json" : "text";
   return { body: { ...body, mode, raw: text } };
 }
 
@@ -421,7 +423,7 @@ const idOf = (prefix: string) => `${prefix}_${uid().replace(/-/g, "")}`;
 const insKv = (rows: KV[]) => rows.filter((r) => r.key || r.value).map((r) => ({ name: toNunjucks(r.key), value: toNunjucks(r.value), ...(!r.enabled && { disabled: true }) }));
 
 /** Insomnia's form of an auth; `lost` says why one has none (Insomnia has no JWT auth). */
-function insAuth(a: Auth): { auth?: Any; lost?: string } {
+function insAuth(a: Auth): { auth?: Record<string, unknown>; lost?: string } {
   switch (a.type) {
     // export hands over requests with inherited auth already resolved (flattenInherited)
     case "inherit":
@@ -457,7 +459,7 @@ function insAuth(a: Auth): { auth?: Any; lost?: string } {
       return { auth: { type: "digest", username: toNunjucks(a.username), password: toNunjucks(a.password) } };
     case "ntlm":
       // Insomnia keeps the domain in the user name and has no workstation
-      return { auth: { type: "ntlm", username: toNunjucks(a.domain ? `${a.domain}\\${a.username}` : a.username), password: toNunjucks(a.password) } };
+      return { auth: { type: "ntlm", username: toNunjucks(ntlmUser(a)), password: toNunjucks(a.password) } };
     case "awsv4": {
       // Insomnia signs into headers only
       const w = withDefaults(a);
@@ -477,7 +479,7 @@ function insAuth(a: Auth): { auth?: Any; lost?: string } {
   }
 }
 
-function insBody(r: RequestNode): Any {
+function insBody(r: RequestNode): Record<string, unknown> | undefined {
   if (isGql(r)) {
     let variables: unknown = {};
     try {
@@ -516,8 +518,8 @@ function insBody(r: RequestNode): Any {
 /** Requests Insomnia has no place for: Socket.IO, Kafka, MQTT and Pub/Sub. */
 export const insomniaLeavesOut = (method: string) => method === "SIO" || method === "KAFKA" || method === "MQTT" || method === "PUBSUB";
 
-function insNodes(nodes: TreeNode[], now: number): Any[] {
-  return nodes.flatMap((n, i): Any[] => {
+function insNodes(nodes: TreeNode[], now: number): Record<string, unknown>[] {
+  return nodes.flatMap((n, i): Record<string, unknown>[] => {
     const meta = (prefix: string) => ({ id: idOf(prefix), created: now, modified: now, isPrivate: false, sortKey: -(now - i), description: "" });
     if (n.type === "folder") return [{ name: n.name, meta: meta("fld"), children: insNodes(n.children, now) }];
     if (insomniaLeavesOut(n.method)) return [];

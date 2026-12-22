@@ -47,7 +47,7 @@ function fixture(): { collections: Collection[]; environments: Environment[] } {
     method: "GRPC",
     url: "localhost:50051",
     auth: { type: "inherit" },
-    grpc: { service: "customer.v1.CustomerService", method: "Get", stream: "unary", inputType: "customer.v1.GetRequest", tls: true, source: "protos", protoFiles: ["/p/customer.proto"], importPaths: ["/p"] },
+    grpc: { service: "customer.v1.CustomerService", method: "Get", stream: "unary", inputType: "customer.v1.GetRequest", tls: true, source: "protos", protoFiles: [], importPaths: [] },
   });
   const ws = req({ name: "Feed", method: "WS", url: "wss://feed.test", ws: { subprotocols: ["graphql-ws"], pingSec: 30 } });
   const sio = req({ name: "Chat", method: "SIO", url: "https://chat.test", sio: defaultSio() });

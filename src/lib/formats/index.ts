@@ -1,5 +1,5 @@
 /** Import: what a source is, and how far it gets before the review step. */
-import { parseDoc, type Analysis, type Any, type FormatId, type ImportFormat, type Source } from "./common";
+import { dropFilePaths, parseDoc, type Analysis, type Any, type FormatId, type ImportFormat, type Source } from "./common";
 import type { RefLoader } from "./openapi";
 import { commandsFormat } from "./commands";
 import { nativeFormat } from "./native";
@@ -64,8 +64,20 @@ export function detect(text: string): { format: ImportFormat; doc?: Any } | null
 export async function analyze(src: Source, load?: RefLoader): Promise<Analysis> {
   // a folder: the format that reads one (a Bruno collection)
   const folder = FORMATS.find((f) => f.readFolder);
-  if (src.files && folder?.readFolder) return folder.readFolder(src.name, src.files);
-  const hit = detect(src.text);
-  if (!hit) throw new Error(UNKNOWN);
-  return hit.format.read(hit.doc, src, load);
+  let res: Analysis;
+  if (src.files && folder?.readFolder) {
+    res = folder.readFolder(src.name, src.files);
+  } else {
+    const hit = detect(src.text);
+    if (!hit) throw new Error(UNKNOWN);
+    res = await hit.format.read(hit.doc, src, load);
+  }
+  if (res.kind !== "plan") return res;
+  // user-pasted commands without a file path or URL are read by the person themselves
+  if (res.plan.format === "commands" && !src.path && !src.url) return res;
+  const files = dropFilePaths(res.plan.collections);
+  const seen = new Set(res.plan.notes.map((n) => n.text));
+  const extra = files.notes.filter((n) => !seen.has(n.text));
+  if (!extra.length && files.collections === res.plan.collections) return res;
+  return { kind: "plan", plan: { ...res.plan, collections: files.collections, notes: [...extra, ...res.plan.notes] } };
 }

@@ -1,8 +1,9 @@
 /** Pieces of a request that importers build the same way, whatever format the file is in. */
-import type { Example, Inherited, KV, RequestNode, RequestScripts } from "../../types";
+import type { Example, Inherited, KV, RequestNode } from "../../types";
 import { kv, paramsFromUrl, parseQuery, uid, urlWithParams } from "../model";
 import type { Rewrite } from "./scripts";
 import type { ImportTally } from "./common";
+export { scriptsOf, scriptTag } from "./common";
 
 /** Query params as a request keeps them: the enabled ones join the URL, the disabled ones stay as rows. */
 export function mergeQuery(url: string, rows: KV[]): { url: string; params: KV[] } {
@@ -58,12 +59,6 @@ export function reqVarLines(rows: Pick<KV, "key" | "value" | "enabled">[], js: (
     })
     .join("\n");
 }
-
-/** A request's or level's scripts, each kept only when it has code; none when neither has. */
-export const scriptsOf = (pre: string, post: string): RequestScripts | undefined => (pre || post ? { ...(pre && { pre }), ...(post && { post }) } : undefined);
-
-/** The word beside a request with scripts in the review. */
-export const scriptTag = (pre: string, post: string) => (pre && post ? "scripts" : pre ? "pre-request script" : post ? "post-response script" : "");
 
 /** Another client's script as a `pm` one, each rewrite counted for the report; blank code is none. */
 export const rewriter =

@@ -81,9 +81,9 @@ describe("importPostman", () => {
     expect(b.headers).toEqual([]);
   });
 
-  test("an unknown auth type is left out and noted; the request inherits", () => {
+  test("an unknown auth type is left out and noted; the request gets none", () => {
     const plan = authOf({ type: "hawk", hawk: [] });
-    expect(only(plan.collections[0]).auth).toEqual({ type: "inherit" });
+    expect(only(plan.collections[0]).auth).toEqual({ type: "none" });
     expect(plan.notes.map((n) => n.text)).toContain("`hawk` auth on 1 item is left out.");
   });
 

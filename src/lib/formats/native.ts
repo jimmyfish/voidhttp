@@ -3,7 +3,7 @@
  * (gRPC calls, saved examples, environment colours). Ids are made fresh on import.
  */
 import { saneAssertions } from "../assert";
-import type { Auth, Collection, Environment, GqlDef, GqlSubDef, GrpcDef, GrpcResult, Inherited, KafkaDef, KV, MqttDef, MqttSub, MultipartField, OAuth2Grant, PubsubDef, RequestNode, RequestOptions, RequestScripts, SioDef, TreeNode, WsDef } from "../../types";
+import type { Auth, BodyMode, Collection, Environment, GqlDef, GqlSubDef, GrpcDef, GrpcResult, Inherited, KafkaDef, KV, MqttDef, MqttSub, MultipartField, OAuth2Grant, PubsubDef, RequestNode, RequestOptions, RequestScripts, SioDef, TreeNode, WsDef } from "../../types";
 import { defaultSio } from "../sio";
 import { defaultKafka } from "../kafka";
 import { defaultMqtt } from "../mqtt";
@@ -11,7 +11,7 @@ import { defaultPubsub } from "../pubsub";
 import { cloneNode, uid } from "../model";
 import { newRequest } from "../model";
 import { blankAuth, blankJwt, blankOAuth2, GRANT_NAME, JWT_ALGS } from "../auth";
-import { dropFilePaths, requestsOf, str as text, type Any, type ImportFormat, type ImportPlan } from "./common";
+import { descriptionOf, dropFilePaths, requestsOf, str as text, type Any, type ImportFormat, type ImportPlan } from "./common";
 import { plural } from "../text";
 
 export const NATIVE_VERSION = 1;
@@ -35,7 +35,7 @@ export function exportNative(collections: Collection[], environments: Environmen
 function rows<T extends KV>(list: unknown, extra: (r: Any) => Partial<T> = () => ({})): T[] {
   return (Array.isArray(list) ? list : [])
     .filter((r) => r && typeof r === "object")
-    .map((r: Any) => ({ ...r, id: text(r.id) || uid(), key: text(r.key), value: text(r.value), enabled: r.enabled !== false, ...extra(r) }) as T);
+    .map((r: Any) => ({ id: text(r.id) || uid(), key: text(r.key), value: text(r.value), enabled: r.enabled !== false, ...extra(r) }) as T);
 }
 
 /** Each field of `blank` taken from `a` when it has the same type (a finite number for a number), else the blank's. */
@@ -51,7 +51,11 @@ function fill<T extends object>(blank: T, a: Any): T {
 }
 
 const oneOf = <T extends string>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
+const strOnly = (x: unknown, fallback: string) => (typeof x === "string" ? x : fallback);
+const clampInt = (x: unknown, fallback: number, min: number, max: number) =>
+  typeof x === "number" && Number.isFinite(x) ? Math.min(max, Math.max(min, Math.floor(x))) : fallback;
 const where = (v: unknown) => oneOf(v, ["header", "query"] as const, "header");
+const BODY_MODES: readonly BodyMode[] = ["none", "json", "text", "xml", "form", "multipart", "binary"];
 
 /** Auth with the fields of its type, as strings; an unknown type becomes none. An OAuth 2.0 token is never in it. */
 function saneAuth(a: Any): Auth {
@@ -99,7 +103,6 @@ function saneGrpc(g: Any): GrpcDef | undefined {
   if (!g || typeof g !== "object") return undefined;
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
   return {
-    ...g,
     service: text(g.service),
     method: text(g.method),
     stream: ["unary", "server", "client", "bidi"].includes(g.stream) ? g.stream : undefined,
@@ -138,21 +141,19 @@ function saneGqlSub(v: Any): GqlSubDef | undefined {
 function saneKafka(v: Any): KafkaDef | undefined {
   if (!v || typeof v !== "object") return undefined;
   const d = defaultKafka();
-  const str = (x: unknown, fallback: string) => (typeof x === "string" ? x : fallback);
-  const pick = <T extends string>(x: unknown, all: readonly T[], fallback: T): T => (all.includes(x as T) ? (x as T) : fallback);
   return {
-    topic: str(v.topic, d.topic),
-    key: str(v.key, d.key),
-    keyType: pick(v.keyType, ["string", "json", "base64", "hex"] as const, d.keyType),
+    topic: strOnly(v.topic, d.topic),
+    key: strOnly(v.key, d.key),
+    keyType: oneOf(v.keyType, ["string", "json", "base64", "hex"] as const, d.keyType),
     partition: typeof v.partition === "number" && Number.isInteger(v.partition) && v.partition >= 0 ? v.partition : null,
-    sasl: pick(v.sasl, ["none", "plain", "scram-sha-256", "scram-sha-512"] as const, d.sasl),
-    username: str(v.username, ""),
-    password: str(v.password, ""),
+    sasl: oneOf(v.sasl, ["none", "plain", "scram-sha-256", "scram-sha-512"] as const, d.sasl),
+    username: strOnly(v.username, ""),
+    password: strOnly(v.password, ""),
     tls: v.tls === true,
-    clientId: str(v.clientId, d.clientId),
+    clientId: strOnly(v.clientId, d.clientId),
     from: v.from === "earliest" ? "earliest" : "latest",
     acks: v.acks === 0 || v.acks === 1 ? v.acks : -1,
-    compression: pick(v.compression, ["none", "gzip", "lz4", "snappy", "zstd"] as const, d.compression),
+    compression: oneOf(v.compression, ["none", "gzip", "lz4", "snappy", "zstd"] as const, d.compression),
     keep: typeof v.keep === "number" && Number.isFinite(v.keep) && v.keep > 0 ? Math.floor(v.keep) : d.keep,
   };
 }
@@ -161,27 +162,24 @@ function saneKafka(v: Any): KafkaDef | undefined {
 function sanePubsub(v: Any): PubsubDef | undefined {
   if (!v || typeof v !== "object") return undefined;
   const d = defaultPubsub();
-  const str = (x: unknown, fallback: string) => (typeof x === "string" ? x : fallback);
-  const pick = <T extends string>(x: unknown, all: readonly T[], fallback: T): T => (all.includes(x as T) ? (x as T) : fallback);
-  const int = (x: unknown, fallback: number, min: number, max: number) => (typeof x === "number" && Number.isFinite(x) ? Math.min(max, Math.max(min, Math.floor(x))) : fallback);
   return {
-    topic: str(v.topic, d.topic),
-    orderingKey: str(v.orderingKey, ""),
-    auth: pick(v.auth, ["key", "adc", "token", "emulator"] as const, d.auth),
-    keyFile: str(v.keyFile, ""),
-    adcFile: str(v.adcFile, ""),
-    impersonate: str(v.impersonate, ""),
-    token: str(v.token, ""),
-    emulatorHost: str(v.emulatorHost, d.emulatorHost),
+    topic: strOnly(v.topic, d.topic),
+    orderingKey: strOnly(v.orderingKey, ""),
+    auth: oneOf(v.auth, ["key", "adc", "token", "emulator"] as const, d.auth),
+    keyFile: strOnly(v.keyFile, ""),
+    adcFile: strOnly(v.adcFile, ""),
+    impersonate: strOnly(v.impersonate, ""),
+    token: strOnly(v.token, ""),
+    emulatorHost: strOnly(v.emulatorHost, d.emulatorHost),
     createTopic: v.createTopic !== false,
-    mode: pick(v.mode, ["temp", "peek", "consume", "publish"] as const, d.mode),
-    subscription: str(v.subscription, ""),
-    filter: str(v.filter, ""),
+    mode: oneOf(v.mode, ["temp", "peek", "consume", "publish"] as const, d.mode),
+    subscription: strOnly(v.subscription, ""),
+    filter: strOnly(v.filter, ""),
     ordering: v.ordering === true,
-    pullMax: int(v.pullMax, d.pullMax, 1, 1000),
-    endpoint: str(v.endpoint, ""),
-    ackDeadline: int(v.ackDeadline, d.ackDeadline, 10, 600),
-    keep: int(v.keep, d.keep, 50, 100_000),
+    pullMax: clampInt(v.pullMax, d.pullMax, 1, 1000),
+    endpoint: strOnly(v.endpoint, ""),
+    ackDeadline: clampInt(v.ackDeadline, d.ackDeadline, 10, 600),
+    keep: clampInt(v.keep, d.keep, 50, 100_000),
   };
 }
 
@@ -189,9 +187,7 @@ function sanePubsub(v: Any): PubsubDef | undefined {
 function saneMqtt(v: Any): MqttDef | undefined {
   if (!v || typeof v !== "object") return undefined;
   const d = defaultMqtt();
-  const str = (x: unknown, fallback: string) => (typeof x === "string" ? x : fallback);
   const qos = (x: unknown) => (x === 1 || x === 2 ? x : 0);
-  const int = (x: unknown, fallback: number, max = 4_294_967_295) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? Math.min(max, Math.floor(x)) : fallback);
   const w: Any = v.will && typeof v.will === "object" ? v.will : {};
   const subs: MqttSub[] = Array.isArray(v.subs)
     ? v.subs
@@ -208,29 +204,29 @@ function saneMqtt(v: Any): MqttDef | undefined {
     : [];
   return {
     version: v.version === "3.1.1" ? "3.1.1" : "5",
-    topic: str(v.topic, d.topic),
+    topic: strOnly(v.topic, d.topic),
     qos: qos(v.qos),
     retain: v.retain === true,
-    contentType: str(v.contentType, ""),
+    contentType: strOnly(v.contentType, ""),
     utf8: v.utf8 === true,
     messageExpiry: typeof v.messageExpiry === "number" && v.messageExpiry > 0 ? Math.floor(v.messageExpiry) : null,
-    responseTopic: str(v.responseTopic, ""),
-    correlation: str(v.correlation, ""),
+    responseTopic: strOnly(v.responseTopic, ""),
+    correlation: strOnly(v.correlation, ""),
     subs,
-    username: str(v.username, ""),
-    password: str(v.password, ""),
-    clientId: str(v.clientId, ""),
+    username: strOnly(v.username, ""),
+    password: strOnly(v.password, ""),
+    clientId: strOnly(v.clientId, ""),
     cleanStart: v.cleanStart !== false,
-    sessionExpiry: int(v.sessionExpiry, 0),
-    keepAlive: int(v.keepAlive, d.keepAlive, 65_535),
+    sessionExpiry: clampInt(v.sessionExpiry, 0, 0, 4_294_967_295),
+    keepAlive: clampInt(v.keepAlive, d.keepAlive, 0, 65_535),
     will: {
       enabled: w.enabled === true,
-      topic: str(w.topic, ""),
-      payload: str(w.payload, ""),
+      topic: strOnly(w.topic, ""),
+      payload: strOnly(w.payload, ""),
       json: w.json !== false,
       qos: qos(w.qos),
       retain: w.retain === true,
-      delay: int(w.delay, 0),
+      delay: clampInt(w.delay, 0, 0, 4_294_967_295),
     },
     keep: typeof v.keep === "number" && Number.isFinite(v.keep) && v.keep > 0 ? Math.floor(v.keep) : d.keep,
   };
@@ -240,13 +236,12 @@ function saneMqtt(v: Any): MqttDef | undefined {
 function saneSio(v: Any): SioDef | undefined {
   if (!v || typeof v !== "object") return undefined;
   const d = defaultSio();
-  const str = (x: unknown, fallback: string) => (typeof x === "string" ? x : fallback);
   return {
-    namespace: str(v.namespace, d.namespace),
-    path: str(v.path, d.path),
+    namespace: strOnly(v.namespace, d.namespace),
+    path: strOnly(v.path, d.path),
     eio: v.eio === 3 ? 3 : 4,
-    auth: str(v.auth, ""),
-    event: str(v.event, d.event),
+    auth: strOnly(v.auth, ""),
+    event: strOnly(v.event, d.event),
     ack: v.ack === true,
     ackTimeoutMs: typeof v.ackTimeoutMs === "number" && Number.isFinite(v.ackTimeoutMs) && v.ackTimeoutMs >= 0 ? Math.floor(v.ackTimeoutMs) : d.ackTimeoutMs,
   };
@@ -301,18 +296,20 @@ function saneScripts(v: Any): RequestScripts | undefined {
   return pre || post ? { ...(pre && { pre }), ...(post && { post }) } : undefined;
 }
 
-/** Fills fields a hand-edited or older file may miss, and gives every field its type, so the rest of the app can trust the shape. */
-function sane(n: Any): TreeNode | null {
-  if (!n || typeof n !== "object") return null;
-  if (n.type === "folder")
-    return { type: "folder", id: uid(), name: text(n.name, "Folder"), ...saneInherited(n), children: (Array.isArray(n.children) ? n.children : []).map(sane).filter(Boolean) as TreeNode[] };
-  if (n.type !== "request") return null;
+function saneRequest(n: Any, withExamples: boolean): RequestNode {
   const base = newRequest();
   const body = n.body && typeof n.body === "object" ? n.body : {};
+  const file =
+    body.file && typeof body.file === "object"
+      ? {
+          path: text(body.file.path),
+          ...(typeof body.file.size === "number" && Number.isFinite(body.file.size) && { size: body.file.size }),
+          ...(typeof body.file.type === "string" && body.file.type && { type: body.file.type }),
+        }
+      : undefined;
   const node: RequestNode = {
-    ...base,
-    ...n,
     type: "request",
+    id: base.id,
     name: text(n.name, base.name),
     method: text(n.method, base.method),
     url: text(n.url),
@@ -320,12 +317,11 @@ function sane(n: Any): TreeNode | null {
     pathVars: Array.isArray(n.pathVars) && n.pathVars.length ? rows(n.pathVars) : undefined,
     headers: rows(n.headers),
     body: {
-      ...base.body,
-      ...body,
-      mode: typeof body.mode === "string" ? body.mode : base.body.mode,
+      mode: oneOf(body.mode, BODY_MODES, base.body.mode),
       raw: text(body.raw),
       form: rows(body.form),
       multipart: rows<MultipartField>(body.multipart, (r) => ({ kind: r.kind === "file" ? "file" : "text" })),
+      ...(file && { file }),
     },
     auth: saneAuth(n.auth),
     grpc: saneGrpc(n.grpc),
@@ -337,47 +333,56 @@ function sane(n: Any): TreeNode | null {
     gql: saneGql(n.gql),
     scripts: saneScripts(n.scripts),
     assertions: saneAssertions(n.assertions),
-    description: typeof n.description === "string" && n.description.trim() ? n.description : undefined,
+    description: descriptionOf(n.description),
     options: saneOptions(n.options),
-    examples: Array.isArray(n.examples)
-      ? n.examples
-          // an HTTP example has a response; a gRPC example has an ended call instead
-          .filter(
-            (e: Any) =>
-              e && typeof e === "object" && e.request && typeof e.request === "object" && ((e.response && typeof e.response === "object") || saneGrpcResult(e.grpc)),
-          )
-          .map((e: Any) => {
-            // the saved request gets the same checks; it has no examples of its own
-            const { type: _t, examples: _e, ...request } = sane({ ...e.request, type: "request", examples: undefined }) as RequestNode;
-            const r = e.response;
-            const head = {
-              ...e,
-              name: text(e.name, "Example"),
-              savedAt: num(e.savedAt),
-              masked: Array.isArray(e.masked) ? e.masked.map((m: unknown) => text(m)) : [],
-              request,
-            };
-            if (!r || typeof r !== "object") return { ...head, response: undefined, grpc: saneGrpcResult(e.grpc) };
-            return {
-              ...head,
-              grpc: undefined,
-              response: {
-                ...r,
-                status: num(r.status),
-                statusText: text(r.statusText),
-                httpVersion: text(r.httpVersion),
-                url: text(r.url),
-                headers: rows(r.headers),
-                body: text(r.body),
-                bodyEncoding: r.bodyEncoding === "base64" ? "base64" : "utf8",
-                size: num(r.size),
-                elapsedMs: num(r.elapsedMs),
-              },
-            };
-          })
-      : undefined,
+    examples:
+      withExamples && Array.isArray(n.examples)
+        ? n.examples
+            // an HTTP example has a response; a gRPC example has an ended call instead
+            .filter(
+              (e: Any) =>
+                e && typeof e === "object" && e.request && typeof e.request === "object" && ((e.response && typeof e.response === "object") || saneGrpcResult(e.grpc)),
+            )
+            .map((e: Any) => {
+              // the saved request gets the same checks; it has no examples of its own
+              const { type: _t, examples: _e, ...request } = saneRequest(e.request, false);
+              const r = e.response;
+              const head = {
+                id: text(e.id) || uid(),
+                name: text(e.name, "Example"),
+                savedAt: num(e.savedAt),
+                masked: Array.isArray(e.masked) ? e.masked.map((m: unknown) => text(m)) : [],
+                request,
+              };
+              if (!r || typeof r !== "object") return { ...head, response: undefined, grpc: saneGrpcResult(e.grpc) };
+              return {
+                ...head,
+                grpc: undefined,
+                response: {
+                  status: num(r.status),
+                  statusText: text(r.statusText),
+                  httpVersion: text(r.httpVersion),
+                  url: text(r.url),
+                  headers: rows(r.headers),
+                  body: text(r.body),
+                  bodyEncoding: r.bodyEncoding === "base64" ? "base64" : "utf8",
+                  size: num(r.size),
+                  elapsedMs: num(r.elapsedMs),
+                },
+              };
+            })
+        : undefined,
   };
-  return cloneNode(node);
+  return cloneNode(node) as RequestNode;
+}
+
+/** Fills fields a hand-edited or older file may miss, and gives every field its type, so the rest of the app can trust the shape. */
+function sane(n: Any): TreeNode | null {
+  if (!n || typeof n !== "object") return null;
+  if (n.type === "folder")
+    return { type: "folder", id: uid(), name: text(n.name, "Folder"), ...saneInherited(n), children: (Array.isArray(n.children) ? n.children : []).map(sane).filter(Boolean) as TreeNode[] };
+  if (n.type !== "request") return null;
+  return saneRequest(n, true);
 }
 
 export function importNative(doc: Any): ImportPlan {
@@ -385,7 +390,7 @@ export function importNative(doc: Any): ImportPlan {
   const files = dropFilePaths(
     (Array.isArray(doc.collections) ? doc.collections : []).map((c: Any) => ({
       id: uid(),
-      name: String(c.name ?? "Imported collection"),
+      name: text(c.name, "Imported collection"),
       ...saneInherited(c),
       // never `runners`: a file's runner config is not ours to trust (local paths, old ids)
       children: (Array.isArray(c.children) ? c.children : []).map(sane).filter(Boolean) as TreeNode[],
@@ -395,7 +400,7 @@ export function importNative(doc: Any): ImportPlan {
   const collections: Collection[] = files.collections;
   const environments: Environment[] = (Array.isArray(doc.environments) ? doc.environments : []).map((e: Any) => ({
     id: uid(),
-    name: String(e.name ?? "Imported environment"),
+    name: text(e.name, "Imported environment"),
     variables: rows(e.variables),
     ...(typeof e.color === "string" && { color: e.color }),
   }));

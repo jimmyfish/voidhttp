@@ -11,6 +11,7 @@ import { blankJwt, blankOAuth2, grantUses, jwtUsesSecret, withDefaults } from ".
 import { isGql } from "../graphql";
 import { isNonHttp } from "../kinds";
 import { headerOf } from "../headerNames";
+import { looksJson } from "../jsonc";
 import { plural } from "../text";
 import { dropFilePaths, descriptionOf, mapCollection, grantOf, ImportTally, jwtAlgOf, requestsOf, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
 import { collectionLevel, exampleFrom, scriptsOf } from "./build";
@@ -120,7 +121,7 @@ function convertAuth(a: Any, seen: ImportTally): Auth | undefined {
       };
     default:
       seen.skipAuth(a.type);
-      return undefined;
+      return { type: "none" };
   }
 }
 
@@ -144,21 +145,9 @@ function convertBody(b: Any): RequestBody {
     // the path is dropped with the others (dropFilePaths); the mode stays so the person picks the file again
     body.mode = "binary";
     body.file = { path: str(b.file?.src) };
-  } else if (b.mode === "graphql") {
-    body.mode = "json";
-    body.raw = JSON.stringify({ query: b.graphql?.query ?? "", variables: safeJson(b.graphql?.variables) }, null, 2);
   }
   return body;
 }
-
-const looksJson = (s: string) => /^\s*[[{]/.test(s);
-const safeJson = (s: string | undefined) => {
-  try {
-    return s ? JSON.parse(s) : {};
-  } catch {
-    return {};
-  }
-};
 
 /** The code of one event ("prerequest" or "test"), joined: Postman keeps it as an array of lines or one string. */
 const scriptOf = (events: Any, listen: string): string =>
@@ -291,7 +280,7 @@ const pmKv = (rows: KV[]) => rows.map((r) => ({ key: r.key, value: r.value, ...(
 const pmList = (fields: Record<string, string | boolean>) =>
   Object.entries(fields).map(([key, value]) => ({ key, value, type: typeof value === "boolean" ? "boolean" : "string" }));
 
-function pmAuth(a: Auth): Any {
+function pmAuth(a: Auth): Record<string, unknown> | undefined {
   switch (a.type) {
     // export hands over requests with inherited auth already resolved (flattenInherited); a missing auth inherits in Postman
     case "inherit":
@@ -354,7 +343,7 @@ function pmAuth(a: Auth): Any {
   }
 }
 
-function pmBody(b: RequestBody): Any {
+function pmBody(b: RequestBody): Record<string, unknown> | undefined {
   switch (b.mode) {
     case "none":
       return undefined;
@@ -378,7 +367,7 @@ function pmBody(b: RequestBody): Any {
   }
 }
 
-function pmRequest(r: Omit<RequestNode, "type" | "examples">): Any {
+function pmRequest(r: Omit<RequestNode, "type" | "examples">): Record<string, unknown> {
   const q = r.url.indexOf("?");
   const raw = r.url;
   return {
@@ -400,8 +389,8 @@ function pmRequest(r: Omit<RequestNode, "type" | "examples">): Any {
   };
 }
 
-function pmItems(nodes: TreeNode[]): Any[] {
-  return nodes.flatMap((n): Any[] => {
+function pmItems(nodes: TreeNode[]): Record<string, unknown>[] {
+  return nodes.flatMap((n): Record<string, unknown>[] => {
     if (n.type === "folder") return [{ name: n.name, item: pmItems(n.children) }];
     if (isNonHttp(n.method)) return []; // v2.1 has no gRPC, WebSocket, Socket.IO, Kafka, MQTT or Pub/Sub request // v2.1 has no gRPC, WebSocket, Socket.IO, Kafka, MQTT or Pub/Sub request
     const event = (["pre", "post"] as const)

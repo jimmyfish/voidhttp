@@ -277,7 +277,8 @@ export const EXPORTERS: Exporter[] = [
     flatten: { keepAssertions: false },
     run: ({ collection, base, input }) => {
       // Blank: credentials emptied, addresses kept, since each environment's address becomes a server
-      const envs = input.keep ? input.environments : input.environments.map((e) => ({ ...e, variables: blankHarEnv(base, e.variables) }));
+      const more = input.allEnvironments?.map((x) => x.variables) ?? [];
+      const envs = input.keep ? input.environments : input.environments.map((e) => ({ ...e, variables: blankHarEnv(base, e.variables, ...more) }));
       const out = exportOpenApi(collection, envs, { as: input.as });
       return { ...one(input.fileName, out.text), ...(out.merged ? { extra: ` · ${plural(out.merged, "request")} shared a method and path with another and became extra examples` } : {}) };
     },
@@ -303,7 +304,8 @@ export const EXPORTERS: Exporter[] = [
     run: async ({ collection, base, input }) => {
       // variables are filled in: the active environment over the collection's own; Blank empties only secret-looking ones
       // and the ones a request uses as a credential, since an address cannot be filled in from an empty value
-      const scope = buildScope(collection.variables, input.keep ? input.active?.variables : blankHarEnv(base, input.active?.variables ?? []));
+      const more = input.allEnvironments?.map((x) => x.variables) ?? [];
+      const scope = buildScope(collection.variables, input.keep ? input.active?.variables : blankHarEnv(base, input.active?.variables ?? [], ...more));
       return one(input.fileName, exportHar(collection, scope, await input.appVersion()).text);
     },
   },

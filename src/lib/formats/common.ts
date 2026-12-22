@@ -8,9 +8,27 @@ import type { Auth, Collection, Environment, Example, GrpcResult, Inherited, Jwt
 import { DEFAULT_CALLBACK, grantUses, JWT_ALGS, jwtUsesSecret } from "../auth";
 import { plural } from "../text";
 import { RewriteTally } from "./scripts";
-import { scriptsOf, scriptTag } from "./build";
 import type { HarFile } from "./har";
 import type { LoadedSpec, RefLoader } from "./openapi";
+
+/** A request's or level's scripts, each kept only when it has code; none when neither has. */
+export const scriptsOf = (pre: string, post: string): RequestScripts | undefined => (pre || post ? { ...(pre && { pre }), ...(post && { post }) } : undefined);
+
+/** The word beside a request with scripts in the review. */
+export const scriptTag = (pre: string, post: string) => (pre && post ? "scripts" : pre ? "pre-request script" : post ? "post-response script" : "");
+
+/** Picks `base`, or `fmt(base, 2)`, `fmt(base, 3)`, … until one is not in `used`, then adds it. `key` normalizes for lookup. */
+export function uniqueName(
+  base: string,
+  used: Set<string>,
+  fmt: (base: string, n: number) => string = (b, n) => `${b}${n}`,
+  key: (name: string) => string = (s) => s,
+): string {
+  let name = base;
+  for (let i = 2; used.has(key(name)); i++) name = fmt(base, i);
+  used.add(key(name));
+  return name;
+}
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Any = any;
@@ -134,6 +152,8 @@ function clearKeyFile(a: Auth | undefined, dropped: Set<string>): Auth | undefin
 export function dropFilePaths(collections: Collection[]): { collections: Collection[]; notes: Note[] } {
   const dropped = new Set<string>();
   const keys = new Set<string>();
+  const pubsubFiles = new Set<string>();
+  const grpcPaths = new Set<string>();
   const insecure = new Set<string>();
   const clear = <T extends RequestDef>(r: T): T => {
     // kept, but named in the review: a shared collection should not turn off certificate checks unnoticed
@@ -147,13 +167,30 @@ export function dropFilePaths(collections: Collection[]): { collections: Collect
       body = rest;
     }
     const rows = body?.multipart;
-    if (!Array.isArray(rows) || !rows.some((f) => f?.kind === "file" && f.value)) return auth === r.auth && body === r.body ? r : { ...r, auth, body };
-    const multipart = rows.map((f) => {
-      if (f?.kind !== "file" || !f.value) return f;
-      dropped.add(String(f.value));
-      return { ...f, value: "" };
-    });
-    return { ...r, auth, body: { ...body, multipart } };
+    if (Array.isArray(rows) && rows.some((f) => f?.kind === "file" && f.value)) {
+      const multipart = rows.map((f) => {
+        if (f?.kind !== "file" || !f.value) return f;
+        dropped.add(String(f.value));
+        return { ...f, value: "" };
+      });
+      body = { ...body, multipart };
+    }
+    // Pub/Sub key and ADC files: local paths that would be read on Connect
+    let pubsub = r.pubsub;
+    if (pubsub && (pubsub.keyFile || pubsub.adcFile)) {
+      if (pubsub.keyFile) pubsubFiles.add(String(pubsub.keyFile));
+      if (pubsub.adcFile) pubsubFiles.add(String(pubsub.adcFile));
+      pubsub = { ...pubsub, keyFile: "", adcFile: "" };
+    }
+    // gRPC .proto files and import paths: local paths that would be read from disk
+    let grpc = r.grpc;
+    if (grpc && (grpc.protoFiles.length || grpc.importPaths.length)) {
+      for (const p of grpc.protoFiles) if (p) grpcPaths.add(String(p));
+      for (const p of grpc.importPaths) if (p) grpcPaths.add(String(p));
+      grpc = { ...grpc, protoFiles: [], importPaths: [] };
+    }
+    if (auth === r.auth && body === r.body && pubsub === r.pubsub && grpc === r.grpc) return r;
+    return { ...r, auth, body, ...(pubsub && { pubsub }), ...(grpc && { grpc }) };
   };
   const level = <T extends Inherited>(l: T): T => {
     const auth = clearKeyFile(l.auth, keys);
@@ -172,6 +209,12 @@ export function dropFilePaths(collections: Collection[]): { collections: Collect
   const keyPaths = [...keys];
   if (keyPaths.length)
     notes.push({ level: "warn", text: `JWT key file${keyPaths.length === 1 ? "" : "s"} left empty: ${keyPaths.map((p) => `\`${p}\``).join(", ")}. Choose the key again before sending.` });
+  const psPaths = [...pubsubFiles];
+  if (psPaths.length)
+    notes.push({ level: "warn", text: `Pub/Sub credential file${psPaths.length === 1 ? "" : "s"} left empty: ${psPaths.map((p) => `\`${p}\``).join(", ")}. Choose the file${psPaths.length === 1 ? "" : "s"} again before connecting.` });
+  const gp = [...grpcPaths];
+  if (gp.length)
+    notes.push({ level: "warn", text: `gRPC proto path${gp.length === 1 ? "" : "s"} left out: ${gp.map((p) => `\`${p}\``).join(", ")}. Choose the proto file${gp.length === 1 ? "" : "s"} again before sending.` });
   return { collections: out, notes };
 }
 

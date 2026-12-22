@@ -7,6 +7,73 @@ type Tok =
   | { t: "str" | "lit" | "punct"; v: string }
   | { t: "line" | "block"; v: string; ownLine: boolean };
 
+/** Advances past a double-quoted JSON string starting at `i` (returns the index after the closing `"` or newline). */
+export function scanString(src: string, i: number, stopAtNewline = true): number {
+  let j = i + 1;
+  while (j < src.length && src[j] !== '"' && (!stopAtNewline || src[j] !== "\n")) j += src[j] === "\\" ? 2 : 1;
+  return Math.min(j + 1, src.length);
+}
+
+/** Advances past a `//` or `/* *\/` comment starting at `i`. Returns `i` if no comment starts there. */
+export function scanComment(src: string, i: number): number {
+  if (src[i] !== "/") return i;
+  if (src[i + 1] === "/") {
+    const end = src.indexOf("\n", i + 2);
+    return end === -1 ? src.length : end;
+  }
+  if (src[i + 1] === "*") {
+    const end = src.indexOf("*/", i + 2);
+    return end === -1 ? src.length : end + 2;
+  }
+  return i;
+}
+
+/** Advances past a `{{variable}}` reference starting at `i` (no nested braces or newlines). Returns `i` if none starts there. */
+export function scanVar(src: string, i: number): number {
+  if (src[i] !== "{" || src[i + 1] !== "{") return i;
+  const end = src.indexOf("}}", i + 2);
+  if (end === -1) return i;
+  const inner = src.slice(i + 2, end);
+  if (inner.includes("{") || inner.includes("}") || inner.includes("\n")) return i;
+  return end + 2;
+}
+
+/** True when `s` starts like a JSON object or array (not an unquoted `{{variable}}`). */
+export const looksJson = (s: string): boolean => /^\s*(?:\[|\{(?!\{))/.test(s);
+
+/** Parses JSONC, also accepting unquoted `{{variable}}` placeholders outside strings. */
+export function parseJsoncLoose(raw: string): { ok: true; value: unknown } | { ok: false } {
+  const src = stripJsonComments(raw);
+  try {
+    return { ok: true, value: JSON.parse(src) };
+  } catch {
+    // fall through: quote unquoted {{variable}} placeholders outside strings
+  }
+  let quoted = "";
+  let i = 0;
+  while (i < src.length) {
+    if (src[i] === '"') {
+      const end = scanString(src, i);
+      quoted += src.slice(i, end);
+      i = end;
+      continue;
+    }
+    const vEnd = scanVar(src, i);
+    if (vEnd > i) {
+      quoted += JSON.stringify(src.slice(i, vEnd));
+      i = vEnd;
+      continue;
+    }
+    quoted += src[i++];
+  }
+  if (quoted === src) return { ok: false };
+  try {
+    return { ok: true, value: JSON.parse(quoted) };
+  } catch {
+    return { ok: false };
+  }
+}
+
 /** Splits JSONC into tokens. Anything that isn't a string, comment or punctuation becomes a literal run. */
 function tokenize(src: string): Tok[] {
   const out: Tok[] = [];
@@ -17,25 +84,21 @@ function tokenize(src: string): Tok[] {
     if (c === "\n") { sawNewline = true; i++; continue; }
     if (/\s/.test(c)) { i++; continue; }
     if (c === '"') {
-      let j = i + 1;
-      while (j < src.length && src[j] !== '"' && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
-      j = Math.min(j + 1, src.length);
+      const j = scanString(src, i);
       out.push({ t: "str", v: src.slice(i, j) });
       i = j;
     } else if (c === "/" && src[i + 1] === "/") {
-      const end = src.indexOf("\n", i);
-      const j = end === -1 ? src.length : end;
+      const j = scanComment(src, i);
       out.push({ t: "line", v: src.slice(i, j).trimEnd(), ownLine: sawNewline });
       i = j;
     } else if (c === "/" && src[i + 1] === "*") {
-      const end = src.indexOf("*/", i + 2);
-      const j = end === -1 ? src.length : end + 2;
+      const j = scanComment(src, i);
       out.push({ t: "block", v: src.slice(i, j), ownLine: sawNewline });
       i = j;
     } else if (c === "{" && src[i + 1] === "{") {
       // unquoted {{variable}} stays one literal
-      const end = src.indexOf("}}", i + 2);
-      const j = end === -1 ? src.length : end + 2;
+      const vEnd = scanVar(src, i);
+      const j = vEnd > i ? vEnd : src.indexOf("}}", i + 2) === -1 ? src.length : src.indexOf("}}", i + 2) + 2;
       out.push({ t: "lit", v: src.slice(i, j) });
       i = j;
     } else if ("{}[],:".includes(c)) {
@@ -62,9 +125,7 @@ export function stripJsonComments(src: string): string {
   while (i < src.length) {
     const c = src[i];
     if (c === '"') {
-      let j = i + 1;
-      while (j < src.length && src[j] !== '"' && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
-      j = Math.min(j + 1, src.length);
+      const j = scanString(src, i);
       out += src.slice(i, j);
       i = j;
     } else if (c === "/" && src[i + 1] === "/") {
@@ -79,8 +140,7 @@ export function stripJsonComments(src: string): string {
         i = end === -1 ? src.length : end;
       }
     } else if (c === "/" && src[i + 1] === "*") {
-      const end = src.indexOf("*/", i + 2);
-      i = end === -1 ? src.length : end + 2;
+      i = scanComment(src, i);
     } else {
       out += c;
       i++;
@@ -96,9 +156,7 @@ function dropTrailingCommas(src: string): string {
   while (i < src.length) {
     const c = src[i];
     if (c === '"') {
-      let j = i + 1;
-      while (j < src.length && src[j] !== '"' && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
-      j = Math.min(j + 1, src.length);
+      const j = scanString(src, i);
       out += src.slice(i, j);
       i = j;
       continue;

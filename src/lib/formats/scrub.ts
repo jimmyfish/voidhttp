@@ -3,6 +3,7 @@
  * variables a request uses as a credential, whatever they are called. `{{variables}}` stay; their values go instead.
  */
 import type { Auth, Collection, Environment, Inherited, KV, RequestDef, TreeNode } from "../../types";
+import { looksJson, scanComment, scanString, scanVar } from "../jsonc";
 import { isSecretKey, scrubEchoes, scrubGrpcEchoes, sentSecrets } from "../mask";
 import { kv, newRequest, parseQuery, urlWithParams } from "../model";
 import { isVarRef, VAR_RE, varNamesIn } from "../vars";
@@ -124,15 +125,12 @@ const addressLike = (v: string) => v.includes("://") || SCHEMELESS_ADDRESS.test(
 const SCHEMELESS_ADDRESS =
   /^\s*(?!(?:mailto|smtp|sips?|tel|xmpp|news|urn|data|acct|cid|mid|tag|im|pres):)[^\s/?#@:]+:[^\s/?#@]*@(?:\{\{|\w+\(|(?:localhost|[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+\.?|\[[0-9A-Fa-f:.]+\]|[\p{L}\p{N}_-]+(?=:\d))(?::\d+)?(?=[/?#;,]|\s*$))/iu;
 
-/** JSON text: an object or array, not a value that only starts with a {{variable}}. */
-const jsonLike = (v: string) => /^\s*(\[|\{(?!\{))/.test(v);
-
 /**
  * A variable value on "Blank": an address loses its user-info password and its secret query params (as a request
  * URL does), a JSON value loses its secret fields; anything else is kept.
  */
 function scrubVarValue(v: string): string {
-  if (jsonLike(v)) return blankSecretJson(v);
+  if (looksJson(v)) return blankSecretJson(v);
   if (/^\s*</.test(v)) return blankSecretXml(v);
   // an address, whole or built from other variables ({{base}}/v1?api_key=…), with or without a scheme
   return scrubQuery(addressLike(v) ? stripUserinfo(v) : v);
@@ -176,6 +174,11 @@ function scrubAuth(a: Auth): Auth {
   }
 }
 
+const blankLit = (v: string) => (isVarRef(v) ? v : "");
+
+const scrubWillPayload = (p: string, json: boolean) =>
+  !p ? p : json || looksJson(p) ? blankSecretJson(p) : /^\s*</.test(p) ? blankSecretXml(p) : scrubVarValue(p);
+
 /** Literal tokens and passwords in a request are emptied; `{{variables}}` stay. */
 export function scrubRequest<T extends RequestDef>(r: T): T {
   const auth = scrubAuth(r.auth);
@@ -194,7 +197,7 @@ export function scrubRequest<T extends RequestDef>(r: T): T {
     body: {
       ...r.body,
       raw:
-        r.body.mode === "json" || (r.body.mode === "text" && /^\s*[{[]/.test(r.body.raw))
+        r.body.mode === "json" || (r.body.mode === "text" && looksJson(r.body.raw))
           ? blankSecretJson(r.body.raw)
           : r.body.mode === "xml"
             ? blankSecretXml(r.body.raw)
@@ -213,6 +216,36 @@ export function scrubRequest<T extends RequestDef>(r: T): T {
         ...(r.gql.sub?.payload && { sub: { ...r.gql.sub, payload: blankSecretJson(r.gql.sub.payload) } }),
       },
     }),
+    ...(r.kafka && {
+      kafka: {
+        ...r.kafka,
+        password: blankLit(r.kafka.password),
+      },
+    }),
+    ...(r.mqtt && {
+      mqtt: {
+        ...r.mqtt,
+        password: blankLit(r.mqtt.password),
+        will: {
+          ...r.mqtt.will,
+          payload: scrubWillPayload(r.mqtt.will.payload, r.mqtt.will.json),
+        },
+      },
+    }),
+    ...(r.pubsub && {
+      pubsub: {
+        ...r.pubsub,
+        token: blankLit(r.pubsub.token),
+        keyFile: blankLit(r.pubsub.keyFile),
+        adcFile: blankLit(r.pubsub.adcFile),
+      },
+    }),
+    ...(r.sio && {
+      sio: {
+        ...r.sio,
+        auth: blankSecretJson(r.sio.auth),
+      },
+    }),
   };
 }
 
@@ -221,26 +254,16 @@ export function scrubRequest<T extends RequestDef>(r: T): T {
  * held by such a field. One pass over the text, so bodies the editor allows but JSON.parse refuses (comments,
  * unquoted `{{vars}}`) are covered, everything else keeps its exact text, and the time stays linear.
  */
-// a {{variable}} starting exactly at lastIndex; it stops at the next brace, so each try is short
-const VAR_AT = /\{\{[^{}]*\}\}/y;
-
 function blankSecretJson(raw: string, onSecretRef?: (ref: string) => void): string {
   const n = raw.length;
-  const stringEnd = (i: number) => {
-    let j = i + 1;
-    while (j < n && raw[j] !== '"') j += raw[j] === "\\" ? 2 : 1;
-    return Math.min(j + 1, n);
-  };
-  const commentEnd = (i: number) => {
-    const close = raw[i + 1] === "/" ? "\n" : "*/";
-    const at = raw.indexOf(close, i + 2);
-    return at === -1 ? n : at + close.length;
-  };
   const skipBlank = (i: number) => {
     while (i < n) {
       if (/\s/.test(raw[i])) i++;
-      else if (raw[i] === "/" && (raw[i + 1] === "/" || raw[i + 1] === "*")) i = commentEnd(i);
-      else break;
+      else {
+        const end = scanComment(raw, i);
+        if (end > i) i = end;
+        else break;
+      }
     }
     return i;
   };
@@ -253,7 +276,7 @@ function blankSecretJson(raw: string, onSecretRef?: (ref: string) => void): stri
   while (i < n) {
     const c = raw[i];
     if (c === '"') {
-      const end = stringEnd(i);
+      const end = scanString(raw, i, false);
       const after = skipBlank(end);
       if (raw[after] === ":") {
         key = raw.slice(i + 1, end - 1);
@@ -270,18 +293,14 @@ function blankSecretJson(raw: string, onSecretRef?: (ref: string) => void): stri
       continue;
     }
     // an unquoted {{variable}} (the editor allows them): reported when it sits under a secret field
-    if (c === "{" && raw[i + 1] === "{") {
-      VAR_AT.lastIndex = i;
-      const hit = VAR_AT.exec(raw);
-      if (hit) {
-        const ref = hit[0];
-        const close = i + ref.length - 2;
-        if (secretFrom >= 0 || (key !== null && isSecretKey(key))) onSecretRef?.(ref);
-        out += ref;
-        key = null;
-        i = close + 2;
-        continue;
-      }
+    const vEnd = scanVar(raw, i);
+    if (vEnd > i) {
+      const ref = raw.slice(i, vEnd);
+      if (secretFrom >= 0 || (key !== null && isSecretKey(key))) onSecretRef?.(ref);
+      out += ref;
+      key = null;
+      i = vEnd;
+      continue;
     }
     // a number under a secret field (a pin, a cvv); "token" names are left alone, since those are mostly counts
     const numberOwner = key !== null && isSecretKey(key) ? key : secretFrom >= 0 ? secretName : null;
@@ -293,10 +312,10 @@ function blankSecretJson(raw: string, onSecretRef?: (ref: string) => void): stri
       i = j;
       continue;
     }
-    if (c === "/" && (raw[i + 1] === "/" || raw[i + 1] === "*")) {
-      const end = commentEnd(i);
-      out += raw.slice(i, end);
-      i = end;
+    const cEnd = scanComment(raw, i);
+    if (cEnd > i) {
+      out += raw.slice(i, cEnd);
+      i = cEnd;
       continue;
     }
     if (c === "{" || c === "[") {
@@ -436,17 +455,42 @@ export function secretVarNames(c: Collection, ...layers: KV[][]): Set<string> {
     ...levelsOf(c).map(levelAsRequest),
   ];
   for (const r of requests) {
-    const a = r.auth as Record<string, unknown>;
-    take(a.token);
-    take(a.password);
-    // OAuth 2.0 client secret, JWT secret, AWS secret key and session token
-    take(a.clientSecret);
-    take(a.secret);
-    take(a.secretKey);
-    take(a.sessionToken);
-    // a user name with no real password is the credential itself (`curl -u sk_live_…:`, `token:x-oauth-basic`)
-    if (r.auth.type === "basic" && userIsKey(r.auth.password)) take(r.auth.username);
-    take(a.value);
+    switch (r.auth.type) {
+      case "inherit":
+      case "none":
+        break;
+      case "bearer":
+        take(r.auth.token);
+        break;
+      case "basic":
+        // a user name with no real password is the credential itself (`curl -u sk_live_…:`, `token:x-oauth-basic`)
+        if (userIsKey(r.auth.password)) take(r.auth.username);
+        take(r.auth.password);
+        break;
+      case "apikey":
+        take(r.auth.value);
+        break;
+      case "oauth2":
+        take(r.auth.clientSecret);
+        take(r.auth.password);
+        break;
+      case "jwt":
+        take(r.auth.secret);
+        blankSecretJson(r.auth.payload ?? "", take);
+        break;
+      case "digest":
+      case "ntlm":
+        take(r.auth.password);
+        break;
+      case "awsv4":
+        take(r.auth.secretKey);
+        take(r.auth.sessionToken);
+        break;
+      default: {
+        const _exhaustive: never = r.auth;
+        void _exhaustive;
+      }
+    }
     for (const row of [...r.headers, ...r.params, ...(r.pathVars ?? []), ...r.body.form, ...r.body.multipart]) if (isSecretKey(row.key)) take(row.value);
     // the URL's own query, which the params table may not list in full
     for (const p of parseQuery(r.url)) if (isSecretKey(p.key)) take(p.value);
@@ -457,6 +501,20 @@ export function secretVarNames(c: Collection, ...layers: KV[][]): Set<string> {
     blankSecretJson(r.body.raw, take);
     if (r.gql) blankSecretJson(r.gql.variables, take);
     if (r.gql?.sub?.payload) blankSecretJson(r.gql.sub.payload, take);
+    if (r.kafka) take(r.kafka.password);
+    if (r.mqtt) {
+      take(r.mqtt.password);
+      if (r.mqtt.will.payload) {
+        if (r.mqtt.will.json || looksJson(r.mqtt.will.payload)) blankSecretJson(r.mqtt.will.payload, take);
+        else if (/^\s*</.test(r.mqtt.will.payload)) for (const el of secretXmlElements(r.mqtt.will.payload)) take(el.inner);
+      }
+    }
+    if (r.pubsub) {
+      take(r.pubsub.token);
+      take(r.pubsub.keyFile);
+      take(r.pubsub.adcFile);
+    }
+    if (r.sio?.auth) blankSecretJson(r.sio.auth, take);
   }
   // a credential variable may be built from other variables: those hold the credential too
   const values = new Map<string, string[]>();
@@ -472,7 +530,7 @@ export function secretVarNames(c: Collection, ...layers: KV[][]): Set<string> {
     take(cred?.pass);
     // an address held in a variable may carry ?token={{t}}; a JSON value may hold "password": "{{p}}"
     for (const p of parseQuery(v.value)) if (isSecretKey(p.key)) take(p.value);
-    if (jsonLike(v.value)) blankSecretJson(v.value, take);
+    if (looksJson(v.value)) blankSecretJson(v.value, take);
     if (/^\s*</.test(v.value)) for (const el of secretXmlElements(v.value)) take(el.inner);
   }
   // each name is followed once: `take` queues a name the first time it is seen
@@ -484,8 +542,8 @@ export function secretVarNames(c: Collection, ...layers: KV[][]): Set<string> {
  * The environment HAR export fills variables from on "Blank": secret-looking values and the variables a request
  * uses as a credential are emptied, user-info passwords are stripped; addresses stay, since a URL needs them.
  */
-export function blankHarEnv(c: Collection, vars: KV[]): KV[] {
-  const used = secretVarNames(c, vars);
+export function blankHarEnv(c: Collection, vars: KV[], ...more: KV[][]): KV[] {
+  const used = secretVarNames(c, vars, ...more);
   return blankSecretKv(vars).map((v) => (used.has(v.key) ? { ...v, value: "" } : { ...v, value: scrubVarValue(v.value) }));
 }
 

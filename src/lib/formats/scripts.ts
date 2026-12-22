@@ -24,13 +24,89 @@ export interface Rewrite {
 }
 
 /**
+ * Holds string literals, template literal text (leaving `${...}` expressions exposed for rewriting), and `//` / `/*`
+ * comments aside as placeholders so rewrites and unmatched-call checks only touch real code.
+ */
+function shield(code: string): { text: string; restore: (s: string) => string } {
+  const held: string[] = [];
+  const hold = (s: string) => `\uE000${held.push(s) - 1}\uE001`;
+  let out = "";
+  let i = 0;
+  const tplBraces: number[] = [];
+  const scanTemplate = (start: number) => {
+    while (i < code.length) {
+      if (code[i] === "\\") { i += 2; continue; }
+      if (code[i] === "`") {
+        i++;
+        out += hold(code.slice(start, i));
+        return;
+      }
+      if (code[i] === "$" && code[i + 1] === "{") {
+        i += 2;
+        out += hold(code.slice(start, i));
+        tplBraces.push(1);
+        return;
+      }
+      i++;
+    }
+    out += hold(code.slice(start, i));
+  };
+  while (i < code.length) {
+    const c = code[i];
+    if (c === "/" && code[i + 1] === "/") {
+      const nl = code.indexOf("\n", i + 2);
+      const end = nl === -1 ? code.length : nl;
+      out += hold(code.slice(i, end));
+      i = end;
+      continue;
+    }
+    if (c === "/" && code[i + 1] === "*") {
+      const end = code.indexOf("*/", i + 2);
+      const to = end === -1 ? code.length : end + 2;
+      out += hold(code.slice(i, to));
+      i = to;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      const start = i++;
+      while (i < code.length && code[i] !== c && code[i] !== "\n") i += code[i] === "\\" ? 2 : 1;
+      if (i < code.length && code[i] === c) i++;
+      out += hold(code.slice(start, i));
+      continue;
+    }
+    if (c === "`") {
+      const start = i++;
+      scanTemplate(start);
+      continue;
+    }
+    if (tplBraces.length) {
+      if (c === "{") tplBraces[tplBraces.length - 1]++;
+      else if (c === "}") {
+        tplBraces[tplBraces.length - 1]--;
+        if (tplBraces[tplBraces.length - 1] === 0) {
+          tplBraces.pop();
+          const start = i++;
+          scanTemplate(start);
+          continue;
+        }
+      }
+    }
+    out += c;
+    i++;
+  }
+  return {
+    text: out,
+    restore: (s: string) => s.replace(/\uE000(\d+)\uE001/g, (_, idx: string) => held[Number(idx)]),
+  };
+}
+
+/**
  * Applies `rules` (each with a readable from → to for the report), then comments out every line that still calls
  * the other API (`left`). Lines that are already comments stay as they are.
  */
 function rewrite(code: string, rules: (Rule & { show?: [string, string] })[], left: RegExp, mark: string): Rewrite {
-  // string literals are held aside, so a test name or a log line that mentions `res.status` stays as written
-  const held: string[] = [];
-  let out = code.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g, (m) => `\uE000${held.push(m) - 1}\uE001`);
+  const { text, restore } = shield(code);
+  let out = text;
   let changed = false;
   const used: [string, string][] = [];
   for (const r of rules) {
@@ -44,19 +120,20 @@ function rewrite(code: string, rules: (Rule & { show?: [string, string] })[], le
   }
   const calls = new Set<string>();
   let unmatched = 0;
-  out = out
-    .split("\n")
-    .map((line) => {
-      if (/^\s*\/\//.test(line)) return line;
-      const hits = [...line.matchAll(left)].map((m) => m[0].replace(/\($/, ""));
-      if (!hits.length) return line;
-      unmatched++;
-      for (const h of hits) calls.add(h);
-      const indent = /^\s*/.exec(line)![0];
-      return `${indent}// ${mark}: ${line.slice(indent.length)}`;
-    })
-    .join("\n")
-    .replace(/\uE000(\d+)\uE001/g, (_, i: string) => held[Number(i)]);
+  out = restore(
+    out
+      .split("\n")
+      .map((line) => {
+        if (/^\s*\/\//.test(line)) return line;
+        const hits = [...line.matchAll(left)].map((m) => m[0].replace(/\($/, ""));
+        if (!hits.length) return line;
+        unmatched++;
+        for (const h of hits) calls.add(h);
+        const indent = /^\s*/.exec(line)![0];
+        return `${indent}// ${mark}: ${line.slice(indent.length)}`;
+      })
+      .join("\n"),
+  );
   return { code: out, changed, unmatched, calls: [...calls], used };
 }
 
@@ -136,9 +213,14 @@ export const pmToBru = (code: string) => rewrite(code, PM_TO_BRU, new RegExp(AT 
 
 // ---------- Insomnia: the same API, another name ----------
 
-export const insomniaToPm = (code: string) => code.replace(new RegExp(AT + "insomnia\\.", "g"), "pm.");
-export const pmToInsomnia = (code: string) => code.replace(new RegExp(AT + "pm\\.", "g"), "insomnia.");
-export const usesInsomnia = (code: string) => new RegExp(AT + "insomnia\\.").test(code);
+const replaceShielded = (code: string, re: RegExp, to: string): string => {
+  const { text, restore } = shield(code);
+  return restore(text.replace(re, to));
+};
+
+export const insomniaToPm = (code: string) => replaceShielded(code, new RegExp(AT + "insomnia\\.", "g"), "pm.");
+export const pmToInsomnia = (code: string) => replaceShielded(code, new RegExp(AT + "pm\\.", "g"), "insomnia.");
+export const usesInsomnia = (code: string) => new RegExp(AT + "insomnia\\.").test(shield(code).text);
 
 // ---------- Hoppscotch ----------
 

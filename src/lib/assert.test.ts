@@ -249,7 +249,7 @@ describe("as pm.test", () => {
   });
 
   test("a variable is replaced at run time", () => {
-    expect(assertionAsPmTest(row("status", "eq", "{{code}}"))).toContain('pm.variables.replace("{{code}}")');
+    expect(assertionAsPmTest(row("status", "eq", "{{code}}"))).toContain('pm.variables.replaceIn("{{code}}")');
   });
 
   test("a disabled row is commented out; a wildcard path is left out with a note", () => {

@@ -3,7 +3,7 @@
  * and returns masked copies. History never goes through here; it keeps responses as received.
  */
 import type { Auth, GrpcResult, HttpResponse, RequestDef, WsResult } from "../types";
-import { stripJsonComments } from "./jsonc";
+import { parseJsoncLoose } from "./jsonc";
 import { urlWithParams } from "./model";
 import { isVarRef } from "./vars";
 
@@ -72,11 +72,8 @@ function pathPattern(src: string): RegExp | null {
 }
 
 function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(stripJsonComments(text));
-  } catch {
-    return undefined;
-  }
+  const r = parseJsoncLoose(text);
+  return r.ok ? r.value : undefined;
 }
 
 /**
@@ -225,28 +222,32 @@ export function sentSecrets(sentUrl: string, auth: Auth): string[] {
   return [...out].filter((v) => v.length >= 8).sort((a, b) => b.length - a.length);
 }
 
+/** Replaces secrets in JSON text by walking parsed values (catching `\uXXXX` escapes), falling back to plain text. */
+function scrubJsonText(text: string, scrub: (s: string) => string, parseFirst = false): string {
+  const src = parseFirst ? text : scrub(text);
+  const doc = parseJson(src);
+  if (doc === undefined) return parseFirst ? scrub(text) : src;
+  let hit = false;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === "string" || (parseFirst && typeof v === "number")) {
+      const s = scrub(String(v));
+      if (s === String(v)) return v;
+      hit = true;
+      return s;
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [walk(k) as string, walk(x)]));
+    return v;
+  };
+  const out = walk(doc);
+  return hit ? restringify(src, out) : src;
+}
+
 /** `res` with every occurrence of `secrets` in its headers and text body replaced. */
 export function scrubEchoes(res: HttpResponse, secrets: string[], replacement: string): HttpResponse {
   if (!secrets.length) return res;
   const scrub = (s: string) => secrets.reduce((acc, v) => acc.split(v).join(replacement), s);
-  let body = res.bodyEncoding === "utf8" ? scrub(res.body) : res.body;
-  // JSON may write a secret with \uXXXX escapes, which the text search cannot see: scrub the parsed strings too
-  const doc = res.bodyEncoding === "utf8" ? parseJson(body) : undefined;
-  if (doc !== undefined) {
-    let hit = false;
-    const walk = (v: unknown): unknown => {
-      if (typeof v === "string") {
-        const s = scrub(v);
-        if (s !== v) hit = true;
-        return s;
-      }
-      if (Array.isArray(v)) return v.map(walk);
-      if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [walk(k) as string, walk(x)]));
-      return v;
-    };
-    const out = walk(doc);
-    if (hit) body = body.includes("\n") ? JSON.stringify(out, null, 2) : JSON.stringify(out);
-  }
+  const body = res.bodyEncoding === "utf8" ? scrubJsonText(res.body, scrub) : res.body;
   return {
     ...res,
     headers: res.headers.map((h) => ({ ...h, value: scrub(h.value) })),
@@ -263,36 +264,18 @@ export function scrubEchoes(res: HttpResponse, secrets: string[], replacement: s
 export function scrubGrpcEchoes(g: GrpcResult, secrets: string[], replacement: string): GrpcResult {
   if (!secrets.length) return g;
   const scrub = (s: string) => secrets.reduce((acc, v) => acc.split(v).join(replacement), s);
-  const scrubJson = (text: string): string => {
-    const doc = parseJson(text);
-    if (doc === undefined) return scrub(text);
-    let hit = false;
-    const walk = (v: unknown): unknown => {
-      if (typeof v === "string" || typeof v === "number") {
-        const s = scrub(String(v));
-        if (s === String(v)) return v;
-        hit = true;
-        return s;
-      }
-      if (Array.isArray(v)) return v.map(walk);
-      if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [walk(k) as string, walk(x)]));
-      return v;
-    };
-    const out = walk(doc);
-    return hit ? restringify(text, out) : text;
-  };
   const rows = (list: { key: string; value: string }[]) => list.map((h) => ({ ...h, value: scrub(h.value) }));
   return {
     ...g,
     headers: rows(g.headers),
     messages: g.messages.map((m) => {
-      const json = scrubJson(m.json);
+      const json = scrubJsonText(m.json, scrub, true);
       return json === m.json ? m : { ...m, json, size: new TextEncoder().encode(json).length };
     }),
     end: g.end && {
       ...g.end,
       message: scrub(g.end.message),
-      details: g.end.details ? scrubJson(g.end.details) : g.end.details,
+      details: g.end.details ? scrubJsonText(g.end.details, scrub, true) : g.end.details,
       trailers: rows(g.end.trailers),
     },
   };
