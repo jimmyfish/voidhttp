@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use super::{parse_url, ClientAuth, Failed, OAuthArgs, OAuthOut, TokenOut};
+use super::types::{parse_url, ClientAuth, Failed, OAuthArgs, OAuthOut, TokenOut};
 use crate::{
     cookies::CookieScope,
     http::{ClientOpts, HttpState},
@@ -32,15 +32,17 @@ pub(super) async fn token_request(
     started: Instant,
 ) -> Result<OAuthOut, String> {
     let url = parse_url(&a.token_url, "Token URL")?;
-    let client = http.client(
-        ClientOpts {
-            follow_redirects: true,
-            insecure: a.insecure,
-            http1: false,
-        },
-        &url,
-        &CookieScope::default(),
-    )?;
+    let client = http
+        .client(
+            ClientOpts {
+                follow_redirects: true,
+                insecure: a.insecure,
+                http1: false,
+            },
+            &url,
+            &CookieScope::default(),
+        )
+        .await?;
     let mut req = client
         .post(url)
         .header("Accept", "application/json")
@@ -65,7 +67,7 @@ pub(super) async fn token_request(
                 "request_failed",
                 Some(format!(
                     "The token URL could not be reached: {}",
-                    crate::http::root_cause(&e)
+                    crate::common::root_cause(&e)
                 )),
                 started,
             ))
@@ -79,7 +81,7 @@ pub(super) async fn token_request(
                 "request_failed",
                 Some(format!(
                     "The token URL's answer could not be read: {}",
-                    crate::http::root_cause(&e)
+                    crate::common::root_cause(&e)
                 )),
                 started,
             ))

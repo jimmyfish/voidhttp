@@ -13,11 +13,8 @@ use tokio::{
     net::TcpListener,
 };
 
-use super::{
-    parse_url,
-    token::{push_opt, token_request},
-    Grant, OAuthArgs, OAuthOut, OAuthState, TokenOut,
-};
+use super::token::{push_opt, token_request};
+use super::types::{parse_url, Grant, OAuthArgs, OAuthOut, TokenOut};
 use crate::{http::HttpState, util::b64url};
 
 /// How long the callback listener waits for the browser.
@@ -92,9 +89,9 @@ pub(super) fn authorize_url(
 pub(super) async fn browser_grant(
     app: &AppHandle,
     http: &HttpState,
-    oauth: &OAuthState,
     a: &OAuthArgs,
     started: Instant,
+    on_page: impl FnOnce(String) + Send,
 ) -> Result<OAuthOut, String> {
     let cb = parse_url(&a.callback_url, "Callback URL")?;
     let (host, port) = callback_bind(&cb)?;
@@ -108,11 +105,7 @@ pub(super) async fn browser_grant(
             format!("Cannot listen on the callback URL: {e}")
         }
     })?;
-    if let Ok(mut m) = oauth.pending.lock() {
-        if let Some(p) = m.get_mut(&a.id) {
-            p.1 = Some(page.clone());
-        }
-    }
+    on_page(page.clone());
     app.opener()
         .open_url(page, None::<&str>)
         .map_err(|e| format!("Cannot open the browser: {e}"))?;

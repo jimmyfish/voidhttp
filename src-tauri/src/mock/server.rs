@@ -20,7 +20,8 @@ use super::{
     choose_example, match_route, MockExample, MockHit, MockOutcome, Shared, EXAMPLE_HEADER,
     INJECTED, MAX_LOGGED_BODY,
 };
-use crate::http::{BodyEncoding, Kv};
+use crate::common::header_list;
+use crate::http::BodyEncoding;
 
 // ---------- serving ----------
 
@@ -333,16 +334,6 @@ fn preflight(request: &HeaderMap, origin: Option<&str>) -> Response<Full<Bytes>>
         h.insert(header::VARY, HeaderValue::from_static("Origin"));
     }
     response
-}
-
-fn header_list(headers: &HeaderMap) -> Vec<Kv> {
-    headers
-        .iter()
-        .map(|(k, v)| Kv {
-            key: k.as_str().to_string(),
-            value: String::from_utf8_lossy(v.as_bytes()).into_owned(),
-        })
-        .collect()
 }
 
 /// A body for the log, cut to MAX_LOGGED_BODY: text when it is UTF-8 (a character split by the

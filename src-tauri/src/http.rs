@@ -2,297 +2,34 @@
 //! executed here with reqwest, so there are no CORS limits and no Node/Electron
 //! runtime sitting in between.
 
+mod client;
+pub mod cookie_commands;
+mod types;
+
 use std::{
-    collections::HashMap,
     path::Path,
-    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
-use base64::Engine;
 use reqwest::{
     header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, CONTENT_TYPE},
-    multipart, redirect, Client, Method, StatusCode,
+    multipart, Client, Method, StatusCode,
 };
-use serde::{Deserialize, Serialize};
 use tauri::State;
 use tokio_util::sync::CancellationToken;
 
-use crate::cookies::{CookieScope, Jars};
-use crate::timing::{self, Hop, Timing};
+pub use crate::common::Kv;
+pub(crate) use crate::common::{mime_of, root_cause, USER_AGENT};
+use crate::common::header_list;
+use crate::timing::{self, Hop};
 
-pub(crate) const USER_AGENT: &str = concat!("voidHTTP/", env!("CARGO_PKG_VERSION"));
-
-#[derive(Debug, Deserialize, Serialize, Clone)]
-pub struct Kv {
-    pub key: String,
-    pub value: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MultipartField {
-    pub key: String,
-    pub value: String,
-    pub kind: FieldKind,
-}
-
-#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum FieldKind {
-    /// value is an absolute path
-    File,
-    /// anything but "file" is sent as text
-    #[serde(other)]
-    Text,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum RequestBody {
-    Text {
-        content: String,
-    },
-    FormUrlEncoded {
-        fields: Vec<Kv>,
-    },
-    Multipart {
-        fields: Vec<MultipartField>,
-    },
-    /// The bytes of a file on disk, as they are. `path` is empty when none was chosen.
-    File {
-        path: String,
-    },
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RequestOptions {
-    #[serde(default = "default_timeout")]
-    pub timeout_ms: u64,
-    #[serde(default = "default_true")]
-    pub follow_redirects: bool,
-    #[serde(default)]
-    pub insecure: bool,
-}
-
-fn default_timeout() -> u64 {
-    30_000
-}
-fn default_true() -> bool {
-    true
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HttpRequest {
-    /// Client-generated id used for cancellation.
-    pub id: String,
-    pub method: String,
-    pub url: String,
-    pub headers: Vec<Kv>,
-    pub body: Option<RequestBody>,
-    pub options: RequestOptions,
-    /// Digest, NTLM or AWS Signature: applied here, after the body is known (src/auth.rs)
-    #[serde(default)]
-    pub auth: Option<crate::auth::EngineAuth>,
-    /// the collection's cookie jar and its switches (src/cookies.rs); None = the default jar
-    #[serde(default)]
-    pub cookies: Option<CookieScope>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HttpResponse {
-    pub status: u16,
-    pub status_text: String,
-    pub http_version: String,
-    pub url: String,
-    pub headers: Vec<Kv>,
-    /// UTF-8 text, or base64 when the payload is not valid UTF-8.
-    pub body: String,
-    pub body_encoding: BodyEncoding,
-    pub size: usize,
-    /// the same span as `timing.total_ms`, whole milliseconds
-    pub elapsed_ms: u64,
-    /// where the time went, phase by phase (timing.rs)
-    pub timing: Timing,
-}
-
-/// How a body crosses to the webview: UTF-8 text as is, anything else as base64.
-#[derive(Debug, Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum BodyEncoding {
-    #[default]
-    Utf8,
-    Base64,
-}
-
-impl BodyEncoding {
-    /// The bytes as text when they are UTF-8, else as base64.
-    pub fn encode(bytes: Vec<u8>) -> (String, Self) {
-        match String::from_utf8(bytes) {
-            Ok(text) => (text, Self::Utf8),
-            Err(e) => (
-                base64::engine::general_purpose::STANDARD.encode(e.into_bytes()),
-                Self::Base64,
-            ),
-        }
-    }
-
-    /// The bytes a body in this encoding stands for.
-    pub fn decode(self, body: String) -> Result<Vec<u8>, String> {
-        match self {
-            Self::Utf8 => Ok(body.into_bytes()),
-            Self::Base64 => base64::engine::general_purpose::STANDARD
-                .decode(body.as_bytes())
-                .map_err(|e| format!("the response body is not valid base64: {e}")),
-        }
-    }
-}
-
-/// A send that got no response: the message, and how far it got before it failed.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SendError {
-    pub message: String,
-    /// the person cancelled it; `message` is then "Request cancelled"
-    pub cancelled: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub timing: Option<Box<Timing>>,
-}
-
-impl SendError {
-    fn new(message: String) -> Self {
-        Self {
-            message,
-            cancelled: false,
-            timing: None,
-        }
-    }
-}
-
-/// How a pooled client behaves; one client per combination (and client certificate).
-#[derive(Debug, Hash, Eq, PartialEq, Clone, Copy)]
-pub(crate) struct ClientOpts {
-    pub follow_redirects: bool,
-    pub insecure: bool,
-    /// HTTP/1.1 only (NTLM)
-    pub http1: bool,
-}
-
-/// the options, the id of the client certificate in use, the cookie jar with its switches, and the
-/// settings generation (`net::generation`) the client was built with
-type ClientKey = (ClientOpts, Option<String>, CookieScope, u64);
-
-/// Shared HTTP state: pooled clients, cookie jars and in-flight cancellation tokens.
-pub struct HttpState {
-    pub(crate) cookies: Jars,
-    clients: Mutex<HashMap<ClientKey, Client>>,
-    inflight: Mutex<HashMap<String, CancellationToken>>,
-}
-
-impl Default for HttpState {
-    fn default() -> Self {
-        Self {
-            cookies: Jars::default(),
-            clients: Mutex::new(HashMap::new()),
-            inflight: Mutex::new(HashMap::new()),
-        }
-    }
-}
-
-impl HttpState {
-    /// Drops the pooled clients of cookie jar `jar` (its collection was deleted).
-    pub(crate) fn drop_jar_clients(&self, jar: &str) {
-        if let Ok(mut clients) = self.clients.lock() {
-            clients.retain(|(_, _, scope, _), _| scope.jar != jar);
-        }
-    }
-
-    /// One pooled client per (follow_redirects, insecure, HTTP/1.1 only, client certificate, cookie scope)
-    /// combination so keep-alive connections are reused across sends. TLS comes from Settings > Certificates.
-    /// `http1`: NTLM's three messages must share one connection, which HTTP/2 multiplexing would not promise.
-    pub(crate) fn client(
-        &self,
-        opts: ClientOpts,
-        url: &reqwest::Url,
-        cookies: &CookieScope,
-    ) -> Result<Client, String> {
-        let ClientOpts {
-            follow_redirects,
-            insecure,
-            http1,
-        } = opts;
-        let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
-        let port = url.port_or_known_default().unwrap_or(443);
-        let generation = crate::net::generation();
-        let key: ClientKey = (
-            opts,
-            crate::certs::client_id_for(host, port),
-            cookies.clone(),
-            generation,
-        );
-        let mut clients = self.clients.lock().map_err(|e| e.to_string())?;
-        if let Some(c) = clients.get(&key) {
-            return Ok(c.clone());
-        }
-        let mut tls = crate::certs::tls_config(insecure, host, port)?;
-        // reqwest leaves ALPN to a preconfigured rustls config
-        tls.alpn_protocols = if http1 {
-            vec![b"http/1.1".to_vec()]
-        } else {
-            vec![b"h2".to_vec(), b"http/1.1".to_vec()]
-        };
-        // rustls' default session cache and no key log, each with a timing stamp (timing.rs)
-        tls.resumption = rustls::client::Resumption::store(Arc::new(timing::TimedSessions::new()));
-        tls.key_log = Arc::new(timing::TlsVersionLog);
-        let policy = if follow_redirects {
-            // reqwest's limited(10), plus a timing stamp for each redirect it follows
-            redirect::Policy::custom(|attempt| {
-                if attempt.previous().len() >= 10 {
-                    attempt.error("too many redirects")
-                } else {
-                    timing::hop(Hop::Redirect);
-                    attempt.follow()
-                }
-            })
-        } else {
-            redirect::Policy::none()
-        };
-        let mut builder = Client::builder()
-            .user_agent(USER_AGENT)
-            .redirect(policy)
-            .tls_backend_preconfigured(tls)
-            .connector_layer(timing::ConnectLayer)
-            .cookie_provider(self.cookies.provider(cookies));
-        if http1 {
-            builder = builder.http1_only();
-        }
-        let client = crate::net::current()
-            .apply(builder)?
-            .build()
-            .map_err(|e| format!("failed to build HTTP client: {e}"))?;
-        // clients of older settings are never asked for again
-        clients.retain(|k, _| k.3 == generation);
-        clients.insert(key, client.clone());
-        Ok(client)
-    }
-}
-
-/// Removes the cancellation token when the request finishes, however it ends.
-struct InflightGuard<'a> {
-    state: &'a HttpState,
-    id: String,
-}
-
-impl Drop for InflightGuard<'_> {
-    fn drop(&mut self) {
-        if let Ok(mut map) = self.state.inflight.lock() {
-            map.remove(&self.id);
-        }
-    }
-}
+pub use client::HttpState;
+pub(crate) use types::ClientOpts;
+pub use types::{
+    BodyEncoding, FieldKind, HttpRequest, HttpResponse, MultipartField, RequestBody, SendError,
+};
+#[cfg(test)]
+pub(crate) use types::RequestOptions;
 
 #[tauri::command]
 pub async fn send_request(
@@ -300,23 +37,19 @@ pub async fn send_request(
     request: HttpRequest,
 ) -> Result<HttpResponse, SendError> {
     let token = CancellationToken::new();
-    state
+    let (prev, _guard) = state
         .inflight
-        .lock()
-        .map_err(|e| SendError::new(e.to_string()))?
-        .insert(request.id.clone(), token.clone());
-    let _guard = InflightGuard {
-        state: &state,
-        id: request.id.clone(),
-    };
+        .insert(request.id.clone(), token.clone())
+        .map_err(SendError::new)?;
+    if let Some(old) = prev {
+        old.cancel();
+    }
     send(&state, request, &token).await
 }
 
 #[tauri::command]
 pub fn cancel_request(state: State<'_, HttpState>, id: String) -> Result<(), String> {
-    if let Some(token) = state.inflight.lock().map_err(|e| e.to_string())?.get(&id) {
-        token.cancel();
-    }
+    state.inflight.with(&id, CancellationToken::cancel)?;
     Ok(())
 }
 
@@ -346,7 +79,10 @@ async fn send(
         http1: req.auth.as_ref().is_some_and(|a| a.http1_only()),
     };
     let cookies = req.cookies.clone().unwrap_or_default();
-    let client = state.client(opts, &url, &cookies).map_err(SendError::new)?;
+    let client = state
+        .client(opts, &url, &cookies)
+        .await
+        .map_err(SendError::new)?;
 
     let trace = timing::trace();
     let res = tokio::select! {
@@ -417,14 +153,7 @@ async fn execute(
     let http_version = format!("{:?}", resp.version());
     let final_url = resp.url().to_string();
     let remote = resp.remote_addr().map(|a| a.to_string());
-    let headers: Vec<Kv> = resp
-        .headers()
-        .iter()
-        .map(|(k, v)| Kv {
-            key: k.to_string(),
-            value: String::from_utf8_lossy(v.as_bytes()).into_owned(),
-        })
-        .collect();
+    let headers = header_list(resp.headers());
 
     let bytes = resp.bytes().await.map_err(describe_error)?;
     timing::body_end();
@@ -518,14 +247,6 @@ async fn send_once(
     Ok(resp)
 }
 
-/// The Content-Type a file's extension says, application/octet-stream when it says nothing.
-pub(crate) fn mime_of(path: &Path) -> String {
-    mime_guess::from_path(path)
-        .first_or_octet_stream()
-        .essence_str()
-        .to_string()
-}
-
 /// Accepts `localhost:3000/x` or `example.com` like Postman does.
 fn normalize_url(raw: &str) -> Result<reqwest::Url, String> {
     let trimmed = raw.trim();
@@ -605,21 +326,6 @@ fn describe_error(e: reqwest::Error) -> String {
     }
     root_cause(&e)
 }
-
-pub(crate) fn root_cause(e: &(dyn std::error::Error + 'static)) -> String {
-    let mut msg = e.to_string();
-    let mut src = e.source();
-    while let Some(s) = src {
-        msg = format!("{msg}: {s}");
-        src = s.source();
-    }
-    match crate::certs::tls_hint(&msg) {
-        Some(hint) => format!("{msg}. {hint}"),
-        None => msg,
-    }
-}
-
-pub mod cookie_commands;
 
 #[cfg(test)]
 mod tests;

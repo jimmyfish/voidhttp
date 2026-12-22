@@ -12,7 +12,10 @@ pub async fn cookies_list(
     jar: String,
     persist: bool,
 ) -> Result<Vec<CookieRow>, String> {
-    http.cookies.list(&jar, persist)
+    let cookies = http.cookies.clone();
+    tokio::task::spawn_blocking(move || cookies.list(&jar, persist))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -24,8 +27,12 @@ pub async fn cookies_set(
     line: String,
     replace: Option<CookieKey>,
 ) -> Result<CookieRow, String> {
-    http.cookies
-        .set(&jar, persist, &domain, &line, replace.as_ref())
+    let cookies = http.cookies.clone();
+    tokio::task::spawn_blocking(move || {
+        cookies.set(&jar, persist, &domain, &line, replace.as_ref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -35,7 +42,10 @@ pub async fn cookies_delete(
     persist: bool,
     keys: Vec<CookieKey>,
 ) -> Result<(), String> {
-    http.cookies.delete(&jar, persist, &keys)
+    let cookies = http.cookies.clone();
+    tokio::task::spawn_blocking(move || cookies.delete(&jar, persist, &keys))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -45,7 +55,10 @@ pub async fn cookies_clear(
     persist: bool,
     domain: Option<String>,
 ) -> Result<(), String> {
-    http.cookies.clear(&jar, persist, domain.as_deref())
+    let cookies = http.cookies.clone();
+    tokio::task::spawn_blocking(move || cookies.clear(&jar, persist, domain.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -54,13 +67,20 @@ pub async fn cookies_persist(
     jar: String,
     on: bool,
 ) -> Result<(), String> {
-    http.cookies.persist(&jar, on)
+    let cookies = http.cookies.clone();
+    tokio::task::spawn_blocking(move || cookies.persist(&jar, on))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Also drops that jar's pooled clients, which hold its store.
 #[tauri::command]
 pub async fn cookies_forget(http: State<'_, HttpState>, jar: String) -> Result<(), String> {
-    http.cookies.forget(&jar)?;
+    let cookies = http.cookies.clone();
+    let jar_for_io = jar.clone();
+    tokio::task::spawn_blocking(move || cookies.forget(&jar_for_io))
+        .await
+        .map_err(|e| e.to_string())??;
     http.drop_jar_clients(&jar);
     Ok(())
 }

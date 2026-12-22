@@ -7,22 +7,22 @@
 //! `ScopedJar`, which applies the send and store switches and saves the file after a Set-Cookie,
 //! so redirect hops keep getting cookies too.
 
+mod parse;
+mod persist;
+
 use std::{
     collections::HashMap,
-    io::ErrorKind,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, LockResult, Mutex, MutexGuard},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
-use cookie_store::{
-    Cookie, CookieDomain, CookieExpiration, CookieStore, RawCookie, RawCookieParseError,
-};
+use cookie_store::{Cookie, CookieStore, RawCookie, RawCookieParseError};
 use reqwest::{cookie::CookieStore as Provider, header::HeaderValue};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::fsutil::{private_dir, write_atomic_blocking};
+use parse::{bare, parse_line, row, row_domain};
+use persist::{file_in, load, remove_file, savable, save, save_background};
 
 /// Which jar a request uses and what it may do with it.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, Hash)]
@@ -92,14 +92,17 @@ impl Provider for StoreMutex {
                 .map(|c| c.into_owned())
                 .ok()
         });
-        self.0.lock().unwrap().store_response_cookies(cookies, url);
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .store_response_cookies(cookies, url);
     }
 
     fn cookies(&self, url: &Url) -> Option<HeaderValue> {
         let s = self
             .0
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .get_request_values(url)
             .map(|(name, value)| format!("{name}={value}"))
             .collect::<Vec<_>>()
@@ -168,9 +171,7 @@ impl Provider for ScopedJar {
         }
         self.jar.store.set_cookies(&mut headers, url);
         if let Some(file) = &self.file {
-            if let Err(e) = save(&self.jar, file) {
-                eprintln!("voidHTTP: {e}");
-            }
+            save_background(self.jar.clone(), file.clone());
         }
     }
 
@@ -374,211 +375,6 @@ impl Jars {
         }
         Ok((jar, file))
     }
-}
-
-/// Ids that can name a file: `[A-Za-z0-9_-]+`. The default jar "" is never saved.
-fn savable(id: &str) -> bool {
-    !id.is_empty()
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-}
-
-fn file_in(dir: &Path, id: &str) -> Option<PathBuf> {
-    savable(id).then(|| dir.join(format!("{id}.json")))
-}
-
-fn remove_file(file: &Path) -> Result<(), String> {
-    match std::fs::remove_file(file) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("cannot delete {file:?}: {e}")),
-    }
-}
-
-/// Reads `file` into the jar's store, in place (cached clients hold that store). Cookies already in
-/// memory win over the file's. A corrupt file is moved aside; a missing one is no error.
-fn load(jar: &Jar, file: &Path) -> Result<(), String> {
-    let bytes = match std::fs::read(file) {
-        Ok(b) => b,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(format!("cannot read {file:?}: {e}")),
-    };
-    let saved: Vec<Cookie<'static>> = match serde_json::from_slice(&bytes) {
-        Ok(c) => c,
-        Err(e) => {
-            let _ = std::fs::rename(file, file.with_extension("json.corrupt"));
-            eprintln!("voidHTTP: {file:?} is corrupt ({e}); moved aside");
-            return Ok(());
-        }
-    };
-    let mut store = jar.store.lock().map_err(|e| e.to_string())?;
-    let memory: Vec<Cookie<'static>> = store.iter_any().cloned().collect();
-    let merged = saved.into_iter().chain(memory).map(Ok::<_, ()>);
-    *store = CookieStore::from_cookies(merged, false).unwrap_or_default();
-    Ok(())
-}
-
-/// Writes every unexpired cookie (session cookies too) to `file`, atomically: temp file + rename.
-/// The folder is created private to the user on unix.
-fn save(jar: &Jar, file: &Path) -> Result<(), String> {
-    let io = jar.io.lock().map_err(|e| e.to_string())?;
-    if io.forgotten {
-        return Ok(());
-    }
-    let bytes = {
-        let store = jar.store.lock().map_err(|e| e.to_string())?;
-        let cookies: Vec<&Cookie<'static>> = store.iter_unexpired().collect();
-        serde_json::to_vec(&cookies).map_err(|e| e.to_string())?
-    };
-    if let Some(dir) = file.parent() {
-        // Cookies can hold sessions: keep the folder private to the user.
-        private_dir(dir)?;
-    }
-    write_atomic_blocking(file, &bytes)?;
-    drop(io);
-    Ok(())
-}
-
-/// "api.example.com" for a host-only cookie, ".example.com" for a domain cookie.
-fn row_domain(d: &CookieDomain) -> String {
-    match d {
-        CookieDomain::HostOnly(h) => h.clone(),
-        CookieDomain::Suffix(s) => format!(".{s}"),
-        CookieDomain::NotPresent | CookieDomain::Empty => String::new(),
-    }
-}
-
-fn bare(domain: &str) -> &str {
-    domain.strip_prefix('.').unwrap_or(domain)
-}
-
-fn row(c: &Cookie<'_>) -> CookieRow {
-    CookieRow {
-        domain: row_domain(&c.domain),
-        name: c.name().to_string(),
-        value: c.value().to_string(),
-        path: String::from(&c.path),
-        expires: match &c.expires {
-            CookieExpiration::AtUtc(t) => Some((t.unix_timestamp_nanos() / 1_000_000) as i64),
-            CookieExpiration::SessionEnd => None,
-        },
-        secure: c.secure().unwrap_or(false),
-        http_only: c.http_only().unwrap_or(false),
-        same_site: c.same_site().map(|s| s.to_string()),
-    }
-}
-
-/// `^\.?[a-z0-9-]+(\.[a-z0-9-]+)*$`, on a trimmed, lowercased domain.
-fn domain_ok(d: &str) -> bool {
-    let d = bare(d);
-    !d.is_empty()
-        && d.split('.').all(|label| {
-            !label.is_empty()
-                && label
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        })
-}
-
-const BAD_DOMAIN: &str = "Give a domain such as api.example.com.";
-
-/// Checks a Set-Cookie line typed in the dialog, the way the jar reads one, and returns it parsed
-/// with the URL it is stored for: `https://{domain}/`, where a Domain attribute in the line wins
-/// over `domain`, and a leading dot on `domain` stands for a Domain attribute.
-fn parse_line(domain: &str, line: &str) -> Result<(RawCookie<'static>, Url), String> {
-    let domain = domain.trim().to_lowercase();
-    if !domain_ok(&domain) {
-        return Err(BAD_DOMAIN.into());
-    }
-    let mut parts = line.split(';').map(str::trim).filter(|p| !p.is_empty());
-    let first = parts
-        .next()
-        .filter(|p| p.contains('='))
-        .ok_or("Start with name=value.")?;
-    let name = first.split_once('=').map_or("", |(n, _)| n.trim());
-    if name.is_empty()
-        || name
-            .chars()
-            .any(|c| c.is_whitespace() || c == ',' || c == ';')
-    {
-        return Err("The name is empty or has a space, comma or semicolon.".into());
-    }
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64);
-    let (mut max_age, mut expires, mut secure, mut none) = (None::<i64>, None::<i64>, false, false);
-    let mut attr_domain: Option<String> = None;
-    for a in parts {
-        let (k, v) = match a.split_once('=') {
-            Some((k, v)) => (k.trim(), v.trim()),
-            None => (a, ""),
-        };
-        match k.to_ascii_lowercase().as_str() {
-            "path" | "httponly" => {}
-            "secure" => secure = true,
-            "expires" => {
-                let at = RawCookie::parse(format!("x=y; Expires={v}"))
-                    .ok()
-                    .and_then(|c| c.expires_datetime())
-                    .ok_or_else(|| format!("Expires “{v}” is not a date."))?;
-                expires = Some(at.unix_timestamp());
-            }
-            "max-age" => {
-                let digits = v.strip_prefix('-').unwrap_or(v);
-                if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-                    return Err("Max-Age takes whole seconds.".into());
-                }
-                // too many digits to fit: far in the future or the past
-                let n = v.parse::<i64>().unwrap_or(if v.starts_with('-') {
-                    i64::MIN
-                } else {
-                    i64::MAX
-                });
-                max_age = Some(n);
-            }
-            "samesite" => match v.to_ascii_lowercase().as_str() {
-                "lax" | "strict" => none = false,
-                "none" => none = true,
-                _ => return Err("SameSite is Lax, Strict or None.".into()),
-            },
-            "domain" => {
-                let d = v.to_lowercase();
-                if !d.is_empty() {
-                    if !domain_ok(&d) {
-                        return Err(BAD_DOMAIN.into());
-                    }
-                    attr_domain = Some(bare(&d).to_string());
-                }
-            }
-            _ => return Err(format!("“{a}” is not a cookie attribute.")),
-        }
-    }
-    // Max-Age wins over Expires, as in the jar
-    let passed = match (max_age, expires) {
-        (Some(n), _) => n <= 0,
-        (None, Some(at)) => at <= now,
-        (None, None) => false,
-    };
-    if passed {
-        return Err("That date has passed, so the jar would drop the cookie at once.".into());
-    }
-    if none && !secure {
-        return Err("SameSite=None needs Secure.".into());
-    }
-    let mut raw =
-        RawCookie::parse(line.trim().to_string()).map_err(|_| "Start with name=value.")?;
-    let host = match attr_domain {
-        Some(d) => d,
-        None => {
-            if domain.starts_with('.') {
-                raw.set_domain(bare(&domain).to_string());
-            }
-            bare(&domain).to_string()
-        }
-    };
-    let url = Url::parse(&format!("https://{host}/")).map_err(|_| BAD_DOMAIN)?;
-    Ok((raw, url))
 }
 
 #[cfg(test)]

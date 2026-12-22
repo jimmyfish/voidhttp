@@ -1,3 +1,7 @@
+use std::sync::Arc;
+
+use base64::Engine;
+
 use super::*;
 use crate::auth::{AwsIn, EngineAuth};
 use crate::timing::PhaseName;
