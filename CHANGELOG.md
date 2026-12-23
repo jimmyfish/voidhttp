@@ -2,7 +2,7 @@
 
 All notable changes to voidHTTP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.18] - 2026-12-23
 
 ### Changed
 
@@ -26,6 +26,7 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 - **Unknown auth types from Postman.** A request with an auth type voidHTTP doesn't know was imported as inheriting its collection's auth. It now has no auth.
 - **Repeated headers in fetch code.** Generated fetch code kept only the last of several headers with the same name. It now keeps them all.
 - **`pm` suggestions in comments.** The script editor no longer suggests `pm` calls inside block comments and multi-line template literals.
+- **Comparing objects in JSONPath.** A filter that compares two objects treated them as different when their keys were in a different order. They now count as equal. An invalid `\u` escape in a path now shows an error.
 - **Repeated toasts.** A message shown twice in a row could disappear early. The second one now stays its full time.
 
 ## [0.1.17] - 2026-12-17
@@ -357,6 +358,7 @@ First tagged release.
 - Import from voidHTTP, Postman v2.x, OpenAPI 3 / Swagger 2, HAR, and cURL / grpcurl commands. Export to voidHTTP, Postman v2.1 and HAR.
 - Light and dark themes with colour schemes, system fonts, and compact mode.
 
+[0.1.18]: https://github.com/jimmyfish/voidhttp/compare/v0.1.17...v0.1.18
 [0.1.17]: https://github.com/jimmyfish/voidhttp/compare/v0.1.16...v0.1.17
 [0.1.16]: https://github.com/jimmyfish/voidhttp/compare/v0.1.15...v0.1.16
 [0.1.15]: https://github.com/jimmyfish/voidhttp/compare/v0.1.14...v0.1.15
