@@ -10,7 +10,7 @@ import { isNonHttp } from "../kinds";
 import { headerOf } from "../headerNames";
 import { looksJson } from "../jsonc";
 import type { VarScope } from "../vars";
-import { requestsOf, uniqueName, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
+import { arr, asObj, isObj, requestsOf, str, uniqueName, type ImportFormat, type ImportPlan, type Note, type Obj } from "./common";
 
 export interface HarRow {
   id: string;
@@ -28,7 +28,7 @@ export interface HarRow {
   dupOf?: string;
   /** a CORS preflight */
   preflight: boolean;
-  entry: Any;
+  entry: Obj;
 }
 
 export interface HarFile {
@@ -51,12 +51,14 @@ function siteOf(host: string): string {
   return two[1].length === 2 && two[0].length <= 3 ? parts.slice(-3).join(".") : two.join(".");
 }
 
-export function readHar(doc: Any): HarFile {
-  const entries: Any[] = doc.log?.entries ?? [];
+export function readHar(doc: unknown): HarFile {
+  const log = asObj(asObj(doc).log);
+  const entries = arr(log.entries);
   const seen = new Map<string, string>();
   const rows: HarRow[] = entries.map((e, i) => {
-    const req = e.request ?? {};
-    const res = e.response ?? {};
+    const req = asObj(e.request);
+    const res = asObj(e.response);
+    const content = asObj(res.content);
     let host = "";
     let rest = String(req.url ?? "");
     try {
@@ -67,11 +69,11 @@ export function readHar(doc: Any): HarFile {
       // keep the raw text
     }
     const method = String(req.method ?? "GET").toUpperCase();
-    const mime = String(res.content?.mimeType ?? "");
+    const mime = String(content.mimeType ?? "");
     const type = String(e._resourceType ?? "").toLowerCase();
     const api = type ? type === "xhr" || type === "fetch" : !ASSET.test(mime) && !!mime;
-    const preflight = method === "OPTIONS" && (req.headers ?? []).some((h: Any) => /^access-control-request-method$/i.test(h.name));
-    const key = `${method} ${req.url} ${req.postData?.text ?? ""}`;
+    const preflight = method === "OPTIONS" && arr(req.headers).some((h) => /^access-control-request-method$/i.test(String(h.name)));
+    const key = `${method} ${req.url} ${asObj(req.postData).text ?? ""}`;
     const id = `r${i}`;
     const dupOf = seen.get(key);
     if (!dupOf) seen.set(key, id);
@@ -82,7 +84,7 @@ export function readHar(doc: Any): HarFile {
       host,
       rest,
       status: Number(res.status ?? 0),
-      size: Math.max(0, Number(res.content?.size ?? res.bodySize ?? 0)),
+      size: Math.max(0, Number(content.size ?? res.bodySize ?? 0)),
       time: Math.round(Number(e.time ?? 0)),
       api,
       dupOf,
@@ -98,7 +100,7 @@ export function readHar(doc: Any): HarFile {
   // the captured site: the page's own host, else the host with the most API calls
   let page = "";
   try {
-    page = new URL(String(doc.log?.pages?.[0]?.title ?? "")).host;
+    page = new URL(String(arr(log.pages)[0]?.title ?? "")).host;
   } catch {
     const apiCounts = new Map<string, number>();
     for (const r of rows) if (r.api) apiCounts.set(r.host, (apiCounts.get(r.host) ?? 0) + 1);
@@ -107,11 +109,11 @@ export function readHar(doc: Any): HarFile {
   const site = page ? siteOf(page) : "";
   const defaultHosts = hosts.filter((h) => site && siteOf(h.host) === site && rows.some((r) => r.host === h.host && r.api)).map((h) => h.host);
 
-  const creator = doc.log?.browser ?? doc.log?.creator;
-  const times = entries.map((e) => Date.parse(e.startedDateTime)).filter((t) => !Number.isNaN(t));
+  const creator = isObj(log.browser) ? log.browser : isObj(log.creator) ? log.creator : undefined;
+  const times = entries.map((e) => Date.parse(String(e.startedDateTime))).filter((t) => !Number.isNaN(t));
   const mins = times.length > 1 ? Math.round((Math.max(...times) - Math.min(...times)) / 60000) : 0;
   return {
-    label: `HAR ${doc.log?.version ?? "1.2"}`,
+    label: `HAR ${log.version ?? "1.2"}`,
     detail: [
       creator?.name && `${creator.name}${creator.version ? ` ${String(creator.version).split(".")[0]}` : ""}`,
       `${rows.length} entries${mins ? ` over ${mins} min` : ""}`,
@@ -144,18 +146,19 @@ function hostVar(host: string, used: Set<string>): string {
   return uniqueName(`${label || "host"}Url`, used);
 }
 
-function harBody(post: Any): RequestBody {
+function harBody(post: unknown): RequestBody {
   const body: RequestBody = { mode: "none", raw: "", form: [], multipart: [] };
-  if (!post) return body;
+  if (!isObj(post)) return body;
   const mime = String(post.mimeType ?? "");
   const text = String(post.text ?? "");
   if (/x-www-form-urlencoded/i.test(mime)) {
     body.mode = "form";
-    const params: Any[] = post.params?.length ? post.params : [...new URLSearchParams(text)].map(([name, value]) => ({ name, value }));
+    const rawParams = arr(post.params);
+    const params: Obj[] = rawParams.length ? rawParams : [...new URLSearchParams(text)].map(([name, value]) => ({ name, value }));
     body.form = params.map((p) => kv(String(p.name ?? ""), String(p.value ?? "")));
   } else if (/multipart\/form-data/i.test(mime)) {
     body.mode = "multipart";
-    body.multipart = (post.params ?? []).map((p: Any): MultipartField => ({ ...kv(String(p.name ?? ""), p.fileName ? "" : String(p.value ?? "")), kind: p.fileName ? "file" : "text" }));
+    body.multipart = arr(post.params).map((p): MultipartField => ({ ...kv(String(p.name ?? ""), p.fileName ? "" : String(p.value ?? "")), kind: p.fileName ? "file" : "text" }));
   } else if (/json/i.test(mime) || looksJson(text)) {
     body.mode = "json";
     try {
@@ -170,9 +173,9 @@ function harBody(post: Any): RequestBody {
   return body;
 }
 
-function harResponse(e: Any, url: string, strip: boolean): HttpResponse | null {
-  const res = e.response;
-  const c = res?.content;
+function harResponse(e: Obj, url: string, strip: boolean): HttpResponse | null {
+  const res = isObj(e.response) ? e.response : undefined;
+  const c = res && isObj(res.content) ? res.content : undefined;
   if (!res || c?.text === undefined) return null;
   const base64 = c.encoding === "base64";
   const body = String(c.text);
@@ -181,7 +184,7 @@ function harResponse(e: Any, url: string, strip: boolean): HttpResponse | null {
     statusText: String(res.statusText ?? ""),
     httpVersion: String(res.httpVersion ?? "HTTP/1.1"),
     url,
-    headers: (res.headers ?? []).filter((h: Any) => !String(h.name).startsWith(":") && !(strip && STRIP_RES_HEADERS.test(h.name))).map((h: Any) => ({ key: String(h.name), value: String(h.value) })),
+    headers: arr(res.headers).filter((h) => !String(h.name).startsWith(":") && !(strip && STRIP_RES_HEADERS.test(String(h.name)))).map((h) => ({ key: String(h.name), value: String(h.value) })),
     body,
     bodyEncoding: base64 ? "base64" : "utf8",
     size: Number(c.size ?? 0) || (base64 ? Math.floor((body.length * 3) / 4) : new TextEncoder().encode(body).length),
@@ -225,18 +228,19 @@ export function harToCollection(file: HarFile, picked: Set<string>, name: string
     } catch {
       // keep as captured
     }
-    const headers = (e.request?.headers ?? [])
-      .filter((h: Any) => !DROP_HEADERS.test(h.name))
-      .filter((h: Any) => {
-        const drop = opts.strip && STRIP_HEADERS.test(h.name);
+    const reqObj = asObj(e.request);
+    const headers = arr(reqObj.headers)
+      .filter((h) => !DROP_HEADERS.test(String(h.name)))
+      .filter((h) => {
+        const drop = opts.strip && STRIP_HEADERS.test(String(h.name));
         if (drop) stripped++;
         return !drop;
       })
-      .map((h: Any) => kv(String(h.name), String(h.value)));
+      .map((h) => kv(String(h.name), String(h.value)));
     const pathName = r.rest.split("?")[0] || "/";
     const node: RequestNode = {
       type: "request",
-      ...newRequest({ name: pathName, method: r.method, url, headers, body: harBody(e.request?.postData) }),
+      ...newRequest({ name: pathName, method: r.method, url, headers, body: harBody(reqObj.postData) }),
     };
     node.params = paramsFromUrl(url, []);
     if (opts.examples) {
@@ -248,7 +252,7 @@ export function harToCollection(file: HarFile, picked: Set<string>, name: string
         const ex: Example = {
           id: uid(),
           name: `${res.status} ${res.statusText}`.trim() || "Captured",
-          savedAt: Date.parse(e.startedDateTime) || Date.now(),
+          savedAt: Date.parse(str(e.startedDateTime)) || Date.now(),
           request: masked.request,
           response: masked.response,
           masked: groupsFound.map((g) => `${g.where} ${g.label}`),
@@ -277,7 +281,7 @@ export function harPlan(file: HarFile, picked: Set<string>, name: string, opts: 
 
 export const harFormat: ImportFormat = {
   id: "har",
-  sniff: (doc) => Array.isArray(doc.log?.entries),
+  sniff: (doc) => isObj(doc) && isObj(doc.log) && Array.isArray(doc.log.entries),
   read: (doc) => ({ kind: "har", har: readHar(doc) }),
 };
 

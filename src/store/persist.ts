@@ -10,9 +10,10 @@ import type {
   KV,
   ProjectData,
   ProjectMeta,
+  RequestTab,
   SessionV2,
   Settings,
-  SettingsTab,
+  SettingsRef,
   Tab,
   VoidScore,
   WorkspaceV2,
@@ -28,27 +29,55 @@ export const DEFAULT_SETTINGS: Settings = { timeoutMs: 30000, followRedirects: t
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
+const isSettingsRef = (v: unknown): v is SettingsRef =>
+  isRecord(v) && typeof v.collectionId === "string" && (v.folderId === undefined || typeof v.folderId === "string");
+
+const isValidRequest = (v: unknown): v is RequestTab["request"] =>
+  isRecord(v) && typeof v.method === "string";
+
+const isValidTab = (t: Record<string, unknown>): t is Record<string, unknown> & Tab => {
+  if (typeof t.id !== "string") return false;
+  switch (t.kind) {
+    case "request":
+      return isValidRequest(t.request);
+    case "settings":
+      return isSettingsRef(t.settings) && isRecord(t.draft);
+    case "runner":
+      return isSettingsRef(t.runner);
+    case "mock":
+      return typeof t.collectionId === "string";
+    default:
+      return false;
+  }
+};
+
 /**
  * A tab as session.json kept it. Before 0.1.11 tabs had no `kind`, and a settings tab carried a stand-in request
  * (its name in `request.name`) beside `settings` and `draft`.
  */
 function migrateTab(t: unknown): Tab | null {
   if (!isRecord(t)) return null;
-  if (t.kind === "request" || t.kind === "settings" || t.kind === "runner" || t.kind === "mock") return t as unknown as Tab;
-  if (isRecord(t.settings)) {
+  if (isValidTab(t)) return t;
+  if (typeof t.kind === "string") return null;
+  if (isSettingsRef(t.settings)) {
     const req = isRecord(t.request) ? t.request : undefined;
     return {
       kind: "settings",
       id: typeof t.id === "string" ? t.id : uid(),
       name: typeof req?.name === "string" ? req.name : "",
-      settings: t.settings as unknown as SettingsTab["settings"],
-      draft: (isRecord(t.draft) ? t.draft : {}) as unknown as SettingsTab["draft"],
+      settings: {
+        collectionId: t.settings.collectionId,
+        ...(t.settings.folderId !== undefined ? { folderId: t.settings.folderId } : {}),
+      },
+      draft: isRecord(t.draft) ? t.draft : {},
       dirty: !!t.dirty,
       pinned: typeof t.pinned === "boolean" ? t.pinned : undefined,
     };
   }
+  if (typeof t.id !== "string" || !isValidRequest(t.request)) return null;
   const { settings: _s, draft: _d, ...rest } = t;
-  return { ...rest, kind: "request" } as unknown as Tab;
+  const next = { ...rest, kind: "request" };
+  return isValidTab(next) ? next : null;
 }
 
 const migrateTabs = (tabs: unknown): Tab[] =>

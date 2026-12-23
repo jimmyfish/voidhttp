@@ -30,8 +30,9 @@ export function uniqueName(
   return name;
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-export type Any = any;
+export type Obj = Record<string, unknown>;
+export const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+export const asObj = (v: unknown): Obj => (isObj(v) ? v : {});
 
 export type FormatId =
   | "postman"
@@ -90,8 +91,8 @@ export interface ImportFormat {
   /** pasted commands are told by their text; every other format by the text read as JSON or YAML */
   byText?: true;
   /** whether `doc` (the parsed object, or the text itself when `byText`) is this format */
-  sniff(doc: Any): boolean;
-  read(doc: Any, src: Source, load?: RefLoader): Analysis | Promise<Analysis>;
+  sniff(doc: unknown): boolean;
+  read(doc: unknown, src: Source, load?: RefLoader): Analysis | Promise<Analysis>;
   /** a folder of files instead of one (a Bruno collection) */
   readFolder?(name: string, files: { path: string; text: string }[]): Analysis;
 }
@@ -112,7 +113,7 @@ export function parseDoc(text: string): unknown {
 }
 
 /** The objects in a list from imported data; anything else (a missing list, a stray string) is none. */
-export const arr = (v: unknown): Any[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
+export const arr = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObj) : []);
 
 /** A string from imported data that may be anything: numbers and booleans are written out, anything else becomes `fallback`. */
 export const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : fallback);

@@ -10,7 +10,7 @@
   font-weight: 500;
   color: var(--color-ink-2);
 }
-/* an event with errors: red arrow, and the same "n errors" pill the response meta uses (.smsg .gql-err, StreamKit.css) */
+/* an event with errors: red arrow, and the same "n errors" pill the response meta uses (.smsg .gql-err, ResponseKit.css) */
 .stream .smsg.has-err .ico {
   color: var(--color-error);
 }

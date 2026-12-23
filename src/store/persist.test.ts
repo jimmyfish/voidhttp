@@ -80,6 +80,29 @@ describe("readState: tabs saved before 0.1.11", () => {
     const s = readState(raw({ session: { tabs: "x" } }));
     expect(s.data[s.projects[0].id].tabs).toEqual([]);
   });
+
+  test("malformed tabs are dropped instead of crashing on render", () => {
+    const c = col("Shop");
+    const valid = reqTab("Valid");
+    const validSettings: SettingsTab = { kind: "settings", id: "s1", name: "Shop", settings: { collectionId: c.id }, draft: {}, dirty: false };
+    const badTabs = [
+      null,
+      42,
+      { kind: "request", request: newRequest() }, // missing id
+      { kind: "request", id: "r-noreq" }, // missing request
+      { kind: "request", id: "r-nomethod", request: { name: "x" } }, // missing method
+      { kind: "settings", id: "s-noref", draft: {} }, // missing settings
+      { kind: "settings", id: "s-nocol", settings: {}, draft: {} }, // missing settings.collectionId
+      { kind: "settings", id: "s-nodraft", settings: { collectionId: c.id } }, // missing draft
+      { kind: "runner", id: "run-nocol", name: "Shop", runner: {}, dirty: false }, // missing runner.collectionId
+      { kind: "mock", id: "m-nocol", name: "Shop", dirty: false }, // missing collectionId
+      { kind: "unknown", id: "u1" }, // unknown kind
+      { id: "legacy-noreq", dirty: false }, // legacy without request or settings
+      { id: "legacy-badsettings", settings: { folderId: "f1" } }, // legacy settings without collectionId
+    ];
+    const s = readState(raw({ workspace: { version: 1, collections: [c], environments: [] }, session: { tabs: [...badTabs, valid, validSettings] } }));
+    expect(s.data[s.projects[0].id].tabs).toEqual([valid, validSettings]);
+  });
 });
 
 describe("readState: version 2 (projects)", () => {

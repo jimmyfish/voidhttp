@@ -34,3 +34,7 @@
   gap: var(--space-xs);
   padding-bottom: var(--space-sm);
 }
+.sio-settings .set-item.stack .editor {
+  flex: none;
+  min-height: 84px;
+}

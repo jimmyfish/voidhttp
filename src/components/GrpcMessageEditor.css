@@ -1,0 +1,20 @@
+/* GrpcMessageEditor.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
+/* a long message type ends in an ellipsis: unclipped it ran under the buttons beside it */
+.msg-head .type {
+  font: var(--text-sm) var(--font-mono);
+  color: var(--color-ink-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msg-head > .btn,
+.msg-head > .icon-btn {
+  flex-shrink: 0;
+}
+.msg-head .push {
+  margin-left: auto;
+}
+.msg-head .btn {
+  font-size: var(--text-sm);
+}

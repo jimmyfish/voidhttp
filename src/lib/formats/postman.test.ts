@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Auth, Collection, Environment, FolderNode, RequestNode, TreeNode } from "../../types";
 import { blankJwt, blankOAuth2, DEFAULT_CALLBACK } from "../auth";
 import { kv, newRequest, uid } from "../model";
-import { requestsOf, type Any } from "./common";
+import { requestsOf, type Obj } from "./common";
 import { exportPostman, exportPostmanEnv, importPostman, importPostmanEnv, postmanEnvFormat, postmanFormat } from "./postman";
 
 const req = (partial: Partial<RequestNode> = {}): RequestNode => ({ type: "request", ...newRequest(partial), ...partial });
@@ -12,7 +12,7 @@ const collection = (children: TreeNode[], extra: Partial<Collection> = {}): Coll
 /** Export then import again: the first collection that comes back. */
 const roundTrip = (c: Collection, examples = true) => importPostman(JSON.parse(exportPostman(c, { examples })));
 const only = (c: Collection) => requestsOf(c.children)[0];
-const authOf = (a: Any) => importPostman({ info: { name: "x" }, item: [{ name: "r", request: { method: "GET", url: "https://x", auth: a } }] });
+const authOf = (a: unknown) => importPostman({ info: { name: "x" }, item: [{ name: "r", request: { method: "GET", url: "https://x", auth: a } }] });
 
 describe("importPostman", () => {
   test("reads requests, nested folders, headers and the schema version", () => {
@@ -88,7 +88,7 @@ describe("importPostman", () => {
   });
 
   test("maps simple auth types", () => {
-    const pick = (a: Any) => only(authOf(a).collections[0]).auth;
+    const pick = (a: unknown) => only(authOf(a).collections[0]).auth;
     expect(pick({ type: "noauth" })).toEqual({ type: "none" });
     expect(pick({ type: "bearer", bearer: [{ key: "token", value: "{{t}}" }] })).toEqual({ type: "bearer", token: "{{t}}" });
     expect(pick({ type: "basic", basic: [{ key: "username", value: "u" }, { key: "password", value: "p" }] })).toEqual({ type: "basic", username: "u", password: "p" });
@@ -110,7 +110,7 @@ describe("importPostman", () => {
           { key: "audience", value: { a: "aud-1" } },
         ],
       }).collections[0],
-    ).auth as Any;
+    ).auth as Extract<Auth, { type: "oauth2" }>;
     expect(o.grant).toBe("authorization_code");
     expect(o.pkce).toBe(true);
     expect(o.callbackUrl).toBe(DEFAULT_CALLBACK);
@@ -125,11 +125,11 @@ describe("importPostman", () => {
     expect(texts.some((t) => t.includes("`https://oauth.pstmn.io/v1/callback`") && t.includes(DEFAULT_CALLBACK))).toBe(true);
 
     // a loopback callback stays
-    const loop = only(authOf({ type: "oauth2", oauth2: [{ key: "grant_type", value: "authorization_code" }, { key: "redirect_uri", value: "http://localhost:9000/cb" }] }).collections[0]).auth as Any;
+    const loop = only(authOf({ type: "oauth2", oauth2: [{ key: "grant_type", value: "authorization_code" }, { key: "redirect_uri", value: "http://localhost:9000/cb" }] }).collections[0]).auth as Extract<Auth, { type: "oauth2" }>;
     expect(loop.callbackUrl).toBe("http://localhost:9000/cb");
     expect(loop.pkce).toBe(false);
     // password grant
-    expect((only(authOf({ type: "oauth2", oauth2: [{ key: "grant_type", value: "password_credentials" }] }).collections[0]).auth as Any).grant).toBe("password");
+    expect((only(authOf({ type: "oauth2", oauth2: [{ key: "grant_type", value: "password_credentials" }] }).collections[0]).auth as Extract<Auth, { type: "oauth2" }>).grant).toBe("password");
   });
 
   test("JWT: unknown algorithm becomes HS256, a custom query key is noted", () => {
@@ -142,7 +142,7 @@ describe("importPostman", () => {
         { key: "isSecretBase64Encoded", value: "true" },
       ],
     });
-    const j = only(plan.collections[0]).auth as Any;
+    const j = only(plan.collections[0]).auth as Extract<Auth, { type: "jwt" }>;
     expect(j.alg).toBe("HS256");
     expect(j.in).toBe("query");
     expect(j.secretBase64).toBe(true);
@@ -176,7 +176,7 @@ describe("importPostman", () => {
   });
 
   test("bodies: raw language, urlencoded, formdata files dropped, binary, disabled", () => {
-    const item = (body: Any) => ({ name: "r", request: { method: "POST", url: "https://x", body } });
+    const item = (body: Obj) => ({ name: "r", request: { method: "POST", url: "https://x", body } });
     const plan = importPostman({
       item: [
         item({ mode: "raw", raw: "<a/>", options: { raw: { language: "xml" } } }),

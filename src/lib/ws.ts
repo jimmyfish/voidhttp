@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { RequestDef, Settings, WsClose, WsDef, WsMessage } from "../types";
+import type { RequestDef, Settings, WsClose, WsDef, WsFrameMessage } from "../types";
 import { toWire } from "./http";
 import { resolve, type VarScope } from "./vars";
 import { stripJsonComments } from "./jsonc";
@@ -45,7 +45,7 @@ type Pair = { key: string; value: string };
 export type WsEvent =
   | { type: "open"; status: number; statusText: string; requestHeaders: Pair[]; responseHeaders: Pair[]; protocol?: string | null; elapsedMs: number }
   | { type: "refused"; status: number; statusText: string; requestHeaders: Pair[]; responseHeaders: Pair[]; body: string; elapsedMs: number }
-  | ({ type: "message" } & WsMessage)
+  | ({ type: "message" } & WsFrameMessage)
   | ({ type: "close" } & WsClose);
 
 /** Variables, query params and auth applied, as the engine needs them. */

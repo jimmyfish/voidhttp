@@ -4,8 +4,7 @@ import type { State } from "../store";
 import { cloneNode, findNode, insertNode, mapTree, newRequest, nodeIds, pathTo, placeNode, removeFromTree, toRequestDef, uid } from "../lib/model";
 import { requestTab } from "../lib/tabs";
 import { patchSettingsTab, patchTab, type GetState, type SetState } from "./common";
-import { pristine, retireTab, sameExample, settingsExist, withoutTabs } from "./tabs";
-import { savedSettings } from "./settingsTabs";
+import { pristine, retireTab, sameExample, savedSettings, settingsExist, withoutTabs } from "./tabs";
 import { forgetCookies } from "../lib/cookies";
 
 export type TreeActions = Pick<

@@ -7,7 +7,7 @@ import type { Auth, Collection, Environment, Example, Inherited, KV, MultipartFi
 import { kv, newRequest, pathVarsFromUrl, uid } from "../model";
 import { blankJwt, blankOAuth2, DEFAULT_CALLBACK, grantUses } from "../auth";
 import { plural } from "../text";
-import { arr, dropFilePaths, descriptionOf, grantOf, ImportTally, jwtAlgOf, requestsOf, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
+import { arr, asObj, dropFilePaths, descriptionOf, grantOf, ImportTally, isObj, jwtAlgOf, requestsOf, str, type ImportFormat, type ImportPlan, type Note, type Obj } from "./common";
 import { collectionLevel, exampleFrom, mergeQuery, reqVarLines, rewriter } from "./build";
 import { pwToPm } from "./scripts";
 
@@ -38,8 +38,8 @@ const GRANTS: Record<string, OAuth2Grant> = {
 };
 
 /** Hoppscotch's OAuth 2.0: `grantTypeInfo` in newer exports, a PKCE authorization code in older ones. The token stays behind. */
-function oauth2Of(a: Any, ctx: Ctx): Auth {
-  const g: Any = a.grantTypeInfo && typeof a.grantTypeInfo === "object" ? a.grantTypeInfo : undefined;
+function oauth2Of(a: Obj, ctx: Ctx): Auth {
+  const g = isObj(a.grantTypeInfo) ? a.grantTypeInfo : undefined;
   const grant = grantOf(str(g?.grantType), GRANTS, ctx);
   const query = /query/i.test(str(a.addTo));
   const { browser } = grantUses(grant);
@@ -68,7 +68,7 @@ function oauth2Of(a: Any, ctx: Ctx): Auth {
   };
 }
 
-function jwtOf(a: Any, ctx: Ctx): Auth {
+function jwtOf(a: Obj, ctx: Ctx): Auth {
   const alg = jwtAlgOf(str(a.algorithm) || "HS256", str(a.privateKey), ctx);
   const query = /query/i.test(str(a.addTo));
   const key = str(a.paramName) || "token";
@@ -88,8 +88,8 @@ function jwtOf(a: Any, ctx: Ctx): Auth {
 }
 
 /** undefined: inherit from the collection or folder above */
-function convertAuth(a: Any, ctx: Ctx): Auth | undefined {
-  if (!a || typeof a !== "object") return undefined;
+function convertAuth(a: unknown, ctx: Ctx): Auth | undefined {
+  if (!isObj(a)) return undefined;
   const type = str(a.authType);
   if (type === "inherit") return undefined;
   if (a.authActive === false || type === "none" || !type) return { type: "none" };
@@ -122,7 +122,7 @@ function convertAuth(a: Any, ctx: Ctx): Auth | undefined {
   }
 }
 
-const pickAuth = (a: Any, ctx: Ctx): Auth => convertAuth(a, ctx) ?? { type: "inherit" };
+const pickAuth = (a: unknown, ctx: Ctx): Auth => convertAuth(a, ctx) ?? { type: "inherit" };
 
 /** Hoppscotch keeps a url-encoded body as `key: value` lines, `#` in front of a disabled one. */
 function rawKeyValues(text: string, ctx: Ctx): KV[] {
@@ -137,31 +137,32 @@ function rawKeyValues(text: string, ctx: Ctx): KV[] {
     });
 }
 
-function convertBody(b: Any, ctx: Ctx): RequestBody {
+function convertBody(b: unknown, ctx: Ctx): RequestBody {
   const body: RequestBody = { mode: "none", raw: "", form: [], multipart: [] };
-  const type = str(b?.contentType).toLowerCase();
+  const obj = asObj(b);
+  const type = str(obj.contentType).toLowerCase();
   if (!type) return body;
   if (type.includes("multipart")) {
-    const multipart: MultipartField[] = arr(b.body).map((f) => ({
+    const multipart: MultipartField[] = arr(obj.body).map((f) => ({
       ...kv(v(f.key, ctx), f.isFile ? str(Array.isArray(f.value) ? f.value[0] : f.value) : v(f.value, ctx), f.active !== false),
       kind: f.isFile ? "file" : "text",
     }));
     return { ...body, mode: "multipart", multipart };
   }
-  if (type.includes("x-www-form-urlencoded")) return { ...body, mode: "form", form: Array.isArray(b.body) ? rows(b.body, ctx) : rawKeyValues(str(b.body), ctx) };
+  if (type.includes("x-www-form-urlencoded")) return { ...body, mode: "form", form: Array.isArray(obj.body) ? rows(obj.body, ctx) : rawKeyValues(str(obj.body), ctx) };
   // Hoppscotch keeps the file in the browser, not a path: the body comes in as binary with no file yet
   if (type.includes("octet-stream")) {
     ctx.binary++;
     return { ...body, mode: "binary" };
   }
-  const raw = v(b.body, ctx);
+  const raw = v(obj.body, ctx);
   return { ...body, mode: type.includes("json") ? "json" : type.includes("xml") ? "xml" : "text", raw };
 }
 
 function examplesOf(responses: unknown, req: RequestNode, ctx: Ctx): Example[] {
-  if (!responses || typeof responses !== "object") return [];
-  return Object.values(responses as Record<string, Any>)
-    .filter((r) => r && typeof r === "object")
+  if (!isObj(responses)) return [];
+  return Object.values(responses)
+    .filter(isObj)
     .map((r) =>
       exampleFrom(req, {
         name: str(r.name) || `${r.code ?? ""} ${r.status ?? ""}`.trim() || "Example",
@@ -174,13 +175,13 @@ function examplesOf(responses: unknown, req: RequestNode, ctx: Ctx): Example[] {
     );
 }
 
-function convertRequest(r: Any, ctx: Ctx): RequestNode {
+function convertRequest(r: Obj, ctx: Ctx): RequestNode {
   const node = convertRequestOnly(r, ctx);
   const description = descriptionOf(r.description);
   return description ? { ...node, description } : node;
 }
 
-function convertRequestOnly(r: Any, ctx: Ctx): RequestNode {
+function convertRequestOnly(r: Obj, ctx: Ctx): RequestNode {
   const headers = rows(r.headers, ctx);
   const auth = pickAuth(r.auth, ctx);
   // a GraphQL collection's request: a url, a query and its variables
@@ -208,10 +209,10 @@ function convertRequestOnly(r: Any, ctx: Ctx): RequestNode {
 }
 
 /** A collection's or folder's auth and headers, kept on it for the requests below to inherit. */
-const levelOf = (c: Any, ctx: Ctx): Inherited => ctx.level(convertAuth(c.auth, ctx), rows(c.headers, ctx));
+const levelOf = (c: Obj, ctx: Ctx): Inherited => ctx.level(convertAuth(c.auth, ctx), rows(c.headers, ctx));
 
 /** The folders and requests in a collection or folder. */
-function convertFolder(c: Any, ctx: Ctx, depth: number): TreeNode[] {
+function convertFolder(c: Obj, ctx: Ctx, depth: number): TreeNode[] {
   if (depth > 64) return [];
   return [
     ...arr(c.folders).map((f): TreeNode => ({ type: "folder", id: uid(), name: str(f.name) || "Folder", ...levelOf(f, ctx), children: convertFolder(f, ctx, depth + 1) })),
@@ -231,9 +232,9 @@ function varsOf(list: unknown, ctx: Ctx): KV[] {
 
 const SECRETS_WHY = "Hoppscotch does not export their values.";
 
-export function importHoppscotch(doc: Any): ImportPlan {
+export function importHoppscotch(doc: unknown): ImportPlan {
   const ctx = new Ctx();
-  const list = Array.isArray(doc) ? arr(doc) : [doc];
+  const list = Array.isArray(doc) ? arr(doc) : isObj(doc) ? [doc] : [];
   const collections: Collection[] = list.map((c) => {
     const variables = varsOf(c.variables, ctx);
     const level = collectionLevel(levelOf(c, ctx));
@@ -260,9 +261,9 @@ export function importHoppscotch(doc: Any): ImportPlan {
   };
 }
 
-export function importHoppscotchEnv(doc: Any): ImportPlan {
+export function importHoppscotchEnv(doc: unknown): ImportPlan {
   const ctx = new Ctx();
-  const environments: Environment[] = (Array.isArray(doc) ? arr(doc) : [doc]).map((e) => ({ id: uid(), name: str(e.name) || "Environment", variables: varsOf(e.variables, ctx) }));
+  const environments: Environment[] = (Array.isArray(doc) ? arr(doc) : isObj(doc) ? [doc] : []).map((e) => ({ id: uid(), name: str(e.name) || "Environment", variables: varsOf(e.variables, ctx) }));
   const notes: Note[] = [];
   if (ctx.vars) notes.push({ level: "info", text: "`<<variable>>` references become `{{variable}}`." });
   notes.push(...ctx.varNotes("the pre-request script", SECRETS_WHY));
@@ -279,14 +280,14 @@ export function importHoppscotchEnv(doc: Any): ImportPlan {
 // ---------- detection ----------
 
 /** Hoppscotch exports one collection or environment, or a list of them. */
-const listOf = (doc: Any): Any[] => (Array.isArray(doc) ? doc : [doc]);
+const listOf = (doc: unknown): unknown[] => (Array.isArray(doc) ? doc : [doc]);
 
 /** Collections: folders and requests. */
 export const hoppscotchFormat: ImportFormat = {
   id: "hoppscotch",
   sniff: (doc) => {
     const list = listOf(doc);
-    return list.length > 0 && list.every((x) => x && typeof x === "object" && (Array.isArray(x.requests) || Array.isArray(x.folders)));
+    return list.length > 0 && list.every((x) => isObj(x) && (Array.isArray(x.requests) || Array.isArray(x.folders)));
   },
   read: (doc) => ({ kind: "plan", plan: importHoppscotch(doc) }),
 };
@@ -296,7 +297,7 @@ export const hoppscotchEnvFormat: ImportFormat = {
   id: "hoppscotch-env",
   sniff: (doc) => {
     const list = listOf(doc);
-    return list.length > 0 && list.every((x) => x && typeof x === "object" && typeof x.name === "string" && Array.isArray(x.variables));
+    return list.length > 0 && list.every((x) => isObj(x) && typeof x.name === "string" && Array.isArray(x.variables));
   },
   read: (doc) => ({ kind: "plan", plan: importHoppscotchEnv(doc) }),
 };

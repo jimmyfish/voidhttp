@@ -2040,36 +2040,9 @@ fieldset.ro {
   gap: var(--space-xs);
   min-height: var(--control);
 }
-/* the label and the message type share a baseline: centring them as separate flex items set the UI-font label higher
-   than the mono type, whose line box is taller */
-.msg-head .msg-title {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-xs);
-  min-width: 0;
-}
-/* a long message type ends in an ellipsis: unclipped it ran under the buttons beside it */
-.msg-head .type {
-  font: var(--text-sm) var(--font-mono);
-  color: var(--color-ink-2);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.msg-head > .btn,
-.msg-head > .icon-btn {
-  flex-shrink: 0;
-}
 .msg-head .lbl {
   flex-shrink: 0;
   color: var(--color-muted);
-  font-size: var(--text-sm);
-}
-.msg-head .push {
-  margin-left: auto;
-}
-.msg-head .btn {
   font-size: var(--text-sm);
 }
 .kv-note {
@@ -2124,21 +2097,6 @@ fieldset.ro {
   font-size: var(--text-md);
   font-weight: 600;
   color: var(--color-ink);
-}
-.set-head .push {
-  margin-left: auto;
-}
-.set-head .desc {
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-}
-.set-head .desc code {
-  font: var(--text-code) var(--font-mono);
-}
-.set-item .spinner {
-  width: 16px;
-  height: 16px;
-  border-width: 1.5px;
 }
 .file-row {
   display: flex;
@@ -2229,32 +2187,11 @@ fieldset.ro {
 .env-dot[hidden] {
   display: none;
 }
-.env-menu button {
-  min-height: 28px;
-  padding: 0 var(--space-sm);
-}
-.env-menu button[aria-checked="true"] {
-  background: var(--color-paper-2);
-  font-weight: 600;
-}
 .vars li .env-dot {
   margin-right: var(--space-xs);
   vertical-align: middle;
   position: relative;
   top: -1px;
-}
-/* no colour: Lucide Ban in the dot's place */
-.env-color-btn .env-none-ico {
-  width: 14px;
-  height: 14px;
-  color: var(--color-muted);
-}
-.method-menu button {
-  min-height: 28px;
-  padding: 0 var(--space-sm);
-  font-size: var(--text-sm);
-  font-weight: 700;
-  letter-spacing: 0.01em;
 }
 
 /* ---------- import and export (approved preview .hallmark/preview/transfer.html, 2026-11-13) ---------- */
@@ -2304,11 +2241,6 @@ fieldset.ro {
   margin-top: var(--space-xs);
   color: var(--color-muted);
   font-size: var(--text-sm);
-}
-.xf-file > .ico {
-  width: 20px;
-  height: 20px;
-  color: var(--color-link);
 }
 
 /* options column: Settings rows, stacked where the control is wide */
@@ -2388,9 +2320,6 @@ fieldset.ro {
   font: var(--text-code) var(--font-mono);
   color: var(--color-ink-2);
 }
-.xf-opts-full + .xf-hint {
-  margin: var(--space-sm) 0 0;
-}
 .upd-spin {
   animation: upd-spin 0.9s linear infinite;
 }
@@ -2416,37 +2345,6 @@ fieldset.ro {
 }
 .upd-notes li + li {
   margin-top: var(--space-3xs);
-}
-/* release notes in About and Settings > Updates (ReleaseNotes.tsx): the first 3 changes, the rest behind "Show all";
- * expanded, the list scrolls inside a fixed height so a long changelog never pushes the dialog off the window */
-.rel-notes {
-  display: grid;
-  gap: var(--space-2xs);
-}
-.rel-notes .upd-notes {
-  max-height: none;
-  overflow: visible;
-  margin: 0;
-}
-.rel-notes[data-open] .upd-notes {
-  max-height: 184px;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.rel-notes-more {
-  justify-self: start;
-  margin-left: 2px;
-}
-.rel-notes-more .ico {
-  transition: transform var(--dur-short) var(--ease-out);
-}
-.rel-notes[data-open] .rel-notes-more .ico {
-  transform: rotate(180deg);
-}
-@media (prefers-reduced-motion: reduce) {
-  .rel-notes-more .ico {
-    transition: none;
-  }
 }
 .upd-err {
   margin: 0;
@@ -2477,7 +2375,7 @@ fieldset.ro {
   border-radius: 2px;
 }
 
-/* Settings > Updates */
+/* buttons inside settings rows never wrap */
 .set-ctl .btn {
   white-space: nowrap;
 }
@@ -2510,10 +2408,6 @@ fieldset.ro {
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-}
-.set-pane > .set-problem {
-  border-top: none;
-  padding: 0 0 var(--space-xs);
 }
 
 /* Skip TLS verification is on: the CA list is not used, say so above it */
@@ -2554,10 +2448,6 @@ fieldset.ro {
 .url-field.is-live .url-edit {
   caret-color: transparent;
   opacity: 0.75;
-}
-
-.msg-head .seg {
-  margin-left: var(--space-2xs);
 }
 
 /* ---------- shared protocol request bar & composer ---------- */
@@ -2639,10 +2529,6 @@ fieldset.ro {
   width: 220px;
   min-height: 28px;
   font: var(--text-code) var(--font-mono);
-}
-.sio-settings .set-item.stack .editor {
-  flex: none;
-  min-height: 84px;
 }
 
 /* a small form inside a menu: a time, a partition and offset, a partition number */

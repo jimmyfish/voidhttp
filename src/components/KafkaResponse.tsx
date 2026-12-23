@@ -1,6 +1,6 @@
 import "./KafkaResponse.css";
 import { useMemo, useState } from "react";
-import type { KafkaCluster, KafkaSeek, KafkaSession, RequestTab, WsMessage, WsResult } from "../types";
+import type { BrokerRecordMessage, KafkaCluster, KafkaSeek, KafkaSession, RequestTab, StreamAckMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { duration } from "../lib/time";
 import { hexDump, hexPreview, parseMaybe } from "../lib/ws";
@@ -137,8 +137,8 @@ function StatusLine({ w, k, live }: { w: WsResult; k: KafkaSession; live: boolea
 
 // ---------- records ----------
 
-const keyText = (m: WsMessage) => (m.key === undefined ? null : m.keyBin ? b64ToHex(m.key, 24) : m.key);
-const valueText = (m: WsMessage) => (m.valueNull ? null : m.valueBin ? hexPreview(m.data) : m.data);
+const keyText = (m: BrokerRecordMessage) => (m.key === undefined ? null : m.keyBin ? b64ToHex(m.key, 24) : m.key);
+const valueText = (m: BrokerRecordMessage) => (m.valueNull ? null : m.valueBin ? hexPreview(m.data) : m.data);
 
 function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: KafkaSession; live: boolean }) {
   const clear = useStore((s) => s.clearSocketMessages);
@@ -154,16 +154,19 @@ function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: Kafk
   // follow new records while the list is scrolled to the bottom
   const stick = useStickToBottom([w.messages.length, w.close]);
 
-  const all = useMemo(() => w.messages.map((m, i) => ({ m, n: base + i + 1 })), [w.messages, base]);
+  const all = useMemo(
+    () => w.messages.flatMap((m, i) => (m.kind === "record" || m.kind === "ack" ? [{ m, n: base + i + 1 }] : [])),
+    [w.messages, base],
+  );
   const q = query.trim().toLowerCase();
-  const keep = ({ m }: { m: WsMessage }) =>
+  const keep = ({ m }: { m: BrokerRecordMessage | StreamAckMessage }) =>
     m.kind === "ack" ||
     ((show === "all" || m.dir === show) &&
       (!only || only.has(m.partition ?? -1)) &&
       (!q || (keyText(m) ?? "").toLowerCase().includes(q) || (valueText(m) ?? "").toLowerCase().includes(q)));
   const shown = all.filter(keep);
   const rows = threadRecords(shown, all, live);
-  const records = shown.filter(({ m }) => m.kind === "record");
+  const records = shown.flatMap((x) => (x.m.kind === "record" ? [{ m: x.m, n: x.n }] : []));
 
   const copyAll = () =>
     copyJson(
@@ -259,7 +262,7 @@ function RecordList({ tab, w, k, live }: { tab: RequestTab; w: WsResult; k: Kafk
   );
 }
 
-function RecordRow({ n, m, open, onToggle }: { n: number; m: WsMessage; open: boolean; onToggle: () => void }) {
+function RecordRow({ n, m, open, onToggle }: { n: number; m: BrokerRecordMessage; open: boolean; onToggle: () => void }) {
   const key = keyText(m);
   const value = valueText(m);
   const body = useMemo(() => {
@@ -330,7 +333,7 @@ function RecordRow({ n, m, open, onToggle }: { n: number; m: WsMessage; open: bo
 }
 
 /** The broker's answer to a produce: where it stored the record, or why it did not. */
-function AckRow({ n, m }: { n: number; m: WsMessage }) {
+function AckRow({ n, m }: { n: number; m: StreamAckMessage }) {
   const acks = ACKS[m.acks ?? -1] ?? "all";
   return (
     <AckShell n={n} m={m}>

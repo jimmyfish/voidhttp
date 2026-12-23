@@ -195,3 +195,9 @@
   width: 12px;
   height: 12px;
 }
+/* no colour: Lucide Ban in the dot's place */
+.env-color-btn .env-none-ico {
+  width: 14px;
+  height: 14px;
+  color: var(--color-muted);
+}

@@ -127,6 +127,11 @@
   margin-left: auto;
   font-size: var(--text-sm);
 }
+.xf-file > .ico {
+  width: 20px;
+  height: 20px;
+  color: var(--color-link);
+}
 .xf-warn .ico {
   width: 14px;
   height: 14px;

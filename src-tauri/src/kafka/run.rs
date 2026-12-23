@@ -435,18 +435,26 @@ impl Session {
                         .flat_map(|t| t.partition_responses)
                         .next();
                     match p {
-                        Some(p) if p.error.is_none() => {
-                            ack_event(seq, partition, Some(p.base_offset.0), ms, None, acks, at())
-                        }
-                        Some(p) => ack_event(
-                            seq,
-                            partition,
-                            None,
-                            ms,
-                            Some(produce_error(p.error.unwrap())),
-                            acks,
-                            at(),
-                        ),
+                        Some(p) => match p.error {
+                            None => ack_event(
+                                seq,
+                                partition,
+                                Some(p.base_offset.0),
+                                ms,
+                                None,
+                                acks,
+                                at(),
+                            ),
+                            Some(err) => ack_event(
+                                seq,
+                                partition,
+                                None,
+                                ms,
+                                Some(produce_error(err)),
+                                acks,
+                                at(),
+                            ),
+                        },
                         None => ack_event(
                             seq,
                             partition,

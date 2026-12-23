@@ -1,11 +1,10 @@
 /** The tab strip of the open project: opening, closing, pinning, moving and reopening tabs. */
-import type { Collection, Example, ExampleRef, ProjectData, RequestTab, Tab } from "../types";
+import type { Collection, Example, ExampleRef, Inherited, ProjectData, RequestTab, SettingsTab, Tab } from "../types";
 import type { State } from "../store";
 import { findNode, mapTree, newRequest, toRequestDef, uid } from "../lib/model";
-import { settingsOf } from "../lib/inherit";
+import { settingsOf, tidyInherited } from "../lib/inherit";
 import { snapshotTab, tabName, unsaved } from "../lib/tabs";
 import { stopInflight } from "./inflight";
-import { savedSettings } from "./settingsTabs";
 import type { GetState, SetState } from "./common";
 
 export type TabActions = Pick<State, "newTab" | "closeTab" | "closeTabs" | "closeTabsNow" | "saveAndCloseTabs" | "pinTab" | "moveTab" | "reopenTab" | "lastClosedTab" | "setActiveTab" | "openExample">;
@@ -37,6 +36,25 @@ export function findExample(collections: Collection[], ref: ExampleRef): Example
 
 /** Whether a settings tab still points at a collection or folder that exists. */
 export const settingsExist = (collections: Collection[], ref: { collectionId: string; folderId?: string }) => !!settingsOf(collections, ref);
+
+/** The collections with a settings tab's draft saved to its collection or folder; undefined when that is gone. */
+export function savedSettings(collections: Collection[], tab: SettingsTab): Collection[] | undefined {
+  const ref = tab.settings;
+  if (!settingsExist(collections, ref)) return undefined;
+  // empty parts are dropped, so the folder stays as plain as it was; each part not set goes away too
+  const v = tidyInherited(tab.draft, !ref.folderId);
+  const apply = <T extends Inherited>(n: T): T => {
+    const { auth: _a, headers: _h, scripts: _s, ...rest } = n;
+    return { ...rest, ...v } as T;
+  };
+  return collections.map((c) =>
+    c.id !== ref.collectionId
+      ? c
+      : ref.folderId
+        ? { ...c, children: mapTree(c.children, ref.folderId, (n) => (n.type === "folder" ? apply(n) : n)) }
+        : apply(c),
+  );
+}
 
 /** Session tabs come back without responses; example tabs get theirs from the collection, or close when it is gone. */
 export function restoreTabs(tabs: Tab[], collections: Collection[]): Tab[] {

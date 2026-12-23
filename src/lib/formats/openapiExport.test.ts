@@ -2,15 +2,39 @@ import { describe, expect, test } from "bun:test";
 import type { Auth, Collection, Environment, Example, FolderNode, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, uid } from "../model";
 import { blankOAuth2 } from "../auth";
-import { parseDoc, type Any } from "./common";
+import { parseDoc, type Obj } from "./common";
 import { buildOpenApi, loadOpenApi } from "./openapi";
 import { exportOpenApi } from "./openapiExport";
+
+interface MediaObj {
+  schema: { type?: string; format?: string; required?: string[]; properties?: Obj; items?: Obj; nullable?: boolean };
+  example?: unknown;
+  examples?: Record<string, { value: unknown }>;
+}
+interface OperationObj {
+  summary?: string;
+  operationId?: string;
+  tags?: string[];
+  servers?: { url: string; description?: string }[];
+  security?: Record<string, string[]>[];
+  parameters?: Obj[];
+  requestBody?: { required?: boolean; content: Record<string, MediaObj> };
+  responses: Record<string, { description: string; content?: Record<string, MediaObj> }>;
+}
+interface SpecDoc {
+  openapi: string;
+  info: { title: string; version: string };
+  servers: { url: string; description?: string; variables?: Record<string, { default: string }> }[];
+  tags?: { name: string }[];
+  paths: Record<string, Record<string, OperationObj>>;
+  components: { securitySchemes: Record<string, Obj> };
+}
 
 const req = (partial: Partial<RequestNode>): RequestNode => ({ type: "request", ...newRequest({ auth: { type: "none" }, ...partial }), ...partial });
 const dir = (name: string, children: TreeNode[]): FolderNode => ({ type: "folder", id: uid(), name, children });
 const col = (children: TreeNode[], variables = [kv("baseUrl", "https://api.test")]): Collection => ({ id: uid(), name: "Shop API", children, variables });
 const env = (name: string, rows: [string, string][]): Environment => ({ id: uid(), name, variables: rows.map(([k, v]) => kv(k, v)) });
-const spec = (c: Collection, envs: Environment[] = []): Any => JSON.parse(exportOpenApi(c, envs, { as: "json" }).text);
+const spec = (c: Collection, envs: Environment[] = []): SpecDoc => JSON.parse(exportOpenApi(c, envs, { as: "json" }).text) as SpecDoc;
 const example = (status: number, body: string, contentType = "application/json", name = `${status}`, encoding: "utf8" | "base64" = "utf8"): Example => ({
   id: uid(),
   name,
@@ -107,7 +131,7 @@ describe("exportOpenApi: parameters", () => {
 
   test("no example for generated values, unresolved variables or empty values", () => {
     const d = spec(col([req({ url: "{{baseUrl}}/s", params: [kv("a", "{{$guid}}"), kv("b", "{{missing}}"), kv("c", "")] })]));
-    expect(d.paths["/s"].get.parameters.map((p: Any) => "example" in p)).toEqual([false, false, false]);
+    expect(d.paths["/s"].get.parameters?.map((p) => "example" in p)).toEqual([false, false, false]);
   });
 
   test("headers, reserved ones and the API key's own left out; cookies split into cookie parameters", () => {
@@ -129,7 +153,7 @@ describe("exportOpenApi: parameters", () => {
 });
 
 describe("exportOpenApi: bodies", () => {
-  const body = (b: Partial<RequestNode["body"]>, extra: Partial<RequestNode> = {}) => spec(col([req({ method: "POST", url: "{{baseUrl}}/b", body: { mode: "none", raw: "", form: [], multipart: [], ...b }, ...extra })])).paths["/b"].post.requestBody;
+  const body = (b: Partial<RequestNode["body"]>, extra: Partial<RequestNode> = {}) => spec(col([req({ method: "POST", url: "{{baseUrl}}/b", body: { mode: "none", raw: "", form: [], multipart: [], ...b }, ...extra })])).paths["/b"].post.requestBody!;
 
   test("JSON gets a schema read from its value", () => {
     const rb = body({ mode: "json", raw: '{"id":"3fa85f64-5717-4562-b3fc-2c963f66afa6","n":1,"r":1.5,"ok":true,"at":"2026-01-01T10:00:00Z","tags":["a"],"x":null,"e":[]}' });
@@ -174,7 +198,7 @@ describe("exportOpenApi: bodies", () => {
 
   test("a multipart file row is a binary field, its path never an example", () => {
     const d = spec(col([req({ method: "POST", url: "{{baseUrl}}/u", body: { mode: "multipart", raw: "", form: [], multipart: [{ ...kv("doc", "/Users/me/.ssh/id_rsa"), kind: "file" }, { ...kv("note", "hi"), kind: "text" }] } })]));
-    expect(d.paths["/u"].post.requestBody.content["multipart/form-data"]).toEqual({
+    expect(d.paths["/u"].post.requestBody!.content["multipart/form-data"]).toEqual({
       schema: { type: "object", properties: { doc: { type: "string", format: "binary" }, note: { type: "string" } } },
       example: { note: "hi" },
     });
@@ -183,14 +207,14 @@ describe("exportOpenApi: bodies", () => {
 
   test("GraphQL is a POST of its JSON payload", () => {
     const d = spec(col([req({ name: "Q", method: "GQL", url: "{{baseUrl}}/graphql", gql: { query: "query Me { me { id } }", variables: '{"a":1}', operation: "Me" } as RequestNode["gql"] })]));
-    const rb = d.paths["/graphql"].post.requestBody;
+    const rb = d.paths["/graphql"].post.requestBody!;
     expect(rb.content["application/json"].example).toEqual({ query: "query Me { me { id } }", variables: { a: 1 }, operationName: "Me" });
     expect(rb.content["application/json"].schema.required).toEqual(["query"]);
   });
 
   test("a merged request's body becomes a named example beside the first", () => {
     const d = spec(col([req({ name: "One", method: "POST", url: "{{baseUrl}}/m", body: { mode: "json", raw: '{"a":1}', form: [], multipart: [] } }), req({ name: "Two", method: "POST", url: "{{baseUrl}}/m", body: { mode: "json", raw: '{"a":2}', form: [], multipart: [] } })]));
-    expect(d.paths["/m"].post.requestBody.content["application/json"].examples).toEqual({ One: { value: { a: 1 } }, Two: { value: { a: 2 } } });
+    expect(d.paths["/m"].post.requestBody!.content["application/json"].examples).toEqual({ One: { value: { a: 1 } }, Two: { value: { a: 2 } } });
   });
 });
 
@@ -200,8 +224,8 @@ describe("exportOpenApi: responses", () => {
     const r = d.paths["/r"].get.responses;
     expect(Object.keys(r)).toEqual(["200", "204", "404"]);
     expect(r["200"].description).toBe("OK");
-    expect(r["200"].content["application/json"]).toEqual({ schema: { type: "array", items: { type: "integer" } }, example: [1] });
-    expect(r["200"].content["image/png"]).toEqual({ schema: { type: "string", format: "binary" } });
+    expect(r["200"].content!["application/json"]).toEqual({ schema: { type: "array", items: { type: "integer" } }, example: [1] });
+    expect(r["200"].content!["image/png"]).toEqual({ schema: { type: "string", format: "binary" } });
     expect(r["204"]).toEqual({ description: "204" });
     expect(r["404"]).toEqual({ description: "Missing", content: { "application/json": { schema: { type: "object", properties: { err: { type: "string" } } }, example: { err: "x" } } } });
   });

@@ -13,25 +13,25 @@ import { isNonHttp } from "../kinds";
 import { headerOf } from "../headerNames";
 import { looksJson } from "../jsonc";
 import { plural } from "../text";
-import { dropFilePaths, descriptionOf, mapCollection, grantOf, ImportTally, jwtAlgOf, requestsOf, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
+import { arr, asObj, dropFilePaths, descriptionOf, isObj, mapCollection, grantOf, ImportTally, jwtAlgOf, requestsOf, str, type ImportFormat, type ImportPlan, type Note, type Obj } from "./common";
 import { collectionLevel, exampleFrom, scriptsOf } from "./build";
 
-const toKV = (list: Any[] | undefined): KV[] =>
-  (Array.isArray(list) ? list : []).filter((x) => x && typeof x === "object").map((x) => kv(str(x.key), str(x.value), !x.disabled && x.enabled !== false));
+const toKV = (list: unknown): KV[] =>
+  arr(list).map((x) => kv(str(x.key), str(x.value), !x.disabled && x.enabled !== false));
 
-const entry = (list: Any[] | undefined, key: string): Any => (Array.isArray(list) ? list : []).find((x) => x?.key === key);
+const entry = (list: unknown, key: string): Obj | undefined => arr(list).find((x) => x.key === key);
 
-function pick(list: Any[] | undefined, key: string): string {
+function pick(list: unknown, key: string): string {
   const v = entry(list, key)?.value;
   // audience and resource may be kept as an object (per request): its first text value
-  if (v && typeof v === "object") return String(Object.values(v).find((x) => typeof x === "string") ?? "");
+  if (isObj(v) || Array.isArray(v)) return String(Object.values(v).find((x) => typeof x === "string") ?? "");
   return String(v ?? "");
 }
 
 /** A Postman flag, kept as a boolean or as "true". */
-const flag = (list: Any[] | undefined, key: string) => /^true$/i.test(pick(list, key));
+const flag = (list: unknown, key: string) => /^true$/i.test(pick(list, key));
 /** A value Postman gives a default when the key is missing (a header prefix). */
-const pickOr = (list: Any[] | undefined, key: string, fallback: string) => (entry(list, key) ? pick(list, key) : fallback);
+const pickOr = (list: unknown, key: string, fallback: string) => (entry(list, key) ? pick(list, key) : fallback);
 
 const GRANTS: Record<string, OAuth2Grant> = {
   authorization_code: "authorization_code",
@@ -42,7 +42,7 @@ const GRANTS: Record<string, OAuth2Grant> = {
 };
 
 /** Postman's OAuth 2.0 settings; the access token it holds stays behind, voidHTTP gets its own. */
-function oauth2Of(o: Any[], seen: ImportTally): Auth {
+function oauth2Of(o: unknown, seen: ImportTally): Auth {
   const type = pick(o, "grant_type");
   const grant = grantOf(type, GRANTS, seen);
   const query = /query/i.test(pick(o, "addTokenTo"));
@@ -66,7 +66,7 @@ function oauth2Of(o: Any[], seen: ImportTally): Auth {
   };
 }
 
-function jwtOf(j: Any[], seen: ImportTally): Auth {
+function jwtOf(j: unknown, seen: ImportTally): Auth {
   const alg = jwtAlgOf(pick(j, "algorithm") || "HS256", pick(j, "privateKey"), seen);
   const query = /query/i.test(pick(j, "addTokenTo"));
   const key = pick(j, "queryParamKey") || "token";
@@ -85,8 +85,8 @@ function jwtOf(j: Any[], seen: ImportTally): Auth {
   };
 }
 
-function convertAuth(a: Any, seen: ImportTally): Auth | undefined {
-  if (!a?.type) return undefined;
+function convertAuth(a: unknown, seen: ImportTally): Auth | undefined {
+  if (!isObj(a) || !a.type) return undefined;
   switch (a.type) {
     case "noauth":
       return { type: "none" };
@@ -120,16 +120,16 @@ function convertAuth(a: Any, seen: ImportTally): Auth | undefined {
         in: flag(a.awsv4, "addAuthDataToQuery") ? "query" : "header",
       };
     default:
-      seen.skipAuth(a.type);
+      seen.skipAuth(String(a.type));
       return { type: "none" };
   }
 }
 
-function convertBody(b: Any): RequestBody {
+function convertBody(b: unknown): RequestBody {
   const body: RequestBody = { mode: "none", raw: "", form: [], multipart: [] };
-  if (!b || b.disabled) return body;
+  if (!isObj(b) || b.disabled) return body;
   if (b.mode === "raw") {
-    const lang = b.options?.raw?.language;
+    const lang = asObj(asObj(b.options).raw).language;
     body.raw = str(b.raw);
     body.mode = lang === "json" ? "json" : lang === "xml" ? "xml" : looksJson(body.raw) ? "json" : "text";
   } else if (b.mode === "urlencoded") {
@@ -137,62 +137,64 @@ function convertBody(b: Any): RequestBody {
     body.form = toKV(b.urlencoded);
   } else if (b.mode === "formdata") {
     body.mode = "multipart";
-    body.multipart = (b.formdata ?? []).map((f: Any) => ({
+    body.multipart = arr(b.formdata).map((f) => ({
       ...kv(str(f.key), String(f.type === "file" ? (Array.isArray(f.src) ? f.src[0] ?? "" : f.src ?? "") : f.value ?? ""), !f.disabled),
       kind: f.type === "file" ? "file" : "text",
     }));
   } else if (b.mode === "file") {
     // the path is dropped with the others (dropFilePaths); the mode stays so the person picks the file again
     body.mode = "binary";
-    body.file = { path: str(b.file?.src) };
+    body.file = { path: str(asObj(b.file).src) };
   }
   return body;
 }
 
 /** The code of one event ("prerequest" or "test"), joined: Postman keeps it as an array of lines or one string. */
-const scriptOf = (events: Any, listen: string): string =>
-  (Array.isArray(events) ? events : [])
-    .filter((e: Any) => e?.listen === listen && !e?.disabled)
-    .map((e: Any) => [e?.script?.exec].flat().filter((l: Any) => typeof l === "string").join("\n"))
-    .filter((code: string) => code.trim())
+const scriptOf = (events: unknown, listen: string): string =>
+  arr(events)
+    .filter((e) => e.listen === listen && !e.disabled)
+    .map((e) => [asObj(e.script).exec].flat().filter((l): l is string => typeof l === "string").join("\n"))
+    .filter((code) => code.trim())
     .join("\n\n");
 
 /** A folder's or the collection's auth and scripts, which the requests inside inherit. Missing auth inherits. */
-function convertLevel(it: Any, seen: ImportTally): Inherited {
+function convertLevel(it: Obj, seen: ImportTally): Inherited {
   return seen.level(convertAuth(it.auth, seen), [], scriptOf(it.event, "prerequest"), scriptOf(it.event, "test"));
 }
 
-function convertExamples(responses: Any, req: RequestNode): Example[] {
-  if (!Array.isArray(responses)) return [];
-  return responses.map((r: Any) =>
+function convertExamples(responses: unknown, req: RequestNode): Example[] {
+  return arr(responses).map((r) =>
     exampleFrom(req, {
       name: String(r.name ?? `${r.code ?? ""} ${r.status ?? ""}`.trim()) || "Example",
       status: Number(r.code ?? 0),
       statusText: str(r.status),
-      headers: (Array.isArray(r.header) ? r.header : []).map((h: Any) => ({ key: str(h.key), value: str(h.value) })),
+      headers: arr(r.header).map((h) => ({ key: str(h.key), value: str(h.value) })),
       body: str(r.body),
       elapsedMs: Number(r.responseTime ?? 0) || 0,
     }),
   );
 }
 
-function convertItems(items: Any[], seen: ImportTally): TreeNode[] {
-  return (items ?? []).map((it: Any): TreeNode => {
+function convertItems(items: unknown, seen: ImportTally): TreeNode[] {
+  return arr(items).map((it): TreeNode => {
     if (Array.isArray(it.item)) return { type: "folder", id: uid(), name: str(it.name, "Folder"), ...convertLevel(it, seen), children: convertItems(it.item, seen) };
-    const r = it.request ?? {};
-    const url = typeof r === "string" ? r : typeof r.url === "string" ? r.url : str(r.url?.raw);
+    const rRaw = it.request;
+    const r = asObj(rRaw);
+    const urlObj = isObj(r.url) ? r.url : undefined;
+    const url = typeof rRaw === "string" ? rRaw : typeof r.url === "string" ? r.url : str(urlObj?.raw);
     const req = newRequest({
       name: str(it.name, "Request"),
       method: str(r.method, "GET").toUpperCase(),
       url,
-      headers: typeof r === "string" ? [] : toKV(r.header),
+      headers: typeof rRaw === "string" ? [] : toKV(r.header),
       body: convertBody(r.body),
       // no auth of its own: it takes its folder's or the collection's, like Postman's "Inherit auth from parent"
       auth: convertAuth(r.auth, seen) ?? { type: "inherit" },
     });
     // a GraphQL body makes a GraphQL request; its POST is implied
-    if (r.body?.mode === "graphql" && !r.body.disabled) {
-      const g = r.body.graphql ?? {};
+    const bodyObj = asObj(r.body);
+    if (bodyObj.mode === "graphql" && !bodyObj.disabled) {
+      const g = asObj(bodyObj.graphql);
       req.method = "GQL";
       req.gql = { query: str(g.query), variables: typeof g.variables === "string" ? g.variables : g.variables ? JSON.stringify(g.variables, null, 2) : "" };
       req.body = { ...req.body, mode: "none", raw: "" };
@@ -201,41 +203,43 @@ function convertItems(items: Any[], seen: ImportTally): TreeNode[] {
     if (scripts) req.scripts = scripts;
     // Postman's per-request settings: redirects and the certificate check
     const ppb = it.protocolProfileBehavior;
-    if (ppb && typeof ppb === "object") {
+    if (isObj(ppb)) {
       const options = {
         ...(typeof ppb.followRedirects === "boolean" && { followRedirects: ppb.followRedirects }),
         ...(typeof ppb.strictSSL === "boolean" && { insecure: !ppb.strictSSL }),
       };
       if (Object.keys(options).length) req.options = options;
     }
-    const description = typeof r === "object" ? descriptionOf(r.description) : undefined;
+    const description = isObj(rRaw) ? descriptionOf(rRaw.description) : undefined;
     if (description) req.description = description;
     req.params = paramsFromUrl(url, []);
     // :name values from the structured url; Postman has no "disabled" for them, so every row counts
-    const pathVars = pathVarsFromUrl(url, typeof r.url === "object" ? toKV(r.url?.variable).map((v) => ({ ...v, enabled: true })) : []);
+    const pathVars = pathVarsFromUrl(url, urlObj ? toKV(urlObj.variable).map((v) => ({ ...v, enabled: true })) : []);
     if (pathVars) req.pathVars = pathVars;
     // carry over disabled query params from the structured url
-    for (const qp of Array.isArray(r.url?.query) ? r.url.query : []) if (qp?.disabled) req.params.push(kv(str(qp.key), str(qp.value), false));
+    for (const qp of arr(urlObj?.query)) if (qp.disabled) req.params.push(kv(str(qp.key), str(qp.value), false));
     const node: RequestNode = { type: "request", ...req };
     const examples = convertExamples(it.response, node);
     return examples.length ? { ...node, examples } : node;
   });
 }
 
-export function importPostman(doc: Any): ImportPlan {
+export function importPostman(doc: unknown): ImportPlan {
+  const d = asObj(doc);
+  const info = asObj(d.info);
   const seen = new ImportTally();
   const files = dropFilePaths([
     {
       id: uid(),
-      name: str(doc.info?.name, "Imported collection"),
-      ...collectionLevel(convertLevel(doc, seen)),
-      children: convertItems(doc.item, seen),
-      variables: toKV(doc.variable),
+      name: str(info.name, "Imported collection"),
+      ...collectionLevel(convertLevel(d, seen)),
+      children: convertItems(d.item, seen),
+      variables: toKV(d.variable),
     },
   ]);
   const collection: Collection = files.collections[0];
   const notes: Note[] = [...files.notes, ...seen.scriptNotes(["folder or the collection", "folders or the collection"]), ...seen.authNotes()];
-  const schema = str(doc.info?.schema);
+  const schema = str(info.schema);
   const version = /v2\.1/.test(schema) ? "v2.1" : /v2\.0/.test(schema) ? "v2.0" : "v2";
   const n = requestsOf(collection.children).length;
   return {
@@ -248,8 +252,9 @@ export function importPostman(doc: Any): ImportPlan {
   };
 }
 
-export function importPostmanEnv(doc: Any): ImportPlan {
-  const environment: Environment = { id: uid(), name: str(doc.name, "Imported environment"), variables: toKV(doc.values) };
+export function importPostmanEnv(doc: unknown): ImportPlan {
+  const d = asObj(doc);
+  const environment: Environment = { id: uid(), name: str(d.name, "Imported environment"), variables: toKV(d.values) };
   return {
     format: "postman-env",
     label: "Postman environment",
@@ -262,13 +267,13 @@ export function importPostmanEnv(doc: Any): ImportPlan {
 
 export const postmanFormat: ImportFormat = {
   id: "postman",
-  sniff: (doc) => Array.isArray(doc.item),
+  sniff: (doc) => isObj(doc) && Array.isArray(doc.item),
   read: (doc) => ({ kind: "plan", plan: importPostman(doc) }),
 };
 
 export const postmanEnvFormat: ImportFormat = {
   id: "postman-env",
-  sniff: (doc) => Array.isArray(doc.values),
+  sniff: (doc) => isObj(doc) && Array.isArray(doc.values),
   read: (doc) => ({ kind: "plan", plan: importPostmanEnv(doc) }),
 };
 

@@ -15,3 +15,6 @@
 .ws-settings .set-ctl .ws-num {
   width: 96px;
 }
+.msg-head .seg {
+  margin-left: var(--space-2xs);
+}

@@ -200,3 +200,12 @@
 .svc-row > .ico {
   color: var(--color-muted);
 }
+
+/* the label and the message type share a baseline: centring them as separate flex items set the UI-font label higher
+   than the mono type, whose line box is taller */
+.msg-head .msg-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  min-width: 0;
+}

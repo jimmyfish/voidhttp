@@ -10,18 +10,12 @@ import { GQL_CLOSE_NAMES, eventPayload, framePayload, frameType, isEventType, ty
 import { resolve } from "../lib/vars";
 import { isSecretKey } from "../lib/mask";
 import { subscribing, useStore } from "../store";
+import { ConsoleList, GqlErrCount, GqlErrorList, Handshake, Refused, ResponseShell, ScriptBlocked } from "./ResponseKit";
 import {
-  ConsoleList,
   CopyClear,
   EndLine,
-  GqlErrCount,
-  GqlErrorList,
-  Handshake,
   LiveTag,
   MsgBody,
-  Refused,
-  ResponseShell,
-  ScriptBlocked,
   StreamGuard,
   StreamList,
   StreamResponse,

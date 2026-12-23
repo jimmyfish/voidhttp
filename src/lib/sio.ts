@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { RequestDef, Settings, SioDef, WsClose, WsHandshake, WsMessage } from "../types";
+import type { RequestDef, Settings, SioDef, SioEventMessage, StreamAckMessage, WsClose, WsHandshake, WsMessage } from "../types";
 import { toWire } from "./http";
 import { resolve, type VarScope } from "./vars";
 import { stripJsonComments } from "./jsonc";
@@ -29,7 +29,7 @@ export type SioEvent =
   | { type: "engine"; sid: string; upgrades: string[]; pingInterval: number; pingTimeout: number; maxPayload?: number; atMs: number }
   | { type: "joined"; namespace: string; sid?: string; atMs: number }
   | { type: "connectError"; namespace: string; message: string; data?: string; atMs: number }
-  | ({ type: "message" } & WsMessage)
+  | ({ type: "message" } & (SioEventMessage | StreamAckMessage))
   | { type: "ackTimeout"; ackId: number; atMs: number }
   | ({ type: "close" } & WsClose);
 

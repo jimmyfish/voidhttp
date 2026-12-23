@@ -48,8 +48,16 @@ export function reduceSocket(prev: WsResult, batch: (WsEvent | SioEvent)[]): Red
         ended = true;
       }
     } else if (e.type === "message") {
-      const { type: _, ...m } = e;
-      incoming.push(m);
+      if (e.kind === "event") {
+        const { type: _, ...m } = e;
+        incoming.push(m);
+      } else if (e.kind === "ack") {
+        const { type: _, ...m } = e;
+        incoming.push(m);
+      } else {
+        const { type: _, ...m } = e;
+        incoming.push(m);
+      }
     } else if (e.type === "engine") {
       const { type: _, atMs: __, ...engine } = e;
       w.sio = { ...w.sio!, engine };
@@ -77,8 +85,13 @@ export function reduceKafka(prev: WsResult, batch: KafkaEvent[], notices: string
       k.connectedMs = e.elapsedMs;
     } else if (e.type === "topic") k.cluster = e.cluster;
     else if (e.type === "message") {
-      const { type: _, ...m } = e;
-      incoming.push(m);
+      if (e.kind === "ack") {
+        const { type: _, ...m } = e;
+        incoming.push(m);
+      } else {
+        const { type: _, ...m } = e;
+        incoming.push(m);
+      }
     } else if (e.type === "seeked") {
       // reading starts over: so does the list
       w.messages = [];
@@ -116,8 +129,13 @@ export function reducePubsub(prev: WsResult, batch: PubsubEvent[], notices: stri
       p.connectedMs = e.elapsedMs;
     } else if (e.type === "topic") p.info = e.info;
     else if (e.type === "message") {
-      const { type: _, ...m } = e;
-      incoming.push(m);
+      if (e.kind === "ack") {
+        const { type: _, ...m } = e;
+        incoming.push(m);
+      } else {
+        const { type: _, ...m } = e;
+        incoming.push(m);
+      }
     } else if (e.type === "pulled") {
       // the pull line sits above the messages it brought: after = how many were in the list before
       const after = (w.dropped ?? 0) + w.messages.length + incoming.length;
@@ -146,8 +164,13 @@ export function reduceMqtt(prev: WsResult, batch: MqttEvent[]): Reduced<WsResult
     else if (e.type === "subscribed") for (const r of e.results) m.subs[r.filter] = { qos: r.qos, granted: r.granted, error: r.error };
     else if (e.type === "unsubscribed") for (const f of e.filters) delete m.subs[f];
     else if (e.type === "message") {
-      const { type: _, ...msg } = e;
-      incoming.push(msg);
+      if (e.kind === "ack") {
+        const { type: _, ...msg } = e;
+        incoming.push(msg);
+      } else {
+        const { type: _, ...msg } = e;
+        incoming.push(msg);
+      }
     } else if (e.type === "failed") {
       const { type: _, ...f } = e;
       m.failed = f;

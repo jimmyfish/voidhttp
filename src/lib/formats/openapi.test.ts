@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { FolderNode, RequestNode, TreeNode } from "../../types";
-import type { Any, ImportPlan, Source } from "./common";
+import type { ImportPlan, Obj, Source } from "./common";
 import { buildOpenApi, exampleCount, loadOpenApi, openApiFormat, swaggerFormat, type OpenApiOptions, type RefLoader } from "./openapi";
 
 const SRC: Source = { name: "api.yaml", text: "", path: "/specs/api.yaml" };
 
-async function build(doc: Any, o: Partial<OpenApiOptions> = {}, src: Source = SRC, load?: RefLoader): Promise<ImportPlan> {
+async function build(doc: unknown, o: Partial<OpenApiOptions> = {}, src: Source = SRC, load?: RefLoader): Promise<ImportPlan> {
   return buildOpenApi(await loadOpenApi(doc, src, load), { folders: "tags", examples: false, ...o });
 }
 
@@ -16,7 +16,7 @@ const strip = (rows: { key: string; value: string; enabled: boolean }[] | undefi
 const noteText = (p: ImportPlan) => p.notes.map((n) => n.text).join("\n");
 
 /** An OpenAPI 3 document with one operation. */
-const one = (op: Any, extra: Any = {}, path = "/things") => ({ openapi: "3.0.3", info: { title: "T", version: "1" }, servers: [{ url: "https://api.test/v1" }], paths: { [path]: { post: op } }, ...extra });
+const one = (op: Obj, extra: Obj = {}, path = "/things") => ({ openapi: "3.0.3", info: { title: "T", version: "1" }, servers: [{ url: "https://api.test/v1" }], paths: { [path]: { post: op } }, ...extra });
 
 describe("sniff", () => {
   test("OpenAPI by its `openapi` string, Swagger by `swagger`", () => {
@@ -223,7 +223,7 @@ describe("buildOpenApi: request bodies", () => {
 });
 
 describe("buildOpenApi: security", () => {
-  const withScheme = (scheme: Any, requirement: Any = []) => one({ security: [{ s: requirement }] }, { components: { securitySchemes: { s: scheme } } });
+  const withScheme = (scheme: Obj, requirement: unknown = []) => one({ security: [{ s: requirement }] }, { components: { securitySchemes: { s: scheme } } });
 
   test("HTTP basic, digest and NTLM take {{username}} and {{password}}", async () => {
     for (const [scheme, type] of [

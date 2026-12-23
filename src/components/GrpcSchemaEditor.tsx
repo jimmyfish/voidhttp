@@ -1,3 +1,4 @@
+import "./GrpcSchemaEditor.css";
 import { useEffect } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { GrpcDef } from "../types";

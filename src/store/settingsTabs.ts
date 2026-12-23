@@ -1,10 +1,10 @@
 /** Settings tabs: a collection's or folder's auth, headers and scripts, edited in a tab and saved to the tree. */
 import type { Collection, Inherited, SettingsTab } from "../types";
 import type { State } from "../store";
-import { mapTree, uid } from "../lib/model";
+import { uid } from "../lib/model";
 import { settingsOf, tidyInherited } from "../lib/inherit";
 import { patchSettingsTab, type SetState } from "./common";
-import { focusOrOpen, settingsExist } from "./tabs";
+import { focusOrOpen } from "./tabs";
 
 export type SettingsTabActions = Pick<State, "openSettings" | "updateSettingsDraft">;
 
@@ -20,25 +20,6 @@ function withDraft(t: SettingsTab, patch: Inherited, collections: Collection[]):
   const saved = settingsOf(collections, t.settings);
   const dirty = !saved || !sameInherited(draft, saved, !t.settings.folderId);
   return { ...t, draft, dirty };
-}
-
-/** The collections with a settings tab's draft saved to its collection or folder; undefined when that is gone. */
-export function savedSettings(collections: Collection[], tab: SettingsTab): Collection[] | undefined {
-  const ref = tab.settings;
-  if (!settingsExist(collections, ref)) return undefined;
-  // empty parts are dropped, so the folder stays as plain as it was; each part not set goes away too
-  const v = tidyInherited(tab.draft, !ref.folderId);
-  const apply = <T extends Inherited>(n: T): T => {
-    const { auth: _a, headers: _h, scripts: _s, ...rest } = n;
-    return { ...rest, ...v } as T;
-  };
-  return collections.map((c) =>
-    c.id !== ref.collectionId
-      ? c
-      : ref.folderId
-        ? { ...c, children: mapTree(c.children, ref.folderId, (n) => (n.type === "folder" ? apply(n) : n)) }
-        : apply(c),
-  );
 }
 
 export function createSettingsTabs(set: SetState): SettingsTabActions {

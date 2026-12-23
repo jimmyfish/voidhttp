@@ -230,62 +230,110 @@ export interface WsDef {
   pingSec: number;
 }
 
-export interface WsMessage {
+/** Fields shared by every frame/record/publish/ack in a live stream's message list. */
+export interface WsMessageBase {
   dir: "in" | "out";
-  /** "binary" holds `data` in base64; Socket.IO: "event", or "ack" answering emit `ackId`; Kafka: "record", or "ack" answering produce `ackId`; MQTT: "publish", or "ack" answering publish `ackId` */
-  kind: "text" | "binary" | "event" | "ack" | "record" | "publish";
   /** the text, or base64 for binary; Socket.IO: the arguments as a JSON array */
   data: string;
+  size: number;
+  /** ms since the socket opened */
+  atMs: number;
+}
+
+export interface WsFrameMessage extends WsMessageBase {
+  /** "binary" holds `data` in base64 */
+  kind: "text" | "binary";
+}
+
+export interface SioEventMessage extends WsMessageBase {
+  kind: "event";
   /** Socket.IO: the event name */
   event?: string;
   /** Socket.IO: how many arguments `data` holds */
   argc?: number;
-  /** Socket.IO: an event's ack id (its sender waits on it); an ack's emit */
+  /** Socket.IO: the id its sender waits on an ack for */
   ackId?: number;
-  /** Socket.IO: an emit waiting for an ack, how long; 0 for no limit. Kafka: an ack, how long the broker took */
+  /** Socket.IO: an emit waiting for an ack, how long; 0 for no limit */
   ackMs?: number;
-  /** Kafka: the record's partition (an ack's too) */
+}
+
+export interface BrokerRecordMessage extends WsMessageBase {
+  kind: "record";
+  /** Kafka: the record's partition */
   partition?: number;
-  /** Kafka: the record's offset; an ack's is where the broker stored the record */
+  /** Kafka: the record's offset */
   offset?: number;
   /** Kafka: the record's time, ms since the epoch; Pub/Sub: the publish time */
   ts?: number;
   /** Kafka: the key as text, or base64 when `keyBin`; absent for a record without a key. Pub/Sub: the ordering key */
   key?: string;
   keyBin?: boolean;
-  /** Kafka, MQTT, Pub/Sub: `data` holds the value (payload) in base64 */
+  /** Kafka, Pub/Sub: `data` holds the value (data) in base64 */
   valueBin?: boolean;
   /** Kafka: a tombstone, a record with no value */
   valueNull?: boolean;
   headers?: { key: string; value: string; bin?: boolean }[];
-  /** Kafka ack: the acks setting it was produced with */
-  acks?: number;
-  /** Kafka ack: why the produce failed; MQTT ack: why the publish failed */
-  error?: string;
-  /** MQTT: the message's topic */
-  topic?: string;
-  /** MQTT: the QoS it travelled at */
-  qos?: number;
-  /** Pub/Sub: the message ID (a publish answer's too) */
+  /** Pub/Sub: the message ID */
   messageId?: string;
   /** Pub/Sub: the delivery attempt, when the subscription counts them (dead-letter policy) */
   attempt?: number;
   /** Pub/Sub: what voidHTTP did with a received message: acked, or handed back (Peek) */
   handed?: "acked" | "returned";
+  /** Kafka produce / Pub/Sub publish: shared with the matching ack */
+  ackId?: number;
+}
+
+export interface MqttPublishMessage extends WsMessageBase {
+  kind: "publish";
+  /** MQTT: the message's topic */
+  topic?: string;
+  /** MQTT: the QoS it travelled at */
+  qos?: number;
   /** MQTT: the broker kept it (on a received message: a retained one sent on subscribe) */
   retain?: boolean;
   dup?: boolean;
+  /** MQTT: `data` holds the payload in base64 */
+  valueBin?: boolean;
   /** MQTT 5 properties */
   props?: MqttMsgProps;
-  /** MQTT ack: "PUBACK" or "PUBREC → PUBCOMP" */
+  /** MQTT: a publish and its ack share this */
+  ackId?: number;
+  packetId?: number;
+}
+
+export interface StreamAckMessage extends WsMessageBase {
+  kind: "ack";
+  /** Socket.IO: how many arguments `data` holds */
+  argc?: number;
+  /** Socket.IO: the emit it answers; Kafka / MQTT / Pub/Sub: the produce or publish it answers */
+  ackId?: number;
+  /** Kafka, MQTT, Pub/Sub: how long the broker took */
+  ackMs?: number;
+  /** Kafka: the record's partition */
+  partition?: number;
+  /** Kafka: where the broker stored the record */
+  offset?: number;
+  /** Kafka: the acks setting it was produced with */
+  acks?: number;
+  /** Kafka, MQTT, Pub/Sub: why it failed */
+  error?: string;
+  /** Pub/Sub: the message ID returned by publish */
+  messageId?: string;
+  /** MQTT: "PUBACK" or "PUBREC → PUBCOMP" */
   ack?: string;
   packetId?: number;
-  /** MQTT ack: a reason code that isn't plain Success, e.g. "0x10 No matching subscribers" */
+  /** MQTT: a reason code that isn't plain Success, e.g. "0x10 No matching subscribers" */
   reason?: string;
-  size: number;
-  /** ms since the socket opened */
-  atMs: number;
+  /** MQTT wire compat: Rust emits qos: 0 on acks because its event enum is flat */
+  qos?: number;
 }
+
+export type WsMessage =
+  | WsFrameMessage
+  | SioEventMessage
+  | BrokerRecordMessage
+  | MqttPublishMessage
+  | StreamAckMessage;
 
 /** The upgrade request and the server's answer: 101, or the HTTP status it refused with. */
 export interface WsHandshake {

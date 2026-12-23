@@ -6,7 +6,7 @@
 import type { Auth, Collection, Example, KV, MultipartField, OAuth2Grant, RequestBody, RequestNode, TreeNode } from "../../types";
 import { kv, newRequest, pathVarNames, pathVarsFromUrl, toRequestDef, uid, urlWithParams } from "../model";
 import { blankOAuth2 } from "../auth";
-import { parseDoc, descriptionOf, requestsOf, str, type Any, type ImportFormat, type ImportPlan, type Note, type Source } from "./common";
+import { arr, asObj, isObj, parseDoc, descriptionOf, requestsOf, str, type ImportFormat, type ImportPlan, type Note, type Obj, type Source } from "./common";
 
 export interface OpenApiOptions {
   folders: "tags" | "paths";
@@ -54,12 +54,12 @@ function insideRoot(rootKey: string, target: string): boolean {
 const unescapePtr = (s: string) => decodeURIComponent(s).replace(/~1/g, "/").replace(/~0/g, "~");
 
 export class Refs {
-  readonly docs = new Map<string, Any>();
+  readonly docs = new Map<string, unknown>();
   readonly missing = new Set<string>();
   /** `$ref` files refused because they are outside the root spec's folder. */
   readonly outside = new Set<string>();
   constructor(
-    root: Any,
+    root: unknown,
     readonly rootKey: string,
   ) {
     this.docs.set(rootKey, root);
@@ -100,14 +100,17 @@ export class Refs {
   }
 
   /** Follows `$ref` chains from `node`, which sits in document `file`. Returns the value and the document it came from. */
-  deref(node: Any, file: string): [Any, string] {
-    for (let hops = 0; node && typeof node === "object" && typeof node.$ref === "string" && hops < 32; hops++) {
+  deref(node: unknown, file: string): [unknown, string] {
+    for (let hops = 0; isObj(node) && typeof node.$ref === "string" && hops < 32; hops++) {
       const [path, frag = ""] = node.$ref.split("#");
       const target = path ? joinKey(file, path) : file;
       if (target === null || !insideRoot(this.rootKey, target)) return [undefined, file];
-      let v = this.docs.get(target);
+      let v: unknown = this.docs.get(target);
       if (v === undefined) return [undefined, target];
-      for (const seg of frag.split("/").filter(Boolean)) v = v?.[unescapePtr(seg)];
+      for (const seg of frag.split("/").filter(Boolean)) {
+        const key = unescapePtr(seg);
+        v = isObj(v) ? v[key] : Array.isArray(v) ? v[Number(key)] : undefined;
+      }
       node = v;
       file = target;
     }
@@ -115,7 +118,7 @@ export class Refs {
   }
 }
 
-function collectRefs(v: Any, out = new Set<string>(), depth = 0): Set<string> {
+function collectRefs(v: unknown, out = new Set<string>(), depth = 0): Set<string> {
   if (!v || typeof v !== "object" || depth > 200) return out;
   if (Array.isArray(v)) v.forEach((x) => collectRefs(x, out, depth + 1));
   else
@@ -129,16 +132,17 @@ function collectRefs(v: Any, out = new Set<string>(), depth = 0): Set<string> {
 /** Parses and loads everything the importer needs; the result is turned into a plan by `buildOpenApi`. */
 export interface LoadedSpec {
   refs: Refs;
-  doc: Any;
+  doc: Obj;
   v2: boolean;
   source: Source;
 }
 
-export async function loadOpenApi(doc: Any, source: Source, load?: RefLoader): Promise<LoadedSpec> {
+export async function loadOpenApi(doc: unknown, source: Source, load?: RefLoader): Promise<LoadedSpec> {
+  const d = asObj(doc);
   const key = source.path ?? source.url ?? "";
-  const refs = new Refs(doc, key);
+  const refs = new Refs(d, key);
   await refs.preload(load);
-  return { refs, doc, v2: !!doc.swagger, source };
+  return { refs, doc: d, v2: !!d.swagger, source };
 }
 
 // ---------- values: examples first, then built from the schema ----------
@@ -161,34 +165,34 @@ const SAMPLE_STRING: Record<string, string> = {
 
 type Ctx = { refs: Refs; dir: "request" | "response" };
 
-function sample(ctx: Ctx, schema: Any, file: string, depth = 0, seen = new Set<string>()): unknown {
-  if (!schema || typeof schema !== "object") return undefined;
+function sample(ctx: Ctx, schema: unknown, file: string, depth = 0, seen = new Set<string>()): unknown {
+  if (!isObj(schema)) return undefined;
   const ref = typeof schema.$ref === "string" ? `${file}#${schema.$ref}` : null;
   if (ref) {
     if (seen.has(ref) || depth > 12) return undefined;
     seen = new Set(seen).add(ref);
   }
   const [s, f] = ctx.refs.deref(schema, file);
-  if (!s || typeof s !== "object") return undefined;
+  if (!isObj(s)) return undefined;
   if (s.example !== undefined) return s.example;
   if (Array.isArray(s.examples) && s.examples.length) return s.examples[0];
   if (s.default !== undefined) return s.default;
   if (s.const !== undefined) return s.const;
   if (Array.isArray(s.enum) && s.enum.length) return s.enum[0];
   if (Array.isArray(s.allOf)) {
-    const parts = s.allOf.map((x: Any) => sample(ctx, x, f, depth + 1, seen));
-    if (parts.every((p: unknown) => p && typeof p === "object" && !Array.isArray(p))) return Object.assign({}, ...parts);
-    return parts.find((p: unknown) => p !== undefined);
+    const parts = s.allOf.map((x) => sample(ctx, x, f, depth + 1, seen));
+    if (parts.every(isObj)) return Object.assign({}, ...parts);
+    return parts.find((p) => p !== undefined);
   }
   const alt = s.oneOf ?? s.anyOf;
-  if (Array.isArray(alt) && alt.length) return sample(ctx, alt.find((x: Any) => x?.type !== "null") ?? alt[0], f, depth + 1, seen);
-  const type = Array.isArray(s.type) ? s.type.find((t: string) => t !== "null") : s.type;
+  if (Array.isArray(alt) && alt.length) return sample(ctx, alt.find((x) => !isObj(x) || x.type !== "null") ?? alt[0], f, depth + 1, seen);
+  const type = Array.isArray(s.type) ? s.type.find((t): t is string => typeof t === "string" && t !== "null") : s.type;
   if (type === "object" || (!type && s.properties)) {
-    const out: Record<string, unknown> = {};
-    for (const [k, p] of Object.entries<Any>(s.properties ?? {})) {
+    const out: Obj = {};
+    for (const [k, p] of Object.entries(asObj(s.properties))) {
       const [prop] = ctx.refs.deref(p, f);
-      if (ctx.dir === "request" && prop?.readOnly) continue;
-      if (ctx.dir === "response" && prop?.writeOnly) continue;
+      if (ctx.dir === "request" && isObj(prop) && prop.readOnly) continue;
+      if (ctx.dir === "response" && isObj(prop) && prop.writeOnly) continue;
       const v = sample(ctx, p, f, depth + 1, seen);
       out[k] = v === undefined ? null : v;
     }
@@ -198,7 +202,7 @@ function sample(ctx: Ctx, schema: Any, file: string, depth = 0, seen = new Set<s
     const v = sample(ctx, s.items, f, depth + 1, seen);
     return v === undefined ? [] : [v];
   }
-  if (type === "string") return SAMPLE_STRING[s.format] ?? "string";
+  if (type === "string") return typeof s.format === "string" ? (SAMPLE_STRING[s.format] ?? "string") : "string";
   if (type === "integer" || type === "number") return typeof s.minimum === "number" ? s.minimum : 0;
   if (type === "boolean") return false;
   if (type === "null") return null;
@@ -206,15 +210,17 @@ function sample(ctx: Ctx, schema: Any, file: string, depth = 0, seen = new Set<s
 }
 
 /** A parameter's value as text: its example, default or enum, else empty. */
-function paramValue(ctx: Ctx, p: Any, file: string): string {
-  const firstExample = p.examples && typeof p.examples === "object" ? Object.values<Any>(p.examples)[0] : undefined;
+function paramValue(ctx: Ctx, p: Obj, file: string): string {
+  const firstExample = isObj(p.examples) ? Object.values(p.examples)[0] : undefined;
+  const derefEx = firstExample !== undefined ? ctx.refs.deref(firstExample, file)[0] : undefined;
   const v =
     p.example ??
-    (firstExample ? ctx.refs.deref(firstExample, file)[0]?.value : undefined) ??
+    (isObj(derefEx) ? derefEx.value : undefined) ??
     p["x-example"] ??
     (() => {
       const [s] = ctx.refs.deref(p.schema ?? p, file);
-      return s?.example ?? s?.default ?? (Array.isArray(s?.enum) ? s.enum[0] : undefined);
+      if (!isObj(s)) return undefined;
+      return s.example ?? s.default ?? (Array.isArray(s.enum) ? s.enum[0] : undefined);
     })();
   if (v === undefined || v === null) return "";
   return typeof v === "object" ? JSON.stringify(v) : String(v);
@@ -222,44 +228,51 @@ function paramValue(ctx: Ctx, p: Any, file: string): string {
 
 // ---------- Swagger 2 → the OpenAPI 3 shapes the importer reads ----------
 
-function fromSwagger(doc: Any): Any {
-  const scheme = (doc.schemes ?? ["https"])[0];
+const SWAGGER_FLOW: Record<string, string> = { accessCode: "authorizationCode", application: "clientCredentials", password: "password", implicit: "implicit" };
+
+function fromSwagger(doc: Obj): Obj {
+  const schemes = Array.isArray(doc.schemes) ? doc.schemes : ["https"];
+  const scheme = schemes[0];
   const servers = doc.host ? [{ url: `${scheme}://${doc.host}${doc.basePath ?? ""}` }] : doc.basePath ? [{ url: doc.basePath }] : [];
-  const securitySchemes: Record<string, Any> = {};
-  for (const [name, d] of Object.entries<Any>(doc.securityDefinitions ?? {})) {
+  const securitySchemes: Obj = {};
+  for (const [name, d0] of Object.entries(asObj(doc.securityDefinitions))) {
+    const d = asObj(d0);
     if (d.type === "basic") securitySchemes[name] = { type: "http", scheme: "basic" };
     else if (d.type === "apiKey") securitySchemes[name] = { ...d, type: "apiKey", name: d.name, in: d.in };
     else if (d.type === "oauth2") {
       // Swagger 2 has one flow per scheme, under older names
-      const flow = { accessCode: "authorizationCode", application: "clientCredentials", password: "password", implicit: "implicit" }[String(d.flow)] ?? "authorizationCode";
+      const flow = SWAGGER_FLOW[String(d.flow)] ?? "authorizationCode";
       securitySchemes[name] = { type: "oauth2", flows: { [flow]: { authorizationUrl: d.authorizationUrl, tokenUrl: d.tokenUrl, scopes: d.scopes ?? {} } } };
     } else securitySchemes[name] = { type: d.type };
   }
-  const paths: Record<string, Any> = {};
-  for (const [path, item] of Object.entries<Any>(doc.paths ?? {})) {
-    const out: Any = { parameters: item.parameters };
+  const paths: Obj = {};
+  for (const [path, item0] of Object.entries(asObj(doc.paths))) {
+    const item = asObj(item0);
+    const out: Obj = { parameters: item.parameters };
     for (const m of METHODS) {
       const op = item[m];
-      if (!op) continue;
-      const consumes: string[] = op.consumes ?? doc.consumes ?? ["application/json"];
-      const params: Any[] = op.parameters ?? [];
-      const body = params.find((p) => p?.in === "body");
-      const form = params.filter((p) => p?.in === "formData");
-      let requestBody: Any;
+      if (!isObj(op)) continue;
+      const consumesRaw = op.consumes ?? doc.consumes;
+      const consumes = Array.isArray(consumesRaw) ? consumesRaw.filter((c): c is string => typeof c === "string") : ["application/json"];
+      const params = arr(op.parameters);
+      const body = params.find((p) => p.in === "body");
+      const form = params.filter((p) => p.in === "formData");
+      let requestBody: Obj | undefined;
       if (body) requestBody = { content: { [consumes.find((c) => /json/.test(c)) ?? consumes[0]]: { schema: body.schema, example: body["x-example"] } } };
       else if (form.length) {
         const multipart = form.some((p) => p.type === "file") || consumes.includes("multipart/form-data");
-        const properties: Record<string, Any> = {};
-        for (const p of form) properties[p.name] = { type: p.type === "file" ? "string" : p.type, format: p.type === "file" ? "binary" : p.format, example: p["x-example"] ?? p.default };
+        const properties: Obj = {};
+        for (const p of form) properties[str(p.name)] = { type: p.type === "file" ? "string" : p.type, format: p.type === "file" ? "binary" : p.format, example: p["x-example"] ?? p.default };
         requestBody = { content: { [multipart ? "multipart/form-data" : "application/x-www-form-urlencoded"]: { schema: { type: "object", properties } } } };
       }
-      const responses: Record<string, Any> = {};
-      for (const [code, r] of Object.entries<Any>(op.responses ?? {})) {
-        const content: Record<string, Any> = {};
-        for (const [ct, ex] of Object.entries<Any>(r?.examples ?? {})) content[ct] = { example: ex };
+      const responses: Obj = {};
+      for (const [code, r0] of Object.entries(asObj(op.responses))) {
+        const r = asObj(r0);
+        const content: Obj = {};
+        for (const [ct, ex] of Object.entries(asObj(r.examples))) content[ct] = { example: ex };
         responses[code] = { ...r, content };
       }
-      out[m] = { ...op, parameters: params.filter((p) => p?.in !== "body" && p?.in !== "formData"), requestBody, responses };
+      out[m] = { ...op, parameters: params.filter((p) => p.in !== "body" && p.in !== "formData"), requestBody, responses };
     }
     paths[path] = out;
   }
@@ -286,8 +299,8 @@ interface Build {
   notes: { oidc: Map<string, string>; cookieKeys: Set<string>; schemaBodies: number; examples: number; missingSchemes: Set<string> };
 }
 
-function chooseMedia(content: Any): [string, Any] | undefined {
-  const entries = Object.entries<Any>(content ?? {});
+function chooseMedia(content: unknown): [string, unknown] | undefined {
+  const entries = Object.entries(asObj(content));
   if (!entries.length) return undefined;
   const pref = [/^application\/(.+\+)?json/i, /x-www-form-urlencoded/i, /multipart\/form-data/i, /xml/i, /^text\//i];
   for (const re of pref) {
@@ -297,22 +310,27 @@ function chooseMedia(content: Any): [string, Any] | undefined {
   return entries[0];
 }
 
-function mediaValue(b: Build, media: Any, file: string): { value: unknown; fromSchema: boolean } {
-  if (media?.example !== undefined) return { value: media.example, fromSchema: false };
-  const first = media?.examples && typeof media.examples === "object" ? Object.values<Any>(media.examples)[0] : undefined;
-  if (first) return { value: b.ctx.refs.deref(first, file)[0]?.value, fromSchema: false };
-  return { value: sample(b.ctx, media?.schema, file), fromSchema: true };
+function mediaValue(b: Build, media: unknown, file: string): { value: unknown; fromSchema: boolean } {
+  const m = asObj(media);
+  if (m.example !== undefined) return { value: m.example, fromSchema: false };
+  const first = isObj(m.examples) ? Object.values(m.examples)[0] : undefined;
+  if (first !== undefined) {
+    const [ex] = b.ctx.refs.deref(first, file);
+    return { value: isObj(ex) ? ex.value : undefined, fromSchema: false };
+  }
+  return { value: sample(b.ctx, m.schema, file), fromSchema: true };
 }
 
-function buildBody(b: Build, rb: Any, file: string, headers: KV[]): RequestBody {
+function buildBody(b: Build, rb: unknown, file: string, headers: KV[]): RequestBody {
   const body: RequestBody = { mode: "none", raw: "", form: [], multipart: [] };
   const [req, f] = b.ctx.refs.deref(rb, file);
-  const hit = chooseMedia(req?.content);
+  const hit = chooseMedia(isObj(req) ? req.content : undefined);
   if (!hit) return body;
   const [ct, media] = hit;
-  const { value, fromSchema } = mediaValue(b, media, f);
+  const mObj = asObj(media);
+  const { value, fromSchema } = mediaValue(b, mObj, f);
   if (fromSchema && value !== undefined) b.notes.schemaBodies++;
-  const obj = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const obj = isObj(value) ? value : {};
   const text = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
   if (/json/i.test(ct)) {
     body.mode = "json";
@@ -323,15 +341,16 @@ function buildBody(b: Build, rb: Any, file: string, headers: KV[]): RequestBody 
     body.form = Object.entries(obj).map(([k, v]) => kv(k, text(v)));
   } else if (/multipart\/form-data/i.test(ct)) {
     body.mode = "multipart";
-    const [schema, sf] = b.ctx.refs.deref(media?.schema, f);
-    const props = schema?.properties ?? {};
+    const [schema, sf] = b.ctx.refs.deref(mObj.schema, f);
+    const props = asObj(asObj(schema).properties);
     const keys = Object.keys(props).length ? Object.keys(props) : Object.keys(obj);
     body.multipart = keys.map((k): MultipartField => {
-      const [p] = b.ctx.refs.deref(props[k], sf);
-      const file = p?.format === "binary" || p?.format === "base64" || p?.type === "file";
+      const [p0] = b.ctx.refs.deref(props[k], sf);
+      const p = asObj(p0);
+      const file = p.format === "binary" || p.format === "base64" || p.type === "file";
       return { ...kv(k, file ? "" : text(obj[k])), kind: file ? "file" : "text" };
     });
-  } else if (/octet-stream|^(image|audio|video)\//i.test(ct) || /^application\/(pdf|zip|gzip)$/i.test(ct) || b.ctx.refs.deref(media?.schema, f)[0]?.format === "binary") {
+  } else if (/octet-stream|^(image|audio|video)\//i.test(ct) || /^application\/(pdf|zip|gzip)$/i.test(ct) || asObj(b.ctx.refs.deref(mObj.schema, f)[0]).format === "binary") {
     // a file upload: binary, with no file until the person picks one
     body.mode = "binary";
     if (!/^application\/octet-stream$/i.test(ct)) headers.push(kv("Content-Type", ct));
@@ -343,18 +362,19 @@ function buildBody(b: Build, rb: Any, file: string, headers: KV[]): RequestBody 
   return body;
 }
 
-function buildAuth(b: Build, doc: Any, op: Any): Auth {
-  const reqs: Any[] = op.security ?? doc.security ?? [];
+function buildAuth(b: Build, doc: Obj, op: Obj): Auth {
+  const reqs = op.security ?? doc.security ?? [];
   if (!Array.isArray(reqs) || !reqs.length) return { type: "none" };
-  const name = Object.keys(reqs[0] ?? {})[0];
+  const firstReq = asObj(reqs[0]);
+  const name = Object.keys(firstReq)[0];
   if (!name) return { type: "none" };
-  const [scheme] = b.ctx.refs.deref(doc.components?.securitySchemes?.[name], b.ctx.refs.rootKey);
-  if (!scheme) {
+  const [scheme] = b.ctx.refs.deref(asObj(asObj(doc.components).securitySchemes)[name], b.ctx.refs.rootKey);
+  if (!isObj(scheme)) {
     b.notes.missingSchemes.add(name);
     return { type: "none" };
   }
   const need = (v: string) => (b.vars.has(v) ? undefined : b.vars.set(v, ""));
-  if (scheme.type === "http" && /^basic$/i.test(scheme.scheme ?? "")) {
+  if (scheme.type === "http" && /^basic$/i.test(str(scheme.scheme))) {
     need("username");
     need("password");
     return { type: "basic", username: "{{username}}", password: "{{password}}" };
@@ -374,18 +394,18 @@ function buildAuth(b: Build, doc: Any, op: Any): Auth {
     b.notes.cookieKeys.add(String(scheme.name));
     return { type: "none" };
   }
-  if (scheme.type === "http" && /^digest$/i.test(scheme.scheme ?? "")) {
+  if (scheme.type === "http" && /^digest$/i.test(str(scheme.scheme))) {
     need("username");
     need("password");
     return { type: "digest", username: "{{username}}", password: "{{password}}" };
   }
-  if (scheme.type === "http" && /^ntlm$/i.test(scheme.scheme ?? "")) {
+  if (scheme.type === "http" && /^ntlm$/i.test(str(scheme.scheme))) {
     need("username");
     need("password");
     return { type: "ntlm", username: "{{username}}", password: "{{password}}", domain: "", workstation: "" };
   }
   if (scheme.type === "oauth2" || scheme.type === "openIdConnect") {
-    const scopes: unknown = reqs[0][name];
+    const scopes = firstReq[name];
     const scope = Array.isArray(scopes) ? scopes.map(String).join(" ") : "";
     return oauth2From(b, name, scheme, scope, need);
   }
@@ -402,10 +422,10 @@ const FLOWS: [string, OAuth2Grant][] = [
 ];
 
 /** An `oauth2` scheme's first flow voidHTTP runs; OpenID Connect becomes an authorization code grant whose URLs are left to fill. */
-function oauth2From(b: Build, name: string, scheme: Any, scope: string, need: (v: string) => void): Auth {
-  const flows: Any = scheme.flows ?? {};
+function oauth2From(b: Build, name: string, scheme: Obj, scope: string, need: (v: string) => void): Auth {
+  const flows = asObj(scheme.flows);
   const [key, grant] = FLOWS.find(([k]) => flows[k]) ?? FLOWS[0];
-  const flow: Any = scheme.type === "oauth2" ? (flows[key] ?? {}) : {};
+  const flow = scheme.type === "oauth2" ? asObj(flows[key]) : {};
   if (scheme.type === "openIdConnect") b.notes.oidc.set(name, str(scheme.openIdConnectUrl));
   need("clientId");
   if (grant !== "implicit") need("clientSecret");
@@ -426,27 +446,32 @@ function oauth2From(b: Build, name: string, scheme: Any, scope: string, need: (v
   };
 }
 
-function buildExamples(b: Build, op: Any, file: string, node: RequestNode): Example[] {
+function buildExamples(b: Build, op: Obj, file: string, node: RequestNode): Example[] {
   const out: Example[] = [];
-  for (const [code, r0] of Object.entries<Any>(op.responses ?? {})) {
-    const [r, rf] = b.ctx.refs.deref(r0, file);
-    for (const [ct, media0] of Object.entries<Any>(r?.content ?? {})) {
-      const [media, mf] = b.ctx.refs.deref(media0, rf);
+  for (const [code, r0] of Object.entries(asObj(op.responses))) {
+    const [rRaw, rf] = b.ctx.refs.deref(r0, file);
+    const r = asObj(rRaw);
+    for (const [ct, media0] of Object.entries(asObj(r.content))) {
+      const [mediaRaw, mf] = b.ctx.refs.deref(media0, rf);
+      const media = asObj(mediaRaw);
       const found: [string, unknown][] = [];
-      if (media?.example !== undefined) found.push(["", media.example]);
-      for (const [name, ex] of Object.entries<Any>(media?.examples ?? {})) found.push([name, b.ctx.refs.deref(ex, mf)[0]?.value]);
+      if (media.example !== undefined) found.push(["", media.example]);
+      for (const [name, ex] of Object.entries(asObj(media.examples))) {
+        const [exVal] = b.ctx.refs.deref(ex, mf);
+        found.push([name, isObj(exVal) ? exVal.value : undefined]);
+      }
       for (const [name, value] of found) {
         if (value === undefined) continue;
         const body = typeof value === "string" ? value : JSON.stringify(value, null, 2);
         const status = /^\d{3}$/.test(code) ? Number(code) : 200;
         out.push({
           id: uid(),
-          name: [code, name || r?.description].filter(Boolean).join(" · ").slice(0, 80) || "Example",
+          name: [code, name || str(r.description)].filter(Boolean).join(" · ").slice(0, 80) || "Example",
           savedAt: Date.now(),
           request: toRequestDef(node),
           response: {
             status,
-            statusText: String(r?.description ?? ""),
+            statusText: String(r.description ?? ""),
             httpVersion: "HTTP/1.1",
             url: "",
             headers: [{ key: "Content-Type", value: ct }],
@@ -470,6 +495,7 @@ const firstSegment = (path: string) => path.split("/").find((s) => s && !s.start
 /** The plan for a loaded spec, built again whenever the options change. */
 export function buildOpenApi(spec: LoadedSpec, opts: OpenApiOptions): ImportPlan {
   const doc = spec.v2 ? fromSwagger(spec.doc) : spec.doc;
+  const info = asObj(doc.info);
   const file = spec.refs.rootKey;
   const b: Build = {
     ctx: { refs: spec.refs, dir: "request" },
@@ -479,11 +505,11 @@ export function buildOpenApi(spec: LoadedSpec, opts: OpenApiOptions): ImportPlan
   const notes: Note[] = [];
 
   // base URL: the first server, its {variables} as collection variables
-  const server = doc.servers?.[0];
+  const server = arr(doc.servers)[0];
   let base = String(server?.url ?? "");
-  for (const [name, v] of Object.entries<Any>(server?.variables ?? {})) {
+  for (const [name, v] of Object.entries(asObj(server?.variables))) {
     base = base.split(`{${name}}`).join(`{{${name}}}`);
-    b.vars.set(name, String(v?.default ?? ""));
+    b.vars.set(name, String(asObj(v).default ?? ""));
   }
   if (base && !/^[a-z]+:\/\//i.test(base) && !base.startsWith("{{")) {
     const from = spec.source.url;
@@ -494,23 +520,24 @@ export function buildOpenApi(spec: LoadedSpec, opts: OpenApiOptions): ImportPlan
 
   // folders in the order the spec lists its tags, then as they appear
   const folders = new Map<string, TreeNode[]>();
-  for (const t of doc.tags ?? []) if (t?.name) folders.set(String(t.name), []);
+  for (const t of arr(doc.tags)) if (t.name) folders.set(String(t.name), []);
   const root: TreeNode[] = [];
   let callbacks = 0;
 
-  for (const [path, item0] of Object.entries<Any>(doc.paths ?? {})) {
-    const [item, itemFile] = spec.refs.deref(item0, file);
-    if (!item) continue;
+  for (const [path, item0] of Object.entries(asObj(doc.paths))) {
+    const [itemRaw, itemFile] = spec.refs.deref(item0, file);
+    if (!isObj(itemRaw)) continue;
+    const item = itemRaw;
     for (const m of METHODS) {
       const op = item[m];
-      if (!op) continue;
-      if (op.callbacks) callbacks += Object.keys(op.callbacks).length;
+      if (!isObj(op)) continue;
+      if (isObj(op.callbacks)) callbacks += Object.keys(op.callbacks).length;
 
       // path-level parameters, overridden by the operation's own (same name and place)
-      const params = new Map<string, Any>();
-      for (const p0 of [...(item.parameters ?? []), ...(op.parameters ?? [])]) {
+      const params = new Map<string, Obj>();
+      for (const p0 of [...arr(item.parameters), ...arr(op.parameters)]) {
         const [p] = spec.refs.deref(p0, itemFile);
-        if (p?.name && p.in) params.set(`${p.in}:${p.name}`, p);
+        if (isObj(p) && p.name && p.in) params.set(`${p.in}:${p.name}`, p);
       }
       const query: KV[] = [];
       const headers: KV[] = [];
@@ -520,9 +547,9 @@ export function buildOpenApi(spec: LoadedSpec, opts: OpenApiOptions): ImportPlan
       for (const p of params.values()) {
         const value = paramValue(b.ctx, p, itemFile);
         if (p.in === "query") query.push(kv(String(p.name), value, !!p.required));
-        else if (p.in === "header" && !/^(accept|content-type|authorization)$/i.test(p.name)) headers.push(kv(String(p.name), value, !!p.required));
+        else if (p.in === "header" && !/^(accept|content-type|authorization)$/i.test(str(p.name))) headers.push(kv(String(p.name), value, !!p.required));
         else if (p.in === "path" && segVars.has(String(p.name))) pathParams.push(kv(String(p.name), value));
-        else if (p.in === "path" && !b.vars.has(p.name)) b.vars.set(String(p.name), value);
+        else if (p.in === "path" && !b.vars.has(str(p.name))) b.vars.set(str(p.name), value);
         else if (p.in === "cookie") cookies.push(`${p.name}=${value}`);
       }
       if (cookies.length) headers.push(kv("Cookie", cookies.join("; ")));
@@ -551,7 +578,7 @@ export function buildOpenApi(spec: LoadedSpec, opts: OpenApiOptions): ImportPlan
         b.ctx.dir = "request";
         if (ex.length) node.examples = ex;
       }
-      const folder = opts.folders === "tags" ? op.tags?.[0] : firstSegment(path);
+      const folder = opts.folders === "tags" ? (Array.isArray(op.tags) ? op.tags[0] : undefined) : firstSegment(path);
       if (!folder) root.push(node);
       else {
         if (!folders.has(String(folder))) folders.set(String(folder), []);
@@ -566,7 +593,7 @@ export function buildOpenApi(spec: LoadedSpec, opts: OpenApiOptions): ImportPlan
   ];
   const collection: Collection = {
     id: uid(),
-    name: String(doc.info?.title ?? spec.source.name ?? "Imported API"),
+    name: String(info.title ?? spec.source.name ?? "Imported API"),
     children,
     variables: [...b.vars].map(([k, v]) => kv(k, v)),
   };
@@ -579,7 +606,7 @@ export function buildOpenApi(spec: LoadedSpec, opts: OpenApiOptions): ImportPlan
   for (const name of b.notes.cookieKeys) notes.push({ level: "warn", text: `Cookie API key \`${name}\` is left out. Add it as a \`Cookie\` header.` });
   for (const name of b.notes.missingSchemes) notes.push({ level: "warn", text: `Security scheme \`${name}\` is not defined in the spec; those requests have no auth.` });
   if (callbacks) notes.push({ level: "warn", text: `${callbacks} callback${callbacks === 1 ? "" : "s"} (webhooks the API calls) left out.` });
-  const webhooks = Object.keys(doc.webhooks ?? {}).length;
+  const webhooks = Object.keys(asObj(doc.webhooks)).length;
   if (webhooks) notes.push({ level: "warn", text: `${webhooks} webhook${webhooks === 1 ? "" : "s"} left out.` });
   // every local file a `$ref` read is named, so a spec cannot quietly pull values out of files beside it
   const read = [...spec.refs.docs.keys()].filter((k) => k !== spec.refs.rootKey && !isUrl(k));
@@ -590,7 +617,7 @@ export function buildOpenApi(spec: LoadedSpec, opts: OpenApiOptions): ImportPlan
     notes.push({ level: "info", text: `${b.notes.schemaBodies} request bod${b.notes.schemaBodies === 1 ? "y is" : "ies are"} built from the schema, because the spec has no example.` });
 
   const version = spec.v2 ? `Swagger ${spec.doc.swagger}` : `OpenAPI ${spec.doc.openapi}`;
-  const title = [doc.info?.title, doc.info?.version && `v${doc.info.version}`].filter(Boolean).join(" ");
+  const title = [info.title, info.version && `v${info.version}`].filter(Boolean).join(" ");
   const files = spec.refs.docs.size;
   return {
     format: spec.v2 ? "swagger" : "openapi",
@@ -607,6 +634,6 @@ export const exampleCount = (plan: ImportPlan) => plan.collections.reduce((n, c)
 
 const readSpec: ImportFormat["read"] = async (doc, src, load) => ({ kind: "openapi", spec: await loadOpenApi(doc, src, load) });
 
-export const openApiFormat: ImportFormat = { id: "openapi", sniff: (doc) => typeof doc.openapi === "string", read: readSpec };
+export const openApiFormat: ImportFormat = { id: "openapi", sniff: (doc) => isObj(doc) && typeof doc.openapi === "string", read: readSpec };
 
-export const swaggerFormat: ImportFormat = { id: "swagger", sniff: (doc) => !!doc.swagger, read: readSpec };
+export const swaggerFormat: ImportFormat = { id: "swagger", sniff: (doc) => isObj(doc) && !!doc.swagger, read: readSpec };

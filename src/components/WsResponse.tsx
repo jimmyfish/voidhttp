@@ -1,22 +1,21 @@
 import "./WsResponse.css";
 import { useMemo, useState } from "react";
-import type { SioSession, RequestTab, WsClose, WsMessage, WsResult } from "../types";
+import type { RequestTab, SioEventMessage, SioSession, StreamAckMessage, WsClose, WsMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { highlightLines, prettyJson } from "../lib/highlight";
 import { duration } from "../lib/time";
 import { CLOSE_NAMES, closeOk, hexDump, hexPreview } from "../lib/ws";
 import { argsPreview } from "../lib/sio";
 import { useStore } from "../store";
+import { Handshake, Refused } from "./ResponseKit";
 import {
   CopyClear,
   DirFilter,
   type Dir,
   EndLine,
   FilterMenu,
-  Handshake,
   LiveTag,
   MsgBody,
-  Refused,
   StreamGuard,
   StreamList,
   StreamResponse,
@@ -165,7 +164,8 @@ function MessageList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boo
   const sio = w.sio;
   const [only, setOnly] = useState<Set<string> | null>(null);
   const all = useMemo(() => w.messages.map((m, i) => ({ m, n: base + i + 1 })), [w.messages, base]);
-  const keep = ({ m }: { m: WsMessage }) => (show === "all" || m.dir === show) && (!only || m.kind === "ack" || only.has(m.event ?? ""));
+  const keep = ({ m }: { m: WsMessage }) =>
+    (show === "all" || m.dir === show) && (!only || m.kind === "ack" || (m.kind === "event" && only.has(m.event ?? "")));
   const shown = all.filter(keep);
   const rows: Row[] = sio ? threadAcks(shown, w, live) : shown.map((x) => ({ ...x, slot: "msg" }));
   const waiting = rows.some((r) => r.slot === "wait");
@@ -178,7 +178,7 @@ function MessageList({ tab, w, live }: { tab: RequestTab; w: WsResult; live: boo
         sio
           ? {
               dir: m.dir === "in" ? "received" : "sent",
-              ...(m.kind === "ack" ? { ack: m.ackId } : { event: m.event, ...(m.ackId !== undefined && { ackId: m.ackId }) }),
+              ...(m.kind === "ack" ? { ack: m.ackId } : m.kind === "event" ? { event: m.event, ...(m.ackId !== undefined && { ackId: m.ackId }) } : {}),
               args: parseArgs(m.data),
               atMs: m.atMs,
             }
@@ -285,9 +285,14 @@ function MessageRow({ n, m, open, onToggle }: { n: number; m: WsMessage; open: b
       open={open}
       onToggle={onToggle}
       preview={
-        sio ? (
+        m.kind === "ack" ? (
           <>
-            {ack ? <span className="ack-tag">ack</span> : <span className="ev">{m.event}</span>}
+            <span className="ack-tag">ack</span>
+            {argsPreview(m)}
+          </>
+        ) : m.kind === "event" ? (
+          <>
+            <span className="ev">{m.event}</span>
             {argsPreview(m)}
           </>
         ) : binary ? (
@@ -367,29 +372,31 @@ const parseArgs = (data: string): unknown => {
   }
 };
 
-type Row = { m: WsMessage; n: number; slot: "msg" | "ack" | "wait" | "late"; emitN?: number };
+type Row =
+  | { m: WsMessage; n: number; slot: "msg" | "ack"; emitN?: number }
+  | { m: SioEventMessage; n: number; slot: "wait" | "late"; emitN?: number };
 
 /** Events in order, each ack moved under the emit it answers, with a wait or a late line while it has none. */
 function threadAcks(shown: { m: WsMessage; n: number }[], w: WsResult, live: boolean): Row[] {
   const emits = new Set<number>();
   for (const { m } of shown) if (m.dir === "out" && m.kind === "event" && m.ackId !== undefined) emits.add(m.ackId);
-  const acks = new Map<number, { m: WsMessage; n: number }>();
-  for (const x of shown) if (x.m.kind === "ack" && x.m.ackId !== undefined && emits.has(x.m.ackId)) acks.set(x.m.ackId, x);
+  const acks = new Map<number, { m: StreamAckMessage; n: number }>();
+  for (const x of shown) if (x.m.kind === "ack" && x.m.ackId !== undefined && emits.has(x.m.ackId)) acks.set(x.m.ackId, { m: x.m, n: x.n });
   const late = new Set(w.sio?.late ?? []);
   const rows: Row[] = [];
   for (const x of shown) {
-    if (x.m.kind === "ack" && x.m.ackId !== undefined && acks.get(x.m.ackId) === x) continue;
+    if (x.m.kind === "ack" && x.m.ackId !== undefined && acks.get(x.m.ackId)?.n === x.n) continue;
     rows.push({ ...x, slot: "msg" });
-    if (x.m.dir !== "out" || x.m.ackId === undefined) continue;
+    if (x.m.kind !== "event" || x.m.dir !== "out" || x.m.ackId === undefined) continue;
     const a = acks.get(x.m.ackId);
     if (a) rows.push({ ...a, slot: "ack", emitN: x.n });
-    else if (late.has(x.m.ackId)) rows.push({ ...x, slot: "late" });
-    else if (live && !w.close) rows.push({ ...x, slot: "wait" });
+    else if (late.has(x.m.ackId)) rows.push({ m: x.m, n: x.n, slot: "late" });
+    else if (live && !w.close) rows.push({ m: x.m, n: x.n, slot: "wait" });
   }
   return rows;
 }
 
-function AckWait({ m, w }: { m: WsMessage; w: WsResult }) {
+function AckWait({ m, w }: { m: SioEventMessage; w: WsResult }) {
   const openedAt = w.startedAt + (w.handshake?.elapsedMs ?? 0);
   const waited = Math.max(0, Date.now() - openedAt - m.atMs) / 1000;
   return (

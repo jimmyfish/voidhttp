@@ -160,8 +160,8 @@ function EmitEditor({ tab, def, onChange }: { tab: RequestTab; def: SioDef; onCh
     const names: string[] = [];
     const msgs = w?.messages ?? [];
     for (let i = msgs.length - 1; i >= 0 && names.length < 20; i--) {
-      const e = msgs[i].event;
-      if (e && !names.includes(e)) names.push(e);
+      const m = msgs[i];
+      if (m.kind === "event" && m.event && !names.includes(m.event)) names.push(m.event);
     }
     return names;
   }, [w?.messages]);

@@ -3,7 +3,7 @@ import { callsTo, type FakeChannel, onInvoke } from "../test/tauri";
 import { useStore } from "../store";
 import { DEFAULT_SETTINGS } from "./persist";
 import { reduceGrpc, reduceKafka, reduceMqtt, reducePubsub, reduceSocket } from "./sessions";
-import type { Environment, GrpcResult, KV, RequestDef, RequestTab, Timing, WsMessage, WsResult } from "../types";
+import type { Environment, GrpcResult, KV, RequestDef, RequestTab, Timing, WsFrameMessage, WsResult } from "../types";
 import type { WsEvent } from "../lib/ws";
 import type { KafkaEvent } from "../lib/kafka";
 import type { MqttEvent } from "../lib/mqtt";
@@ -12,7 +12,7 @@ import { newRequest } from "../lib/model";
 import { defaultGrpc, type GrpcEvent } from "../lib/grpc";
 
 const kv = (key: string, value: string): KV => ({ id: key, key, value, enabled: true });
-const msg = (data: string, dir: "in" | "out" = "in", atMs = 1): WsMessage => ({ dir, kind: "text", data, size: data.length, atMs });
+const msg = (data: string, dir: "in" | "out" = "in", atMs = 1): WsFrameMessage => ({ dir, kind: "text", data, size: data.length, atMs });
 const ws = (partial: Partial<WsResult> = {}): WsResult => ({ connId: "c", startedAt: 0, url: "ws://x", messages: [], ...partial });
 const timing: Timing = { totalMs: 12, beforeMs: 0, redirects: 0, challenges: 0, reused: false, phases: [{ name: "wait", startMs: 2, ms: 10 }] };
 const hs = { status: 101, statusText: "Switching Protocols", requestHeaders: [], responseHeaders: [], protocol: null, elapsedMs: 5 };
@@ -179,9 +179,9 @@ describe("reducePubsub", () => {
     prev.messages = [msg("a"), msg("b")];
     prev.dropped = 10;
     const batch: PubsubEvent[] = [
-      { type: "message", ...msg("c") },
+      { type: "message", ...msg("c"), kind: "record" },
       { type: "pulled", n: 1, count: 2, skipped: 0, atMs: 5 },
-      { type: "message", ...msg("d") },
+      { type: "message", ...msg("d"), kind: "record" },
       { type: "pulled", n: 2, count: 1, skipped: 1, atMs: 6 },
     ];
     const out = reducePubsub(prev, batch, []);

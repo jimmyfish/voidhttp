@@ -1,0 +1,16 @@
+/* GrpcSchemaEditor.tsx: its own rules, moved out of src/styles.css in their original order. Shared rules (used by more than one component) stay in src/styles.css. */
+.set-head .push {
+  margin-left: auto;
+}
+.set-head .desc {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.set-head .desc code {
+  font: var(--text-code) var(--font-mono);
+}
+.set-item .spinner {
+  width: 16px;
+  height: 16px;
+  border-width: 1.5px;
+}

@@ -1,6 +1,6 @@
 import "./MqttResponse.css";
 import { useMemo, useState, type ReactNode } from "react";
-import type { MqttConnInfo, MqttSession, RequestTab, WsMessage, WsResult } from "../types";
+import type { MqttConnInfo, MqttPublishMessage, MqttSession, RequestTab, StreamAckMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { duration, seconds } from "../lib/time";
 import { hexDump, hexPreview, parseMaybe } from "../lib/ws";
@@ -123,9 +123,9 @@ function StatusLine({ w, m, live }: { w: WsResult; m: MqttSession; live: boolean
 // ---------- messages ----------
 
 /** QoS 0: the broker never acks the publish. */
-const qos0 = (m: WsMessage) => !m.qos;
+const qos0 = (m: MqttPublishMessage) => !m.qos;
 
-const payloadText = (m: WsMessage) => (m.valueBin ? hexPreview(m.data) : m.data);
+const payloadText = (m: MqttPublishMessage) => (m.valueBin ? hexPreview(m.data) : m.data);
 
 function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: MqttSession; live: boolean }) {
   const clear = useStore((s) => s.clearSocketMessages);
@@ -143,7 +143,10 @@ function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: Mqt
 
   const total = base + w.messages.length;
   const cut = pausedAt === null ? w.messages.length : Math.max(0, Math.min(w.messages.length, pausedAt - base));
-  const all = useMemo(() => w.messages.slice(0, cut).map((x, i) => ({ m: x, n: base + i + 1 })), [w.messages, base, cut]);
+  const all = useMemo(
+    () => w.messages.slice(0, cut).flatMap((x, i) => (x.kind === "publish" || x.kind === "ack" ? [{ m: x, n: base + i + 1 }] : [])),
+    [w.messages, base, cut],
+  );
   const waiting = pausedAt === null ? 0 : w.messages.slice(cut).filter((x) => x.kind === "publish" && x.dir === "in").length;
   const topics = useMemo(() => {
     const seen = new Map<string, number>();
@@ -151,13 +154,13 @@ function MessageList({ tab, w, m, live }: { tab: RequestTab; w: WsResult; m: Mqt
     return [...seen.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [w.messages]);
   const q = query.trim().toLowerCase();
-  const keep = ({ m: x }: { m: WsMessage }) =>
+  const keep = ({ m: x }: { m: MqttPublishMessage | StreamAckMessage }) =>
     x.kind === "ack" ||
     ((show === "all" || x.dir === show) && (!only || only.has(x.topic ?? "")) && (!q || (x.topic ?? "").toLowerCase().includes(q) || payloadText(x).toLowerCase().includes(q)));
   const shown = all.filter(keep);
   // a publish refused before it left (bad topic, over the broker's limits) has an ack and no publish row
   const rows = threadRecords(shown, all, live, qos0);
-  const pubs = shown.filter(({ m: x }) => x.kind === "publish");
+  const pubs = shown.flatMap((x) => (x.m.kind === "publish" ? [{ m: x.m, n: x.n }] : []));
 
   const copyAll = () =>
     copyJson(
@@ -333,7 +336,7 @@ function MessageRow({
   startAt,
 }: {
   n: number;
-  m: WsMessage;
+  m: MqttPublishMessage;
   open: boolean;
   onToggle: () => void;
   matched: (topic?: string) => string[];
@@ -449,7 +452,7 @@ function MessageRow({
 }
 
 /** The broker's answer to a publish, or why it never left. */
-function AckRow({ n, m }: { n: number; m: WsMessage }) {
+function AckRow({ n, m }: { n: number; m: StreamAckMessage }) {
   return (
     <AckShell n={n} m={m}>
       <span className="ack-tag">{m.ack === "PUBACK" ? "acked" : "delivered"}</span>

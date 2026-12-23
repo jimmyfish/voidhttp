@@ -69,3 +69,6 @@
   font: var(--text-xs) var(--font-mono);
   color: var(--color-ink-2);
 }
+.xf-opts-full + .xf-hint {
+  margin: var(--space-sm) 0 0;
+}

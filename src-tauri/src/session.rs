@@ -9,7 +9,6 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Mutex,
     },
-    time::Instant,
 };
 
 use base64::Engine;
@@ -23,15 +22,13 @@ pub(crate) trait Cmd {
 
 /// Running connections by client id, each reached through its command queue.
 pub(crate) struct Conns<C> {
-    map: Mutex<HashMap<String, (u64, mpsc::Sender<C>)>>,
-    next: AtomicU64,
+    reg: Registry<mpsc::Sender<C>>,
 }
 
 impl<C> Default for Conns<C> {
     fn default() -> Self {
         Self {
-            map: Mutex::new(HashMap::new()),
-            next: AtomicU64::new(1),
+            reg: Registry::default(),
         }
     }
 }
@@ -39,25 +36,17 @@ impl<C> Default for Conns<C> {
 impl<C> Conns<C> {
     /// Registers a connection; it is removed when the guard drops, however the connection ends,
     /// unless a newer connection has already replaced it under the same id.
-    pub(crate) fn open(&self, id: &str) -> Result<(mpsc::Receiver<C>, ConnGuard<'_, C>), String> {
-        let token = self.next.fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn open(
+        &self,
+        id: &str,
+    ) -> Result<(mpsc::Receiver<C>, RegGuard<'_, mpsc::Sender<C>>), String> {
         let (tx, rx) = mpsc::channel::<C>(64);
-        self.map
-            .lock()
-            .map_err(|e| e.to_string())?
-            .insert(id.to_string(), (token, tx));
-        Ok((
-            rx,
-            ConnGuard {
-                conns: self,
-                id: id.to_string(),
-                token,
-            },
-        ))
+        let (_, guard) = self.reg.insert(id.to_string(), tx)?;
+        Ok((rx, guard))
     }
 
     pub(crate) fn get(&self, id: &str) -> Option<mpsc::Sender<C>> {
-        self.map.lock().ok()?.get(id).map(|(_, tx)| tx.clone())
+        self.reg.with(id, |tx| tx.clone()).ok().flatten()
     }
 
     /// Hands one command to a running connection.
@@ -76,22 +65,6 @@ impl<C: Cmd> Conns<C> {
             let _ = tx.send(C::close()).await;
         }
         Ok(())
-    }
-}
-
-pub(crate) struct ConnGuard<'a, C> {
-    conns: &'a Conns<C>,
-    id: String,
-    token: u64,
-}
-
-impl<C> Drop for ConnGuard<'_, C> {
-    fn drop(&mut self) {
-        if let Ok(mut map) = self.conns.map.lock() {
-            if map.get(&self.id).is_some_and(|(tok, _)| *tok == self.token) {
-                map.remove(&self.id);
-            }
-        }
     }
 }
 
@@ -170,35 +143,6 @@ impl<V> Drop for RegGuard<'_, V> {
             }
         }
     }
-}
-
-/// Result of racing a connect future against a close command on the session channel.
-#[allow(dead_code)]
-pub(crate) enum ConnectOutcome<T, E> {
-    Ready(T),
-    Failed(E),
-    Cancelled,
-}
-
-/// Races `fut` against `until_close(rx)`, returning the outcome and elapsed milliseconds.
-#[allow(dead_code)]
-pub(crate) async fn connect_with_cancel<C, T, E, F>(
-    rx: &mut mpsc::Receiver<C>,
-    fut: F,
-) -> (ConnectOutcome<T, E>, u64)
-where
-    C: Cmd,
-    F: std::future::Future<Output = Result<T, E>>,
-{
-    let started = Instant::now();
-    let outcome = tokio::select! {
-        res = fut => match res {
-            Ok(v) => ConnectOutcome::Ready(v),
-            Err(e) => ConnectOutcome::Failed(e),
-        },
-        _ = until_close(rx) => ConnectOutcome::Cancelled,
-    };
-    (outcome, started.elapsed().as_millis() as u64)
 }
 
 /// Resolves when a close arrives or every sender is gone. While connecting, anything else sent

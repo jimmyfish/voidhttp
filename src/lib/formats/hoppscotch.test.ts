@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import type { FolderNode } from "../../types";
 import { DEFAULT_CALLBACK } from "../auth";
-import { parseDoc, requestsOf, type Any } from "./common";
+import { parseDoc, requestsOf, type Obj } from "./common";
 import { hoppscotchEnvFormat, hoppscotchFormat, importHoppscotch, importHoppscotchEnv } from "./hoppscotch";
 
-const fixture = async (name: string) => parseDoc(await (await fetch(new URL(`./__fixtures__/${name}`, import.meta.url))).text()) as Any;
+const fixture = async (name: string): Promise<unknown> => parseDoc(await (await fetch(new URL(`./__fixtures__/${name}`, import.meta.url))).text());
 const collectionDoc = await fixture("hoppscotch-collection.json");
 const envDoc = await fixture("hoppscotch-env.json");
 
 const rows = (list: { key: string; value: string; enabled: boolean }[] | undefined) => (list ?? []).map((r) => [r.key, r.value, r.enabled]);
 /** One REST request holding `fields`, in a collection. */
-const oneReq = (fields: Any, coll: Any = {}) => importHoppscotch({ name: "C", requests: [{ name: "r", method: "GET", endpoint: "https://x", ...fields }], ...coll });
+const oneReq = (fields: Obj, coll: Obj = {}) => importHoppscotch({ name: "C", requests: [{ name: "r", method: "GET", endpoint: "https://x", ...fields }], ...coll });
 const firstReq = (plan: ReturnType<typeof importHoppscotch>) => requestsOf(plan.collections[0].children)[0];
 
 describe("importHoppscotch fixture", () => {

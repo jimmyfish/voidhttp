@@ -1,5 +1,5 @@
 /** Import: what a source is, and how far it gets before the review step. */
-import { dropFilePaths, parseDoc, type Analysis, type Any, type FormatId, type ImportFormat, type Source } from "./common";
+import { dropFilePaths, parseDoc, type Analysis, type FormatId, type ImportFormat, type Source } from "./common";
 import type { RefLoader } from "./openapi";
 import { commandsFormat } from "./commands";
 import { nativeFormat } from "./native";
@@ -46,8 +46,8 @@ const names = READS.map((r) => r.name);
 const UNKNOWN = `Not a ${names.slice(0, -1).join(", ")} or ${names[names.length - 1]} file, and no cURL command found.`;
 
 /** What a file or pasted text is, by its content, with the text read as JSON or YAML. */
-export function detect(text: string): { format: ImportFormat; doc?: Any } | null {
-  let doc: Any;
+export function detect(text: string): { format: ImportFormat; doc?: unknown } | null {
+  let doc: unknown;
   for (const f of FORMATS) {
     if (f.byText) {
       if (f.sniff(text)) return { format: f };

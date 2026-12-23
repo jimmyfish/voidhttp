@@ -1,3 +1,4 @@
+import "./GrpcMessageEditor.css";
 import type { GrpcDef, RequestTab } from "../types";
 import { useScope, useStore } from "../store";
 import { CodeArea } from "./CodeArea";

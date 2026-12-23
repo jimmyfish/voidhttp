@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { KafkaCluster, KafkaDef, KafkaKeyType, KafkaSeek, RequestDef, Settings, WsMessage } from "../types";
+import type { BrokerRecordMessage, KafkaCluster, KafkaDef, KafkaKeyType, KafkaSeek, MqttPublishMessage, RequestDef, Settings, StreamAckMessage } from "../types";
 import { resolve, type VarScope } from "./vars";
 import { stripJsonComments } from "./jsonc";
 
@@ -57,7 +57,7 @@ export interface KafkaFailure {
 export type KafkaEvent =
   | { type: "connected"; cluster: KafkaCluster; from: KafkaSeek; elapsedMs: number }
   | { type: "topic"; cluster: KafkaCluster }
-  | ({ type: "message" } & WsMessage)
+  | ({ type: "message" } & (BrokerRecordMessage | StreamAckMessage))
   | { type: "seeked"; from: KafkaSeek; atMs: number }
   | { type: "paused"; paused: boolean; atMs: number }
   | { type: "waiting"; count: number }
@@ -201,27 +201,36 @@ export const kafkaClose = (id: string) => invoke<void>("kafka_close", { id });
  * A list row: a record, the ack under the produce it answers (`recN` is the produce's number), a wait line, or (MQTT
  * QoS 0) "sent" for a publish no ack will answer.
  */
-export type RecordRow = { m: WsMessage; n: number; slot: "msg" | "ack" | "wait" | "sent"; recN?: number };
+export type RecordRow<M extends BrokerRecordMessage | MqttPublishMessage = BrokerRecordMessage | MqttPublishMessage> =
+  | { m: M; n: number; slot: "msg" | "wait" | "sent"; recN?: number }
+  | { m: StreamAckMessage; n: number; slot: "ack"; recN?: number };
 
 /**
  * Records in order (Kafka records, Pub/Sub and MQTT messages), each ack moved under the produce or publish it answers,
  * with a wait line while it has none (or "sent" when `unacked` says none will come). An ack whose record is no longer
  * in the list (or never got in: refused before it left) still shows its error.
  */
-export function threadRecords(shown: { m: WsMessage; n: number }[], all: { m: WsMessage; n: number }[], live: boolean, unacked?: (m: WsMessage) => boolean): RecordRow[] {
-  const acks = new Map<number, { m: WsMessage; n: number }>();
-  for (const x of all) if (x.m.kind === "ack" && x.m.ackId !== undefined) acks.set(x.m.ackId, x);
-  const sent = new Set(all.filter((x) => x.m.kind !== "ack" && x.m.dir === "out").map((x) => x.m.ackId));
-  const rows: RecordRow[] = [];
+export function threadRecords<M extends BrokerRecordMessage | MqttPublishMessage>(
+  shown: { m: M | StreamAckMessage; n: number }[],
+  all: { m: M | StreamAckMessage; n: number }[],
+  live: boolean,
+  unacked?: (m: M) => boolean,
+): RecordRow<M>[] {
+  const acks = new Map<number, { m: StreamAckMessage; n: number }>();
+  for (const x of all) if (x.m.kind === "ack" && x.m.ackId !== undefined) acks.set(x.m.ackId, { m: x.m, n: x.n });
+  const sent = new Set<number | undefined>();
+  for (const x of all) if (x.m.kind !== "ack" && x.m.dir === "out") sent.add(x.m.ackId);
+  const rows: RecordRow<M>[] = [];
   for (const x of shown) {
-    if (x.m.kind === "ack") continue;
-    rows.push({ ...x, slot: "msg" });
-    if (x.m.dir !== "out" || x.m.ackId === undefined) continue;
-    const a = acks.get(x.m.ackId);
-    if (a) rows.push({ ...a, slot: "ack", recN: x.n });
-    else if (unacked?.(x.m)) rows.push({ ...x, slot: "sent" });
-    else if (live) rows.push({ ...x, slot: "wait" });
+    const { m, n } = x;
+    if (m.kind === "ack") continue;
+    rows.push({ m, n, slot: "msg" });
+    if (m.dir !== "out" || m.ackId === undefined) continue;
+    const a = acks.get(m.ackId);
+    if (a) rows.push({ ...a, slot: "ack", recN: n });
+    else if (unacked?.(m)) rows.push({ m, n, slot: "sent" });
+    else if (live) rows.push({ m, n, slot: "wait" });
   }
-  for (const x of shown) if (x.m.kind === "ack" && x.m.error && !sent.has(x.m.ackId)) rows.push({ ...x, slot: "ack" });
+  for (const x of shown) if (x.m.kind === "ack" && x.m.error && !sent.has(x.m.ackId)) rows.push({ m: x.m, n: x.n, slot: "ack" });
   return rows;
 }

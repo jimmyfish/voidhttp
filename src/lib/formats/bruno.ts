@@ -10,7 +10,7 @@ import { kv, newRequest, paramsFromUrl, pathVarsFromUrl, uid } from "../model";
 import { blankOAuth2 } from "../auth";
 import { plural } from "../text";
 import { basename } from "../platform";
-import { arr, dropFilePaths, descriptionOf, grantOf, ImportTally, requestsOf, SAME_GRANTS, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
+import { arr, asObj, dropFilePaths, descriptionOf, grantOf, ImportTally, isObj, requestsOf, SAME_GRANTS, str, type ImportFormat, type ImportPlan, type Note, type Obj } from "./common";
 import { collectionLevel, hoistVars, reqVarLines, rewriter } from "./build";
 import { parseBru } from "./bruLang";
 import { bruItem, bruRoot, entriesOf, requestFrom, rootFrom, type BrAuth, type BrBody, type BrEnv, type BrItem, type BrOAuth2, type BrRoot, type Row } from "./brunoShape";
@@ -96,8 +96,9 @@ export function importBrunoFolder(name: string, files: { path: string; text: str
 }
 
 /** Bruno's own JSON export of a collection. */
-export function importBrunoJson(doc: Any): ImportPlan {
-  const item = (x: Any): BrItem => ({
+export function importBrunoJson(doc: unknown): ImportPlan {
+  const d = asObj(doc);
+  const item = (x: Obj): BrItem => ({
     type: str(x.type),
     name: str(x.name) || "Untitled",
     seq: Number(x.seq) || undefined,
@@ -105,17 +106,17 @@ export function importBrunoJson(doc: Any): ImportPlan {
     root: x.root ? rootFrom(x.root) : undefined,
     request: x.request ? requestFrom(x.request) : undefined,
   });
-  const items = arr(doc.items).map(item);
+  const items = arr(d.items).map(item);
   return brunoPlan({
-    name: str(doc.name) || "Bruno collection",
+    name: str(d.name) || "Bruno collection",
     items,
-    root: doc.root ? rootFrom(doc.root) : undefined,
-    environments: arr(doc.environments).map((e) => ({
+    root: d.root ? rootFrom(d.root) : undefined,
+    environments: arr(d.environments).map((e) => ({
       name: str(e.name),
       variables: arr(e.variables).map((v) => ({ name: str(v.name), value: str(v.value), enabled: v.enabled !== false, secret: !!v.secret })),
     })),
     label: "Bruno export",
-    detail: (n, envs) => `${str(doc.name) || "Bruno collection"} · ${plural(n, "request")} · ${plural(envs, "environment")}`,
+    detail: (n, envs) => `${str(d.name) || "Bruno collection"} · ${plural(n, "request")} · ${plural(envs, "environment")}`,
     skipped: 0,
   });
 }
@@ -358,7 +359,7 @@ const asPlan = (plan: ImportPlan) => ({ kind: "plan" as const, plan });
 export const brunoFormat: ImportFormat = {
   id: "bruno",
   // the JSON export: items with a type, plus a version or its config
-  sniff: (doc) => Array.isArray(doc.items) && !!(doc.version || doc.brunoConfig || doc.items.some((i: Any) => /^(http-request|graphql-request|folder)$/.test(i?.type))),
+  sniff: (doc) => isObj(doc) && Array.isArray(doc.items) && !!(doc.version || doc.brunoConfig || doc.items.some((i) => isObj(i) && /^(http-request|graphql-request|folder)$/.test(str(i.type)))),
   read: (doc) => asPlan(importBrunoJson(doc)),
   readFolder: (name, files) => asPlan(importBrunoFolder(name, files)),
 };

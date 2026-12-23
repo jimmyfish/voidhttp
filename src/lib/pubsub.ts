@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { PubsubAuthKind, PubsubDef, PubsubInfo, PubsubMode, RequestDef, Settings, WsMessage } from "../types";
+import type { BrokerRecordMessage, PubsubAuthKind, PubsubDef, PubsubInfo, PubsubMode, RequestDef, Settings, StreamAckMessage } from "../types";
 import { resolve, type VarScope } from "./vars";
 import { stripJsonComments } from "./jsonc";
 
@@ -82,7 +82,7 @@ export interface PubsubFailure {
 export type PubsubEvent =
   | { type: "connected"; info: PubsubInfo; elapsedMs: number }
   | { type: "topic"; info: PubsubInfo }
-  | ({ type: "message" } & WsMessage)
+  | ({ type: "message" } & (BrokerRecordMessage | StreamAckMessage))
   | { type: "pulled"; n: number; count: number; skipped: number; atMs: number }
   | { type: "paused"; paused: boolean; atMs: number }
   | { type: "notice"; message: string }

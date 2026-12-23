@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
-import type { PubsubInfo, PubsubMode, PubsubSession, RequestTab, WsMessage, WsResult } from "../types";
+import type { BrokerRecordMessage, PubsubInfo, PubsubMode, PubsubSession, RequestTab, StreamAckMessage, WsResult } from "../types";
 import { formatBytes } from "../lib/model";
 import { duration } from "../lib/time";
 import { hexDump, hexPreview, parseMaybe } from "../lib/ws";
@@ -120,8 +120,8 @@ function StatusLine({ w, p, live }: { w: WsResult; p: PubsubSession; live: boole
 
 // ---------- messages ----------
 
-const dataText = (m: WsMessage) => (m.valueBin ? hexPreview(m.data) : m.data);
-const attrText = (m: WsMessage) => (m.headers ?? []).map((h) => `${h.key}=${h.value}`).join(" ");
+const dataText = (m: BrokerRecordMessage) => (m.valueBin ? hexPreview(m.data) : m.data);
+const attrText = (m: BrokerRecordMessage) => (m.headers ?? []).map((h) => `${h.key}=${h.value}`).join(" ");
 
 const MODE_LINE: Record<PubsubMode, (info: PubsubInfo) => ReactNode> = {
   temp: (i) => (
@@ -170,14 +170,17 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
   // follow new messages while the list is scrolled to the bottom
   const stick = useStickToBottom([w.messages.length, w.close, p.pulls?.length]);
 
-  const all = useMemo(() => w.messages.map((m, i) => ({ m, n: base + i + 1 })), [w.messages, base]);
+  const all = useMemo(
+    () => w.messages.flatMap((m, i) => (m.kind === "record" || m.kind === "ack" ? [{ m, n: base + i + 1 }] : [])),
+    [w.messages, base],
+  );
   const q = query.trim().toLowerCase();
-  const keep = ({ m }: { m: WsMessage }) =>
+  const keep = ({ m }: { m: BrokerRecordMessage | StreamAckMessage }) =>
     m.kind === "ack" ||
     ((show === "all" || m.dir === show) && (!q || dataText(m).toLowerCase().includes(q) || attrText(m).toLowerCase().includes(q) || (m.key ?? "").toLowerCase().includes(q)));
   const shown = all.filter(keep);
   const rows = threadRecords(shown, all, live);
-  const records = shown.filter(({ m }) => m.kind === "record");
+  const records = shown.flatMap((x) => (x.m.kind === "record" ? [{ m: x.m, n: x.n }] : []));
   // Peek: each pull's line sits above the first message it brought
   const pullsBefore = (n: number) => (p.pulls ?? []).filter((x) => x.after === n - 1);
   const pullsAfterAll = (p.pulls ?? []).filter((x) => x.after >= base + w.messages.length);
@@ -278,7 +281,7 @@ function MessageList({ tab, w, p, live }: { tab: RequestTab; w: WsResult; p: Pub
   );
 }
 
-function MessageRow({ n, m, info, open, onToggle }: { n: number; m: WsMessage; info: PubsubInfo; open: boolean; onToggle: () => void }) {
+function MessageRow({ n, m, info, open, onToggle }: { n: number; m: BrokerRecordMessage; info: PubsubInfo; open: boolean; onToggle: () => void }) {
   const body = useMemo(() => {
     if (!open) return null;
     return m.valueBin ? { hex: hexDump(m.data) } : jsonBody(m.data);
@@ -359,7 +362,7 @@ function MessageRow({ n, m, info, open, onToggle }: { n: number; m: WsMessage; i
 }
 
 /** Pub/Sub's answer to a publish: the message ID it gave, or why it refused. */
-function AckRow({ n, m }: { n: number; m: WsMessage }) {
+function AckRow({ n, m }: { n: number; m: StreamAckMessage }) {
   return (
     <AckShell n={n} m={m}>
       <span className="ack-tag">published</span>

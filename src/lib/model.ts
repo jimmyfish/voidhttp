@@ -1,10 +1,8 @@
 import type { Collection, FolderNode, HistoryEntry, KV, RequestDef, RequestTab, TreeNode } from "../types";
 import { kindOf, runKeyOf, shortMethodLabel } from "./kinds";
+import { kv, uid } from "./id";
 
-export const uid = (): string =>
-  crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
-
-export const kv = (key = "", value = "", enabled = true): KV => ({ id: uid(), key, value, enabled });
+export { kv, uid };
 
 export const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
 

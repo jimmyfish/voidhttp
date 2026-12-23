@@ -150,18 +150,3 @@ fn registry_guard_prevents_aba_removal_and_returns_displaced() {
     drop(guard2);
     assert_eq!(reg.with("k", |v| *v).unwrap(), None);
 }
-
-#[tokio::test]
-async fn connect_with_cancel_reports_ready_failed_and_cancelled() {
-    let (_tx, mut rx) = mpsc::channel::<TestCmd>(4);
-    let (out, _) = connect_with_cancel(&mut rx, async { Ok::<_, &str>(7) }).await;
-    assert!(matches!(out, ConnectOutcome::Ready(7)));
-
-    let (out, _) = connect_with_cancel(&mut rx, async { Err::<i32, _>("boom") }).await;
-    assert!(matches!(out, ConnectOutcome::Failed("boom")));
-
-    let (tx, mut rx) = mpsc::channel::<TestCmd>(4);
-    tx.send(TestCmd::Close).await.unwrap();
-    let (out, _) = connect_with_cancel(&mut rx, std::future::pending::<Result<(), ()>>()).await;
-    assert!(matches!(out, ConnectOutcome::Cancelled));
-}

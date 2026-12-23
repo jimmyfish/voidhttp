@@ -14,7 +14,7 @@ import { isGql } from "../graphql";
 import { AUTH_NAME, blankOAuth2, grantUses, withDefaults } from "../auth";
 import { looksJson } from "../jsonc";
 import { plural } from "../text";
-import { arr, dropFilePaths, descriptionOf, grantOf, ImportTally, requestsOf, SAME_GRANTS, str, type Any, type ImportFormat, type ImportPlan, type Note } from "./common";
+import { arr, asObj, dropFilePaths, descriptionOf, grantOf, ImportTally, isObj, requestsOf, SAME_GRANTS, str, type ImportFormat, type ImportPlan, type Note, type Obj } from "./common";
 import { hoistVars, mergeQuery } from "./build";
 import { insomniaToPm, pmToInsomnia, usesInsomnia } from "./scripts";
 
@@ -94,14 +94,14 @@ const rowsOf = (list: unknown, seen: Seen): KV[] =>
 
 /** An environment's data as variables; nested objects become dotted names (`{{ _.db.host }}` → `{{db.host}}`). */
 function dataVars(data: unknown, seen: Seen, prefix = ""): KV[] {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return [];
-  return Object.entries(data as Record<string, unknown>).flatMap(([k, v]) =>
-    v && typeof v === "object" && !Array.isArray(v) ? dataVars(v, seen, `${prefix}${k}.`) : [kv(prefix + k, typeof v === "string" ? fromNunjucks(v, seen) : Array.isArray(v) ? JSON.stringify(v) : str(v))],
+  if (!isObj(data)) return [];
+  return Object.entries(data).flatMap(([k, v]) =>
+    isObj(v) ? dataVars(v, seen, `${prefix}${k}.`) : [kv(prefix + k, typeof v === "string" ? fromNunjucks(v, seen) : Array.isArray(v) ? JSON.stringify(v) : str(v))],
   );
 }
 
 /** Insomnia's OAuth 2.0 settings; the token it holds stays behind. */
-function oauth2Of(a: Any, seen: Seen): Auth {
+function oauth2Of(a: Obj, seen: Seen): Auth {
   const t = (v: unknown) => fromNunjucks(v, seen);
   const grant = grantOf(str(a.grantType), SAME_GRANTS, seen);
   return {
@@ -125,15 +125,15 @@ function oauth2Of(a: Any, seen: Seen): Auth {
 }
 
 /** Insomnia's NTLM keeps the domain in the user name: `CORP\jane`. */
-function ntlmOf(a: Any, seen: Seen): Auth {
+function ntlmOf(a: Obj, seen: Seen): Auth {
   const user = fromNunjucks(a.username, seen);
   const at = user.indexOf("\\");
   return { type: "ntlm", username: at === -1 ? user : user.slice(at + 1), password: fromNunjucks(a.password, seen), domain: at === -1 ? str(a.domain) : user.slice(0, at), workstation: str(a.workstation) };
 }
 
 /** undefined: inherit from the folder above */
-function convertAuth(a: Any, seen: Seen): Auth | undefined {
-  if (!a || typeof a !== "object" || !a.type) return undefined;
+function convertAuth(a: unknown, seen: Seen): Auth | undefined {
+  if (!isObj(a) || !a.type) return undefined;
   if (a.disabled) return { type: "none" };
   const t = (v: unknown) => fromNunjucks(v, seen);
   switch (a.type) {
@@ -163,19 +163,20 @@ function convertAuth(a: Any, seen: Seen): Auth | undefined {
   }
 }
 
-function convertBody(b: Any, seen: Seen): { body: RequestBody; gql?: GqlDef } {
+function convertBody(b: unknown, seen: Seen): { body: RequestBody; gql?: GqlDef } {
   const body: RequestBody = { mode: "none", raw: "", form: [], multipart: [] };
-  if (!b || typeof b !== "object") return { body };
+  if (!isObj(b)) return { body };
   const mime = str(b.mimeType).toLowerCase();
   const text = fromNunjucks(b.text, seen);
   if (mime === "application/graphql") {
-    let doc: Any = {};
+    let doc: Obj = {};
     try {
-      doc = JSON.parse(str(b.text) || "{}");
+      const parsed: unknown = JSON.parse(str(b.text) || "{}");
+      doc = isObj(parsed) ? parsed : {};
     } catch {
       doc = { query: str(b.text) };
     }
-    const vars = doc.variables && typeof doc.variables === "object" && Object.keys(doc.variables).length ? JSON.stringify(doc.variables, null, 2) : typeof doc.variables === "string" ? doc.variables : "";
+    const vars = isObj(doc.variables) && Object.keys(doc.variables).length ? JSON.stringify(doc.variables, null, 2) : typeof doc.variables === "string" ? doc.variables : "";
     return { body, gql: { query: fromNunjucks(doc.query, seen), variables: fromNunjucks(vars, seen), ...(typeof doc.operationName === "string" && doc.operationName && { operation: doc.operationName }) } };
   }
   if (mime.includes("x-www-form-urlencoded")) return { body: { ...body, mode: "form", form: rowsOf(b.params, seen) } };
@@ -196,7 +197,7 @@ function convertBody(b: Any, seen: Seen): { body: RequestBody; gql?: GqlDef } {
 /** A request, gRPC call or WebSocket of either version, already in one shape. */
 interface Node {
   kind: "folder" | "request" | "grpc" | "ws";
-  raw: Any;
+  raw: Obj;
   name: string;
   children: Node[];
   pre: string;
@@ -221,7 +222,7 @@ function convertRequest(n: Node, seen: Seen): RequestNode | null {
     url = url.replace(/^grpcs?:\/\//i, "");
     const [service, method] = str(r.protoMethodName).replace(/^\//, "").split("/");
     if (r.protoFileId) seen.protoFiles++;
-    const req = newRequest({ name: n.name, method: "GRPC", url, headers, auth, body: { mode: "json", raw: fromNunjucks(r.body?.text, seen), form: [], multipart: [] } });
+    const req = newRequest({ name: n.name, method: "GRPC", url, headers, auth, body: { mode: "json", raw: fromNunjucks(asObj(r.body).text, seen), form: [], multipart: [] } });
     req.grpc = { ...defaultGrpc(url), ...(tls !== undefined && { tls }), service: service ?? "", method: method ?? "" };
     seen.tag(req.id, "reflection");
     return { type: "request", ...req };
@@ -254,10 +255,10 @@ function convertNodes(nodes: Node[], seen: Seen, vars: KV[]): TreeNode[] {
     if (n.kind !== "folder") {
       const r = convertRequest(n, seen);
       // v4 keeps it on the request, v5 in its meta
-      const description = descriptionOf(n.raw.description || n.raw.meta?.description);
+      const description = descriptionOf(n.raw.description || asObj(n.raw.meta).description);
       if (r && description) r.description = description;
       // follow redirects: v5 settings.followRedirects, v4 settingFollowRedirects; "global" follows the app
-      const follow = str(n.raw.settings?.followRedirects ?? n.raw.settingFollowRedirects);
+      const follow = str(asObj(n.raw.settings).followRedirects ?? n.raw.settingFollowRedirects);
       if (r && (follow === "on" || follow === "off")) r.options = { ...r.options, followRedirects: follow === "on" };
       return r ? [r] : [];
     }
@@ -284,19 +285,19 @@ function convertNodes(nodes: Node[], seen: Seen, vars: KV[]): TreeNode[] {
 
 // ---------- the two versions, read into one shape ----------
 
-const sortKey = (r: Any) => Number(r?.metaSortKey ?? r?.meta?.sortKey ?? 0) || 0;
+const sortKey = (r: Obj) => Number(r.metaSortKey ?? asObj(r.meta).sortKey ?? 0) || 0;
 
 /** v4: resources point at their parent by id. */
-function v4Tree(resources: Any[], parentId: string, depth = 0): Node[] {
+function v4Tree(resources: Obj[], parentId: string, depth = 0): Node[] {
   if (depth > 64) return [];
   return resources
-    .filter((r) => r.parentId === parentId && /^(request_group|request|grpc_request|websocket_request)$/.test(r._type))
+    .filter((r) => r.parentId === parentId && /^(request_group|request|grpc_request|websocket_request)$/.test(str(r._type)))
     .sort((a, b) => sortKey(a) - sortKey(b))
     .map((r): Node => ({
       kind: r._type === "request_group" ? "folder" : r._type === "grpc_request" ? "grpc" : r._type === "websocket_request" ? "ws" : "request",
       raw: r,
       name: str(r.name),
-      children: r._type === "request_group" ? v4Tree(resources, r._id, depth + 1) : [],
+      children: r._type === "request_group" ? v4Tree(resources, str(r._id), depth + 1) : [],
       pre: str(r.preRequestScript),
       post: str(r.afterResponseScript),
     }));
@@ -306,43 +307,45 @@ function v4Tree(resources: Any[], parentId: string, depth = 0): Node[] {
 function v5Tree(items: unknown, depth = 0): Node[] {
   if (depth > 64) return [];
   return arr(items).map((r): Node => {
-    const id = str(r.meta?.id);
+    const id = str(asObj(r.meta).id);
+    const scripts = asObj(r.scripts);
     const kind = Array.isArray(r.children) || id.startsWith("fld_") ? "folder" : id.startsWith("greq_") || r.protoMethodName !== undefined ? "grpc" : id.startsWith("ws-req_") ? "ws" : "request";
-    return { kind, raw: r, name: str(r.name), children: kind === "folder" ? v5Tree(r.children, depth + 1) : [], pre: str(r.scripts?.preRequest), post: str(r.scripts?.afterResponse) };
+    return { kind, raw: r, name: str(r.name), children: kind === "folder" ? v5Tree(r.children, depth + 1) : [], pre: str(scripts.preRequest), post: str(scripts.afterResponse) };
   });
 }
 
 interface Workspace {
   name: string;
   nodes: Node[];
-  base: Any;
-  subs: Any[];
+  base: Obj | undefined;
+  subs: Obj[];
 }
 
-function workspaces(doc: Any): { version: "v4" | "v5"; source: string; list: Workspace[]; envOnly: boolean } {
-  if (Array.isArray(doc.resources)) {
-    const res = arr(doc.resources);
-    const source = /v?(\d+(\.\d+)*)$/.exec(str(doc.__export_source))?.[1];
+function workspaces(doc: unknown): { version: "v4" | "v5"; source: string; list: Workspace[]; envOnly: boolean } {
+  const d = asObj(doc);
+  if (Array.isArray(d.resources)) {
+    const res = arr(d.resources);
+    const source = /v?(\d+(\.\d+)*)$/.exec(str(d.__export_source))?.[1];
     const list = res
       .filter((r) => r._type === "workspace")
       .map((w): Workspace => {
         const base = res.find((r) => r._type === "environment" && r.parentId === w._id);
         const subs = base ? res.filter((r) => r._type === "environment" && r.parentId === base._id).sort((a, b) => sortKey(a) - sortKey(b)) : [];
-        return { name: str(w.name) || "Insomnia collection", nodes: v4Tree(res, w._id), base, subs };
+        return { name: str(w.name) || "Insomnia collection", nodes: v4Tree(res, str(w._id)), base, subs };
       });
     return { version: "v4", source: source ? `Insomnia ${source}` : "", list, envOnly: false };
   }
-  const envOnly = /^environment\./.test(str(doc.type));
-  const env = doc.environments && typeof doc.environments === "object" ? doc.environments : undefined;
+  const envOnly = /^environment\./.test(str(d.type));
+  const env = isObj(d.environments) ? d.environments : undefined;
   return {
     version: "v5",
     source: "",
     envOnly,
-    list: [{ name: str(doc.name) || "Insomnia collection", nodes: v5Tree(doc.collection), base: env, subs: arr(env?.subEnvironments) }],
+    list: [{ name: str(d.name) || "Insomnia collection", nodes: v5Tree(d.collection), base: env, subs: arr(env?.subEnvironments) }],
   };
 }
 
-export function importInsomnia(doc: Any): ImportPlan {
+export function importInsomnia(doc: unknown): ImportPlan {
   const seen = new Seen();
   const { version, source, list, envOnly } = workspaces(doc);
   const collections: Collection[] = [];
@@ -412,7 +415,7 @@ export function importInsomnia(doc: Any): ImportPlan {
 export const insomniaFormat: ImportFormat = {
   id: "insomnia",
   // v4 is a list of resources, v5 a typed YAML document
-  sniff: (doc) => doc._type === "export" || (Array.isArray(doc.resources) && !!doc.__export_format) || (typeof doc.type === "string" && /\.insomnia\.rest\/5/.test(doc.type)),
+  sniff: (doc) => isObj(doc) && (doc._type === "export" || (Array.isArray(doc.resources) && !!doc.__export_format) || (typeof doc.type === "string" && /\.insomnia\.rest\/5/.test(doc.type))),
   read: (doc) => ({ kind: "plan", plan: importInsomnia(doc) }),
 };
 

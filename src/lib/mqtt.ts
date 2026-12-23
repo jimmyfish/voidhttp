@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { MqttConnInfo, MqttDef, MqttSub, RequestDef, Settings, WsMessage } from "../types";
+import type { MqttConnInfo, MqttDef, MqttPublishMessage, MqttSub, RequestDef, Settings, StreamAckMessage } from "../types";
 import { resolve, type VarScope } from "./vars";
 import { stripJsonComments } from "./jsonc";
 import { uid } from "./model";
@@ -142,7 +142,7 @@ export type MqttEvent =
   | { type: "connected"; info: MqttConnInfo }
   | { type: "subscribed"; results: { filter: string; qos: number; granted?: number; error?: string }[]; atMs: number }
   | { type: "unsubscribed"; filters: string[]; atMs: number }
-  | ({ type: "message" } & WsMessage)
+  | ({ type: "message" } & (MqttPublishMessage | StreamAckMessage))
   | ({ type: "failed" } & MqttFailure)
   | { type: "close"; by: "client" | "server" | "lost"; code?: number; reason: string; elapsedMs: number };
 

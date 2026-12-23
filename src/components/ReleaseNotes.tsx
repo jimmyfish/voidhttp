@@ -1,3 +1,4 @@
+import "./ReleaseNotes.css";
 import { useState } from "react";
 import { noteLines } from "../lib/updater";
 import { ChevronDown, ico } from "./Icon";
@@ -7,7 +8,7 @@ const NOTES_SHOWN = 3;
 
 /**
  * Release notes, shared by About and Settings > Updates: the first few changes, the rest behind "Show all n changes"
- * in a list that scrolls. Styles: .rel-notes in src/styles.css (beside .upd-notes).
+ * in a list that scrolls. Styles: ReleaseNotes.css.
  */
 export function ReleaseNotes({ notes }: { notes?: string }) {
   const lines = noteLines(notes);

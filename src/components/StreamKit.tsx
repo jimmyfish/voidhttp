@@ -1,6 +1,6 @@
 import "./StreamKit.css";
 import { Fragment, useState, type ReactNode } from "react";
-import type { RequestTab, WsMessage } from "../types";
+import type { BrokerRecordMessage, RequestTab, StreamAckMessage } from "../types";
 import { plural } from "../lib/text";
 import { highlightLines } from "../lib/highlight";
 import { duration, seconds } from "../lib/time";
@@ -13,25 +13,6 @@ import { FoldingCode } from "./useCodeFold";
 import type { useStickToBottom } from "./useStream";
 import { FailBox, Idle, Pending, ResponseShell } from "./ResponseKit";
 import { Check, ChevronDown, Copy, CornerDownLeft, ListFilter, Pause, Play, Plug, Trash2, ico } from "./Icon";
-
-export {
-  ConsoleList,
-  ConsoleView,
-  FailBox,
-  FailConsole,
-  GqlErrCount,
-  GqlErrorList,
-  Handshake,
-  Idle,
-  Pending,
-  Refused,
-  ResponseShell,
-  SaveExampleButton,
-  ScriptBlocked,
-  ScriptFail,
-  TestsView,
-  openScript,
-} from "./ResponseKit";
 
 // Live-stream response primitives: outer guard, subtab shell, status tags, filter menus, list shell and expandable rows.
 
@@ -459,7 +440,7 @@ export function MsgBody({ body, empty }: { body: MsgBodyContent; empty?: ReactNo
 }
 
 /** A record's headers (Kafka) or attributes (Pub/Sub), one per line, a binary value as hex. */
-export function HeaderRows({ headers }: { headers: NonNullable<WsMessage["headers"]> }) {
+export function HeaderRows({ headers }: { headers: NonNullable<BrokerRecordMessage["headers"]> }) {
   return (
     <>
       {headers.map((h, i) => (
@@ -472,7 +453,7 @@ export function HeaderRows({ headers }: { headers: NonNullable<WsMessage["header
 }
 
 /** The answer to a publish or produce, under the message it answers. A failed one shows its error instead of `children`. */
-export function AckRow({ n, m, children }: { n: number; m: WsMessage; children: ReactNode }) {
+export function AckRow({ n, m, children }: { n: number; m: StreamAckMessage; children: ReactNode }) {
   return (
     <div className={`smsg ack${m.error ? " ack-fail" : ""}`} role="status">
       <CornerDownLeft {...ico} />

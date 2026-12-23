@@ -79,3 +79,7 @@
   color: var(--color-ink);
   overflow-wrap: anywhere;
 }
+.set-pane > .set-problem {
+  border-top: none;
+  padding: 0 0 var(--space-xs);
+}

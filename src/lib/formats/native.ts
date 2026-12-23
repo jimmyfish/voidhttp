@@ -11,7 +11,8 @@ import { defaultPubsub } from "../pubsub";
 import { cloneNode, uid } from "../model";
 import { newRequest } from "../model";
 import { blankAuth, blankJwt, blankOAuth2, GRANT_NAME, JWT_ALGS } from "../auth";
-import { descriptionOf, dropFilePaths, requestsOf, str as text, type Any, type ImportFormat, type ImportPlan } from "./common";
+import { arr, asObj, descriptionOf, dropFilePaths, isObj, requestsOf, str as text, type ImportFormat, type ImportPlan, type Obj } from "./common";
+import { TAG_COLORS, type TagColor } from "../tags";
 import { plural } from "../text";
 
 export const NATIVE_VERSION = 1;
@@ -32,23 +33,24 @@ export function exportNative(collections: Collection[], environments: Environmen
 }
 
 /** Key/value rows: anything that is not an object is dropped, and every field gets the type the app expects. */
-function rows<T extends KV>(list: unknown, extra: (r: Any) => Partial<T> = () => ({})): T[] {
-  return (Array.isArray(list) ? list : [])
-    .filter((r) => r && typeof r === "object")
-    .map((r: Any) => ({ id: text(r.id) || uid(), key: text(r.key), value: text(r.value), enabled: r.enabled !== false, ...extra(r) }) as T);
+function rows<T extends KV>(list: unknown, extra: (r: Obj) => Partial<T> = () => ({})): T[] {
+  return arr(list).map((r) => ({ id: text(r.id) || uid(), key: text(r.key), value: text(r.value), enabled: r.enabled !== false, ...extra(r) }) as T);
 }
 
 /** Each field of `blank` taken from `a` when it has the same type (a finite number for a number), else the blank's. */
-function fill<T extends object>(blank: T, a: Any): T {
-  const out: Any = { ...blank };
+function fill<T extends object>(blank: T, a: Obj): T {
+  const out: Obj = {};
   for (const [k, d] of Object.entries(blank)) {
     const v = a[k];
     if (typeof d === "string") out[k] = text(v, d);
     else if (typeof d === "boolean") out[k] = typeof v === "boolean" ? v : d;
     else if (typeof d === "number") out[k] = typeof v === "number" && Number.isFinite(v) ? v : d;
+    else out[k] = d;
   }
-  return out;
+  return out as T;
 }
+
+const isTagColor = (v: unknown): v is TagColor => typeof v === "string" && TAG_COLORS.some((t) => t.id === v);
 
 const oneOf = <T extends string>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
 const strOnly = (x: unknown, fallback: string) => (typeof x === "string" ? x : fallback);
@@ -58,8 +60,8 @@ const where = (v: unknown) => oneOf(v, ["header", "query"] as const, "header");
 const BODY_MODES: readonly BodyMode[] = ["none", "json", "text", "xml", "form", "multipart", "binary"];
 
 /** Auth with the fields of its type, as strings; an unknown type becomes none. An OAuth 2.0 token is never in it. */
-function saneAuth(a: Any): Auth {
-  if (!a || typeof a !== "object") return { type: "none" };
+function saneAuth(a: unknown): Auth {
+  if (!isObj(a)) return { type: "none" };
   if (a.type === "bearer") return { type: "bearer", token: text(a.token) };
   if (a.type === "basic") return { type: "basic", username: text(a.username), password: text(a.password) };
   if (a.type === "apikey") return { type: "apikey", key: text(a.key), value: text(a.value), in: where(a.in) };
@@ -77,21 +79,21 @@ function saneAuth(a: Any): Auth {
 }
 
 /** A collection's or folder's inherited settings (src/lib/inherit.ts), each part only when the file has it. */
-function saneInherited(n: Any): Inherited {
+function saneInherited(n: Obj): Inherited {
   const headers = rows(n.headers);
   const scripts = saneScripts(n.scripts);
   return {
-    ...(n.auth && typeof n.auth === "object" && { auth: saneAuth(n.auth) }),
+    ...(isObj(n.auth) && { auth: saneAuth(n.auth) }),
     ...(headers.length && { headers }),
     ...(scripts && { scripts }),
   };
 }
 
 /** A request's own timeout, redirects and TLS check: only fields of the right type; none at all is undefined. */
-function saneOptions(o: Any): RequestOptions | undefined {
-  if (!o || typeof o !== "object") return undefined;
+function saneOptions(o: unknown): RequestOptions | undefined {
+  if (!isObj(o)) return undefined;
   const out: RequestOptions = {
-    ...(Number.isFinite(o.timeoutMs) && o.timeoutMs >= 1 && { timeoutMs: Math.floor(o.timeoutMs) }),
+    ...(typeof o.timeoutMs === "number" && Number.isFinite(o.timeoutMs) && o.timeoutMs >= 1 && { timeoutMs: Math.floor(o.timeoutMs) }),
     ...(typeof o.followRedirects === "boolean" && { followRedirects: o.followRedirects }),
     ...(typeof o.insecure === "boolean" && { insecure: o.insecure }),
   };
@@ -99,13 +101,14 @@ function saneOptions(o: Any): RequestOptions | undefined {
 }
 
 /** A gRPC call's settings with every field of the type the app expects; anything that is not an object is dropped. */
-function saneGrpc(g: Any): GrpcDef | undefined {
-  if (!g || typeof g !== "object") return undefined;
-  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+function saneGrpc(g: unknown): GrpcDef | undefined {
+  if (!isObj(g)) return undefined;
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const stream = g.stream === "unary" || g.stream === "server" || g.stream === "client" || g.stream === "bidi" ? g.stream : undefined;
   return {
     service: text(g.service),
     method: text(g.method),
-    stream: ["unary", "server", "client", "bidi"].includes(g.stream) ? g.stream : undefined,
+    stream,
     inputType: typeof g.inputType === "string" ? g.inputType : undefined,
     tls: g.tls === true,
     source: g.source === "protos" ? "protos" : "reflection",
@@ -115,8 +118,8 @@ function saneGrpc(g: Any): GrpcDef | undefined {
 }
 
 /** GraphQL settings with every field of the type the app expects. */
-function saneGql(v: Any): GqlDef | undefined {
-  if (!v || typeof v !== "object") return undefined;
+function saneGql(v: unknown): GqlDef | undefined {
+  if (!isObj(v)) return undefined;
   return {
     query: typeof v.query === "string" ? v.query : "",
     variables: typeof v.variables === "string" ? v.variables : "",
@@ -126,8 +129,8 @@ function saneGql(v: Any): GqlDef | undefined {
 }
 
 /** A subscription's WebSocket settings; undefined when nothing in them is usable. */
-function saneGqlSub(v: Any): GqlSubDef | undefined {
-  if (!v || typeof v !== "object") return undefined;
+function saneGqlSub(v: unknown): GqlSubDef | undefined {
+  if (!isObj(v)) return undefined;
   const out: GqlSubDef = {
     ...(v.protocol === "legacy" && { protocol: "legacy" as const }),
     ...(typeof v.url === "string" && v.url.trim() && { url: v.url }),
@@ -138,8 +141,8 @@ function saneGqlSub(v: Any): GqlSubDef | undefined {
 }
 
 /** Kafka settings with every field of the type the app expects. */
-function saneKafka(v: Any): KafkaDef | undefined {
-  if (!v || typeof v !== "object") return undefined;
+function saneKafka(v: unknown): KafkaDef | undefined {
+  if (!isObj(v)) return undefined;
   const d = defaultKafka();
   return {
     topic: strOnly(v.topic, d.topic),
@@ -159,8 +162,8 @@ function saneKafka(v: Any): KafkaDef | undefined {
 }
 
 /** Pub/Sub settings with every field of the type the app expects. */
-function sanePubsub(v: Any): PubsubDef | undefined {
-  if (!v || typeof v !== "object") return undefined;
+function sanePubsub(v: unknown): PubsubDef | undefined {
+  if (!isObj(v)) return undefined;
   const d = defaultPubsub();
   return {
     topic: strOnly(v.topic, d.topic),
@@ -184,24 +187,22 @@ function sanePubsub(v: Any): PubsubDef | undefined {
 }
 
 /** MQTT settings with every field of the type the app expects. */
-function saneMqtt(v: Any): MqttDef | undefined {
-  if (!v || typeof v !== "object") return undefined;
+function saneMqtt(v: unknown): MqttDef | undefined {
+  if (!isObj(v)) return undefined;
   const d = defaultMqtt();
-  const qos = (x: unknown) => (x === 1 || x === 2 ? x : 0);
-  const w: Any = v.will && typeof v.will === "object" ? v.will : {};
-  const subs: MqttSub[] = Array.isArray(v.subs)
-    ? v.subs
-        .filter((x: Any) => x && typeof x === "object" && typeof x.filter === "string")
-        .map((x: Any) => ({
-          id: typeof x.id === "string" && x.id ? x.id : uid(),
-          filter: x.filter,
-          qos: qos(x.qos),
-          enabled: x.enabled !== false,
-          noLocal: x.noLocal === true,
-          retainAsPublished: x.retainAsPublished === true,
-          retainHandling: x.retainHandling === 1 || x.retainHandling === 2 ? x.retainHandling : 0,
-        }))
-    : [];
+  const qos = (x: unknown): 0 | 1 | 2 => (x === 1 || x === 2 ? x : 0);
+  const w = asObj(v.will);
+  const subs: MqttSub[] = arr(v.subs)
+    .filter((x): x is Obj & { filter: string } => typeof x.filter === "string")
+    .map((x) => ({
+      id: typeof x.id === "string" && x.id ? x.id : uid(),
+      filter: x.filter,
+      qos: qos(x.qos),
+      enabled: x.enabled !== false,
+      noLocal: x.noLocal === true,
+      retainAsPublished: x.retainAsPublished === true,
+      retainHandling: x.retainHandling === 1 || x.retainHandling === 2 ? x.retainHandling : 0,
+    }));
   return {
     version: v.version === "3.1.1" ? "3.1.1" : "5",
     topic: strOnly(v.topic, d.topic),
@@ -233,8 +234,8 @@ function saneMqtt(v: Any): MqttDef | undefined {
 }
 
 /** Socket.IO settings with every field of the type the app expects. */
-function saneSio(v: Any): SioDef | undefined {
-  if (!v || typeof v !== "object") return undefined;
+function saneSio(v: unknown): SioDef | undefined {
+  if (!isObj(v)) return undefined;
   const d = defaultSio();
   return {
     namespace: strOnly(v.namespace, d.namespace),
@@ -248,24 +249,23 @@ function saneSio(v: Any): SioDef | undefined {
 }
 
 /** A WebSocket's settings with every field of the type the app expects. */
-function saneWs(w: Any): WsDef | undefined {
-  if (!w || typeof w !== "object") return undefined;
+function saneWs(w: unknown): WsDef | undefined {
+  if (!isObj(w)) return undefined;
   return {
-    subprotocols: Array.isArray(w.subprotocols) ? w.subprotocols.filter((x: unknown) => typeof x === "string") : [],
+    subprotocols: Array.isArray(w.subprotocols) ? w.subprotocols.filter((x): x is string => typeof x === "string") : [],
     pingSec: typeof w.pingSec === "number" && Number.isFinite(w.pingSec) && w.pingSec > 0 ? Math.floor(w.pingSec) : 0,
   };
 }
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-const pairs = (list: unknown) =>
-  (Array.isArray(list) ? list : []).filter((r) => r && typeof r === "object").map((r: Any) => ({ key: text(r.key), value: text(r.value) }));
+const pairs = (list: unknown) => arr(list).map((r) => ({ key: text(r.key), value: text(r.value) }));
 
 /**
  * The ended gRPC call of a gRPC example, with every field of the type the app expects. A call without an end
  * is dropped: an example is a finished call. Error details are kept only when they parse, since the pane reads them as JSON.
  */
-function saneGrpcResult(g: Any): GrpcResult | undefined {
-  if (!g || typeof g !== "object" || !g.end || typeof g.end !== "object") return undefined;
+function saneGrpcResult(g: unknown): GrpcResult | undefined {
+  if (!isObj(g) || !isObj(g.end)) return undefined;
   const e = g.end;
   let details: string | undefined;
   if (typeof e.details === "string") {
@@ -278,35 +278,33 @@ function saneGrpcResult(g: Any): GrpcResult | undefined {
   }
   return {
     startedAt: num(g.startedAt),
-    stream: ["unary", "server", "client", "bidi"].includes(g.stream) ? g.stream : "unary",
+    stream: g.stream === "unary" || g.stream === "server" || g.stream === "client" || g.stream === "bidi" ? g.stream : "unary",
     tls: g.tls === true,
     headers: pairs(g.headers),
-    messages: (Array.isArray(g.messages) ? g.messages : [])
-      .filter((m: unknown) => m && typeof m === "object")
-      .map((m: Any) => ({ dir: m.dir === "out" ? "out" : "in", json: text(m.json), size: num(m.size), atMs: num(m.atMs) })),
+    messages: arr(g.messages).map((m) => ({ dir: m.dir === "out" ? "out" : "in", json: text(m.json), size: num(m.size), atMs: num(m.atMs) })),
     dropped: num(g.dropped) || undefined,
     end: { code: num(e.code), status: text(e.status), message: text(e.message), details, trailers: pairs(e.trailers), elapsedMs: num(e.elapsedMs) },
   };
 }
 
-function saneScripts(v: Any): RequestScripts | undefined {
-  if (!v || typeof v !== "object") return undefined;
+function saneScripts(v: unknown): RequestScripts | undefined {
+  if (!isObj(v)) return undefined;
   const pre = typeof v.pre === "string" && v.pre ? v.pre : undefined;
   const post = typeof v.post === "string" && v.post ? v.post : undefined;
   return pre || post ? { ...(pre && { pre }), ...(post && { post }) } : undefined;
 }
 
-function saneRequest(n: Any, withExamples: boolean): RequestNode {
+function saneRequest(n: Obj, withExamples: boolean): RequestNode {
   const base = newRequest();
-  const body = n.body && typeof n.body === "object" ? n.body : {};
-  const file =
-    body.file && typeof body.file === "object"
-      ? {
-          path: text(body.file.path),
-          ...(typeof body.file.size === "number" && Number.isFinite(body.file.size) && { size: body.file.size }),
-          ...(typeof body.file.type === "string" && body.file.type && { type: body.file.type }),
-        }
-      : undefined;
+  const body = asObj(n.body);
+  const f = isObj(body.file) ? body.file : undefined;
+  const file = f
+    ? {
+        path: text(f.path),
+        ...(typeof f.size === "number" && Number.isFinite(f.size) && { size: f.size }),
+        ...(typeof f.type === "string" && f.type && { type: f.type }),
+      }
+    : undefined;
   const node: RequestNode = {
     type: "request",
     id: base.id,
@@ -337,16 +335,13 @@ function saneRequest(n: Any, withExamples: boolean): RequestNode {
     options: saneOptions(n.options),
     examples:
       withExamples && Array.isArray(n.examples)
-        ? n.examples
+        ? arr(n.examples)
             // an HTTP example has a response; a gRPC example has an ended call instead
-            .filter(
-              (e: Any) =>
-                e && typeof e === "object" && e.request && typeof e.request === "object" && ((e.response && typeof e.response === "object") || saneGrpcResult(e.grpc)),
-            )
-            .map((e: Any) => {
+            .filter((e) => isObj(e.request) && (isObj(e.response) || saneGrpcResult(e.grpc)))
+            .map((e) => {
               // the saved request gets the same checks; it has no examples of its own
-              const { type: _t, examples: _e, ...request } = saneRequest(e.request, false);
-              const r = e.response;
+              const { type: _t, examples: _e, ...request } = saneRequest(asObj(e.request), false);
+              const r = isObj(e.response) ? e.response : undefined;
               const head = {
                 id: text(e.id) || uid(),
                 name: text(e.name, "Example"),
@@ -354,7 +349,7 @@ function saneRequest(n: Any, withExamples: boolean): RequestNode {
                 masked: Array.isArray(e.masked) ? e.masked.map((m: unknown) => text(m)) : [],
                 request,
               };
-              if (!r || typeof r !== "object") return { ...head, response: undefined, grpc: saneGrpcResult(e.grpc) };
+              if (!r) return { ...head, response: undefined, grpc: saneGrpcResult(e.grpc) };
               return {
                 ...head,
                 grpc: undefined,
@@ -365,7 +360,7 @@ function saneRequest(n: Any, withExamples: boolean): RequestNode {
                   url: text(r.url),
                   headers: rows(r.headers),
                   body: text(r.body),
-                  bodyEncoding: r.bodyEncoding === "base64" ? "base64" : "utf8",
+                  bodyEncoding: r.bodyEncoding === "base64" ? ("base64" as const) : ("utf8" as const),
                   size: num(r.size),
                   elapsedMs: num(r.elapsedMs),
                 },
@@ -377,32 +372,39 @@ function saneRequest(n: Any, withExamples: boolean): RequestNode {
 }
 
 /** Fills fields a hand-edited or older file may miss, and gives every field its type, so the rest of the app can trust the shape. */
-function sane(n: Any): TreeNode | null {
-  if (!n || typeof n !== "object") return null;
+function sane(n: unknown): TreeNode | null {
+  if (!isObj(n)) return null;
   if (n.type === "folder")
-    return { type: "folder", id: uid(), name: text(n.name, "Folder"), ...saneInherited(n), children: (Array.isArray(n.children) ? n.children : []).map(sane).filter(Boolean) as TreeNode[] };
+    return {
+      type: "folder",
+      id: uid(),
+      name: text(n.name, "Folder"),
+      ...saneInherited(n),
+      children: (Array.isArray(n.children) ? n.children : []).map(sane).filter((x): x is TreeNode => x !== null),
+    };
   if (n.type !== "request") return null;
   return saneRequest(n, true);
 }
 
-export function importNative(doc: Any): ImportPlan {
-  if (Number(doc.voidhttp) > NATIVE_VERSION) throw new Error("This file is from a newer voidHTTP. Update the app to import it.");
+export function importNative(doc: unknown): ImportPlan {
+  const d = asObj(doc);
+  if (Number(d.voidhttp) > NATIVE_VERSION) throw new Error("This file is from a newer voidHTTP. Update the app to import it.");
   const files = dropFilePaths(
-    (Array.isArray(doc.collections) ? doc.collections : []).map((c: Any) => ({
+    arr(d.collections).map((c) => ({
       id: uid(),
       name: text(c.name, "Imported collection"),
       ...saneInherited(c),
       // never `runners`: a file's runner config is not ours to trust (local paths, old ids)
-      children: (Array.isArray(c.children) ? c.children : []).map(sane).filter(Boolean) as TreeNode[],
+      children: (Array.isArray(c.children) ? c.children : []).map(sane).filter((x): x is TreeNode => x !== null),
       variables: rows(c.variables),
     })),
   );
   const collections: Collection[] = files.collections;
-  const environments: Environment[] = (Array.isArray(doc.environments) ? doc.environments : []).map((e: Any) => ({
+  const environments: Environment[] = arr(d.environments).map((e) => ({
     id: uid(),
     name: text(e.name, "Imported environment"),
     variables: rows(e.variables),
-    ...(typeof e.color === "string" && { color: e.color }),
+    ...(isTagColor(e.color) && { color: e.color }),
   }));
   const n = collections.reduce((m, c) => m + requestsOf(c.children).length, 0);
   const parts = [
@@ -415,6 +417,6 @@ export function importNative(doc: Any): ImportPlan {
 
 export const nativeFormat: ImportFormat = {
   id: "voidhttp",
-  sniff: (doc) => !!doc.voidhttp,
+  sniff: (doc) => isObj(doc) && !!doc.voidhttp,
   read: (doc) => ({ kind: "plan", plan: importNative(doc) }),
 };

@@ -3,10 +3,10 @@ import { parse as parseYaml } from "yaml";
 import type { Auth, Collection, Environment, FolderNode, RequestNode, TreeNode } from "../../types";
 import { blankJwt, blankOAuth2 } from "../auth";
 import { kv, newRequest, uid } from "../model";
-import { parseDoc, requestsOf, type Any } from "./common";
+import { parseDoc, requestsOf, type Obj } from "./common";
 import { exportInsomnia, importInsomnia, insomniaFormat, insomniaLeavesOut } from "./insomnia";
 
-const fixture = async (name: string) => parseDoc(await (await fetch(new URL(`./__fixtures__/${name}`, import.meta.url))).text()) as Any;
+const fixture = async (name: string): Promise<unknown> => parseDoc(await (await fetch(new URL(`./__fixtures__/${name}`, import.meta.url))).text());
 
 const req = (partial: Partial<RequestNode> = {}): RequestNode => ({ type: "request", ...newRequest(partial), ...partial });
 const folder = (name: string, children: TreeNode[]): FolderNode => ({ type: "folder", id: uid(), name, children });
@@ -17,7 +17,7 @@ const rows = (list: { key: string; value: string; enabled: boolean }[] | undefin
 const roundTrip = (c: Collection, envs: Environment[] = []) => importInsomnia(parseYaml(exportInsomnia(c, envs)));
 
 /** A v5 document with one request holding `fields`. */
-const v5 = (fields: Any) => ({ type: "collection.insomnia.rest/5.0", name: "W", collection: [{ name: "r", meta: { id: "req_1" }, method: "GET", url: "https://x", ...fields }] });
+const v5 = (fields: Obj) => ({ type: "collection.insomnia.rest/5.0", name: "W", collection: [{ name: "r", meta: { id: "req_1" }, method: "GET", url: "https://x", ...fields }] });
 
 const v4Doc = await fixture("insomnia-v4.json");
 const v5Doc = await fixture("insomnia-v5.yaml");
@@ -166,7 +166,7 @@ describe("importInsomnia edge cases", () => {
   });
 
   test("disabled auth is none; empty auth inherits; cookie api keys are left out", () => {
-    const one = (authentication: Any) => requestsOf(importInsomnia(v5({ authentication })).collections[0].children)[0].auth;
+    const one = (authentication: unknown) => requestsOf(importInsomnia(v5({ authentication })).collections[0].children)[0].auth;
     expect(one({ type: "bearer", token: "t", disabled: true })).toEqual({ type: "none" });
     expect(one({})).toEqual({ type: "inherit" });
     expect(one(undefined)).toEqual({ type: "inherit" });
@@ -175,14 +175,14 @@ describe("importInsomnia edge cases", () => {
   });
 
   test("NTLM keeps the domain from the user name; IAM becomes AWS v4", () => {
-    const one = (authentication: Any) => requestsOf(importInsomnia(v5({ authentication })).collections[0].children)[0].auth;
+    const one = (authentication: unknown) => requestsOf(importInsomnia(v5({ authentication })).collections[0].children)[0].auth;
     expect(one({ type: "ntlm", username: "CORP\\jane", password: "p" })).toEqual({ type: "ntlm", username: "jane", password: "p", domain: "CORP", workstation: "" });
     expect(one({ type: "iam", accessKeyId: "AK", secretAccessKey: "SK", region: "eu", service: "s3" })).toMatchObject({ type: "awsv4", accessKey: "AK", secretKey: "SK", region: "eu", service: "s3", in: "header" });
   });
 
   test("OAuth 2.0 prefix and unknown grants", () => {
     const plan = importInsomnia(v5({ authentication: { type: "oauth2", grantType: "device", tokenPrefix: "NO_PREFIX", usePkce: true, credentialsInBody: true } }));
-    const a = requestsOf(plan.collections[0].children)[0].auth as Any;
+    const a = requestsOf(plan.collections[0].children)[0].auth as Extract<Auth, { type: "oauth2" }>;
     expect(a.grant).toBe("authorization_code");
     expect(a.prefix).toBe("");
     expect(a.pkce).toBe(true);
@@ -196,7 +196,7 @@ describe("importInsomnia edge cases", () => {
   });
 
   test("follow-redirect settings", () => {
-    const one = (settings: Any) => requestsOf(importInsomnia(v5({ settings })).collections[0].children)[0].options;
+    const one = (settings: Obj) => requestsOf(importInsomnia(v5({ settings })).collections[0].children)[0].options;
     expect(one({ followRedirects: "off" })).toEqual({ followRedirects: false });
     expect(one({ followRedirects: "on" })).toEqual({ followRedirects: true });
     expect(one({ followRedirects: "global" })).toBeUndefined();
@@ -218,7 +218,7 @@ describe("importInsomnia edge cases", () => {
   });
 
   test("deeply nested v4 folders stop at 64 levels", () => {
-    const resources: Any[] = [{ _id: "wrk", _type: "workspace", name: "W" }];
+    const resources: Obj[] = [{ _id: "wrk", _type: "workspace", name: "W" }];
     for (let i = 0; i < 70; i++) resources.push({ _id: `f${i}`, _type: "request_group", parentId: i ? `f${i - 1}` : "wrk", name: `F${i}` });
     const plan = importInsomnia({ _type: "export", __export_format: 4, resources });
     let depth = 0;

@@ -4,7 +4,7 @@
  * scripts and the exports all see the same body.
  */
 import type { GqlDef, RequestDef } from "../types";
-import { kv } from "./model";
+import { kv } from "./id";
 
 export const isGql = (r: { method: string }) => r.method === "GQL";
 

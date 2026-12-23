@@ -1,4 +1,4 @@
-import "./StreamKit.css";
+import "./ResponseKit.css";
 import { useState, type ReactNode } from "react";
 import type { GrpcResult, HttpResponse, RequestTab, ScriptRun, WsResult } from "../types";
 import { useStore } from "../store";

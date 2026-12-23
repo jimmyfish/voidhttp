@@ -8,7 +8,7 @@ All notable changes to voidHTTP are listed here. The format follows [Keep a Chan
 
 - **Faster connect past a dead address.** When a host has several addresses, the next one is now tried after 250 ms while the first is still going, instead of after 5 s.
 - **Faster Kafka connects.** Partition leaders are connected to at the same time, and their offsets are read together, instead of one broker after another.
-- **Under the hood.** The larger Rust modules (network, HTTP, cookies, OAuth 2.0, MQTT, Pub/Sub, Socket.IO) are split into smaller ones. The response panes share one message list, the request panes share one toolbar, and each component's styles sit next to it.
+- **Under the hood.** The larger Rust modules (network, HTTP, cookies, OAuth 2.0, MQTT, Pub/Sub, Socket.IO) are split into smaller ones. The response panes share one message list, the request panes share one toolbar, and each component's styles sit next to it. Imported files and live-stream messages use stricter types, and the last import cycle between the response kits is gone.
 
 ### Fixed
 
